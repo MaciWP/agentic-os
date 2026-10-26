@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import { join } from "node:path";
+import { type Context, Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { compress } from "hono/compress";
 
@@ -23,7 +24,15 @@ const CSP = [
 // devices. Compressed here, and /api's JSON in app.ts (its SSE and WebSockets stay as they
 // are). A remote device on mobile data downloads about a third of the bytes. A chunk missing after a rebuild is a 404,
 // never index.html kept for a year as a script.
-export function staticApp(root: string) {
+// The page carries config.json's `language` in <html lang>, where web/locale.ts reads it
+// before the first render. Read on each load, like the file it replaces.
+// ponytail: `bun run dev` serves Vite's index.html, always "en"; inject there too if needed.
+export function staticApp(root: string, language = "en") {
+  const page = async (c: Context) => {
+    const file = Bun.file(join(root, "index.html"));
+    if (!(await file.exists())) return c.text("Not found", 404);
+    return c.html((await file.text()).replace(/<html lang="[a-z]+">/, `<html lang="${language}">`));
+  };
   return new Hono()
     .use("/*", async (c, next) => {
       await next();
@@ -41,14 +50,16 @@ export function staticApp(root: string) {
       await next();
       c.header("Cache-Control", "no-cache");
     })
+    .get("/", page)
+    .get("/index.html", page)
     .use("/*", serveStatic({ root }))
-    .get("/*", serveStatic({ root, path: "index.html" }));
+    .get("/*", page);
 }
 
 // What each server port serves: the API, a JSON 404 for any other /api path, then the SPA.
-export function withSpa(api: Parameters<Hono["route"]>[1], root: string) {
+export function withSpa(api: Parameters<Hono["route"]>[1], root: string, language?: string) {
   return new Hono()
     .route("/", api)
     .all("/api/*", (c) => c.json({ error: "not_found" }, 404))
-    .route("/", staticApp(root));
+    .route("/", staticApp(root, language));
 }

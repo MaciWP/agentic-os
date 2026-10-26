@@ -3,8 +3,9 @@ import type { MailThread, OutlookInbox } from "../../../shared/mail-inbox.ts";
 import type { Meeting, MeetingSync } from "../../../shared/meetings.ts";
 import type { NewGoal, Task } from "../../../shared/objectives.ts";
 import { parseTask } from "../../../shared/task-parse.ts";
+import { LANGUAGE } from "../../locale.ts";
 
-// «Hoy», the centre of Inicio, as plain data: the day's meetings and timed tasks by the clock,
+// "Today", the center of Home, as plain data: the day's meetings and timed tasks by the clock,
 // the tasks with no time by the user's order, and what earlier days left open. Nothing here
 // reads or writes; the page passes what it read and draws what comes back.
 
@@ -21,12 +22,12 @@ export function localDay(offset: number, now = new Date()): Day {
   return { from: start.toISOString(), to: end.toISOString(), day };
 }
 
-// "desde ayer", "desde hace 3 días": how long an open task has been carried, by local days.
+// "since yesterday", "for 3 days": how long an open task has been carried, by local days.
 export function carried(createdAt: string, dayFrom: string) {
   const created = new Date(createdAt);
   const midnight = new Date(created.getFullYear(), created.getMonth(), created.getDate());
   const days = Math.round((Date.parse(dayFrom) - midnight.getTime()) / DAY_MS);
-  return days <= 0 ? null : days === 1 ? "desde ayer" : `desde hace ${days} días`;
+  return days <= 0 ? null : days === 1 ? "since yesterday" : `for ${days} days`;
 }
 
 // The local "HH:MM" of an instant: what a timed task's due time compares with.
@@ -89,7 +90,7 @@ export const isDone = (t: Task, day: Day) => t.closedAt !== null && t.closedAt <
 // What an open task carries beside its title: overdue, or how long it has been carried.
 function noteOf(t: Task, day: Day): string | null {
   if (isDone(t, day)) return null;
-  if (t.dueOn && t.dueOn < day.day) return "vencida";
+  if (t.dueOn && t.dueOn < day.day) return "overdue";
   return carried(t.createdAt, day.from);
 }
 
@@ -220,11 +221,11 @@ export const fromGmail = (t: MailThread): MailItem => ({
   snippet: t.snippet,
 });
 
-// What a mail dragged to «Hoy» (or its «Tarea» button) becomes: its subject read by the same
+// What a mail dragged to "Today" (or its "Task" button) becomes: its subject read by the same
 // rules as a typed task, linked to the mail so a second drop makes nothing new.
 export function taskFromMail(m: Pick<MailItem, "account" | "key" | "subject">, now = new Date()) {
-  const subject = (m.subject ?? "").trim() || "(sin asunto)";
-  const p = parseTask(subject.slice(0, 200), now);
+  const subject = (m.subject ?? "").trim() || "(no subject)";
+  const p = parseTask(subject.slice(0, 200), now, undefined, LANGUAGE);
   const goal: NewGoal = {
     title: p.title.slice(0, 200),
     dueOn: p.dueOn,
@@ -237,7 +238,7 @@ export function taskFromMail(m: Pick<MailItem, "account" | "key" | "subject">, n
   return goal;
 }
 
-// The drag payload between a mail column and «Hoy».
+// The drag payload between a mail column and "Today".
 export const MAIL_DRAG = "application/x-aos-mail";
 export const TASK_DRAG = "application/x-aos-task";
 
@@ -254,7 +255,7 @@ export function calendarsOf(
 }
 
 // Both calendars as one read for the line on top: loading while either loads, failed only when
-// every calendar that is on failed, off when both are off. A failure of one shows in «Hoy».
+// every calendar that is on failed, off when both are off. A failure of one shows in "Today".
 export function mergedAgenda(
   google: Read<{ events: AgendaEvent[] }>,
   outlook: Read<{ events: AgendaEvent[] }>,
@@ -273,7 +274,7 @@ export function mergedAgenda(
   };
 }
 
-// The assigned tickets last in «Hoy»: in progress first, nothing done.
+// The assigned tickets last in "Today": in progress first, nothing done.
 export function ticketOrder<T extends { status: { category: string } }>(tickets: T[]): T[] {
   const order: Record<string, number> = { indeterminate: 0, new: 1 };
   return tickets
@@ -308,7 +309,7 @@ export function pendingLines(lines: string[], made: Pick<Task, "sourceKey">[]): 
 // Each pending line as a task, read by the same rules as a typed one. The batch takes 50.
 export function tasksFromNote(meetingId: number, lines: string[], now = new Date()): NewGoal[] {
   return lines.slice(0, 50).map((line) => {
-    const p = parseTask(line.slice(0, 200), now);
+    const p = parseTask(line.slice(0, 200), now, undefined, LANGUAGE);
     return {
       title: p.title.slice(0, 200),
       dueOn: p.dueOn,

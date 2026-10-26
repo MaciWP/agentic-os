@@ -54,33 +54,33 @@ test("a running shell shows in the indicator and keeps the Mac awake until it st
       .toEqual([expect.stringMatching(/caffeinate -i -s -w \d+$/)]);
 
     await page.goto("/");
-    const indicator = page.getByRole("button", { name: "Consumo del sistema" });
+    const indicator = page.getByRole("button", { name: "System usage" });
     const line = indicator.locator("[title]").first();
-    await expect(line).toHaveAttribute("title", /^[1-9]\d* term\. en marcha · .+ % CPU · /);
+    await expect(line).toHaveAttribute("title", /^[1-9]\d* term\. running · .+ % CPU · /);
     await expect(line).toHaveAttribute(
       "title",
-      /Claude (\d+ %|renovada|sin dato).* · Codex (\d+ %|renovada|sin dato).* · Grok sin dato/,
+      /Claude (\d+ %|renewed|no data).* · Codex (\d+ %|renewed|no data).* · Grok no data/,
     );
 
     await indicator.click();
     const panel = page.getByRole("dialog");
-    await expect(panel).toContainText(/Terminales en marcha \(\d+\)/);
+    await expect(panel).toContainText(/Running terminals \(\d+\)/);
     // A process scan is reused for 4 s and the panel polls every 5 s: a shell started just
     // after another page warmed the scan shows its use up to about 9 s later.
     await expect(panel.getByRole("button", { name: /Shell/ }).last()).toContainText(/% CPU/, {
       timeout: 15_000,
     });
     await expect(panel).toContainText("PTY host");
-    await expect(panel.getByText("PTY host").locator("..")).not.toContainText("no encontrado");
-    await expect(panel).toContainText("Suscripción de Codex");
-    await expect(panel).toContainText("El Mac no se dormirá");
+    await expect(panel.getByText("PTY host").locator("..")).not.toContainText("not found");
+    await expect(panel).toContainText("Codex subscription");
+    await expect(panel).toContainText("The Mac will not sleep");
   } finally {
     await removeTerminals(page.request, [terminal.id]);
   }
   await expect.poll(followsRule).toBe(true);
 });
 
-test("«No bloquear la pantalla» holds the display for its time and «Quitar» frees it", async ({
+test("Do not lock the screen holds the display for its time and Remove frees it", async ({
   page,
 }) => {
   const free = () =>
@@ -99,24 +99,24 @@ test("«No bloquear la pantalla» holds the display for its time and «Quitar» 
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
-    await page.getByRole("button", { name: "Consumo del sistema" }).click();
+    await page.getByRole("button", { name: "System usage" }).click();
     const panel = page.getByRole("dialog");
-    await expect(panel).toContainText("La pantalla se bloquea sola");
+    await expect(panel).toContainText("The screen locks by itself");
 
     await panel.getByRole("button", { name: "1 h", exact: true }).click();
-    await expect(panel).toContainText(/Activo hasta las \d{2}:\d{2}\./);
+    await expect(panel).toContainText(/Active until .+\./);
     const held = await screen();
     expect(held?.auto).toBe(false);
     const left = Date.parse(held?.until ?? "") - Date.now();
     expect(left).toBeGreaterThan(55 * 60_000);
     expect(left).toBeLessThanOrEqual(60 * 60_000);
     await expect.poll(holdsDisplay).toBe(true);
-    await expect(page.locator('[title="La pantalla no se bloquea"]')).toBeVisible();
+    await expect(page.locator('[title="The screen does not lock"]')).toBeVisible();
     await page.emulateMedia({ colorScheme: "dark" });
     await page.screenshot({ path: "data/evidence/system/screen-held-1280-dark.png" });
 
-    await panel.getByRole("button", { name: "Quitar", exact: true }).click();
-    await expect(panel).toContainText("La pantalla se bloquea sola");
+    await panel.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(panel).toContainText("The screen locks by itself");
     expect(await screen()).toBeNull();
     await expect.poll(holdsDisplay).toBe(false);
   } finally {
@@ -126,17 +126,17 @@ test("«No bloquear la pantalla» holds the display for its time and «Quitar» 
 
 // The isolated server runs without scripts/supervise.ts: a restart would leave nobody to start
 // it again, so the server refuses it before touching anything, and the dialog says why.
-test("«Reiniciar todo» without the supervisor is refused and nothing stops", async ({ page }) => {
+test("Restart everything without the supervisor is refused and nothing stops", async ({ page }) => {
   const before = ((await (await page.request.get("/api/health")).json()) as { pid: number }).pid;
   await page.goto("/");
-  await page.getByRole("button", { name: "Consumo del sistema" }).click();
-  await page.getByRole("button", { name: "Reiniciar…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Reiniciar Agentic OS" });
-  await dialog.getByRole("button", { name: "Reiniciar todo" }).click();
+  await page.getByRole("button", { name: "System usage" }).click();
+  await page.getByRole("button", { name: "Restart…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Restart Agentic OS" });
+  await dialog.getByRole("button", { name: "Restart everything" }).click();
   await expect(dialog).toContainText(
-    "No se reinicia: el servidor no corre bajo el supervisor: nadie lo volvería a arrancar",
+    "Not restarting: the server does not run under the supervisor: nobody would start it again",
   );
-  await expect(dialog.getByRole("button", { name: "Reiniciar todo" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Restart everything" })).toBeEnabled();
   const after = ((await (await page.request.get("/api/health")).json()) as { pid: number }).pid;
   expect(after).toBe(before);
 });

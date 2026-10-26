@@ -14,8 +14,8 @@ describe("sourceNotes", () => {
     const own = { terminals: read({ data: {} }), projects: read({ data: {} }) };
     expect(sourceNotes(tickets, read({ data: { prs: [], errors: [] } }), own)).toEqual([]);
     expect(sourceNotes(read({ isPending: true }), read({ isError: true }), own)).toEqual([
-      "Cargando tickets…",
-      "GitHub no responde: sin PR.",
+      "Loading tickets…",
+      "GitHub is not responding: no PRs.",
     ]);
     // An unread terminal or project list is no reason to say nothing matches either.
     expect(
@@ -23,14 +23,14 @@ describe("sourceNotes", () => {
         terminals: read({ isPending: true }),
         projects: read({ isError: true }),
       }),
-    ).toEqual(["Cargando terminales…", "No se leyeron los proyectos: no salen."]);
+    ).toEqual(["Loading terminals…", "Could not read the projects: none listed."]);
     // GitHub answers 200 with the logins it could not read: no PR is not "nothing matches".
     expect(
       sourceNotes(tickets, read({ data: { prs: [], errors: ["gh: bad credentials"] } }), own),
-    ).toEqual(["GitHub incompleto: gh: bad credentials"]);
+    ).toEqual(["GitHub incomplete: gh: bad credentials"]);
     expect(
       sourceNotes(read({ data: { disabled: true } }), read({ data: { prs: [], errors: [] } }), own),
-    ).toEqual(["Jira sin conectar: sin tickets."]);
+    ).toEqual(["Jira not connected: no tickets."]);
   });
 });
 
@@ -46,10 +46,10 @@ describe("PaletteButton", () => {
   };
 
   test("names the shortcut with the key this keyboard has", async () => {
-    expect(await as("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toContain("Buscar (⌘K)");
+    expect(await as("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toContain("Search (⌘K)");
     // On Windows ⌘ is no key at all.
     const windows = await as("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-    expect(windows).toContain("Buscar (Ctrl+K)");
+    expect(windows).toContain("Search (Ctrl+K)");
     expect(windows).not.toContain("⌘");
   });
 });

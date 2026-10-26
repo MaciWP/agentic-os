@@ -18,7 +18,7 @@ export const imageBodyLimit = bodyLimit({
 
 const OFF: WatchState = { state: "off", detail: null };
 const HOTKEY_OFF: HotkeyState = { state: "off", detail: null };
-const NO_TARGET = "Guardada en el historial: no hay terminal activa";
+const NO_TARGET = "Saved to history: no active terminal";
 
 // The terminal focused last in the app, with the name the app shows for it.
 const TargetBody = z.strictObject({
@@ -52,7 +52,7 @@ export function imageRoutes(
     if (!to) return NO_TARGET;
     const sent = await typeInto(to.id, path);
     log("images").info(`capture into ${to.id}${sent ? "" : ", refused"}`);
-    return sent ? `Captura pegada en ${to.label}` : NO_TARGET;
+    return sent ? `Screenshot pasted into ${to.label}` : NO_TARGET;
   };
 
   return (
@@ -94,7 +94,7 @@ export function imageRoutes(
           capturing = false;
         }
       })
-      // "Conceder permiso" for Screen Recording, which AgenticCapture needs.
+      // "Grant permission" for Screen Recording, which AgenticCapture needs.
       .post("/capture/grant", async (c) => {
         if (!hotkey) throw new ImageError("no capture on this server", "capture_unavailable");
         return c.json(await hotkey.grant());

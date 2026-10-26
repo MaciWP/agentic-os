@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { PROMPT_REFUSAL_TEXT } from "../../../shared/work-bar.ts";
 import { ApiError } from "../../api.ts";
 import { memoryStorage } from "../../test-storage.ts";
 import {
@@ -64,7 +65,7 @@ describe("bring", () => {
       expect([raw, decodeBring(raw)]).toEqual([raw, null]);
   });
 
-  test("the mode adds the task, Trabajar for mine and Revisar for the rest, or takes it away", () => {
+  test("the mode adds the task, work for mine and review for the rest, or takes it away", () => {
     const pr = { pr: { repo: "api", number: 7 } };
     expect(withMode({ ticket: "ABC-1" }, "content")).toEqual({ ticket: "ABC-1" });
     expect(withMode({ ticket: "ABC-1", task: "work" }, "content")).toEqual({ ticket: "ABC-1" });
@@ -82,30 +83,28 @@ describe("bring", () => {
   test("labels name the ticket or the PR", () => {
     expect(bringLabel({ ticket: "ABC-101" })).toBe("ABC-101");
     expect(bringLabel({ pr: { repo: "api", number: 7 } })).toBe("api#7");
-    expect(bringLabel({ images: ["pasted:a.png"] })).toBe("1 imagen");
-    expect(bringLabel({ images: ["pasted:a.png", "folder:b.png"] })).toBe("2 imágenes");
+    expect(bringLabel({ images: ["pasted:a.png"] })).toBe("1 image");
+    expect(bringLabel({ images: ["pasted:a.png", "folder:b.png"] })).toBe("2 images");
   });
 
   test("a running shell or agent takes it; env commands, ended and gone terminals do not", () => {
     expect(bringBlocked(terminal({ harness: "shell" }))).toBeNull();
     expect(bringBlocked(terminal({ harness: "claude" }))).toBeNull();
-    expect(bringBlocked(terminal({ harness: "env" }))).toBe(
-      "un comando de entorno no recibe texto",
-    );
+    expect(bringBlocked(terminal({ harness: "env" }))).toBe("an environment command takes no text");
     // An ended env command still says what it is, not that it ended.
     expect(bringBlocked(terminal({ harness: "env", state: "exited" }))).toBe(
-      "un comando de entorno no recibe texto",
+      "an environment command takes no text",
     );
-    expect(bringBlocked(terminal({ state: "exited" }))).toBe("la terminal no está en marcha");
-    expect(bringBlocked(terminal({ state: "failed" }))).toBe("la terminal no está en marcha");
-    expect(bringBlocked(undefined)).toBe("la terminal ya no existe");
+    expect(bringBlocked(terminal({ state: "exited" }))).toBe("the terminal is not running");
+    expect(bringBlocked(terminal({ state: "failed" }))).toBe("the terminal is not running");
+    expect(bringBlocked(undefined)).toBe("the terminal no longer exists");
   });
 
   test("a bar prompt survives the drag, keeps its mode and names its file", () => {
-    const item = { prompt: "prompts:Revisar ticket.md" };
+    const item = { prompt: "prompts:Review ticket.md" };
     expect(decodeBring(encodeBring(item))).toEqual(item);
     expect(withMode(item, "task")).toEqual(item);
-    expect(bringLabel(item)).toBe("«Revisar ticket»");
+    expect(bringLabel(item)).toBe("“Review ticket”");
     for (const bad of [{ prompt: "" }, { prompt: 1 }, { prompt: "p", task: "work" }])
       expect(decodeBring(JSON.stringify(bad))).toBeNull();
   });
@@ -115,32 +114,34 @@ describe("bring", () => {
     expect(bringBlocked(terminal({ harness: "claude", agent: idle }), true)).toBeNull();
     expect(
       bringBlocked(terminal({ harness: "claude", agent: { ...idle, state: "working" } }), true),
-    ).toBe("el agente está trabajando");
+    ).toBe("the agent is working");
     expect(bringBlocked(terminal({ harness: "grok", agent: null }), true)).toBe(
-      "no se sabe si este agente está libre",
+      "it is not known whether this agent is free",
     );
     expect(bringBlocked(terminal({ harness: "shell" }), true)).toBe(
-      "solo un agente Claude o Codex recibe botones",
+      PROMPT_REFUSAL_TEXT.not_an_agent,
     );
     // The usual checks come first.
     expect(bringBlocked(terminal({ harness: "claude", state: "exited" }), true)).toBe(
-      "la terminal no está en marcha",
+      "the terminal is not running",
     );
     expect(bringErrorText(new ApiError(409, "missing", "{{ticket}}"))).toBe(
-      "a esta terminal le falta {{ticket}}",
+      "this terminal is missing {{ticket}}",
     );
   });
 
   test("the server's refusals read as sentences; a rejected PR keeps the server's reason", () => {
-    expect(bringErrorText(new ApiError(409, "no_paste", ""))).toContain("aún no acepta texto");
+    expect(bringErrorText(new ApiError(409, "no_paste", ""))).toContain(
+      "does not accept pasted text yet",
+    );
     expect(bringErrorText(new ApiError(409, "not_running", ""))).toBe(
-      "la terminal no está en marcha",
+      "the terminal is not running",
     );
     expect(
       bringErrorText(new ApiError(400, "launch_rejected", "pull request api#9 is closed")),
     ).toBe("pull request api#9 is closed");
     expect(bringErrorText(new ApiError(400, "jira_not_configured", ""))).toBe(
-      "Jira no está configurado",
+      "Jira is not configured",
     );
   });
 });
@@ -176,10 +177,10 @@ describe("pasted images", () => {
   test("a paste says what went wrong, and nothing when every image was typed", () => {
     expect(pasteProblem({ kept: ["a"], typed: 1, failed: [], refused: null })).toBeNull();
     expect(
-      pasteProblem({ kept: ["a"], typed: 0, failed: [], refused: "la terminal no está en marcha" }),
-    ).toMatch(/^No se ha pegado la imagen: la terminal no está en marcha\. Está en el historial/);
+      pasteProblem({ kept: ["a"], typed: 0, failed: [], refused: "the terminal is not running" }),
+    ).toMatch(/^Could not paste the image: the terminal is not running\. It is in the history/);
     expect(pasteProblem({ kept: ["a", "b"], typed: 0, failed: [], refused: "x" })).toMatch(
-      /^No se ha pegado ninguna de las 2 imágenes: x\. Están en el historial/,
+      /^Could not paste any of the 2 images: x\. They are in the history/,
     );
     expect(
       pasteProblem({
@@ -188,12 +189,12 @@ describe("pasted images", () => {
         failed: [],
         refused: null,
       }),
-    ).toBe("Se han pegado 5 de 7 imágenes: como mucho 5 a la vez; el resto está en el historial.");
+    ).toBe("Pasted 5 of 7 images: at most 5 at a time; the rest are in the history.");
     expect(
-      pasteProblem({ kept: ["a"], typed: 1, failed: ["la imagen pasa de 10 MB"], refused: null }),
-    ).toBe("No se ha guardado una imagen: la imagen pasa de 10 MB.");
+      pasteProblem({ kept: ["a"], typed: 1, failed: ["the image is over 10 MB"], refused: null }),
+    ).toBe("Could not save an image: the image is over 10 MB.");
     expect(pasteProblem({ kept: [], typed: 0, failed: ["x", "y"], refused: null })).toBe(
-      "No se han guardado 2 imágenes: x.",
+      "Could not save 2 images: x.",
     );
   });
 
@@ -225,12 +226,10 @@ describe("pasted images", () => {
   });
 
   test("the server's refusals read as words", () => {
-    expect(bringErrorText(new ApiError(403, "capture_denied", ""))).toContain(
-      "Grabación de pantalla",
-    );
-    expect(bringErrorText(new ApiError(400, "bad_image", ""))).toContain("no es una imagen");
-    expect(bringErrorText(new ApiError(413, "too_large", ""))).toBe("la imagen pasa de 10 MB");
-    expect(bringErrorText(new ApiError(410, "image_gone", ""))).toContain("ya no está");
+    expect(bringErrorText(new ApiError(403, "capture_denied", ""))).toContain("Screen Recording");
+    expect(bringErrorText(new ApiError(400, "bad_image", ""))).toContain("not a valid");
+    expect(bringErrorText(new ApiError(413, "too_large", ""))).toBe("the image is over 10 MB");
+    expect(bringErrorText(new ApiError(410, "image_gone", ""))).toContain("no longer in");
   });
 
   test("the mode is content unless this browser chose task, also under the old name", () => {

@@ -52,13 +52,13 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
       setBase({ body: saved.body, mtime: saved.mtime });
       client.setQueryData(["memory", "doc", doc.id], { doc: saved });
       await invalidate();
-      setStatus({ kind: "saved", text: "Guardado." });
+      setStatus({ kind: "saved", text: "Saved." });
     } catch (err) {
       setStatus(
         err instanceof ApiError && err.code === "stale"
           ? {
               kind: "stale",
-              text: "El fichero ha cambiado en disco desde que lo abriste. Copia tu texto y recarga para ver la versión nueva.",
+              text: "The file has changed on disk since you opened it. Copy your text and reload to see the new version.",
             }
           : { kind: "error", text: errorText(err) },
       );
@@ -95,7 +95,7 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <textarea
-        aria-label="Contenido"
+        aria-label="Content"
         className="min-h-[50vh] flex-1 resize-none rounded-md border border-line bg-panel p-3 font-mono text-[13px] leading-relaxed text-ink"
         value={text}
         spellCheck={false}
@@ -114,19 +114,19 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
       )}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>
-          {pending ? "Guardando…" : "Guardar"}
+          {pending ? "Saving…" : "Save"}
         </button>
         {status?.kind === "stale" && (
           <button type="button" className="btn" onClick={reload}>
-            Recargar
+            Reload
           </button>
         )}
-        {dirty && <span className="self-center text-[12px] text-ink-2">Cambios sin guardar</span>}
+        {dirty && <span className="self-center text-[12px] text-ink-2">Unsaved changes</span>}
         <span className="ml-auto flex gap-2">
           {confirmDelete ? (
             <>
               <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
-                Cancelar
+                Cancel
               </button>
               <button
                 type="button"
@@ -134,12 +134,12 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
                 disabled={pending}
                 onClick={remove}
               >
-                Borrar definitivamente
+                Delete permanently
               </button>
             </>
           ) : (
             <button type="button" className="btn" onClick={() => setConfirmDelete(true)}>
-              Borrar
+              Delete
             </button>
           )}
         </span>

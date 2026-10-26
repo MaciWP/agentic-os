@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { ZodError } from "zod";
-import type { SharedMesa, WorkspaceCommand, WorkspaceIntent } from "../../../shared/workspace.ts";
+import type { SharedDeck, WorkspaceCommand, WorkspaceIntent } from "../../../shared/workspace.ts";
 import { openDb } from "../../db.ts";
 import { applyIntent, WorkspaceConflict, WorkspaceStore } from "./store.ts";
 
-test("an import starts the shared Mesas once; a retried id replays it, a reused one conflicts", () => {
+test("an import starts the shared Decks once; a retried id replays it, a reused one conflicts", () => {
   const db = openDb(":memory:");
   let events = 0;
   const a = new WorkspaceStore(db, () => {
@@ -15,7 +15,7 @@ test("an import starts the shared Mesas once; a retried id replays it, a reused 
   const seed = {
     requestId: crypto.randomUUID(),
     expectedRevision: 0,
-    action: { kind: "import" as const, mesas: [{ id: "one", name: "Mesa 1", ids: ["t1"] }] },
+    action: { kind: "import" as const, decks: [{ id: "one", name: "Deck 1", ids: ["t1"] }] },
   };
   const first = a.apply(seed);
   expect(b.read()).toEqual(first);
@@ -28,14 +28,14 @@ test("an import starts the shared Mesas once; a retried id replays it, a reused 
   expect(() =>
     a.apply({
       ...seed,
-      action: { kind: "import", mesas: [{ id: "x", name: "changed", ids: [] }] },
+      action: { kind: "import", decks: [{ id: "x", name: "changed", ids: [] }] },
     }),
   ).toThrow("request_conflict");
   expect(a.read()).toEqual(first);
   db.close();
 });
 
-// A client changes membership one tile at a time; it can never set a Mesa's members wholesale,
+// A client changes membership one tile at a time; it can never set a Deck's members wholesale,
 // which would drop a tile another device just added.
 test("a command that sets members is refused by the contract", () => {
   const db = openDb(":memory:");
@@ -43,7 +43,7 @@ test("a command that sets members is refused by the contract", () => {
   store.apply({
     requestId: crypto.randomUUID(),
     expectedRevision: 0,
-    action: { kind: "import", mesas: [{ id: "one", name: "Mesa 1", ids: ["t1"] }] },
+    action: { kind: "import", decks: [{ id: "one", name: "Deck 1", ids: ["t1"] }] },
   });
   const edit = {
     requestId: crypto.randomUUID(),
@@ -51,175 +51,185 @@ test("a command that sets members is refused by the contract", () => {
     action: { kind: "edit", edits: [{ kind: "members", id: "one", ids: [] }] },
   };
   expect(() => store.apply(edit as unknown as WorkspaceCommand)).toThrow(ZodError);
-  expect(store.read().mesas[0]?.ids).toEqual(["t1"]);
+  expect(store.read().decks[0]?.ids).toEqual(["t1"]);
   db.close();
 });
 
 describe("intents", () => {
-  const seeded = (mesas: SharedMesa[]) => {
+  const seeded = (decks: SharedDeck[]) => {
     const db = openDb(":memory:");
     const store = new WorkspaceStore(db);
     store.apply({
       requestId: crypto.randomUUID(),
       expectedRevision: 0,
-      action: { kind: "import", mesas },
+      action: { kind: "import", decks },
     });
     return { db, store };
   };
   const send = (store: WorkspaceStore, intent: WorkspaceIntent, requestId = crypto.randomUUID()) =>
     store.apply({ requestId, action: { kind: "intent", intent } });
-  const start: SharedMesa[] = [
+  const start: SharedDeck[] = [
     { id: "a", name: "A", ids: ["t1"] },
     { id: "b", name: "B", ids: ["t2"] },
   ];
   const membersAfter = (intents: WorkspaceIntent[]) => {
     const { db, store } = seeded(start);
     for (const intent of intents) send(store, intent);
-    const mesas = store.read().mesas.map((m) => ({ ...m, ids: [...m.ids].sort() }));
+    const decks = store.read().decks.map((m) => ({ ...m, ids: [...m.ids].sort() }));
     db.close();
-    return mesas;
+    return decks;
   };
 
-  // AC2: two clients act from the same state on different terminals or Mesas; the server keeps
+  // AC2: two clients act from the same state on different terminals or Decks; the server keeps
   // both, whatever reaches it first, and never refuses one for the other's revision.
   test.each<[string, WorkspaceIntent, WorkspaceIntent]>([
     [
-      "two adds to one Mesa",
-      { kind: "add", mesa: "a", tile: "t3" },
-      { kind: "add", mesa: "a", tile: "t4" },
+      "two adds to one Deck",
+      { kind: "add", deck: "a", tile: "t3" },
+      { kind: "add", deck: "a", tile: "t4" },
     ],
     [
       "add beside a rename",
-      { kind: "add", mesa: "a", tile: "t3" },
-      { kind: "rename", mesa: "a", name: "Bugs" },
+      { kind: "add", deck: "a", tile: "t3" },
+      { kind: "rename", deck: "a", name: "Bugs" },
     ],
     [
-      "add beside closing another Mesa",
-      { kind: "add", mesa: "a", tile: "t3" },
-      { kind: "close", mesa: "b" },
+      "add beside closing another Deck",
+      { kind: "add", deck: "a", tile: "t3" },
+      { kind: "close", deck: "b" },
     ],
     [
       "move beside a remove",
-      { kind: "move", mesa: "b", tile: "t1" },
-      { kind: "remove", mesa: "b", tile: "t2" },
+      { kind: "move", deck: "b", tile: "t1" },
+      { kind: "remove", deck: "b", tile: "t2" },
     ],
     [
-      "a new Mesa beside an add",
-      { kind: "create", mesa: "c", name: "C", tile: "t2" },
-      { kind: "add", mesa: "a", tile: "t3" },
+      "a new Deck beside an add",
+      { kind: "create", deck: "c", name: "C", tile: "t2" },
+      { kind: "add", deck: "a", tile: "t3" },
     ],
-  ])("%s: either order, same Mesas", (_, one, two) => {
+  ])("%s: either order, same Decks", (_, one, two) => {
     expect(membersAfter([one, two])).toEqual(membersAfter([two, one]));
   });
 
   // AC3 (P1): the first to arrive wins; the second is refused, with the state it met.
-  test("a terminal added to two Mesas stays in the first; the second learns where it is", () => {
+  test("a terminal added to two Decks stays in the first; the second learns where it is", () => {
     const { db, store } = seeded(start);
-    send(store, { kind: "add", mesa: "a", tile: "t9" });
+    send(store, { kind: "add", deck: "a", tile: "t9" });
     let refused: unknown;
     try {
-      send(store, { kind: "add", mesa: "b", tile: "t9" });
+      send(store, { kind: "add", deck: "b", tile: "t9" });
     } catch (err) {
       refused = err;
     }
     expect(refused).toBeInstanceOf(WorkspaceConflict);
     expect((refused as WorkspaceConflict).message).toBe("terminal_elsewhere");
-    expect((refused as WorkspaceConflict).current?.mesas.find((m) => m.id === "a")?.ids).toContain(
+    expect((refused as WorkspaceConflict).current?.decks.find((m) => m.id === "a")?.ids).toContain(
       "t9",
     );
     // Moving it is what takes it over.
-    send(store, { kind: "move", mesa: "b", tile: "t9" });
-    expect(store.read().mesas.map((m) => m.ids)).toEqual([["t1"], ["t2", "t9"]]);
+    send(store, { kind: "move", deck: "b", tile: "t9" });
+    expect(store.read().decks.map((m) => m.ids)).toEqual([["t1"], ["t2", "t9"]]);
     db.close();
   });
 
   test("two adds for the last free place: the second is refused as full", () => {
     const { db, store } = seeded([{ id: "a", name: "A", ids: ["1", "2", "3", "4", "5"] }]);
-    send(store, { kind: "add", mesa: "a", tile: "6" });
-    expect(() => send(store, { kind: "add", mesa: "a", tile: "7" })).toThrow("mesa_full");
-    expect(store.read().mesas[0]?.ids).toHaveLength(6);
+    send(store, { kind: "add", deck: "a", tile: "6" });
+    expect(() => send(store, { kind: "add", deck: "a", tile: "7" })).toThrow("deck_full");
+    expect(store.read().decks[0]?.ids).toHaveLength(6);
     db.close();
   });
 
   test("a repeated intent changes nothing and keeps the revision; a retried id answers the same", () => {
     const { db, store } = seeded(start);
     const id = crypto.randomUUID();
-    const first = send(store, { kind: "add", mesa: "a", tile: "t3" }, id);
-    expect(send(store, { kind: "add", mesa: "a", tile: "t3" }, id)).toEqual(first);
-    expect(send(store, { kind: "add", mesa: "a", tile: "t3" }).revision).toBe(first.revision);
-    expect(send(store, { kind: "remove", mesa: "b", tile: "nope" }).revision).toBe(first.revision);
-    expect(send(store, { kind: "close", mesa: "gone" }).revision).toBe(first.revision);
+    const first = send(store, { kind: "add", deck: "a", tile: "t3" }, id);
+    expect(send(store, { kind: "add", deck: "a", tile: "t3" }, id)).toEqual(first);
+    expect(send(store, { kind: "add", deck: "a", tile: "t3" }).revision).toBe(first.revision);
+    expect(send(store, { kind: "remove", deck: "b", tile: "nope" }).revision).toBe(first.revision);
+    expect(send(store, { kind: "close", deck: "gone" }).revision).toBe(first.revision);
     db.close();
   });
 
-  test("panels sit in several Mesas; a terminal in one", () => {
-    const state = { mesas: start, blocks: [] };
-    const one = applyIntent(state, { kind: "add", mesa: "b", tile: "git:repo%3Aapp" });
-    const both = applyIntent(one, { kind: "add", mesa: "a", tile: "git:repo%3Aapp" });
-    expect(both.mesas.map((m) => m.ids.includes("git:repo%3Aapp"))).toEqual([true, true]);
-    expect(applyIntent(both, { kind: "add", mesa: "a", tile: "code:x" }).mesas[0]?.ids).toContain(
+  test("panels sit in several Decks; a terminal in one", () => {
+    const state = { decks: start, blocks: [] };
+    const one = applyIntent(state, { kind: "add", deck: "b", tile: "git:repo%3Aapp" });
+    const both = applyIntent(one, { kind: "add", deck: "a", tile: "git:repo%3Aapp" });
+    expect(both.decks.map((m) => m.ids.includes("git:repo%3Aapp"))).toEqual([true, true]);
+    expect(applyIntent(both, { kind: "add", deck: "a", tile: "code:x" }).decks[0]?.ids).toContain(
       "code:x",
     );
-    expect(() => applyIntent(state, { kind: "add", mesa: "b", tile: "t1" })).toThrow(
+    expect(() => applyIntent(state, { kind: "add", deck: "b", tile: "t1" })).toThrow(
       "terminal_elsewhere",
     );
   });
 
-  test("closing the last Mesa leaves an empty «Mesa 1»; a missing Mesa refuses add, move, rename", () => {
+  test("closing the last Deck leaves an empty 'Deck 1'; a missing Deck refuses add, move, rename", () => {
     expect(
       applyIntent(
-        { mesas: [{ id: "x", name: "X", ids: ["t"] }], blocks: [] },
-        { kind: "close", mesa: "x" },
-      ).mesas,
-    ).toEqual([{ id: "mesa-1", name: "Mesa 1", ids: [] }]);
+        { decks: [{ id: "x", name: "X", ids: ["t"] }], blocks: [] },
+        { kind: "close", deck: "x" },
+      ).decks,
+    ).toEqual([{ id: "deck-1", name: "Deck 1", ids: [] }]);
     for (const intent of [
-      { kind: "add", mesa: "z", tile: "t" },
-      { kind: "move", mesa: "z", tile: "t" },
-      { kind: "rename", mesa: "z", name: "Z" },
+      { kind: "add", deck: "z", tile: "t" },
+      { kind: "move", deck: "z", tile: "t" },
+      { kind: "rename", deck: "z", name: "Z" },
     ] as WorkspaceIntent[])
-      expect(() => applyIntent({ mesas: start, blocks: [] }, intent)).toThrow("mesa_missing");
+      expect(() => applyIntent({ decks: start, blocks: [] }, intent)).toThrow("deck_missing");
   });
 
-  test("an intent before the first import is refused; old stored Mesas still load", () => {
+  test("an intent before the first import is refused; old stored Decks still load", () => {
     const db = openDb(":memory:");
     const store = new WorkspaceStore(db);
-    expect(() => send(store, { kind: "add", mesa: "a", tile: "t" })).toThrow("workspace_empty");
+    expect(() => send(store, { kind: "add", deck: "a", tile: "t" })).toThrow("workspace_empty");
     // A body written by the edit-only server, read by this one.
     db.run("INSERT INTO workspace_state VALUES (1,4,?)", [JSON.stringify(start)]);
-    expect(store.read()).toEqual({ revision: 4, mesas: start, blocks: [] });
-    expect(send(store, { kind: "add", mesa: "b", tile: "t3" }).revision).toBe(5);
+    expect(store.read()).toEqual({ revision: 4, decks: start, blocks: [] });
+    expect(send(store, { kind: "add", deck: "b", tile: "t3" }).revision).toBe(5);
     db.close();
   });
 
-  test("blocks: create with Mesas, assign, rename, move, remove; Mesas stay", () => {
+  test("a body saved while Decks were called Mesas still loads", () => {
+    const db = openDb(":memory:");
+    const store = new WorkspaceStore(db);
+    db.run("INSERT INTO workspace_state VALUES (1,2,?)", [
+      JSON.stringify({ mesas: start, blocks: [] }),
+    ]);
+    expect(store.read()).toEqual({ revision: 2, decks: start, blocks: [] });
+    db.close();
+  });
+
+  test("blocks: create with Decks, assign, rename, move, remove; Decks stay", () => {
     const { db, store } = seeded(start);
     const made = send(store, {
       kind: "block-create",
       block: "w",
       name: "Trabajo",
       color: "blue",
-      mesas: ["a"],
+      decks: ["a"],
     });
     expect(made.blocks).toEqual([{ id: "w", name: "Trabajo", color: "blue" }]);
-    expect(made.mesas[0]?.block).toBe("w");
+    expect(made.decks[0]?.block).toBe("w");
     send(store, { kind: "block-create", block: "p", name: "Personal", color: "rose" });
-    send(store, { kind: "assign", mesa: "b", block: "p" });
+    send(store, { kind: "assign", deck: "b", block: "p" });
     send(store, { kind: "block-update", block: "p", name: "Casa" });
     send(store, { kind: "block-move", block: "p", index: 0 });
     expect(store.read().blocks.map((b) => b.name)).toEqual(["Casa", "Trabajo"]);
-    expect(() => send(store, { kind: "assign", mesa: "b", block: "nope" })).toThrow(
+    expect(() => send(store, { kind: "assign", deck: "b", block: "nope" })).toThrow(
       "block_missing",
     );
     const after = send(store, { kind: "block-remove", block: "w" });
     expect(after.blocks.map((b) => b.id)).toEqual(["p"]);
-    expect(after.mesas).toEqual([
+    expect(after.decks).toEqual([
       { id: "a", name: "A", ids: ["t1"] },
       { id: "b", name: "B", ids: ["t2"], block: "p" },
     ]);
     // Repeating an intent changes nothing.
-    const again = send(store, { kind: "assign", mesa: "b", block: "p" });
+    const again = send(store, { kind: "assign", deck: "b", block: "p" });
     expect(again.revision).toBe(after.revision);
-    expect(send(store, { kind: "assign", mesa: "b", block: null }).mesas[1]).toEqual({
+    expect(send(store, { kind: "assign", deck: "b", block: null }).decks[1]).toEqual({
       id: "b",
       name: "B",
       ids: ["t2"],
@@ -227,12 +237,12 @@ describe("intents", () => {
     db.close();
   });
 
-  test("a new Mesa lands in the block it was made from; a removed block only loses the grouping", () => {
-    const state = { mesas: start, blocks: [{ id: "w", name: "W", color: "green" as const }] };
-    const into = applyIntent(state, { kind: "create", mesa: "c", name: "C", block: "w" });
-    expect(into.mesas[2]).toEqual({ id: "c", name: "C", ids: [], block: "w" });
-    const gone = applyIntent(state, { kind: "create", mesa: "c", name: "C", block: "x" });
-    expect(gone.mesas[2]).toEqual({ id: "c", name: "C", ids: [] });
+  test("a new Deck lands in the block it was made from; a removed block only loses the grouping", () => {
+    const state = { decks: start, blocks: [{ id: "w", name: "W", color: "green" as const }] };
+    const into = applyIntent(state, { kind: "create", deck: "c", name: "C", block: "w" });
+    expect(into.decks[2]).toEqual({ id: "c", name: "C", ids: [], block: "w" });
+    const gone = applyIntent(state, { kind: "create", deck: "c", name: "C", block: "x" });
+    expect(gone.decks[2]).toEqual({ id: "c", name: "C", ids: [] });
   });
 
   test("the body keeps blocks; an import without them starts with none", () => {
@@ -241,13 +251,13 @@ describe("intents", () => {
     const first = store.apply({
       requestId: crypto.randomUUID(),
       expectedRevision: 0,
-      action: { kind: "import", mesas: start },
+      action: { kind: "import", decks: start },
     });
     expect(first.blocks).toEqual([]);
-    send(store, { kind: "block-create", block: "w", name: "W", color: "amber", mesas: ["b"] });
+    send(store, { kind: "block-create", block: "w", name: "W", color: "amber", decks: ["b"] });
     const body = db.query<{ body: string }, []>("SELECT body FROM workspace_state").get()?.body;
     expect(JSON.parse(body ?? "null")).toEqual({
-      mesas: [start[0], { ...start[1], block: "w" }],
+      decks: [start[0], { ...start[1], block: "w" }],
       blocks: [{ id: "w", name: "W", color: "amber" }],
     });
     // An import naming a block it does not carry is refused, never stored half.
@@ -256,7 +266,7 @@ describe("intents", () => {
       new WorkspaceStore(other).apply({
         requestId: crypto.randomUUID(),
         expectedRevision: 0,
-        action: { kind: "import", mesas: [{ id: "a", name: "A", ids: [], block: "ghost" }] },
+        action: { kind: "import", decks: [{ id: "a", name: "A", ids: [], block: "ghost" }] },
       }),
     ).toThrow("block_missing");
     db.close();

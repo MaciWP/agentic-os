@@ -1,15 +1,15 @@
 import { type RefObject, useRef } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { isMacClient } from "../../keys.ts";
-import { activeMesa, isEmoji, readMesas, renameMesa, type Workspace } from "./mesas.ts";
+import { activeDeck, isEmoji, readDecks, renameDeck, type Workspace } from "./decks.ts";
 import { sendIntent } from "./workspace-sync.tsx";
 
 const SUGGESTED = ["🐛", "🚀", "🔍", "🧪", "🛠️", "📝", "🔥", "💡", "📦", "⭐"];
 
 export type Editing = { id: string; name: string; icon: string | null; error: string | null };
 
-// The popover that renames a Mesa and sets its icon, opened from a tab or from "⋯".
-export function MesaRename({
+// The popover that renames a Deck and sets its icon, opened from a tab or from "⋯".
+export function DeckRename({
   editing,
   onEditing,
   anchor,
@@ -18,7 +18,7 @@ export function MesaRename({
   editing: Editing | null;
   onEditing: (editing: Editing | null) => void;
   anchor: RefObject<HTMLElement | null>;
-  // The name the Mesa takes when the field is left empty.
+  // The name the Deck takes when the field is left empty.
   placeholder: string;
 }) {
   const nameField = useRef<HTMLInputElement>(null);
@@ -26,19 +26,19 @@ export function MesaRename({
     e.preventDefault();
     if (!editing) return;
     if (editing.icon && !isEmoji(editing.icon))
-      return onEditing({ ...editing, error: "El icono tiene que ser un solo emoji." });
-    // renameMesa returns the same workspace when it refuses the name.
-    const rename = (s: Workspace) => renameMesa(s, editing.id, editing.name, editing.icon);
-    const before = readMesas();
+      return onEditing({ ...editing, error: "The icon must be a single emoji." });
+    // renameDeck returns the same workspace when it refuses the name.
+    const rename = (s: Workspace) => renameDeck(s, editing.id, editing.name, editing.icon);
+    const before = readDecks();
     const after = rename(before);
     if (after === before && editing.name.trim() !== "")
       return onEditing({
         ...editing,
-        error: "Nombre no válido: hasta 40 caracteres, sin caracteres invisibles.",
+        error: "Invalid name: up to 40 characters, no invisible characters.",
       });
-    const name = activeMesa(after, editing.id).name;
-    if (name !== activeMesa(before, editing.id).name)
-      sendIntent({ kind: "rename", mesa: editing.id, name }, rename);
+    const name = activeDeck(after, editing.id).name;
+    if (name !== activeDeck(before, editing.id).name)
+      sendIntent({ kind: "rename", deck: editing.id, name }, rename);
     onEditing(null);
   };
 
@@ -59,18 +59,18 @@ export function MesaRename({
             className="flex flex-col gap-2 text-[12px]"
             onSubmit={save}
             onKeyDown={(e) => {
-              // Keys typed here never reach the Mesa's or the app's shortcuts.
+              // Keys typed here never reach the Deck's or the app's shortcuts.
               e.stopPropagation();
               if (e.key === "Escape") onEditing(null);
             }}
           >
             <fieldset className="flex flex-wrap items-center gap-1">
-              <legend className="mb-1 text-ink-2">Icono</legend>
+              <legend className="mb-1 text-ink-2">Icon</legend>
               {SUGGESTED.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
-                  aria-label={`Icono ${emoji}`}
+                  aria-label={`Icon ${emoji}`}
                   aria-pressed={editing.icon === emoji}
                   className={`grid size-7 place-items-center rounded text-[15px] hover:bg-[var(--hover)] ${editing.icon === emoji ? "bg-[var(--selected)] ring-1 ring-primary" : ""}`}
                   onClick={() => onEditing({ ...editing, icon: emoji, error: null })}
@@ -79,11 +79,11 @@ export function MesaRename({
                 </button>
               ))}
               <input
-                aria-label="Icono de la Mesa"
+                aria-label="Deck icon"
                 title={
                   isMacClient()
-                    ? "Cualquier emoji: ⌃⌘Espacio abre el selector del Mac"
-                    : "Cualquier emoji: Win+. abre el selector de Windows"
+                    ? "Any emoji: ⌃⌘Space opens the Mac picker"
+                    : "Any emoji: Win+. opens the Windows picker"
                 }
                 placeholder="🙂"
                 className="w-12 rounded border border-line px-1 py-1 text-center text-[15px]"
@@ -99,14 +99,14 @@ export function MesaRename({
                 disabled={!editing.icon}
                 onClick={() => onEditing({ ...editing, icon: null, error: null })}
               >
-                Sin icono
+                No icon
               </button>
             </fieldset>
             <label className="flex flex-col gap-1">
-              <span className="text-ink-2">Nombre</span>
+              <span className="text-ink-2">Name</span>
               <input
                 ref={nameField}
-                aria-label="Nombre de la Mesa"
+                aria-label="Deck name"
                 className="min-w-0 rounded border border-line px-2 py-1"
                 placeholder={placeholder}
                 value={editing.name}
@@ -115,7 +115,7 @@ export function MesaRename({
               />
             </label>
             <p className="text-[11px] text-ink-2">
-              Vacío: la Mesa toma el ticket o la tarea de sus terminales.
+              Empty: the deck takes the ticket or task of its terminals.
             </p>
             {editing.error && (
               <p role="alert" className="text-bad">
@@ -124,10 +124,10 @@ export function MesaRename({
             )}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-ghost" onClick={() => onEditing(null)}>
-                Cancelar
+                Cancel
               </button>
               <button type="submit" className="btn">
-                Guardar
+                Save
               </button>
             </div>
           </form>

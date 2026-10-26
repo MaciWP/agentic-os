@@ -15,7 +15,7 @@ import type { Cut } from "./report.ts";
 // Does Log Pose pick the right effort and advisor gauge? Once a week Sonnet reads every turn
 // of the span: the user's prompt, the start of the next one and what the turn took. It does
 // not see the level or gauge the mod set, so it does not just repeat that classification. It
-// says the level and gauge it would have set; Consumo compares them with the mod's choice and
+// says the level and gauge it would have set; Usage compares them with the mod's choice and
 // with the level the turn ran at (the user's floor can lift it).
 
 export const JUDGE_MODEL = "claude-sonnet-5-5";

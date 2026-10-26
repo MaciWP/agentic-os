@@ -16,7 +16,7 @@ import { type Doc, saveDoc, useInvalidateMemory, useMemoryDoc } from "./queries.
 export const isEmptyNote = (d: Doc) =>
   d.writable && d.body.replace(/^#[^\n]*\n?/, "").trim() === "";
 
-// A saved prompt in the Mesa's work bar, or out of it: rewrites its `bar:` field on disk. A
+// A saved prompt in the Deck's work bar, or out of it: rewrites its `bar:` field on disk. A
 // file changed since it was read is refused (409 stale), so nothing is lost.
 function BarToggle({ doc }: { doc: Doc }) {
   const invalidate = useInvalidateMemory();
@@ -29,7 +29,7 @@ function BarToggle({ doc }: { doc: Doc }) {
       className={`btn ${error ? "text-bad" : ""}`}
       aria-pressed={on}
       disabled={pending}
-      title={error ?? (on ? "Quitarlo de la barra de la Mesa" : "Ponerlo en la barra de la Mesa")}
+      title={error ?? (on ? "Remove it from the Deck’s bar" : "Put it on the Deck’s bar")}
       onClick={async () => {
         setPending(true);
         try {
@@ -43,7 +43,7 @@ function BarToggle({ doc }: { doc: Doc }) {
         }
       }}
     >
-      {on ? "En la barra ✓" : "En la barra"}
+      {on ? "On the bar ✓" : "On the bar"}
     </button>
   );
 }
@@ -72,8 +72,8 @@ export function Reader({
     return (
       <p className="grid h-full place-items-center text-[13px] text-ink-2">
         {hasDocs
-          ? "Elige una nota, o muévete con j y k."
-          : "Lo que apuntes aparece aquí, ya formateado."}
+          ? "Pick a note, or move with j and k."
+          : "What you write shows up here, already formatted."}
       </p>
     );
   if (!q.data) {
@@ -81,7 +81,7 @@ export function Reader({
     if (q.error instanceof ApiError && q.error.status === 404)
       return (
         <p role="alert" className="text-ink-2">
-          Ese documento ya no existe o no se puede abrir.
+          That document no longer exists or cannot be opened.
         </p>
       );
     return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -93,7 +93,7 @@ export function Reader({
       {/* A failed background refetch keeps the open note, so unsaved text survives. */}
       {q.isError && (
         <StaleNotice error={q.error} className="mb-4">
-          No se pudo comprobar si la nota ha cambiado
+          Could not check whether the note has changed
         </StaleNotice>
       )}
       <header className="flex flex-col gap-2 pb-6">
@@ -107,8 +107,8 @@ export function Reader({
           </p>
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {doc.writable && !editing && hasDraft(doc.id) && (
-              <span className="pill text-warn" title="Pulsa Editar para recuperarlos">
-                Cambios sin guardar
+              <span className="pill text-warn" title="Press Edit to recover them">
+                Unsaved changes
               </span>
             )}
             {doc.writable && doc.source === "prompts" && !editing && <BarToggle doc={doc} />}
@@ -118,16 +118,16 @@ export function Reader({
                 className="btn"
                 aria-pressed={editing}
                 onClick={() => setEditing(!editing)}
-                title="Atajo: e"
+                title="Shortcut: e"
               >
-                {editing ? "Leer" : "Editar"}
+                {editing ? "Read" : "Edit"}
               </button>
             ) : (
               <span
                 className="pill text-ink-2"
-                title="Es memoria de un harness: la app la muestra pero nunca la modifica"
+                title="This is harness memory: the app shows it but never changes it"
               >
-                Solo lectura
+                Read only
               </span>
             )}
           </span>
@@ -148,7 +148,7 @@ export function Reader({
                   key={k}
                   type="button"
                   onClick={() => onTicket(k)}
-                  title={`Ver las notas de ${k}`}
+                  title={`See the notes of ${k}`}
                   className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[12px] hover:bg-[var(--hover)]"
                 >
                   <TicketMark k={k} t={t} />

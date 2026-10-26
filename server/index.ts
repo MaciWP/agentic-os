@@ -60,7 +60,7 @@ try {
   // Every service and its background work comes from the one composition root (deps.ts).
   api = createApp(serverRoot(config, db, { quiesce: () => quiesce(), stop: () => stop() }));
   const root = process.env.AOS_DIST ?? join(import.meta.dir, "..", "dist");
-  const app = withSpa(api, root);
+  const app = withSpa(api, root, config.language);
   api.start();
   gate.serve(app);
   let stopping = false;

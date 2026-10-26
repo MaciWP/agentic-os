@@ -29,12 +29,12 @@ export function QuickOpen({
     <div className="absolute inset-x-2 top-2 z-20 mx-auto max-w-[36rem] overflow-hidden rounded-md border border-line bg-panel shadow-2">
       <input
         ref={input}
-        aria-label="Abrir fichero"
+        aria-label="Open file"
         role="combobox"
         aria-expanded
         aria-controls={`quick-open-${location}`}
         aria-activedescendant={shown[at] ? `quick-open-${location}-${at}` : undefined}
-        placeholder="Nombre del fichero…"
+        placeholder="File name…"
         className="h-9 w-full border-line border-b bg-transparent px-3 font-mono text-[12px] text-ink outline-none"
         value={query}
         onChange={(e) => {
@@ -57,10 +57,10 @@ export function QuickOpen({
       {files.isError ? (
         <InlineError className="px-3 py-2 text-[12px]">{errorText(files.error)}</InlineError>
       ) : files.isPending ? (
-        <p className="px-3 py-2 text-[12px] text-ink-2">Leyendo los ficheros…</p>
+        <p className="px-3 py-2 text-[12px] text-ink-2">Reading the files…</p>
       ) : !files.data.git ? (
         <p className="px-3 py-2 text-[12px] text-ink-2">
-          Aquí no hay ningún repo de git: navega por el árbol.
+          There is no git repo here: browse the tree.
         </p>
       ) : (
         <div id={`quick-open-${location}`} role="listbox" className="max-h-80 overflow-auto py-1">
@@ -85,9 +85,9 @@ export function QuickOpen({
               </div>
             );
           })}
-          {shown.length === 0 && <p className="px-3 py-1 text-[12px] text-ink-2">Nada</p>}
+          {shown.length === 0 && <p className="px-3 py-1 text-[12px] text-ink-2">Nothing</p>}
           {files.data.truncated && (
-            <p className="px-3 py-1 text-[12px] text-warn">Lista recortada a 50 000 ficheros.</p>
+            <p className="px-3 py-1 text-[12px] text-warn">List cut at 50,000 files.</p>
           )}
         </div>
       )}

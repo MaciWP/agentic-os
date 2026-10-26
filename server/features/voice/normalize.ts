@@ -1,7 +1,9 @@
+import type { Language } from "../../../shared/language.ts";
 import { numbersToDigits } from "./numbers.ts";
 
 // The model writes what it hears; this turns it into what was meant. The model takes no word
 // list, so the user's own fixes (`voice.replace`), digits and the Jira key's shape do that job.
+// Spelled-out numbers become digits in Spanish only: the models already write digits in English.
 
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Whole words only: a fix for "hook" leaves "hooks" alone. Letters with accents count as letters.
@@ -9,14 +11,18 @@ const word = (s: string) => `(?<![\\p{L}\\p{N}])${s}(?![\\p{L}\\p{N}])`;
 
 export function normalize(
   text: string,
-  { replace, jiraProject }: { replace: Record<string, string>; jiraProject?: string },
+  {
+    replace,
+    jiraProject,
+    language = "en",
+  }: { replace: Record<string, string>; jiraProject?: string; language?: Language },
 ): string {
   let out = text;
   // Longest first, so "bun run check" wins over a fix for "bun".
   const fixes = Object.entries(replace).sort(([a], [b]) => b.length - a.length);
   for (const [heard, meant] of fixes)
     out = out.replace(new RegExp(word(literal(heard.trim())), "giu"), () => meant);
-  out = numbersToDigits(out);
+  if (language === "es") out = numbersToDigits(out);
   // "ABC 1077", "abc1077" and "ABC - 1077" are all the key ABC-1077.
   if (jiraProject) {
     const key = jiraProject.toUpperCase();

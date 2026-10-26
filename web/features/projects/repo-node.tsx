@@ -23,13 +23,13 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
     <Node
       key={repo.location}
       id={repo.location}
-      name={branch ?? "principal"}
+      name={branch ?? "main"}
       label={mainLabel(repo)}
       title={repo.main?.path}
       canLaunch
       tree={tree}
-      // «principal» only tells it apart from its worktrees.
-      tag={branch && repo.worktrees.length > 0 && <Tag>principal</Tag>}
+      // "main" only tells it apart from its worktrees.
+      tag={branch && repo.worktrees.length > 0 && <Tag>main</Tag>}
     />
   );
   const worktrees = repo.worktrees.map((w) => {
@@ -59,7 +59,7 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
         }
         tag={<Tag>worktree</Tag>}
         // A detached worktree has no branch to name it by, so it takes no launch.
-        detail={!w.location && <span className="text-[11px] text-ink-2">sin rama</span>}
+        detail={!w.location && <span className="text-[11px] text-ink-2">no branch</span>}
       />
     );
   });

@@ -50,11 +50,11 @@ export function prettyJson(path: string, text: string): string | null {
 type Mode = "view" | "code";
 
 const SAVE_LABEL: Record<SaveStatus, string> = {
-  saved: "Guardado",
-  dirty: "Sin guardar",
-  saving: "Guardando…",
-  conflict: "Cambiado en disco",
-  failed: "No se ha guardado",
+  saved: "Saved",
+  dirty: "Unsaved",
+  saving: "Saving…",
+  conflict: "Changed on disk",
+  failed: "Not saved",
 };
 
 // A file opened at a line (a diff, a definition) opens on its code, where the line is marked.
@@ -174,13 +174,13 @@ export function FileView({
             <span>
               {[
                 image
-                  ? (dims ?? "Imagen")
+                  ? (dims ?? "Image")
                   : data.kind === "text" && ((editing ? named : painted?.name) ?? "…"),
                 data.kind === "text" &&
                   !editing &&
                   painted?.lang &&
                   !painted.tokens &&
-                  "sin color (fichero grande)",
+                  "no colour (large file)",
                 size(data.size),
               ]
                 .filter(Boolean)
@@ -195,7 +195,7 @@ export function FileView({
               }
               title={saving?.status === "failed" ? errorText(saving.error) : undefined}
             >
-              {!data.editable ? "Solo lectura" : SAVE_LABEL[saving?.status ?? "saved"]}
+              {!data.editable ? "Read only" : SAVE_LABEL[saving?.status ?? "saved"]}
             </span>
           )}
           {pretty && mode === "code" && (!editing || (data?.kind === "text" && data.editable)) && (
@@ -207,20 +207,20 @@ export function FileView({
               className="nav-item h-6 px-2 text-[12px]"
               title={
                 editing
-                  ? "Sangrar el JSON en el fichero (⌘Z lo deshace)"
-                  : "Ver el JSON sangrado; el fichero no cambia"
+                  ? "Indent the JSON in the file (⌘Z undoes it)"
+                  : "View the JSON indented; the file does not change"
               }
               onClick={() => (editing ? setFormatAsk((n) => n + 1) : setFormatted((f) => !f))}
             >
-              Formatear
+              Format
             </button>
           )}
           {switchable && (
-            <fieldset aria-label="Cómo se ve el fichero" className="flex gap-0.5">
+            <fieldset aria-label="How the file is shown" className="flex gap-0.5">
               {(
                 [
-                  ["view", "Vista"],
-                  ["code", "Código"],
+                  ["view", "View"],
+                  ["code", "Code"],
                 ] as const
               ).map(([m, label]) => (
                 <button
@@ -250,7 +250,7 @@ export function FileView({
               role="status"
               className="m-2 rounded-md border border-line px-3 py-2 text-[12px] text-warn"
             >
-              Este fichero ya no existe: lo que ves es la última versión leída.
+              This file no longer exists: what you see is the last version read.
             </p>
           ) : (
             file.isError && (
@@ -278,12 +278,12 @@ export function FileView({
           ) : data.kind !== "text" ? (
             <p className="px-4 py-3 text-[12px] text-ink-2">
               {data.kind === "binary"
-                ? `Fichero binario de ${size(data.size)}: no se muestra.`
-                : `Fichero de ${size(data.size)}: pasa del límite de 1 MB del visor.`}
+                ? `Binary file of ${size(data.size)}: not shown.`
+                : `File of ${size(data.size)}: over the viewer’s 1 MB limit.`}
             </p>
           ) : mode === "view" && MARKDOWN.test(path) ? (
             <section
-              aria-label={`Vista de ${path}`}
+              aria-label={`View of ${path}`}
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus so the keyboard can scroll it
               tabIndex={0}
               className="min-h-0 flex-1 overflow-auto px-6 py-5 focus-visible:-outline-offset-2"
@@ -295,7 +295,7 @@ export function FileView({
               <CodeEditor
                 location={location}
                 path={path}
-                label={`Código de ${path}`}
+                label={`Code of ${path}`}
                 file={data}
                 line={line}
                 formatAsk={formatAsk}
@@ -308,7 +308,7 @@ export function FileView({
             </Suspense>
           ) : (
             <CodeViewer
-              label={`Código de ${path}`}
+              label={`Code of ${path}`}
               text={shown}
               tokens={painted?.tokens ?? null}
               line={formatted ? null : line}

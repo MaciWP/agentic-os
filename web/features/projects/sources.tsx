@@ -17,7 +17,7 @@ import { TypeIcon } from "../tickets/icons.tsx";
 import { useTeamTickets, useTickets } from "../tickets/queries.ts";
 import { TicketEnv } from "./ticket-env.tsx";
 
-// Tickets and PRs in the rail's tabs, as thin rows dragged onto a Mesa tile; «Copiar contexto»
+// Tickets and PRs in the rail's tabs, as thin rows dragged onto a Deck tile; "Copy context"
 // takes one anywhere else. Every read that fails says so in place.
 
 // An explicit list: Release Ready is also in Jira's "indeterminate" category.
@@ -45,13 +45,13 @@ export function useSourceTickets() {
 const MODES: { id: BringMode; title: string; hint: string }[] = [
   {
     id: "content",
-    title: "Solo contenido",
-    hint: "Un agente recibe el ticket o la PR entera con sus comentarios, sin ninguna orden; la instrucción la escribes tú",
+    title: "Content only",
+    hint: "An agent gets the whole ticket or PR with its comments, with no instruction; you write the instruction",
   },
   {
     id: "task",
-    title: "Con tarea",
-    hint: "Un agente recibe el contenido y la tarea: Trabajar en los tuyos, Revisar los de compañeros y las PR",
+    title: "With task",
+    hint: "An agent gets the content and the task: Work on your own, Review teammates’ and PRs",
   },
 ];
 
@@ -59,10 +59,10 @@ const MODES: { id: BringMode; title: string; hint: string }[] = [
 function BringModeSwitch({ mode, onMode }: { mode: BringMode; onMode: (m: BringMode) => void }) {
   return (
     <fieldset
-      aria-label="Qué lleva una fila a un agente"
+      aria-label="What a row brings to an agent"
       className="flex min-w-0 flex-wrap items-center gap-0.5 px-4 pb-1 text-[11px]"
     >
-      <span className="mr-1 text-ink-2">Al arrastrar:</span>
+      <span className="mr-1 text-ink-2">On drag:</span>
       {MODES.map((m) => (
         <button
           key={m.id}
@@ -97,7 +97,7 @@ function SourceRow({
       draggable
       onPointerDown={() => window.getSelection()?.removeAllRanges()}
       onDragStart={startBring(item)}
-      title={`Arrastra ${bringLabel(item)} a una terminal de la mesa`}
+      title={`Drag ${bringLabel(item)} to a terminal in the deck`}
       className="group/src flex min-h-7 min-w-0 cursor-grab flex-wrap items-center gap-x-1 rounded px-1 hover:bg-[var(--hover)] active:cursor-grabbing"
     >
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px]">{children}</span>
@@ -106,8 +106,8 @@ function SourceRow({
         <button
           type="button"
           className="btn-ghost px-1"
-          aria-label={`Copiar contexto de ${bringLabel(copy)}`}
-          title="Copiar contexto: el texto entero, para pegarlo donde quieras"
+          aria-label={`Copy context of ${bringLabel(copy)}`}
+          title="Copy context: the whole text, to paste anywhere"
           onClick={() => palette?.copy(copy)}
         >
           <Icon name="copy" size={13} />
@@ -124,23 +124,23 @@ const TicketLine = ({ t, mine }: { t: TicketRow; mine: boolean }) => (
     search={mine ? {} : { w: "all" }}
     draggable={false}
     className="flex min-w-0 flex-1 items-center gap-1.5 text-ink hover:underline"
-    title={`${t.key}: ${t.summary}\n${t.status.name} · ${t.assignee?.displayName ?? "Sin asignar"}`}
+    title={`${t.key}: ${t.summary}\n${t.status.name} · ${t.assignee?.displayName ?? "Unassigned"}`}
   >
     <TypeIcon type={t.issuetype} />
     <span className="shrink-0 font-mono text-ink-2">{t.key}</span>
     <span className="min-w-0 truncate">{t.summary}</span>
-    {!mine && <span className="pill shrink-0 bg-primary/10 text-primary">Revisar</span>}
+    {!mine && <span className="pill shrink-0 bg-primary/10 text-primary">Review</span>}
   </Link>
 );
 
-// My tickets and teammates' to review, by status: the rail's «Tickets» tab.
+// My tickets and teammates' to review, by status: the rail's "Tickets" tab.
 export function TicketsList() {
   const { q, team, mine, tickets } = useSourceTickets();
   const [mode, setMode] = useBringMode();
   if (q.isPending)
     return (
       <p role="status" className="px-4 py-2 text-[12px] text-ink-2">
-        Cargando tickets…
+        Loading tickets…
       </p>
     );
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -150,20 +150,20 @@ export function TicketsList() {
       <BringModeSwitch mode={mode} onMode={setMode} />
       {team.isPending ? (
         <p role="status" className="px-4 py-1 text-[12px] text-ink-2">
-          Cargando tickets del equipo…
+          Loading team tickets…
         </p>
       ) : team.isError ? (
         <InlineError as="div" className="px-4 py-1 text-[12px]">
-          Sin tickets del equipo: {errorText(team.error)}{" "}
+          No team tickets: {errorText(team.error)}{" "}
           <button type="button" className="btn-ghost" onClick={() => team.refresh()}>
-            Reintentar
+            Retry
           </button>
         </InlineError>
       ) : (
         !isOff(team.data) &&
         tickets.length === 0 && (
           <p className="px-4 py-2 text-[12px] text-ink-2">
-            No hay tickets propios abiertos ni de compañeros en proceso o revisión.
+            No open tickets of yours or teammates’ in progress or review.
           </p>
         )
       )}
@@ -197,7 +197,7 @@ export function usePrRows(repos: string[]) {
   return { q, prs, errors: read?.errors ?? [] };
 }
 
-// The rail's «PRs» tab: the open PRs of these repos.
+// The rail's "PRs" tab: the open PRs of these repos.
 export function PrsList({ repos }: { repos: string[] }) {
   const { q, prs, errors } = usePrRows(repos);
   const [mode] = useBringMode();
@@ -206,7 +206,7 @@ export function PrsList({ repos }: { repos: string[] }) {
     <>
       {q.isPending ? (
         <p role="status" className="px-4 py-2 text-[12px] text-ink-2">
-          Cargando PR…
+          Loading PRs…
         </p>
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -218,7 +218,7 @@ export function PrsList({ repos }: { repos: string[] }) {
             </InlineError>
           ))}
           {prs.length === 0 && errors.length === 0 && (
-            <p className="px-4 py-2 text-[12px] text-ink-2">No hay PR abiertas en tus repos.</p>
+            <p className="px-4 py-2 text-[12px] text-ink-2">No open PRs in your repos.</p>
           )}
           <ul className="px-2 pb-2">
             {prs.map((pr) => (
@@ -242,9 +242,9 @@ export function PrsList({ repos }: { repos: string[] }) {
                   </span>
                   <span className="min-w-0 truncate">{pr.title}</span>
                   {pr.kind === "review" && (
-                    <span className="pill shrink-0 bg-primary/10 text-primary">Revisar</span>
+                    <span className="pill shrink-0 bg-primary/10 text-primary">Review</span>
                   )}
-                  {pr.draft && <span className="pill shrink-0">Borrador</span>}
+                  {pr.draft && <span className="pill shrink-0">Draft</span>}
                 </a>
               </SourceRow>
             ))}

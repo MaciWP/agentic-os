@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createApp } from "./app.ts";
 import { ConfigSchema, checkBins, configSchema, onGithub } from "./config.ts";
 import { openDb } from "./db.ts";
@@ -101,7 +103,8 @@ describe("platform", () => {
   test("macOS fills the binaries in; other platforms must set them", () => {
     const mac = configSchema("darwin").parse({});
     expect(mac.terminals.shell).toBe("/bin/zsh");
-    expect(mac.github.bin).toBe("/opt/homebrew/bin/gh");
+    expect(mac.github.bin).toMatch(/^\/(opt\/homebrew|usr\/local)\/bin\/gh$/);
+    expect(mac.language).toBe("en");
     expect(configSchema("linux").safeParse({ providers: { github: false } }).success).toBe(false);
     expect(win.safeParse({ providers: { github: false } }).success).toBe(false);
   });
@@ -134,6 +137,15 @@ describe("platform", () => {
       "terminals.shell: C:\\tools\\shell.CMD is not an .exe",
       "terminals.bins.codex: C:\\b\\codex.bat is not an .exe",
       "terminals.bins.grok: C:\\b\\grok.ps1 is not an .exe",
+    ]);
+  });
+
+  test("an agent CLI missing from its default path is not installed, not a broken config", () => {
+    const mac = configSchema("darwin").parse({ terminals: { bins: { grok: "/opt/grok" } } });
+    const onlyClaude = (p: string) => !/\/(codex|grok)$/.test(p);
+    // Codex is simply absent; Grok's path was written by hand, so it must exist.
+    expect(checkBins(mac, "darwin", onlyClaude)).toEqual([
+      "terminals.bins.grok: /opt/grok does not exist",
     ]);
   });
 
@@ -183,4 +195,12 @@ describe("personal profile", () => {
     expect(res.status).toBe(400);
     expect(terminals.list()).toHaveLength(0);
   });
+});
+
+test("config.example.json, which the README points to, is a valid config", () => {
+  const example = JSON.parse(
+    readFileSync(join(import.meta.dir, "..", "config.example.json"), "utf8"),
+  );
+  const parsed = configSchema("darwin").safeParse(example);
+  expect(parsed.error).toBeUndefined();
 });

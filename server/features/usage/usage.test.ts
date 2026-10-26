@@ -736,7 +736,7 @@ describe("report", () => {
         ].join("\n"),
       );
       db.query(
-        "INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, session_id, name) VALUES ('t', 'claude', 'app', '/w', 'running', ?, 's-1', 'mi terminal')",
+        "INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, session_id, name) VALUES ('t', 'claude', 'app', '/w', 'running', ?, 's-1', 'my terminal')",
       ).run(T);
       const ingest = new UsageIngest({ db, home, grokUsage: null });
       await ingest.run();
@@ -755,7 +755,7 @@ describe("report", () => {
       expect(r.unpriced).toEqual(["gpt-x"]);
       expect(r.bySession).toHaveLength(1);
       expect(r.bySession[0]).toMatchObject({
-        terminal: "mi terminal",
+        terminal: "my terminal",
         models: ["claude-opus-5-5", "gpt-x"],
       });
 
@@ -859,7 +859,7 @@ describe("report over days, tickets and weeks", () => {
 
   test("the report lets the server answer other requests between its queries", async () => {
     // Bun serves on one thread, terminal WebSockets included: a report read in one go held
-    // them all for ~100 ms each minute while Consumo was open.
+    // them all for ~100 ms each minute while Usage was open.
     const db = seed([{ at: "2026-10-05T10:00:00.000Z" }]);
     const order: string[] = [];
     const report = Promise.resolve(usageReport(db, config, { to: "2026-10-05" })).then(() =>

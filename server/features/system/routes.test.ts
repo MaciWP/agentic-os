@@ -103,13 +103,13 @@ describe("POST /api/system/restart", () => {
   });
 
   test("a refusal says why, and nothing else is asked", async () => {
-    refusal = "el servidor no corre bajo el supervisor: nadie lo volvería a arrancar";
+    refusal = "the server does not run under the supervisor: nobody would start it again";
     const res = await post(app(restarter), { scope: "server" });
     refusal = null;
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
       error: "restart_refused",
-      detail: "el servidor no corre bajo el supervisor: nadie lo volvería a arrancar",
+      detail: "the server does not run under the supervisor: nobody would start it again",
     });
     expect((await post(app(), { scope: "all" })).status).toBe(409);
   });

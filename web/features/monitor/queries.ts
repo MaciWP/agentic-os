@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { AgentsSnapshot, AppAgent } from "../../../server/features/monitor/monitor.ts";
 import type { Activity } from "../../../server/features/usage/activity.ts";
 import { api, unwrap } from "../../api.ts";
+import { LOCALE } from "../../locale.ts";
 import { pollEvery } from "../../poll.ts";
 import { STATUS } from "../sessions/panel.tsx";
 import { AGENT_STATE, STATE } from "../terminals/panel.tsx";
@@ -38,7 +39,7 @@ export type Bucket = "working" | "waiting" | "unknown" | "ended" | "failed";
 
 // What a terminal is doing, as one word. The agent's state from the list (ADR 0008) wins, then
 // Claude's own status from the poll, then the output: the program's word beats a byte count.
-// An ended terminal says how it ended, never "en espera".
+// An ended terminal says how it ended, never "waiting".
 export function agentState(
   t: TerminalInfo,
   status: string | null | undefined,
@@ -51,10 +52,10 @@ export function agentState(
   if (status === "waiting") return { bucket: "waiting", label: STATUS.waiting, dot: "bg-warn" };
   if (status === "idle") return { bucket: "waiting", label: STATUS.idle, dot: "border border-ok" };
   // Any other word (none seen so far) leaves it to the output.
-  if (t.activity === "busy") return { bucket: "working", label: "trabajando", dot: "bg-ok" };
+  if (t.activity === "busy") return { bucket: "working", label: "working", dot: "bg-ok" };
   if (t.activity === "idle")
-    return { bucket: "waiting", label: "en espera", dot: "border border-ok" };
-  return { bucket: "unknown", label: "sin dato de actividad", dot: "border border-ink-2" };
+    return { bucket: "waiting", label: "waiting", dot: "border border-ok" };
+  return { bucket: "unknown", label: "no activity data", dot: "border border-ink-2" };
 }
 
 const ORDER: Record<Bucket, number> = { working: 0, waiting: 1, unknown: 2, failed: 3, ended: 4 };
@@ -92,7 +93,7 @@ export function duration(ms: number): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-const nf = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+const nf = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 
 export const cpuText = (cpu: number) => `${nf.format(cpu)} % CPU`;
 

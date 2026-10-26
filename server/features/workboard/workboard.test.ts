@@ -273,3 +273,37 @@ test("a terminal releases a session once it stops running or moves to another", 
   expect(await released("missing", "session")).toBe(true);
   expect(await released("holds", "session")).toBe(false);
 });
+
+test("a terminal's plan counts the tasks of the session its agent runs, published under its id", async () => {
+  const { store, path } = await fixture();
+  const agent = (sessionId: string | null) => ({ sessionId, state: "working" as const });
+  const term = { id: "actor", agent: agent("session") };
+  expect(store.plan(term)).toBeNull();
+  // The first read, at construction, also tells; counted from after it.
+  await store.list();
+  let changes = 0;
+  store.subscribe(() => changes++);
+  const task = (id: string, state: "pending" | "completed") => ({ id, title: id, state });
+  await store.publish("actor", { ...session(), tasks: [] });
+  expect(store.plan(term)).toBeNull();
+  await store.publish("actor", {
+    ...session(),
+    tasks: [task("a", "pending"), task("b", "pending")],
+  });
+  expect(store.plan(term)).toEqual({ done: 0, total: 2 });
+  await store.publish("actor", {
+    ...session(),
+    tasks: [task("a", "completed"), task("b", "completed")],
+  });
+  expect(store.plan(term)).toEqual({ done: 2, total: 2 });
+  expect(changes).toBe(3);
+  // Another terminal, a new session after /clear, or a session not known yet: no plan.
+  expect(store.plan({ id: "other", agent: agent("session") })).toBeNull();
+  expect(store.plan({ id: "actor", agent: agent("next") })).toBeNull();
+  expect(store.plan({ id: "actor", agent: agent(null) })).toBeNull();
+  expect(store.plan({ id: "actor", agent: null })).toBeNull();
+  // A new server reads the file back before it answers.
+  const again = new WorkboardStore(path);
+  await again.list();
+  expect(again.plan(term)).toEqual({ done: 2, total: 2 });
+});

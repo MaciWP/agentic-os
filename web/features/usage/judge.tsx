@@ -1,6 +1,7 @@
 import type { Fit, JudgeReport } from "../../../server/features/usage/judge.ts";
 import type { LogPoseReport } from "../../../server/features/usage/logpose.ts";
 import { useAccess } from "../../access.ts";
+import { LOCALE } from "../../locale.ts";
 import { errorText } from "../../ui.tsx";
 import { pct, share, widthOf } from "./charts.tsx";
 import { Box, Label, Note, Table } from "./kit.tsx";
@@ -12,25 +13,25 @@ import { useJudge } from "./queries.ts";
 // have set; the page compares.
 
 const FIT = [
-  { key: "under", name: "le falta", color: "var(--cat-1)" },
-  { key: "ok", name: "acierta", color: "var(--cat-other)" },
-  { key: "over", name: "le sobra", color: "var(--cat-2)" },
+  { key: "under", name: "falls short", color: "var(--cat-1)" },
+  { key: "ok", name: "on target", color: "var(--cat-other)" },
+  { key: "over", name: "overshoots", color: "var(--cat-2)" },
 ] as const;
 
 export const fitTotal = (f: Fit) => f.under + f.ok + f.over;
 export const fitShare = (f: Fit) => (fitTotal(f) > 0 ? f.ok / fitTotal(f) : null);
 
-const USD = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-const usd = (n: number) => `${USD.format(n)} $`;
+const USD = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD" });
+const usd = (n: number) => USD.format(n);
 const when = (iso: string) =>
-  new Date(iso).toLocaleString("es-ES", {
+  new Date(iso).toLocaleString(LOCALE, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
   });
 const day = (iso: string) =>
-  new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+  new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 
 // The judge's last pass and the button that runs one over this period, with its price.
 export function JudgeNote({ j }: { j: JudgeReport }) {
@@ -44,7 +45,7 @@ export function JudgeNote({ j }: { j: JudgeReport }) {
   return (
     <Note
       tone={failed ? "bad" : "info"}
-      title="Juez semanal: Sonnet lee cada prompt sin ver el nivel ni el medidor que puso el mod"
+      title="Weekly judge: Sonnet reads each prompt without seeing the level or gauge the mod set"
       action={
         <button
           type="button"
@@ -52,33 +53,33 @@ export function JudgeNote({ j }: { j: JudgeReport }) {
           disabled={busy || remote || !j.available || j.turns === 0}
           title={
             remote
-              ? "Lánzalo desde el Mac: gasta en una llamada a Sonnet"
+              ? "Run it from the Mac: it spends on a Sonnet call"
               : j.available
                 ? undefined
-                : "Este servidor no puede llamar a Claude"
+                : "This server cannot call Claude"
           }
           onClick={() => judge.mutate(j.span)}
         >
-          {busy ? "Juzgando…" : `${j.judged > 0 ? "Repetir" : "Juzgar este periodo"}${price}`}
+          {busy ? "Judging…" : `${j.judged > 0 ? "Repeat" : "Judge this period"}${price}`}
         </button>
       }
     >
       <span className="flex flex-col gap-0.5">
         <span>
-          {j.judged} de {j.turns} turnos de este periodo tienen veredicto.{" "}
+          {j.judged} of {j.turns} turns in this period have a verdict.{" "}
           {j.auto
-            ? "Cada lunes juzga solo la semana anterior; el botón, este periodo."
-            : "La pasada de los lunes está apagada; el botón juzga este periodo."}
+            ? "Each Monday it judges only the previous week; the button judges this period."
+            : "The Monday pass is off; the button judges this period."}
         </span>
         {last && (
           <span>
             {last.state === "running"
-              ? `Juzgando del ${day(last.from)} al ${day(last.to)}: ${last.judged} de ${last.turns} turnos.`
-              : `Última pasada el ${when(last.startedAt)} (${last.trigger === "auto" ? "automática" : "a mano"}), del ${day(last.from)} al ${day(last.to)}: ${last.judged} de ${last.turns} turnos, ${usd(last.usd)}.`}
-            {last.state === "capped" && " Se cortó al llegar al tope de 5 $."}
-            {last.state === "failed" && ` Falló: ${last.error ?? "sin motivo"}.`}
+              ? `Judging ${day(last.from)} to ${day(last.to)}: ${last.judged} of ${last.turns} turns.`
+              : `Last pass on ${when(last.startedAt)} (${last.trigger === "auto" ? "automatic" : "manual"}), ${day(last.from)} to ${day(last.to)}: ${last.judged} of ${last.turns} turns, ${usd(last.usd)}.`}
+            {last.state === "capped" && " Stopped at the $5 cap."}
+            {last.state === "failed" && ` Failed: ${last.error ?? "no reason given"}.`}
             {last.unmatched > 0 &&
-              ` ${last.unmatched} turnos sin juzgar: su transcript no tiene el prompt.`}
+              ` ${last.unmatched} turns not judged: their transcript has no prompt.`}
           </span>
         )}
         {judge.isError && <span>{errorText(judge.error)}</span>}
@@ -116,13 +117,13 @@ function FitBars({ rows }: { rows: { name: string; fit: Fit }[] }) {
                     key={f.key}
                     className="h-full first:rounded-l-[2px] last:rounded-r-[4px]"
                     style={{ width: widthOf(share(fit[f.key], total)), background: f.color }}
-                    title={`${name} · ${f.name}: ${fit[f.key]} de ${total}`}
+                    title={`${name} · ${f.name}: ${fit[f.key]} of ${total}`}
                   />
                 ) : null,
               )}
             </span>
             <span className="min-w-24 shrink-0 text-right font-mono whitespace-nowrap tabular-nums">
-              {fit.ok} de {total} · {pct(share(fit.ok, total))}
+              {fit.ok} of {total} · {pct(share(fit.ok, total))}
             </span>
           </li>
         );
@@ -136,19 +137,21 @@ function FitBars({ rows }: { rows: { name: string; fit: Fit }[] }) {
 export function EffortFit({ j, floor }: { j: JudgeReport; floor: string | null }) {
   const applied = fitShare(j.effort.applied);
   return (
-    <section aria-label="¿Elige bien el effort?" className="flex min-w-0 flex-col gap-2">
-      <Label>¿Elige bien el effort? · el nivel del mod frente al que pondría el juez</Label>
+    <section aria-label="Does it pick the effort well?" className="flex min-w-0 flex-col gap-2">
+      <Label>
+        Does it pick the effort well? · the mod's level against the one the judge would set
+      </Label>
       {j.judged === 0 ? (
-        <p className="text-[12px] text-ink-2">Sin veredictos del juez en este periodo.</p>
+        <p className="text-[12px] text-ink-2">No judge verdicts in this period.</p>
       ) : (
         <>
           <FitLegend />
           <FitBars rows={j.byChosen.map((r) => ({ name: r.effort, fit: r }))} />
           {applied !== null && (
             <p className="max-w-[90ch] text-[12px] text-ink-2">
-              {floor ? `Con tu nivel fijado (${floor}), el nivel` : "El nivel"} que corrió acierta{" "}
-              {pct(applied)}: le falta en {j.effort.applied.under} turnos y le sobra en{" "}
-              {j.effort.applied.over}.
+              {floor ? `With your level fixed (${floor}), the level` : "The level"} that ran is on
+              target {pct(applied)}: it falls short in {j.effort.applied.under} turns and overshoots
+              in {j.effort.applied.over}.
             </p>
           )}
           <Worst rows={j.worst} />
@@ -164,19 +167,19 @@ function Worst({ rows }: { rows: JudgeReport["worst"] }) {
     <details className="text-[12px]">
       <summary className="cursor-pointer text-ink-2">
         {rows.length === 1
-          ? "El turno más lejos del juez"
-          : `Los ${rows.length} turnos más lejos del juez`}
+          ? "The turn furthest from the judge"
+          : `The ${rows.length} turns furthest from the judge`}
       </summary>
       <ul className="mt-2 flex flex-col gap-2.5">
         {rows.map((w) => (
           <li key={w.at} className="flex min-w-0 flex-col gap-0.5">
             <span className="font-mono">
-              {when(w.at)} · mod {w.chosen || "—"} · corrió {w.applied || "—"} · juez {w.judged}
+              {when(w.at)} · mod {w.chosen || "—"} · ran {w.applied || "—"} · judge {w.judged}
             </span>
             <span className="text-ink-2">{w.why}</span>
             {w.prompt && (
               <span className="truncate text-ink-2 italic" title={w.prompt}>
-                «{w.prompt}»
+                “{w.prompt}”
               </span>
             )}
           </li>
@@ -191,40 +194,40 @@ function Worst({ rows }: { rows: JudgeReport["worst"] }) {
 export function LevelSignals({ r }: { r: LogPoseReport }) {
   const { underSteps, overSteps, overTools } = r.leads;
   return (
-    <section aria-label="Señales por nivel" className="flex min-w-0 flex-col gap-2">
-      <Label>Señales por nivel que corrió · pistas sin IA, el juez decide</Label>
+    <section aria-label="Signals by level" className="flex min-w-0 flex-col gap-2">
+      <Label>Signals by level that ran · leads with no AI, the judge decides</Label>
       <Box>
         <Table
-          label="Señales por nivel"
+          label="Signals by level"
           rows={r.byLevel}
           rowKey={(l) => l.effort}
-          empty="Ningún turno en este periodo."
+          empty="No turns in this period."
           cols={[
             {
-              head: "Nivel",
-              cell: (l) => <span className="font-mono">{l.effort || "sin nivel"}</span>,
+              head: "Level",
+              cell: (l) => <span className="font-mono">{l.effort || "no level"}</span>,
             },
-            { head: "Turnos", num: true, cell: (l) => l.turns },
+            { head: "Turns", num: true, cell: (l) => l.turns },
             {
-              head: "Pasos",
+              head: "Steps",
               num: true,
               cell: (l) => l.stepsP50 ?? "—",
-              title: () => "mediana de llamadas al modelo por turno",
+              title: () => "median model calls per turn",
             },
             {
-              head: "Coste medio",
+              head: "Average cost",
               num: true,
               cell: (l) => (l.priced > 0 ? usd(l.usd / l.priced) : "—"),
             },
-            { head: "¿Falta?", num: true, cell: (l) => l.under },
-            { head: "¿Sobra?", num: true, cell: (l) => l.over },
+            { head: "Short?", num: true, cell: (l) => l.under },
+            { head: "Over?", num: true, cell: (l) => l.over },
           ]}
         />
       </Box>
       <p className="max-w-[90ch] text-[11px] text-ink-2">
-        ¿Falta?: low o medium con {underSteps} pasos o más, o Opus subió el nivel. ¿Sobra?: high o
-        más con {overSteps} pasos o menos y {overTools} herramienta como mucho. Coste a precio de
-        Opus, sin advisor ni subagentes.
+        Short?: low or medium with {underSteps} steps or more, or Opus raised the level. Over?: high
+        or above with {overSteps} steps or fewer and {overTools} tool at most. Cost at Opus price,
+        with no advisor or subagents.
       </p>
     </section>
   );
@@ -232,10 +235,10 @@ export function LevelSignals({ r }: { r: LogPoseReport }) {
 
 // What each gauge asks, in the words of the mod's note.
 const ASKS = [
-  "no llamarlo",
-  "solo si se atasca o antes de un paso arriesgado",
-  "una vez antes de dar por acabado",
-  "antes del plan, al atascarse y antes de acabar",
+  "do not call it",
+  "only when stuck or before a risky step",
+  "once before calling it done",
+  "before the plan, when stuck and before finishing",
 ];
 // A gauge with no floor cannot fall short; one with no ceiling cannot go over.
 const CANNOT: Record<number, "under" | "over"> = { 0: "under", 1: "under", 3: "over" };
@@ -247,34 +250,34 @@ export function AdvisorFit({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
     CANNOT[g.gauge] === key ? "—" : g[key];
   const judged = fitTotal(j.gauge);
   return (
-    <section aria-label="¿Pide bien el advisor?" className="flex min-w-0 flex-col gap-2">
-      <Label>¿Pide bien el advisor? · llamadas por turno frente a lo que pide el medidor</Label>
+    <section aria-label="Does it ask for the advisor well?" className="flex min-w-0 flex-col gap-2">
+      <Label>Does it ask for the advisor well? · calls per turn against what the gauge asks</Label>
       <Box>
         <Table
-          label="Medidor frente al advisor"
+          label="Gauge against the advisor"
           rows={r.gauges}
           rowKey={(g) => String(g.gauge)}
-          empty="Ningún turno con medidor en este periodo."
+          empty="No turns with a gauge in this period."
           cols={[
             {
-              head: "Medidor",
+              head: "Gauge",
               cell: (g) => (
                 <span className="flex flex-col">
-                  <span>medidor {g.gauge}</span>
+                  <span>gauge {g.gauge}</span>
                   <span className="text-[11px] text-ink-2">{ASKS[g.gauge]}</span>
                 </span>
               ),
             },
-            { head: "Turnos", num: true, cell: (g) => g.turns },
+            { head: "Turns", num: true, cell: (g) => g.turns },
             {
-              head: "Cumple",
+              head: "Meets",
               num: true,
               className: "whitespace-nowrap",
               cell: (g) => `${g.ok} · ${pct(share(g.ok, g.turns))}`,
             },
-            { head: "Corto", num: true, cell: (g) => count(g, "under") },
+            { head: "Short", num: true, cell: (g) => count(g, "under") },
             {
-              head: "De más",
+              head: "Over",
               num: true,
               className: "whitespace-nowrap",
               cell: (g) => count(g, "over"),
@@ -290,8 +293,8 @@ export function AdvisorFit({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
       </Box>
       <p className="max-w-[90ch] text-[12px] text-ink-2">
         {judged === 0
-          ? "Medidor bien puesto: sin veredictos del juez en este periodo."
-          : `El juez pondría el mismo medidor en ${j.gauge.ok} de ${judged} turnos; uno más alto en ${j.gauge.under} y uno más bajo en ${j.gauge.over}.`}
+          ? "Gauge well set: no judge verdicts in this period."
+          : `The judge would set the same gauge in ${j.gauge.ok} of ${judged} turns; a higher one in ${j.gauge.under} and a lower one in ${j.gauge.over}.`}
       </p>
     </section>
   );
@@ -302,22 +305,22 @@ export function Dictation({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
   const d = r.dictation;
   const judged = j.fixes.ok + j.fixes.wrong;
   return (
-    <section aria-label="Dictado" className="flex min-w-0 flex-col gap-2">
-      <Label>Dictado · ¿corrige lo que el micro oye mal?</Label>
+    <section aria-label="Dictation" className="flex min-w-0 flex-col gap-2">
+      <Label>Dictation · does it fix what the microphone mishears?</Label>
       <p className="text-[12px]">
-        {d.total} arreglos en {d.prompts} de {r.classified} prompts clasificados.
+        {d.total} fixes in {d.prompts} of {r.classified} classified prompts.
       </p>
       {d.logged === 0 ? (
         <p className="max-w-[90ch] text-[12px] text-ink-2">
-          Ningún prompt de este periodo trae los pares oído → corregido: el mod los guarda desde su
-          versión 0.3.2.
+          No prompt in this period carries the heard → fixed pairs: the mod stores them since its
+          version 0.3.2.
         </p>
       ) : d.pairs.length === 0 ? (
         <p className="max-w-[90ch] text-[12px] text-ink-2">
-          {d.logged} prompts traen los pares, y ninguno con un arreglo.
+          {d.logged} prompts carry the pairs, and none with a fix.
         </p>
       ) : (
-        <ul aria-label="Arreglos más repetidos" className="flex flex-col gap-1 text-[12px]">
+        <ul aria-label="Most repeated fixes" className="flex flex-col gap-1 text-[12px]">
           {d.pairs.map((p) => (
             <li key={`${p.heard}\0${p.meant}`} className="flex min-w-0 items-baseline gap-2">
               <span className="min-w-0 truncate font-mono" title={`${p.heard} → ${p.meant}`}>
@@ -330,10 +333,10 @@ export function Dictation({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
       )}
       <p className="max-w-[90ch] text-[12px] text-ink-2">
         {judged === 0
-          ? "El juez aún no ha visto arreglos en este periodo."
-          : `El juez da por buenos ${j.fixes.ok} de ${judged} arreglos.`}
+          ? "The judge has not seen any fixes in this period yet."
+          : `The judge accepts ${j.fixes.ok} of ${judged} fixes.`}
         {j.fixes.missed > 0 &&
-          ` Se quedaron sin arreglar ${j.fixes.missed} palabras: ${j.fixes.missedTop
+          ` ${j.fixes.missed} words were left unfixed: ${j.fixes.missedTop
             .map((m) => (m.count > 1 ? `${m.word} ×${m.count}` : m.word))
             .join(", ")}.`}
       </p>

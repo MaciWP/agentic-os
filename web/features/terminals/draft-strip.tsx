@@ -9,7 +9,7 @@ import type { DraftImage } from "./terminal-socket.ts";
 
 // The images in the Claude drafts of this page's terminals at full resolution: Claude Code can
 // only draw them as coloured blocks in xterm.js. Each terminal's window publishes what its
-// socket says; the shelf at the foot of the Mesa's left rail (or of a popped-out window) shows
+// socket says; the shelf at the foot of the Deck's left rail (or of a popped-out window) shows
 // them, so nothing covers a terminal. They go once the prompt is sent.
 const drafts = createStore<readonly (readonly [string, DraftImage[]])[]>([]);
 
@@ -57,15 +57,15 @@ export function DraftShelf({
     <button
       key={`${id}:${d.n}`}
       type="button"
-      aria-label={`Ver la imagen ${d.n} en grande`}
-      title={`Imagen #${d.n} · ${facts(id, d)}${t ? ` · ${terminalLabel(t)}` : ""}`}
+      aria-label={`View image ${d.n} larger`}
+      title={`Image #${d.n} · ${facts(id, d)}${t ? ` · ${terminalLabel(t)}` : ""}`}
       onClick={() => setOpen({ id, d })}
       className="group flex min-w-0 cursor-zoom-in flex-col gap-1 rounded text-left focus-visible:outline-2 focus-visible:outline-primary"
     >
       <span className="relative block">
         <img
           src={src(id, d)}
-          alt={`Imagen ${d.n} del borrador`}
+          alt={`Draft #${d.n}`}
           draggable={false}
           onLoad={(e) => {
             const key = `${id}:${d.n}:${d.v}`;
@@ -88,7 +88,7 @@ export function DraftShelf({
   return (
     <>
       <section
-        aria-label="Imágenes del borrador"
+        aria-label="Draft images"
         className={
           floating
             ? "fixed bottom-3 left-3 z-10 flex flex-col items-center gap-2 rounded-lg border border-line bg-panel p-1.5 shadow-[var(--shadow-2)]"
@@ -99,7 +99,7 @@ export function DraftShelf({
       >
         {!narrow && (
           <h2 className="mb-1.5 font-semibold text-[11px] text-ink-2 uppercase tracking-wide">
-            Imágenes del borrador
+            Draft images
           </h2>
         )}
         {all.map(([id, images]) => {
@@ -121,11 +121,11 @@ export function DraftShelf({
         })}
       </section>
       {large && (
-        <Modal title={`Imagen #${large.d.n} del borrador`} onClose={() => setOpen(null)}>
+        <Modal title={`Draft image #${large.d.n}`} onClose={() => setOpen(null)}>
           <div className="grid place-items-center bg-bg p-2">
             <img
               src={src(large.id, large.d)}
-              alt={`Imagen ${large.d.n} del borrador`}
+              alt={`Draft #${large.d.n}`}
               className="max-h-[70vh] max-w-full object-contain"
             />
             <p className="mt-2 text-[12px] text-ink-2 tabular-nums">{facts(large.id, large.d)}</p>

@@ -4,9 +4,9 @@ import { noClippedControls } from "./helpers.ts";
 const EVIDENCE = "data/evidence/shell";
 // The pages with a bar of their own, which the app's top bar holds right of the main menu.
 const BARS = [
-  { to: "/terminales", title: "Mesa" },
-  { to: "/agentes", title: "Agentes" },
-  { to: "/consumo", title: "Consumo" },
+  { to: "/terminals", title: "Deck" },
+  { to: "/agents", title: "Agents" },
+  { to: "/usage", title: "Usage" },
   { to: "/tickets", title: "Tickets" },
 ];
 
@@ -19,11 +19,11 @@ for (const width of [390, 1024, 1280, 1440]) {
     for (const bar of BARS) {
       await page.goto(bar.to);
       await expect(header.getByRole("heading", { level: 1, name: bar.title })).toBeVisible();
-      // Measure Consumo once its report is in, so the bar holds everything it will hold.
-      if (bar.to === "/consumo") await expect(page.getByText(/ llamadas$/)).toBeVisible();
+      // Measure Usage once its report is in, so the bar holds everything it will hold.
+      if (bar.to === "/usage") await expect(page.getByText(/ calls$/)).toBeVisible();
       // The main menu names each page even where it shows only icons.
       await expect(
-        page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Inicio" }),
+        page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }),
       ).toBeVisible();
       await noClippedControls(page);
       // One row from md: the page keeps the height of the second bar it used to draw.
@@ -33,11 +33,11 @@ for (const width of [390, 1024, 1280, 1440]) {
   });
 }
 
-test("Inicio fits at 1024", async ({ page }) => {
+test("Home fits at 1024", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto("/");
   await expect(
-    page.getByRole("main").getByRole("heading", { level: 1, name: "Ticket a ticket" }),
+    page.getByRole("main").getByRole("heading", { level: 1, name: "Ticket by ticket" }),
   ).toBeVisible();
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/home-1024.png` });
@@ -49,7 +49,7 @@ test("a lost event stream is said under the top bar, and the notice goes once it
   // The lists are not polled: without the stream nothing on screen updates, so it must say so.
   await page.route("**/api/events", (route) => route.abort());
   await page.goto("/");
-  const notice = page.getByRole("alert").filter({ hasText: "Sin conexión con el servidor" });
+  const notice = page.getByRole("alert").filter({ hasText: "No connection to the server" });
   await expect(notice).toBeVisible({ timeout: 10_000 });
   await page.unroute("**/api/events");
   await expect(notice).toBeHidden({ timeout: 15_000 });
@@ -75,7 +75,7 @@ for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     const header = page.locator("body header").first();
-    const note = header.getByText("Reconéctalo desde el Mac");
+    const note = header.getByText("Reconnect it from the Mac");
     await expect(note).toBeVisible();
     await expect(header.locator('a[href="/auth/atlassian/start"]')).toHaveCount(0);
     const box = await note.boundingBox();

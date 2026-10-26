@@ -45,7 +45,7 @@ export function parseSince(text: string | undefined, fallbackMs: number): number
 }
 
 const ms = (n: number) => (n >= 10_000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
-const clock = (at: number) => new Date(at).toLocaleTimeString("es-ES", { hour12: false });
+const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour12: false });
 // One line per finding: a multi-line provider message is folded and cut (--json has it whole).
 const oneLine = (text: string, max = 160) => {
   const flat = text.replace(/\s+/g, " ").trim();

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createStore, useStore } from "./store.ts";
 
 // Motion that keeps its meaning without costing a compositor frame every vsync while it shows.
-// Measured on 2026-10-08 (e2e/ui-motion-perf.e2e.ts, data/evidence/ui-motion): a Mesa with
+// Measured on 2026-10-08 (e2e/ui-motion-perf.e2e.ts, data/evidence/ui-motion): a Deck with
 // three working agents and three waiting drew 60 frames/s with endless CSS loops (GPU process
 // 21 % of a core); with the pulses bounded and the spinners on the shared timer below, 8 frames/s
 // (GPU 1.2 %). Spinners in 8 CSS steps still drew 24, since each steps at its own moment.
@@ -32,7 +32,7 @@ export function useRise(n: number) {
 }
 
 // The working spinners turn together, 45° eight times a second, on one timer: every one steps
-// in the same frame, so a Mesa of agents costs 8 frames a second however many show. The timer
+// in the same frame, so a Deck of agents costs 8 frames a second however many show. The timer
 // runs only while one shows, the page is visible and the user has not asked for less motion;
 // then the icon stands still and the phase's word and colour carry it.
 const spinners = new Set<HTMLElement>();

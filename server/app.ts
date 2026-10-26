@@ -93,7 +93,7 @@ export function createApp(input: Deps) {
   const { config, db, memory, github, images, sessions, usage, bus, envs, kickoffs } = deps;
   const { tickets, team, boards, projectsChanged, background: lifecycle } = deps;
   const jobs = deps.envJobs;
-  // The inboxes are kept on disk, so a restarted server shows Inicio's mail at once.
+  // The inboxes are kept on disk, so a restarted server shows Home's mail at once.
   const { dataDir } = deps.memoryRoots;
   const gmail = googleReads(db, () => bus.publish("google"), join(dataDir, "inbox-gmail.json"));
   const outlook = macReads(
@@ -196,7 +196,7 @@ export function createApp(input: Deps) {
     )
     .route("/api/workspace", workspaceRoutes(deps.workspace))
     .route("/api/objectives", objectiveRoutes(deps))
-    .route("/api/meetings", meetingRoutes(deps))
+    .route("/api/meetings", meetingRoutes({ ...deps, language: config.language }))
     .route("/api/transcripts", transcriptRoutes(deps))
     .route("/api/events", eventRoutes(bus))
     .route(
@@ -233,7 +233,11 @@ export function createApp(input: Deps) {
       voiceRoutes(
         deps.voice ?? null,
         (text) =>
-          normalize(text, { replace: config.voice.replace, jiraProject: config.jira?.project }),
+          normalize(text, {
+            replace: config.voice.replace,
+            jiraProject: config.jira?.project,
+            language: config.language,
+          }),
         {
           keep: deps.voiceEvalDir ? keepDictations(deps.voiceEvalDir) : undefined,
           capture: config.voice,

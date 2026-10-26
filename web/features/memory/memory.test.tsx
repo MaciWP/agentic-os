@@ -18,9 +18,9 @@ const doc = (over: Partial<Doc>): Doc => ({
 
 describe("snippets", () => {
   test("server marks become highlighted runs; stray marks are dropped", () => {
-    expect(snippetParts("a \u0002migración\u0003 b")).toEqual([
+    expect(snippetParts("a \u0002migration\u0003 b")).toEqual([
       { text: "a ", mark: false },
-      { text: "migración", mark: true },
+      { text: "migration", mark: true },
       { text: " b", mark: false },
     ]);
     expect(snippetParts("x\u0003y\u0002z")).toEqual([
@@ -30,12 +30,12 @@ describe("snippets", () => {
   });
 });
 
-describe("Notas desk", () => {
+describe("Notes desk", () => {
   const T0 = new Date("2026-10-05T09:00:00").getTime();
   const notes = [
     doc({ id: "notes:ABC-1.md", rel: "ABC-1.md", title: "ABC-1 · Export", mtime: T0 + 3 }),
-    doc({ id: "notes:suelta.md", rel: "suelta.md", title: "Idea suelta", mtime: T0 + 2 }),
-    doc({ id: "notes:NOTA-0.md", rel: "NOTA-0.md", title: "NOTA-0 plantilla", mtime: T0 + 1 }),
+    doc({ id: "notes:loose.md", rel: "loose.md", title: "Loose idea", mtime: T0 + 2 }),
+    doc({ id: "notes:NOTA-0.md", rel: "NOTA-0.md", title: "NOTA-0 template", mtime: T0 + 1 }),
   ];
   const harnessDoc = doc({
     id: "claude-memory:m.md",
@@ -59,7 +59,7 @@ describe("Notas desk", () => {
         sources: [
           {
             id: "claude-memory",
-            label: "Claude Code · memoria",
+            label: "Claude Code · memory",
             writable: false,
             count: 1,
             missing: false,
@@ -77,18 +77,18 @@ describe("Notas desk", () => {
 
   test("by ticket by default: only the user's projects count, and loose notes go last", async () => {
     const html = await renderWith(<NotesDesk search={{}} />, seed(mine));
-    expect(sections(html)).toEqual(["ABC-1", "Sin ticket"]);
-    expect(html).toContain(">Notas y memoria</h1>");
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Por ticket</);
+    expect(sections(html)).toEqual(["ABC-1", "No ticket"]);
+    expect(html).toContain(">Notes and memory</h1>");
+    expect(html).toMatch(/aria-pressed="true"[^>]*>By ticket</);
   });
 
   test("by day on demand, and without Jira the list says why it goes by day", async () => {
-    const byDay = await renderWith(<NotesDesk search={{ v: "dia" }} />, seed(mine));
+    const byDay = await renderWith(<NotesDesk search={{ v: "day" }} />, seed(mine));
     expect(sections(byDay)).toEqual(["2026-10-05"]);
     const off = await renderWith(<NotesDesk search={{}} />, seed({ disabled: true }));
-    expect(off).toContain("Jira no está configurado.");
-    expect(off).toContain("van por día");
-    expect(off).toMatch(/aria-pressed="true"[^>]*>Por día</);
+    expect(off).toContain("Jira is not configured.");
+    expect(off).toContain("they go by day");
+    expect(off).toMatch(/aria-pressed="true"[^>]*>By day</);
     expect(sections(off)).toEqual(["2026-10-05"]);
   });
 
@@ -99,14 +99,14 @@ describe("Notas desk", () => {
         key.join() === "memory,docs,notes" ? [key, { docs: [...notes, other] }] : [key, value],
       );
     const read = await renderWith(<NotesDesk search={{}} />, withOther(seed(mine)));
-    expect(read).toContain("ABC-2 · no está entre tus tickets");
+    expect(read).toContain("ABC-2 · not among your tickets");
     const failed = await renderWith(
       <NotesDesk search={{}} />,
       withOther(seed(mine)).filter(([key]) => key.join() !== "tickets,team"),
       failQuery(["tickets", "team"], undefined, "jira 502"),
     );
-    expect(failed).not.toContain("no está entre tus tickets");
-    expect(failed).toContain("ABC-2 · sin datos del equipo");
+    expect(failed).not.toContain("not among your tickets");
+    expect(failed).toContain("ABC-2 · no team data");
   });
 
   test("with Jira unread, the configured project still sends a ticket's line to its note", async () => {
@@ -124,11 +124,11 @@ describe("Notas desk", () => {
       ),
       failQuery(["tickets"], undefined, "jira 502"),
     );
-    expect(html).toContain("con ABC-123 va a la nota del ticket");
+    expect(html).toContain("with ABC-123 it goes to the ticket note");
   });
 
   test("a failed refetch keeps the desk and the open note, with a warning above", async () => {
-    const open = { ...notes[0], body: "# ABC-1 · Export\n\n- 09:00 hecho\n" } as Doc;
+    const open = { ...notes[0], body: "# ABC-1 · Export\n\n- 09:00 done\n" } as Doc;
     const kept = await renderWith(
       <NotesDesk search={{ id: open.id }} />,
       seed(mine, [
@@ -137,10 +137,8 @@ describe("Notas desk", () => {
       ]),
       failQuery(["memory", "docs", "notes"], { docs: notes }, "disk gone"),
     );
-    expect(kept).toContain(
-      "No se ha podido actualizar; lo que ves puede estar desfasado: disk gone",
-    );
-    expect(kept).toContain(">Editar<");
+    expect(kept).toContain("Could not refresh; what you see may be out of date: disk gone");
+    expect(kept).toContain(">Edit<");
     expect(kept).toContain("Export");
     // Never read at all: nothing to keep, so the error takes the page.
     const blank = await renderWith(
@@ -148,8 +146,8 @@ describe("Notas desk", () => {
       seed(mine).filter(([key]) => key.join() !== "memory,docs,notes"),
       failQuery(["memory", "docs", "notes"]),
     );
-    expect(blank).toContain("No se han podido cargar los datos");
-    expect(blank).not.toContain("Lista de notas");
+    expect(blank).toContain("Could not load the data");
+    expect(blank).not.toContain("Note list");
   });
 
   test("a harness note reads as Markdown, read-only, its raw HTML never rendered", async () => {
@@ -160,14 +158,14 @@ describe("Notas desk", () => {
         [["memory", "search", "Memoria"], { hits: [] }],
       ]),
     );
-    expect(html).toContain("Solo lectura");
+    expect(html).toContain("Read only");
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("<script>");
-    expect(html).not.toContain(">Editar<");
+    expect(html).not.toContain(">Edit<");
   });
 
   test("a note of the user's opens to read, with its ticket and an edit button", async () => {
-    const open = { ...notes[0], body: "# ABC-1 · Export\n\n- 09:00 hecho\n" } as Doc;
+    const open = { ...notes[0], body: "# ABC-1 · Export\n\n- 09:00 done\n" } as Doc;
     const html = await renderWith(
       <NotesDesk search={{ id: open.id }} />,
       seed(mine, [
@@ -175,9 +173,9 @@ describe("Notas desk", () => {
         [["memory", "search", "ABC-1"], { hits: [] }],
       ]),
     );
-    expect(html).toContain(">Editar<");
+    expect(html).toContain(">Edit<");
     expect(html).not.toContain("<textarea");
-    expect(html).toContain("Del mismo ticket");
+    expect(html).toContain("Same ticket");
     expect(html).toContain("Export");
   });
 });

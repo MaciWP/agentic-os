@@ -15,7 +15,7 @@ import {
   useThread,
 } from "../today/queries.ts";
 import { ThreadView, useEscape } from "../today/thread.tsx";
-import { TicketLanes } from "./inicio.tsx";
+import { TicketLanes } from "./actions.tsx";
 import { MailColumn, macTitle } from "./mail-column.tsx";
 import { ProposalView, SortActions } from "./mail-sort.tsx";
 import { MeetingNoteView } from "./meeting-note.tsx";
@@ -30,9 +30,9 @@ import {
   taskFromMail,
 } from "./today-model.ts";
 
-// Inicio, the landing page, in three columns: Trabajo (Outlook through the Mac), Hoy, Personal
-// (Gmail). A mail opens in the centre in place of «Hoy» until it is closed. Below lg the
-// columns stack with «Hoy» first.
+// Home, the landing page, in three columns: Work (Outlook through the Mac), Today, Personal
+// (Gmail). A mail opens in the center in place of "Today" until it is closed. Below lg the
+// columns stack with "Today" first.
 
 type Centre =
   | { kind: "today" }
@@ -56,19 +56,19 @@ function useToday(): Day {
   return day;
 }
 
-export function InicioPage() {
+export function HomePage() {
   const day = useToday();
   const outlook = useOutlookInbox();
   const gmail = useMail();
   const tasks = useTasks(day);
   const act = useObjectiveActions();
   const meet = useMeetingActions();
-  const [centre, setCentre] = useState<Centre>({ kind: "today" });
+  const [center, setCentre] = useState<Centre>({ kind: "today" });
   const [error, setError] = useState<string | null>(null);
-  const opened = centre.kind === "mail" ? centre : null;
+  const opened = center.kind === "mail" ? center : null;
   const thread = useThread(opened?.account === "gmail" ? opened.id : null);
   const message = useOutlookMessage(opened?.account === "outlook" ? opened.id : null);
-  const profile = useMailProfile(centre.kind === "cleanup");
+  const profile = useMailProfile(center.kind === "cleanup");
 
   const outlookItems = useMemo(
     () =>
@@ -97,13 +97,13 @@ export function InicioPage() {
     meet
       .note(m.id, attendees)
       .then(({ meeting, noteId }) => setCentre({ kind: "note", meeting, noteId }))
-      .catch((err) => setError(`No se ha podido abrir la nota: ${errorText(err)}`));
+      .catch((err) => setError(`Could not open the note: ${errorText(err)}`));
   };
   const toTask = (m: MailItem) => {
     setError(null);
     act
       .create(taskFromMail(m))
-      .catch((err) => setError(`No se ha podido crear la tarea: ${errorText(err)}`));
+      .catch((err) => setError(`Could not create the task: ${errorText(err)}`));
   };
   // A Gmail thread opens by its id wherever it went; an Outlook mail only while it is in the
   // inbox this page read, since Mail's own id changes when it moves.
@@ -126,11 +126,11 @@ export function InicioPage() {
       )}
       <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(260px,1fr)_minmax(420px,1.6fr)_minmax(260px,1fr)] lg:overflow-hidden">
         <aside
-          aria-label="Trabajo"
+          aria-label="Work"
           className="order-2 border-line px-4 pt-6 pb-6 lg:order-1 lg:overflow-y-auto lg:border-r lg:pb-28"
         >
           <MailColumn
-            label="Trabajo"
+            label="Work"
             provider="Outlook"
             q={outlook}
             read={(d) => ({ items: d.messages.map(fromOutlook), total: d.total })}
@@ -148,35 +148,35 @@ export function InicioPage() {
           />
         </aside>
         <section
-          aria-label="Centro"
+          aria-label="Center"
           className="order-1 min-w-0 border-b border-line lg:order-2 lg:overflow-y-auto lg:border-b-0"
         >
-          {centre.kind === "sort" ? (
+          {center.kind === "sort" ? (
             <ProposalView
-              key={centre.account}
-              account={centre.account}
+              key={center.account}
+              account={center.account}
               onClose={() => setCentre({ kind: "today" })}
             />
-          ) : centre.kind === "note" ? (
+          ) : center.kind === "note" ? (
             <MeetingNoteView
-              key={centre.noteId}
-              meeting={centre.meeting}
-              noteId={centre.noteId}
+              key={center.noteId}
+              meeting={center.meeting}
+              noteId={center.noteId}
               onBack={() => setCentre({ kind: "today" })}
             />
-          ) : centre.kind === "lanes" ? (
+          ) : center.kind === "lanes" ? (
             <LanesView onClose={() => setCentre({ kind: "today" })} />
-          ) : centre.kind === "cleanup" ? (
+          ) : center.kind === "cleanup" ? (
             <CleanupView
               q={profile.q}
               onClose={() => setCentre({ kind: "today" })}
               onReload={profile.reload}
             />
-          ) : centre.kind === "mail" && centre.account === "gmail" ? (
-            <ThreadView key={centre.id} q={thread} onClose={close} />
-          ) : centre.kind === "mail" ? (
+          ) : center.kind === "mail" && center.account === "gmail" ? (
+            <ThreadView key={center.id} q={thread} onClose={close} />
+          ) : center.kind === "mail" ? (
             <ThreadView
-              key={centre.id}
+              key={center.id}
               q={{ ...message, data: message.data && asThread(message.data) }}
               onClose={close}
               app="Mail"
@@ -215,10 +215,10 @@ export function InicioPage() {
                 <button
                   type="button"
                   className="btn-ghost self-start text-[12px]"
-                  aria-pressed={centre.kind === "cleanup"}
+                  aria-pressed={center.kind === "cleanup"}
                   onClick={() => setCentre({ kind: "cleanup" })}
                 >
-                  Ver tu perfil de correo
+                  See your mail profile
                 </button>
               </div>
             }
@@ -253,7 +253,7 @@ function asThread(
   };
 }
 
-// «Ticket a ticket» in the centre: the lanes, with the way back to «Hoy».
+// "Ticket by ticket" in the center: the lanes, with the way back to "Today".
 function LanesView({ onClose }: { onClose: () => void }) {
   useEscape(onClose);
   return (
@@ -264,7 +264,7 @@ function LanesView({ onClose }: { onClose: () => void }) {
         onClick={onClose}
         title="Esc"
       >
-        ← Volver a Hoy
+        ← Back to Today
       </button>
       <TicketLanes />
     </div>

@@ -23,7 +23,7 @@ function branchNames(local: string[], remote: string[]) {
   return [...new Set(names)];
 }
 
-// "Nuevo worktree" on a repo node: a branch, and the base a new one starts from. An existing
+// "New worktree" on a repo node: a branch, and the base a new one starts from. An existing
 // branch, local or origin's, opens as it is. The server fetches first and refuses in words.
 export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => void }) {
   const branches = useBranches(repo);
@@ -53,10 +53,10 @@ export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => 
   if (done)
     return (
       <p role="status" className="basis-full text-[12px] text-warn">
-        Worktree creado en <span className="font-mono">{done.path}</span> sin consultar el remoto (
-        {done.fetchError}).{" "}
+        Worktree created at <span className="font-mono">{done.path}</span> without checking the
+        remote ({done.fetchError}).{" "}
         <NodeLink node={done.location} className="text-primary underline" onClick={onDone}>
-          Abrir
+          Open
         </NodeLink>
       </p>
     );
@@ -64,14 +64,14 @@ export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => 
   return (
     <form
       onSubmit={submit}
-      aria-label={`Nuevo worktree de ${repo}`}
+      aria-label={`New worktree of ${repo}`}
       className="basis-full space-y-2 pt-1"
     >
       <div className="flex flex-wrap gap-2">
         <input
-          aria-label="Rama"
+          aria-label="Branch"
           className="btn min-w-0 flex-1 basis-48 font-mono"
-          placeholder="Rama, nueva o existente"
+          placeholder="Branch, new or existing"
           list={list}
           value={branch}
           maxLength={200}
@@ -92,10 +92,10 @@ export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => 
           onChange={(e) => setBase(e.target.value)}
         >
           {!data ? (
-            <option value="">{branches.isError ? "Sin ramas" : "Cargando ramas…"}</option>
+            <option value="">{branches.isError ? "No branches" : "Loading branches…"}</option>
           ) : (
             <>
-              {!data.base && <option value="">Base por defecto del remoto</option>}
+              {!data.base && <option value="">Remote default base</option>}
               {[...data.remote, ...data.local].map((r) => (
                 <option key={r} value={r}>
                   {shortRef(r)}
@@ -106,16 +106,16 @@ export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => 
         </select>
       </div>
       <p className="text-[12px] text-ink-2">
-        Una rama que ya existe se abre tal cual; la base solo cuenta para una rama nueva.
+        An existing branch opens as it is; the base only counts for a new branch.
       </p>
       {branches.isError && (
         <InlineError className="text-[12px]">
-          No se han podido leer las ramas: {gitErrorText(branches.error)}
+          Could not read the branches: {gitErrorText(branches.error)}
         </InlineError>
       )}
       {add.error && (
         <InlineError className="text-[12px]">
-          No se ha creado: {gitErrorText(add.error)}
+          Could not create it: {gitErrorText(add.error)}
         </InlineError>
       )}
       <div className="flex gap-2">
@@ -124,17 +124,17 @@ export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => 
           className="btn btn-primary"
           disabled={add.isPending || !branch.trim()}
         >
-          {add.isPending ? "Creando…" : "Crear worktree"}
+          {add.isPending ? "Creating…" : "Create worktree"}
         </button>
         <button type="button" className="btn" onClick={onDone}>
-          Cancelar
+          Cancel
         </button>
       </div>
     </form>
   );
 }
 
-// "Quitar" on a worktree the app made: `git worktree remove`, never forced. The folder goes,
+// "Remove" on a worktree the app made: `git worktree remove`, never forced. The folder goes,
 // the branch stays. Ignored files would go with it silently, so the server stops first and
 // the user decides.
 function RemoveWorktreeConfirm({
@@ -158,8 +158,8 @@ function RemoveWorktreeConfirm({
     }, noop);
   return (
     <div className="basis-full space-y-2 pt-1 text-[12px]">
-      <p>Se borra la carpeta del worktree; la rama y sus commits se quedan.</p>
-      {err && <InlineError>No se ha quitado: {gitErrorText(err)}</InlineError>}
+      <p>The worktree folder is deleted; the branch and its commits stay.</p>
+      {err && <InlineError>Could not remove it: {gitErrorText(err)}</InlineError>}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -167,17 +167,17 @@ function RemoveWorktreeConfirm({
           disabled={remove.isPending}
           onClick={() => run(ignored)}
         >
-          {remove.isPending ? "Quitando…" : ignored ? "Quitar igualmente" : "Quitar"}
+          {remove.isPending ? "Removing…" : ignored ? "Remove anyway" : "Remove"}
         </button>
         <button type="button" className="btn" onClick={onDone}>
-          Cancelar
+          Cancel
         </button>
       </div>
     </div>
   );
 }
 
-// The worktree actions in the pane's header: "Nuevo worktree" on a repo node, "Quitar" on a
+// The worktree actions in the pane's header: "New worktree" on a repo node, "Remove" on a
 // worktree the app made. Without a usable worktrees.root the reason shows instead.
 export function WorktreeActions({
   kind,
@@ -200,7 +200,7 @@ export function WorktreeActions({
   if (kind === "repo" && setup.error)
     return (
       <span className={`text-[12px] text-ink-2 ${place}`}>
-        Nuevo worktree no disponible. {setup.error}
+        New worktree unavailable. {setup.error}
       </span>
     );
   const close = () => setOpen(false);
@@ -212,7 +212,7 @@ export function WorktreeActions({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {kind === "repo" ? "Nuevo worktree" : "Quitar worktree"}
+        {kind === "repo" ? "New worktree" : "Remove worktree"}
       </button>
       {open &&
         (kind === "repo" ? (

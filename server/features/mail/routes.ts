@@ -15,7 +15,7 @@ const id = (raw: string) => {
 };
 
 // The categorizer's proposals: the agent posts one through `aos mail propose`, the user reviews
-// it in Inicio and applies what they kept. Applying needs the user's click in a dialog on the
+// it in Home and applies what they kept. Applying needs the user's click in a dialog on the
 // Mac, so it is a desktop route.
 export function mailRoutes({
   config,
@@ -67,7 +67,7 @@ export function mailRoutes({
       if (c.req.header("x-aos-agent-id"))
         throw new MailSortError(
           "user_approval_required",
-          "Only the user applies a proposal, from Inicio",
+          "Only the user applies a proposal, from Home",
         );
       const n = proposalId(c);
       const body = ApplyBody.safeParse(await c.req.json().catch(() => null));

@@ -4,7 +4,7 @@ import type { EventBus } from "../events/bus.ts";
 import { type CodeWhere, statCode } from "./read.ts";
 
 // A file asked for from outside the page (Claude Code's dock buttons): the open dashboards
-// open it in their code tile, as the git diff's "Abrir en Código" does. Only the last ask is
+// open it in their code tile, as the git diff's "Open in Code" does. Only the last ask is
 // kept, for REVEAL_TTL_MS: a dashboard that loads soon after (none was open) still opens it,
 // and one that loads later does not. Reading it changes nothing, so a refetch or a second tab
 // is harmless; each ask has its own id, so a page opens it once.

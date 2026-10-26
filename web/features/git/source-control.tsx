@@ -56,32 +56,29 @@ export function SourceControl({
       )}
       {s.truncated && (
         <p className="border-b border-line px-3 py-2 text-[12px] text-warn">
-          Hay más cambios de los que se listan: se muestran los primeros {s.files.length}; «todo»
-          actúa solo sobre ellos.
+          There are more changes than listed: the first {s.files.length} are shown; “everything”
+          acts only on them.
         </p>
       )}
-      <nav aria-label="Ficheros cambiados" className="min-h-0 flex-1 overflow-y-auto py-1">
+      <nav aria-label="Changed files" className="min-h-0 flex-1 overflow-y-auto py-1">
         {s.files.length === 0 ? (
-          <p className="px-3 py-2 text-[12px] text-ink-2">
-            Sin cambios: el árbol de trabajo está limpio.
-          </p>
+          <p className="px-3 py-2 text-[12px] text-ink-2">No changes: the working tree is clean.</p>
         ) : (
           <>
-            <Group title="En conflicto" side="conflict" files={g.conflicts} {...shared} />
-            <Group title="Preparados" side="staged" files={g.staged} {...shared} />
-            <Group title="Cambios" side="unstaged" files={g.unstaged} {...shared} />
-            <Group title="Sin seguimiento" side="untracked" files={g.untracked} {...shared} />
+            <Group title="Conflicted" side="conflict" files={g.conflicts} {...shared} />
+            <Group title="Staged" side="staged" files={g.staged} {...shared} />
+            <Group title="Changes" side="unstaged" files={g.unstaged} {...shared} />
+            <Group title="Untracked" side="untracked" files={g.untracked} {...shared} />
           </>
         )}
       </nav>
       <CommitBox location={location} stagedCount={g.staged.length} conflicts={g.conflicts.length} />
       {discarding && (
-        <Modal title="Descartar cambios" onClose={() => setDiscarding(null)}>
+        <Modal title="Discard changes" onClose={() => setDiscarding(null)}>
           <div className="space-y-3 p-4 text-[13px]">
             <p>
-              Se pierden los cambios sin preparar de{" "}
-              {plural(discarding.length, "fichero", "ficheros")}; lo preparado se queda. Se conserva
-              una copia recuperable.
+              The unstaged changes of {plural(discarding.length, "file", "files")} are lost; what is
+              staged stays. A recoverable copy is kept.
             </p>
             <ul className="max-h-48 overflow-y-auto rounded-md border border-line p-2 font-mono text-[12px]">
               {discarding.map((f) => (
@@ -92,7 +89,7 @@ export function SourceControl({
             </ul>
             <div className="flex justify-end gap-2">
               <button type="button" className="btn" onClick={() => setDiscarding(null)}>
-                Cancelar
+                Cancel
               </button>
               <button
                 type="button"
@@ -111,7 +108,7 @@ export function SourceControl({
                   )
                 }
               >
-                Descartar
+                Discard
               </button>
             </div>
           </div>

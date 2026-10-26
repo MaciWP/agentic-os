@@ -20,7 +20,7 @@ test("the dashboard loads no xterm code", async ({ page }) => {
     scripts.push(r.text().then((js) => ({ url: r.url(), xterm: js.includes(XTERM) })));
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Ticket a ticket" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Ticket by ticket" })).toBeVisible();
   const loaded = await Promise.all(scripts);
   expect(loaded.length).toBeGreaterThan(0);
   expect(loaded.filter((s) => s.xterm).map((s) => s.url)).toEqual([]);
@@ -47,7 +47,7 @@ test("a terminal window fits, echoes keys and comes back the same after a reload
     await page.goto(`/terminal/${terminal.id}`);
     const screen = page.locator(".xterm-screen");
     await expect(screen).toBeVisible();
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
     const box = await screen.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(200);
     expect(box?.height ?? 0).toBeGreaterThan(100);
@@ -67,7 +67,7 @@ test("a terminal window fits, echoes keys and comes back the same after a reload
     await expect(rows).toContainText("🟢X_WIDE");
 
     await page.reload();
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
     await expect(rows).toContainText("42aos");
     // The server's copy of the screen counts it the same.
     await expect(rows).toContainText("🟢X_WIDE");
@@ -103,21 +103,21 @@ test("a program's copy (OSC 52) reaches this window's clipboard once, never agai
   try {
     await page.goto(`/terminal/${terminal.id}`);
     await waitReady(page.locator("body"), terminal.id);
-    await page.evaluate(() => navigator.clipboard.writeText("antes"));
+    await page.evaluate(() => navigator.clipboard.writeText("before"));
     // What Claude sends on a mouse copy: ESC ]52;c;<base64> BEL, here with an ñ in octal.
     await page.locator(".xterm-helper-textarea").focus();
     await page.keyboard.type(
-      "printf '\\033]52;c;%s\\007' \"$(printf 'copiado \\303\\261' | base64)\"; echo OSC_SENT",
+      "printf '\\033]52;c;%s\\007' \"$(printf 'copied \\303\\261' | base64)\"; echo OSC_SENT",
     );
     await page.keyboard.press("Enter");
     await expect(page.locator(".xterm-rows")).toContainText("OSC_SENT");
-    await expect.poll(clipboard).toBe("copiado ñ");
+    await expect.poll(clipboard).toBe("copied ñ");
 
-    await page.evaluate(() => navigator.clipboard.writeText("después"));
+    await page.evaluate(() => navigator.clipboard.writeText("afterwards"));
     await page.reload();
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
     await expect(page.locator(".xterm-rows")).toContainText("OSC_SENT");
-    expect(await clipboard()).toBe("después");
+    expect(await clipboard()).toBe("afterwards");
   } finally {
     await removeTerminals(page.request, [terminal.id]);
   }
@@ -143,7 +143,7 @@ test.describe("from a Windows PC", () => {
     try {
       await page.goto(`/terminal/${terminal.id}`);
       await waitReady(page.locator("body"), terminal.id);
-      await page.evaluate(() => navigator.clipboard.writeText("antes"));
+      await page.evaluate(() => navigator.clipboard.writeText("before"));
       const rows = page.locator(".xterm-rows");
       await page.locator(".xterm-helper-textarea").focus();
       await page.keyboard.type("clear; echo COPY_$((2*3))_ME");
@@ -184,7 +184,7 @@ test("aos types into a terminal while its window stays open and keeps taking key
   const { id } = JSON.parse(await aos("create", "--harness", "shell", "--location", "app"));
   try {
     await page.goto(`/terminal/${id}`);
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
     const rows = page.locator(".xterm-rows");
     await waitReady(page.locator("body"), id);
 
@@ -194,7 +194,7 @@ test("aos types into a terminal while its window stays open and keeps taking key
     expect(await aos("read", id, "--plain")).toContain("42cli");
 
     // Still the attached window: no takeover notice, and keys still reach the shell.
-    await expect(page.getByText(/otra ventana/i)).toHaveCount(0);
+    await expect(page.getByText(/another window/i)).toHaveCount(0);
     await page.locator(".xterm-helper-textarea").focus();
     await page.keyboard.type("echo $((1+1))win");
     await page.keyboard.press("Enter");
@@ -204,7 +204,7 @@ test("aos types into a terminal while its window stays open and keeps taking key
   }
 });
 
-test("a second window takes the terminal; the first offers Traer aquí and never takes it back alone", async ({
+test("a second window takes the terminal; the first offers Bring here and never takes it back alone", async ({
   page,
   context,
 }) => {
@@ -219,19 +219,19 @@ test("a second window takes the terminal; the first offers Traer aquí and never
   ).json()) as { terminal: { id: string } };
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
 
     const other = await context.newPage();
     await other.goto(`/terminal/${terminal.id}`);
-    await expect(other.getByText("en marcha")).toBeVisible();
-    await expect(page.getByText("Abierta en otra ventana.")).toBeVisible();
+    await expect(other.getByText("running")).toBeVisible();
+    await expect(page.getByText("Open in another window.")).toBeVisible();
     // Nothing comes back on its own: the second window keeps the terminal.
     await page.waitForTimeout(1500);
-    await expect(other.getByText("Abierta en otra ventana.")).toHaveCount(0);
+    await expect(other.getByText("Open in another window.")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Traer aquí" }).click();
-    await expect(page.getByText("Abierta en otra ventana.")).toHaveCount(0);
-    await expect(other.getByText("Abierta en otra ventana.")).toBeVisible();
+    await page.getByRole("button", { name: "Bring here" }).click();
+    await expect(page.getByText("Open in another window.")).toHaveCount(0);
+    await expect(other.getByText("Open in another window.")).toBeVisible();
     const rows = page.locator(".xterm-rows");
     await waitReady(page.locator("body"), terminal.id);
     await page.locator(".xterm-helper-textarea").focus();
@@ -258,7 +258,7 @@ test("the scrollbar shows on scroll as a visible pill and dragging it reaches th
   ).json()) as { terminal: { id: string } };
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
     const rows = page.locator(".xterm-rows");
     await waitReady(page.locator("body"), terminal.id);
     // The typed line reads TOP_%s; only the printed one reads TOP_MARK.
@@ -310,7 +310,7 @@ test("a window that takes a terminal of another size keeps the snapshot's size u
   ).json()) as { terminal: { id: string } };
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
 
     // A smaller window takes it: the snapshot comes at the first window's size, and only the
     // fit that follows its write may resize the program.
@@ -330,7 +330,7 @@ test("a window that takes a terminal of another size keeps the snapshot's size u
       });
     });
     await other.goto(`/terminal/${terminal.id}`);
-    await expect(other.getByText("en marcha")).toBeVisible();
+    await expect(other.getByText("running")).toBeVisible();
     await expect.poll(() => sizes.sent.length, { timeout: 10_000 }).toBeGreaterThan(0);
     await other.waitForTimeout(500);
     expect(sizes.snapshot).toBeDefined();

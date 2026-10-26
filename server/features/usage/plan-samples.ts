@@ -3,7 +3,7 @@ import { errorMessage } from "../../error-message.ts";
 import { log } from "../../log.ts";
 import { type PlanUsage, readCodexUsage, readPlanUsage } from "../system/plan-usage.ts";
 
-// The plans' limit windows over time, so Consumo can draw how a quota week filled. The
+// The plans' limit windows over time, so Usage can draw how a quota week filled. The
 // harnesses keep only their latest reading; each sample keeps one more.
 
 export type PlanReaders = Record<"claude" | "codex", () => Promise<PlanUsage>>;

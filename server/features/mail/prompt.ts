@@ -1,27 +1,34 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { LANGUAGE_NAME, type Language } from "../../../shared/language.ts";
 import { type MailAccount, SORT_PROMPT, sortPromptId } from "../../../shared/mail-sort.ts";
 import { log } from "../../log.ts";
 import { MemoryError, type MemoryStore } from "../memory/store.ts";
 
-// The saved prompts «Categorizar» launches from each Inicio column. The agent reads through
-// `aos mail` and proposes; the user reviews and applies in Inicio. Paths are absolute: the
-// agent starts in the scratch folder.
+// The saved prompts "Sort" launches from each Home column. The agent reads through `aos mail`
+// and proposes; the user reviews and applies in Home. Paths are absolute: the agent starts in
+// the scratch folder. It writes what the user reads in the configured language.
 
 // The personal account's goal: an inbox holding only what needs the user, everything kept filed,
 // and no mail without value. Work mail only moves where the user already files it.
 const personalRules = (
   aos: string,
+  lang: string,
 ) => `The goal: the inbox holds only what still needs the user; everything worth keeping is filed under a label; mail without value goes to the trash. Decide every mail, in this order:
 1. Leave it in the inbox (do not propose it) only when it needs a reply or an action from the user, it is starred, or it is unread and from the last two days.
 2. Trash mail without value: advertising, promotions and offers, newsletters, social network notifications, automatic alerts and codes already past (verification, login, shipping of delivered orders, expired reminders), and spam or phishing. The profile's \`trash\` senders and mostly unread PROMOTIONS \`senders\` are clear cases.
 3. Never trash mail from someone the user writes to (\`correspondents\`), nor what a person may need later: invoices, receipts, bank, tax, insurance, health, contracts, warranties, bookings and tickets, official letters. File those.
-4. File what is kept under the user's label for that sender, domain or kind. When several mails share a kind that no label fits (trips, bank, orders, home, a club), propose a new label: moves with \`"newFolder": true\` to one short Spanish name, the same for all of them.
+4. File what is kept under the user's label for that sender, domain or kind. When several mails share a kind that no label fits (trips, bank, orders, home, a club), propose a new label: moves with \`"newFolder": true\` to one short ${lang} name, the same for all of them.
 5. Propose \`"op":"archive"\` (no folder) for inbox mail worth keeping that fits no label and no new one.
 Then sort older mail by the same rules: run \`${aos} mail outside personal\`, mail out of the inbox under no label, and again with \`--page <next>\` up to four pages, while the proposal stays under 500 mails. It cannot be archived again: it is filed, trashed, or left where it is. Put everything in the same file.
 `;
 
-export function sortPromptBody(account: MailAccount, appRoot: string): string {
+export function sortPromptBody(
+  account: MailAccount,
+  appRoot: string,
+  language: Language = "en",
+): string {
+  const lang = LANGUAGE_NAME[language];
   const aos = `"${join(appRoot, "bin", "aos")}"`;
   const work = account === "work";
   const where = work
@@ -29,10 +36,10 @@ export function sortPromptBody(account: MailAccount, appRoot: string): string {
     : "the user's labels with their frequent senders, the senders they bin (`trash`), the people they write to (`correspondents`) and each sender's unread share. Labels are targets by their exact `name`";
   return `---
 name: ${SORT_PROMPT[account]}
-description: ${work ? "Propone dónde va cada correo de la bandeja de Outlook" : "Deja la bandeja de Gmail limpia: ordena lo que vale y tira lo que no"}
+description: ${work ? "Proposes where each mail in the Outlook inbox goes" : "Leaves the Gmail inbox clean: files what is worth keeping and bins the rest"}
 bar: false
 ---
-You sort the user's ${work ? "work inbox (Outlook)" : "personal inbox (Gmail)"} by proposing, never by moving. You cannot apply anything: the user reviews your proposal in Inicio and confirms it in a dialog on their Mac.
+You sort the user's ${work ? "work inbox (Outlook)" : "personal inbox (Gmail)"} by proposing, never by moving. You cannot apply anything: the user reviews your proposal in Home and confirms it in a dialog on their Mac.
 
 1. Run \`${aos} mail profile ${account}\`: ${where}.
 2. Run \`${aos} mail inbox ${account}\`: the inbox, newest first. Each mail's \`id\` is the one to propose.
@@ -41,11 +48,11 @@ You sort the user's ${work ? "work inbox (Outlook)" : "personal inbox (Gmail)"} 
 ${
   work
     ? 'Propose a move only when the profile shows clearly where the user files that sender or that kind of mail: the same sender, the same domain, or the same subject pattern already in a folder. Leave a mail in the inbox when unsure, when it may need a reply or an action, when it is flagged, or when it is unread and from today. Do not propose "trash" for work mail.'
-    : personalRules(aos)
+    : personalRules(aos, lang)
 }
-Write the proposal to a JSON file, \`{"items":[{"id":"…","op":"move","folder":"…","reason":"…"}]}\` (a trash${work ? "" : " or an archive"} has no folder), with each reason in Spanish and under 12 words, and send it with \`${aos} mail propose ${account} --input-file <file>\`. If the server lists problems, fix those items and send it again; a new proposal replaces the last one.
+Write the proposal to a JSON file, \`{"items":[{"id":"…","op":"move","folder":"…","reason":"…"}]}\` (a trash${work ? "" : " or an archive"} has no folder), with each reason in ${lang} and under 12 words, and send it with \`${aos} mail propose ${account} --input-file <file>\`. If the server lists problems, fix those items and send it again; a new proposal replaces the last one.
 
-Then tell the user, in Spanish, how many mails you proposed for each ${work ? "folder" : "label and for the trash"}, and that they review and apply it in Inicio, column ${work ? "Trabajo" : "Personal"}. Change nothing else.
+Then tell the user, in ${lang}, how many mails you proposed for each ${work ? "folder" : "label and for the trash"}, and that they review and apply it in Home, column ${work ? "Work" : "Personal"}. Change nothing else.
 `;
 }
 
@@ -66,9 +73,10 @@ const untouched = (text: string) => {
 export async function seedSortPrompts(
   memory: Pick<MemoryStore, "create" | "get" | "update">,
   appRoot: string,
+  language: Language = "en",
 ): Promise<void> {
   for (const account of ["work", "personal"] as const) {
-    const body = stamped(sortPromptBody(account, appRoot));
+    const body = stamped(sortPromptBody(account, appRoot, language));
     try {
       await memory.create("prompts", SORT_PROMPT[account], body);
       continue;

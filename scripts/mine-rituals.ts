@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // The rituals in the user's own prompts: what they type again and again, as templates the
-// «Minar rituales» saved prompt turns into work bar drafts. Claude transcripts only.
+// "Mine rituals" saved prompt turns into work bar drafts. Claude transcripts only.
 //
 //   bun scripts/mine-rituals.ts [projects dir]   (default ~/.claude/projects)
 //

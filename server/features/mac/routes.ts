@@ -72,7 +72,7 @@ export function macRoutes(
           ? c.json(await folders.get(fresh(c.req.query("fresh"))))
           : c.json(off()),
       )
-      // «Dar permiso»: macOS asks for Calendars; when it does not (an app it already decided on),
+      // "Give permission": macOS asks for Calendars; when it does not (an app it already decided on),
       // the Calendars list opens for the user to tick AgenticMac. Desktop only: it is the Mac's
       // screen that shows either.
       .post("/outlook/grant", async (c) => {

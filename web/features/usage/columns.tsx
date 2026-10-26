@@ -6,7 +6,7 @@ import type { UsageLine, UsageReport } from "./queries.ts";
 type Count = { name: string; detail: string; count: number };
 export const countCols = (head: string): Col<Count>[] => [
   { head, cell: (c) => <span className="font-mono">{c.name}</span> },
-  { head: "Veces", num: true, cell: (c) => c.count },
+  { head: "Times", num: true, cell: (c) => c.count },
 ];
 
 // A skill's loads (the Skill tool) next to the tokens spent while Claude attributed calls to it.
@@ -24,7 +24,7 @@ export function subagentRows(r: UsageReport) {
   for (const s of r.events.subagents) {
     const row = started.get(s.name) ?? { count: 0, models: new Map() };
     row.count += s.count;
-    const model = s.detail || "hereda";
+    const model = s.detail || "inherits";
     row.models.set(model, (row.models.get(model) ?? 0) + s.count);
     started.set(s.name, row);
   }
@@ -38,15 +38,15 @@ export function subagentRows(r: UsageReport) {
 }
 
 export const ROLE_NAMES: Record<string, string> = {
-  lead: "Sesión principal",
-  subagent: "Subagentes",
+  lead: "Main session",
+  subagent: "Subagents",
   advisor: "Advisor",
 };
 
 // Calls whose prompt went over 100K tokens: Haiku 5.5 bills them at five times the price.
 export const longText = (l: UsageLine) =>
   l.calls ? `${l.longCalls} (${pct(l.longCalls / l.calls)})` : "—";
-export const LONG_HEAD = "Más de 100K";
+export const LONG_HEAD = "Over 100K";
 
 export const optionalLine = (pick: (l: UsageLine) => ReactNode) => (row: { line?: UsageLine }) =>
   row.line ? pick(row.line) : <span className="text-ink-2">—</span>;

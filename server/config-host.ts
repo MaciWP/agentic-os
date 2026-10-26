@@ -17,6 +17,9 @@ export const APP_ROOT = resolve(import.meta.dir, "..");
 // Not "." or "..": those would rewrite the API path the token is sent to.
 const GITHUB_NAME = /^(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;
 
+// Where an agent CLI is looked for on macOS when config.json names no path.
+export const agentDefault = (name: string) => join(homedir(), ".local/bin", name);
+
 // The sections depend on the platform: what an absolute path looks like, and which
 // binaries have a known default. Only macOS has defaults; elsewhere the profile sets them.
 export function hostSections(platform: NodeJS.Platform = process.platform) {
@@ -30,7 +33,7 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
   // missing value still fails the parse, because the schema there has no default.
   const bin = (macDefault: string) =>
     (mac ? absolute.default(macDefault) : absolute) as ReturnType<typeof absolute.default>;
-  const localBin = (name: string) => bin(join(homedir(), ".local/bin", name));
+  const localBin = (name: string) => bin(agentDefault(name));
 
   const RepoSchema = z
     .object({
@@ -42,7 +45,7 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
       name: z.string().regex(GITHUB_NAME).optional(),
       login: z.string().min(1).optional(),
       localPath: z.string().min(1),
-      // The section of the tree it shows in; without one, "Otros proyectos".
+      // The section of the tree it shows in; without one, "Other projects".
       group: z.string().trim().min(1).max(40).optional(),
     })
     .refine((r) => [r.owner, r.name, r.login].filter(Boolean).length % 3 === 0, {
@@ -83,9 +86,9 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
       terminals: z
         .object({
           shell: bin("/bin/zsh"),
-          // "Abrir carpeta" runs `[editor, cwd]`. No default: without it the action says so.
+          // "Open folder" runs `[editor, cwd]`. No default: without it the action says so.
           editor: absolute.optional(),
-          // "Carpeta libre": where a terminal starts when it is not about any project. Created
+          // "Free folder": where a terminal starts when it is not about any project. Created
           // on the first launch there.
           scratch: absolute.default(join(homedir(), "agentic-os-scratch")),
           // Absolute paths only: the server's PATH is never used to find what runs in a PTY.
@@ -150,10 +153,11 @@ export function checkHostBins(
 ): string[] {
   const bins: [string, string | undefined][] = [
     ["terminals.shell", config.terminals.shell],
-    ...Object.entries(config.terminals.bins).map(([k, v]): [string, string] => [
-      `terminals.bins.${k}`,
-      v,
-    ]),
+    // An agent CLI missing from its default path is just not installed: launching it says so
+    // (terminals/harness.ts). A path written in config.json must exist.
+    ...Object.entries(config.terminals.bins)
+      .filter(([k, v]) => v !== agentDefault(k) || exists(v))
+      .map(([k, v]): [string, string] => [`terminals.bins.${k}`, v]),
     ["terminals.editor", config.terminals.editor],
     ["envs.bin", config.envs?.bin],
     ...extra,

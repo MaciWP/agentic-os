@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { relativeTime } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { sessionLabel } from "../sessions/panel.tsx";
 import { HarnessChip } from "../terminals/harness.tsx";
 import { shortPath } from "../terminals/panel.tsx";
@@ -18,7 +19,7 @@ import {
   usageText,
 } from "./parts.tsx";
 
-// Por estado: one column per state, from what needs the user to what is over, so the left
+// "By state": one column per state, from what needs the user to what is over, so the left
 // edge is always the next thing to do. A column with nothing in it shrinks to its title, and
 // the sessions outside the app close the board. Columns wrap rather than scroll sideways, and
 // stack below lg.
@@ -102,11 +103,11 @@ export function Board({ v }: { v: AgentsView }) {
         );
       })}
       <section
-        aria-label="Fuera de la app"
+        aria-label="Outside the app"
         className={cn(COLUMN, "border border-dashed border-line")}
       >
         <h2 className="flex h-10 shrink-0 items-center gap-2 px-3 text-[13px] font-semibold">
-          Fuera de la app
+          Outside the app
           {v.snapshot.data && (
             <span className="font-normal text-ink-2 tabular-nums">{v.outside.length}</span>
           )}
@@ -114,7 +115,7 @@ export function Board({ v }: { v: AgentsView }) {
         <div className="flex flex-col gap-2 px-2 pb-2">
           <OutsideState v={v}>
             {(list) => (
-              <ul aria-label="Sesiones fuera de la app" className="flex flex-col gap-1.5">
+              <ul aria-label="Sessions outside the app" className="flex flex-col gap-1.5">
                 {list.slice(0, OUTSIDE_FIRST).map((s) => {
                   const st = sessionLabel(s);
                   const when = s.updatedAt ?? s.startedAt;
@@ -165,7 +166,7 @@ export function Board({ v }: { v: AgentsView }) {
                 })}
                 {list.length > OUTSIDE_FIRST && (
                   <li className="px-2 text-[12px] text-ink-2">
-                    y {(list.length - OUTSIDE_FIRST).toLocaleString("es-ES")} más
+                    and {(list.length - OUTSIDE_FIRST).toLocaleString(LOCALE)} more
                   </li>
                 )}
               </ul>

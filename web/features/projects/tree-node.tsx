@@ -23,11 +23,11 @@ export const RunningCount = ({ n }: { n: number }) =>
   n > 0 ? (
     <span
       className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-ink-2 tabular-nums"
-      title={`${n} en marcha dentro`}
+      title={`${n} running inside`}
     >
       <Icon name="terminal" size={11} />
       {n}
-      <span className="sr-only"> en marcha</span>
+      <span className="sr-only"> running</span>
     </span>
   ) : null;
 
@@ -46,7 +46,7 @@ export const TOOL_LABEL: Record<Tool, string> = {
   grok: HARNESS_LABEL.grok,
   shell: HARNESS_LABEL.shell,
   git: "Git",
-  code: "Código",
+  code: "Code",
 };
 export const ToolIcon = ({ tool, size = 14 }: { tool: Tool; size?: number }) =>
   tool === "local" ? (
@@ -82,12 +82,12 @@ export function ToolBar({
   return (
     // The marked row shows what the icons open in: its background differs. min-w-0: a fieldset
     // is never narrower than its content otherwise, and would overflow the rail.
-    <fieldset aria-label="Abrir en la fila marcada" className="flex min-w-0 items-center gap-0.5">
+    <fieldset aria-label="Open in the marked row" className="flex min-w-0 items-center gap-0.5">
       {TOOLS.filter((t) => local || t !== "local").map((t) => {
-        const why = picked ? refused(t) : "Marca abajo un entorno o un repositorio";
-        const name = picked ? `${TOOL_LABEL[t]} en ${picked.label}` : TOOL_LABEL[t];
+        const why = picked ? refused(t) : "Mark an environment or a repository below";
+        const name = picked ? `${TOOL_LABEL[t]} in ${picked.label}` : TOOL_LABEL[t];
         return (
-          <Tip key={t} label={`${name}, en la mesa`} side="bottom">
+          <Tip key={t} label={`${name}, in the deck`} side="bottom">
             <button
               type="button"
               className="btn-ghost shrink-0 px-1"
@@ -229,9 +229,9 @@ export function Node({
               className={`${nameClass} text-left`}
               aria-pressed={canLaunch ? marked : tree.picked === target}
               aria-label={
-                picks && !canLaunch ? `Marcar ${picks.label} desde ${label}` : `Marcar ${label}`
+                picks && !canLaunch ? `Mark ${picks.label} from ${label}` : `Mark ${label}`
               }
-              title={title ? `${title}\nMárcalo y ábrelo con la barra de arriba` : undefined}
+              title={title ? `${title}\nMark it and open it with the bar above` : undefined}
               onClick={pick}
             >
               <span className="block truncate">{name}</span>
@@ -266,8 +266,8 @@ export function Node({
               type="button"
               className={`btn-ghost shrink-0 px-1 ${moreOpen ? "" : "opacity-0 group-focus-within/node:opacity-100 group-hover/node:opacity-100 [@media(hover:none)]:opacity-100"}`}
               aria-expanded={moreOpen}
-              aria-label={`Más acciones en ${label}`}
-              title="Más acciones"
+              aria-label={`More actions on ${label}`}
+              title="More actions"
               onClick={() => setMoreOpen(!moreOpen)}
             >
               ⋯
@@ -279,7 +279,7 @@ export function Node({
           // biome-ignore lint/a11y/useSemanticElements: a strip of actions, not a form's fields
           <div
             role="group"
-            aria-label={`Acciones de ${label}`}
+            aria-label={`Actions of ${label}`}
             className={`flex-wrap items-center gap-0.5 pb-0.5 pl-7 ${marked || current ? "flex" : "hidden group-has-[:focus-visible]/node:flex group-hover/node:flex [@media(hover:none)]:flex"}`}
           >
             {hoverActions}
@@ -291,7 +291,7 @@ export function Node({
         // biome-ignore lint/a11y/useSemanticElements: a strip of actions, not a form's fields
         <div
           role="group"
-          aria-label={`Más acciones en ${label}`}
+          aria-label={`More actions on ${label}`}
           className="flex flex-wrap items-center gap-1 px-2 pb-1 pl-6"
         >
           {more}

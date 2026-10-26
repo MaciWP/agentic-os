@@ -5,8 +5,8 @@ import { latestJob, useEnvJobs } from "./env-jobs.ts";
 import { JobOutput } from "./job-output.tsx";
 import { useProjects } from "./queries.ts";
 
-// An env's commands as a Mesa tile, beside its terminals: what the newest one (Levantar,
-// Parar, Actualizar, Borrar) wrote while it ran and how it ended. It opens by itself when one
+// An env's commands as a Deck tile, beside its terminals: what the newest one (Start,
+// Stop, Update, Delete) wrote while it ran and how it ended. It opens by itself when one
 // starts. Jobs live in the server's memory, so after a restart there is nothing to show; a
 // removed env keeps its remove's result here.
 export function JobView({
@@ -34,17 +34,18 @@ export function JobView({
       <TileHeader
         lead={lead}
         harness="env"
-        chip="Entorno"
+        chip="Environment"
         label={env ?? "?"}
         title={env ?? ""}
         drag={drag}
       >
-        {gone && <span className="shrink-0 text-white/45">ya no está</span>}
+        {gone && <span className="shrink-0 text-white/45">gone</span>}
         {actions}
       </TileHeader>
       {!env ? (
         <p className="px-4 py-3 text-[12px] text-ink-2">
-          Esta tile no dice de qué entorno es: quítala y ábrela otra vez desde el árbol.
+          This tile does not say which environment it is for: remove it and open it again from the
+          tree.
         </p>
       ) : list.isPending ? (
         <SkeletonRows count={3} />
@@ -54,8 +55,8 @@ export function JobView({
         <JobOutput key={last.id} summary={last} fill />
       ) : (
         <p className="px-4 py-3 text-[12px] text-ink-2">
-          No hay ninguna acción de {env} desde que arrancó el servidor. Levantar, Parar, Actualizar
-          o Borrar muestran aquí lo que escribe el proveedor.
+          There has been no action on {env} since the server started. Start, Stop, Update or Delete
+          show here what the provider writes.
         </p>
       )}
     </div>

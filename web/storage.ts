@@ -93,7 +93,7 @@ function write(area: StorageArea, name: string, raw: string | null, legacy?: str
 }
 
 // The machine this tab works on (web/machine.ts). A worker's tab keeps its own copy of every
-// other key, so one machine's Mesas, open nodes and notes never reach the other's.
+// other key, so one machine's Decks, open nodes and notes never reach the other's.
 const MACHINE = "aos.machine";
 function scoped(name: string): string {
   if (name === MACHINE) return name;

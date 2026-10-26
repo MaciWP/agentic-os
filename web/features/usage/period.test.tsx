@@ -69,7 +69,7 @@ describe("period view", () => {
     expect(filtered(rows, { ...base, focus: "p:web" })).toEqual(rows.slice(2));
   });
 
-  test("the largest series keep their colour slot under a filter; the rest share «Otros»", () => {
+  test("the largest series keep their colour slot under a filter; the rest share “Other”", () => {
     const rows = Array.from({ length: SLOTS + 2 }, (_, i) =>
       row({ project: `p${i}`, cost: 10 - i }),
     );
@@ -182,16 +182,16 @@ describe("period panel", () => {
       <PeriodPanel pick={{ kind: "week", offset: 0 }} onPick={() => {}} onTicket={() => {}} />,
       [[["usage-period", "week", 0], p]],
     );
-    expect(html).toContain("Semana de cuota");
-    expect(html).toContain("90,00");
-    expect(html).toContain("sin precio: 5 k tokens");
+    expect(html).toContain("Quota week");
+    expect(html).toContain("90.00");
+    expect(html).toContain("no price: 5 k tokens");
     // Intl puts a no-break space before the sign.
-    expect(html).toMatch(/97\s%/);
-    expect(html).toContain("1 con contador tardío");
+    expect(html).toMatch(/97\s?%/);
+    expect(html).toContain("1 with a late counter");
     expect(html).toContain("agentic-os");
     expect(html).toContain("ABC-1");
     // $90 of Claude against 30 % of the quota.
-    expect(html).toContain("3,00");
-    expect(html).toContain("Claude 30 % de la cuota");
+    expect(html).toContain("3.00");
+    expect(html).toContain("Claude 30 % of the quota");
   });
 });

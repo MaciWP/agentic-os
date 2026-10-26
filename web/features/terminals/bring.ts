@@ -17,7 +17,7 @@ import { storageKey } from "../../storage.ts";
 import { errorText } from "../../ui.tsx";
 import type { TerminalInfo } from "./queries.ts";
 
-// "Llevar a terminal": a ticket, a PR or images of the history typed into a running terminal,
+// "Move to terminal": a ticket, a PR or images of the history typed into a running terminal,
 // never followed by Enter. The server builds the text: a shell gets the key or the PR ref with
 // its link, an agent the whole ticket or PR with its discussion and, only with a task, what to
 // do with it; images become their paths. A work bar prompt (its saved prompt's id) is the one
@@ -46,7 +46,7 @@ export function useBringMode() {
   return [mode, keep] as const;
 }
 
-// The item as the mode asks: the task is Trabajar for my tickets, Revisar for the rest.
+// The item as the mode asks: the task is Work for my tickets, Review for the rest.
 export function withMode(item: BringItem, mode: BringMode, mine = true): BringItem {
   if ("images" in item || "prompt" in item) return item;
   if ("ticket" in item)
@@ -65,13 +65,13 @@ export const PROMPT_MIME = "application/x-aos-bring-prompt";
 
 export const bringLabel = (item: BringItem) =>
   "prompt" in item
-    ? `«${item.prompt.replace(/^prompts:/, "").replace(/\.md$/, "")}»`
+    ? `“${item.prompt.replace(/^prompts:/, "").replace(/\.md$/, "")}”`
     : "ticket" in item
       ? item.ticket
       : "images" in item
         ? item.images.length === 1
-          ? "1 imagen"
-          : `${item.images.length} imágenes`
+          ? "1 image"
+          : `${item.images.length} images`
         : `${item.pr.repo}#${item.pr.number}`;
 
 export const encodeBring = (item: BringItem) => JSON.stringify(item);
@@ -124,9 +124,9 @@ export function decodeBring(raw: string): BringItem | null {
 // Why a terminal cannot take it, or null when it can. The server refuses the same cases. A
 // bar prompt also needs an agent waiting for its next message.
 export function bringBlocked(t: TerminalInfo | undefined, prompt = false): string | null {
-  if (!t) return "la terminal ya no existe";
-  if (t.harness === "env") return "un comando de entorno no recibe texto";
-  if (t.state !== "running") return "la terminal no está en marcha";
+  if (!t) return "the terminal no longer exists";
+  if (t.harness === "env") return "an environment command takes no text";
+  if (t.state !== "running") return "the terminal is not running";
   const refusal = prompt ? promptRefusal(t) : null;
   return refusal && PROMPT_REFUSAL_TEXT[refusal];
 }
@@ -166,7 +166,7 @@ const base64 = (file: Blob) =>
 // A pasted image goes into the history; the picker then offers it, marked. A capture this
 // browser took goes with the captures.
 export async function uploadImage(file: File, source?: "captured") {
-  if (file.size > MAX_PASTE_IMAGE_BYTES) throw new Error("la imagen pasa de 10 MB");
+  if (file.size > MAX_PASTE_IMAGE_BYTES) throw new Error("the image is over 10 MB");
   return mutate<{ item: ImageItem }>("/api/images", "POST", {
     ...(source && { source }),
     image: { mime: file.type, data: await base64(file) },
@@ -228,19 +228,18 @@ export function pasteProblem({ kept, typed, failed, refused }: Pasted): string |
   const parts: string[] = [];
   if (refused)
     parts.push(
-      `No se ha pegado ${kept.length === 1 ? "la imagen" : `ninguna de las ${kept.length} imágenes`}: ${refused}. Está${kept.length === 1 ? "" : "n"} en el historial (${shortcut("V", { shift: true })}).`,
+      `Could not paste ${kept.length === 1 ? "the image" : `any of the ${kept.length} images`}: ${refused}. ${kept.length === 1 ? "It is" : "They are"} in the history (${shortcut("V", { shift: true })}).`,
     );
   else if (typed < kept.length)
     parts.push(
-      `Se han pegado ${typed} de ${kept.length} imágenes: como mucho ${MAX_BRING_IMAGES} a la vez; el resto está en el historial.`,
+      `Pasted ${typed} of ${kept.length} images: at most ${MAX_BRING_IMAGES} at a time; the rest are in the history.`,
     );
-  if (failed.length === 1) parts.push(`No se ha guardado una imagen: ${failed[0]}.`);
-  else if (failed.length > 1)
-    parts.push(`No se han guardado ${failed.length} imágenes: ${failed[0]}.`);
+  if (failed.length === 1) parts.push(`Could not save an image: ${failed[0]}.`);
+  else if (failed.length > 1) parts.push(`Could not save ${failed.length} images: ${failed[0]}.`);
   return parts.length ? parts.join(" ") : null;
 }
 
-// "Capturar" on the Mac: its own selection, kept as a capture. A Windows server leaves the cut
+// "Capture" on the Mac: its own selection, kept as a capture. A Windows server leaves the cut
 // on the clipboard.
 export const captureImage = () =>
   mutate<{ item: ImageItem } | { cancelled: true } | { clipboard: true }>(
@@ -262,7 +261,7 @@ const frameOf = (video: HTMLVideoElement) =>
 const encoded = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
   new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
 
-// "Capturar" on a remote device: one frame of the screen or window the user picks on that
+// "Capture" on a remote device: one frame of the screen or window the user picks on that
 // device, kept as a capture. The Mac's capture would shoot the Mac's screen.
 export async function captureClientScreen(): Promise<{ item: ImageItem } | { cancelled: true }> {
   let stream: MediaStream;
@@ -285,8 +284,8 @@ export async function captureClientScreen(): Promise<{ item: ImageItem } | { can
     // A busy 4K screen can pass the upload limit as PNG; JPEG keeps it readable and small.
     let blob = await encoded(canvas, "image/png");
     if (blob && blob.size > MAX_PASTE_IMAGE_BYTES) blob = await encoded(canvas, "image/jpeg", 0.9);
-    if (!blob) throw new Error("el navegador no ha podido codificar la captura");
-    return await uploadImage(new File([blob], "captura", { type: blob.type }), "captured");
+    if (!blob) throw new Error("the browser could not encode the capture");
+    return await uploadImage(new File([blob], "capture", { type: blob.type }), "captured");
   } finally {
     for (const track of stream.getTracks()) track.stop();
   }
@@ -297,7 +296,7 @@ export async function captureClientScreen(): Promise<{ item: ImageItem } | { can
 export const captureHere = (desktop: boolean | undefined) =>
   desktop ? captureImage() : captureClientScreen();
 
-// "Conceder permiso": macOS's request for Screen Recording, or System Settings after a no.
+// "Grant permission": macOS's request for Screen Recording, or System Settings after a no.
 export const grantCapture = () => mutate<{ granted: boolean }>("/api/images/capture/grant", "POST");
 
 // Where a ⌃⌘4 capture goes: the hub's terminal focused last, with the name the notice shows.
@@ -314,21 +313,21 @@ export function reportTarget(id: string, label: string) {
 }
 
 const BRING_ERROR: Record<string, string> = {
-  capture_busy: "ya hay una captura abierta",
-  capture_failed: "el sistema no ha podido capturar la pantalla",
-  capture_denied: "falta el permiso de Grabación de pantalla para AgenticCapture",
+  capture_busy: "a capture is already open",
+  capture_failed: "the system could not capture the screen",
+  capture_denied: "AgenticCapture lacks the Screen Recording permission",
   capture_unavailable:
-    "falta AgenticCapture.app; constrúyela con «bun run mac:build AgenticCapture»",
-  bad_image: "no es una imagen PNG, JPEG, GIF o WebP válida",
-  unknown_image: "esa imagen no está en el historial",
-  image_gone: "la imagen ya no está en su carpeta",
-  not_pasted: "solo se borran las imágenes pegadas o capturadas; las de la carpeta son tuyas",
-  too_large: "la imagen pasa de 10 MB",
-  no_paste: "la terminal aún no acepta texto pegado (quizá está arrancando)",
-  not_an_input: "un comando de entorno no recibe texto",
-  not_running: "la terminal no está en marcha",
-  not_found: "la terminal ya no existe",
-  jira_not_configured: "Jira no está configurado",
+    'AgenticCapture.app is missing; build it with "bun run mac:build AgenticCapture"',
+  bad_image: "not a valid PNG, JPEG, GIF or WebP image",
+  unknown_image: "that image is not in the history",
+  image_gone: "the image is no longer in its folder",
+  not_pasted: "only pasted or captured images are deleted; the folder's images are yours",
+  too_large: "the image is over 10 MB",
+  no_paste: "the terminal does not accept pasted text yet (it may be starting)",
+  not_an_input: "an environment command takes no text",
+  not_running: "the terminal is not running",
+  not_found: "the terminal no longer exists",
+  jira_not_configured: "Jira is not configured",
   ...PROMPT_REFUSAL_TEXT,
 };
 
@@ -342,7 +341,7 @@ export function bringErrorText(err: unknown): string {
   return errorText(err);
 }
 
-// A tile of the Mesa as a target: its number on screen, its name, and why it cannot take
+// A tile of the Deck as a target: its number on screen, its name, and why it cannot take
 // text, if it cannot.
 export type Target = { id: string; n: number; name: string; blocked: string | null };
 

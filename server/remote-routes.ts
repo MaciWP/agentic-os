@@ -224,7 +224,7 @@ export const remoteAllowlist =
       return c.json(
         {
           error: "local_desktop_required",
-          detail: "Esta acción se realiza en el ordenador anfitrión.",
+          detail: "This action is done on the host computer.",
         },
         409,
       );

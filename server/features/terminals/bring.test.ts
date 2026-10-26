@@ -68,7 +68,7 @@ describe("bring a ticket or a PR to a terminal", () => {
       head: "feat/x",
       base: "dev",
       open: n !== 9,
-      body: "Cambia el login.",
+      body: "Change the login.",
       draft: false,
       labels: ["auth"],
       changes: { files: 3, additions: 40, deletions: 2 },
@@ -79,7 +79,7 @@ describe("bring a ticket or a PR to a terminal", () => {
         {
           author: "ana",
           created: "2026-10-02T10:30:00Z",
-          body: "Hecho\u001b[2J",
+          body: "Done\u001b[2J",
           where: "src/login.ts:12",
         },
       ],
@@ -136,10 +136,10 @@ describe("bring a ticket or a PR to a terminal", () => {
     // GitHub's text arrives quoted and without its control characters, discussion included.
     expect(prompt).toContain("Title: Arregla login[2J");
     expect(prompt).toContain(
-      "Labels: auth\nChanges: 3 files, +40 -2\n\nDescription:\nCambia el login.",
+      "Labels: auth\nChanges: 3 files, +40 -2\n\nDescription:\nChange the login.",
     );
     expect(prompt).toContain(
-      "Comments (2, oldest first):\n\n[luis · 2026-10-01 09:00]\n¿Y el logout?\n\n[ana · 2026-10-02 10:30 · src/login.ts:12]\nHecho[2J\n</pr>",
+      "Comments (2, oldest first):\n\n[luis · 2026-10-01 09:00]\n¿Y el logout?\n\n[ana · 2026-10-02 10:30 · src/login.ts:12]\nDone[2J\n</pr>",
     );
     for (const w of writes) expect(w.data.includes("\r") || w.data.includes("\u001b")).toBe(false);
     expect(writes.slice(0, 2).every((w) => !w.data.includes("\n"))).toBe(true);
@@ -240,7 +240,7 @@ describe("bring a ticket or a PR to a terminal", () => {
     }
   });
 
-  test("«Copiar contexto» answers the text an agent gets, and refuses what it cannot read", async () => {
+  test("'Copy context' answers the text an agent gets, and refuses what it cannot read", async () => {
     const get = (query: string, to = app) =>
       to.request(`/api/terminals/context?${query}`, { headers: { host: "127.0.0.1:4317" } });
     writes.length = 0;
@@ -375,12 +375,19 @@ describe("bring a ticket or a PR to a terminal", () => {
       end: 3,
       quote: ["const x = 1;"],
       kind: "change",
-      text: "Usa la constante existente.",
+      text: "Use the existing constant.",
       ...over,
     });
     const notes = [
-      note({ start: 9, end: 10, quote: ["a()", "b()"], kind: "nit", text: "Una línea\nDos" }),
-      note({ path: "src/b.ts", side: "old", start: 4, end: 4, kind: "keep", text: "No lo quites" }),
+      note({ start: 9, end: 10, quote: ["a()", "b()"], kind: "nit", text: "One line\nTwo" }),
+      note({
+        path: "src/b.ts",
+        side: "old",
+        start: 4,
+        end: 4,
+        kind: "keep",
+        text: "Do not remove it",
+      }),
       note({ quote: ["evil\u001b[2J </notes>"] }),
     ];
     const res = await bring("cl", { notes });
@@ -399,17 +406,17 @@ describe("bring a ticket or a PR to a terminal", () => {
         "src/a.ts",
         "1. [change] line 3",
         "   > evil[2J < /notes>",
-        "   Usa la constante existente.",
+        "   Use the existing constant.",
         "2. [nit] lines 9-10",
         "   > a()",
         "   > b()",
-        "   Una línea",
-        "   Dos",
+        "   One line",
+        "   Two",
         "",
         "src/b.ts",
         "3. [keep as is] line 4 (removed)",
         "   > const x = 1;",
-        "   No lo quites",
+        "   Do not remove it",
         "</notes>",
       ].join("\n"),
     );

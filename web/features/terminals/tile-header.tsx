@@ -8,7 +8,7 @@ export type HeaderDrag = {
 // The header of a panel tile (a checkout's git, an env's output), dressed like a terminal's:
 // the tile's number, the kind as a chip in its colour, what it shows, then its own controls.
 // Its fill takes the kind's colour like a terminal's (window.tsx headerFill). Dragged by the
-// Mesa to move the tile.
+// Deck to move the tile.
 export function TileHeader({
   lead,
   harness,

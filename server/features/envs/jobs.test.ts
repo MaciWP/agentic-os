@@ -230,7 +230,7 @@ describe("env jobs", () => {
     // Not listed to the user: never closed, it blocks.
     open = [inside("t1")];
     await expect(j.start(req)).rejects.toThrow(
-      "la terminal «claude» sigue abierta en env-a/backend: párala antes de borrar",
+      "terminal “claude” is still open in env-a/backend: stop it before deleting",
     );
     expect(stopped).toEqual([]);
     // Listed: closed first. A seen id outside the env is left alone.
@@ -292,11 +292,15 @@ describe("env jobs", () => {
     const remove = { action: "remove", name: "env-a", confirm: "env-a" } as const;
     preview({ backend: ["?? reports/"] }, { contract: ["abc123 wip"] });
     const { fingerprint } = await removePreview(cfg(), env, "env-a");
-    await expect(j.start(remove)).rejects.toThrow("hay cambios pendientes");
-    await expect(j.start({ ...remove, seen: "0".repeat(64) })).rejects.toThrow("ha cambiado");
+    await expect(j.start(remove)).rejects.toThrow("there are pending changes");
+    await expect(j.start({ ...remove, seen: "0".repeat(64) })).rejects.toThrow(
+      "changed since you reviewed",
+    );
     // Something new showed up after the user looked: refused, nothing runs.
     preview({ backend: ["?? reports/", " M src/app.py"] }, { contract: ["abc123 wip"] });
-    await expect(j.start({ ...remove, seen: fingerprint })).rejects.toThrow("ha cambiado");
+    await expect(j.start({ ...remove, seen: fingerprint })).rejects.toThrow(
+      "changed since you reviewed",
+    );
     expect(calls()).toEqual([]);
     preview({ backend: ["?? reports/"] }, { contract: ["abc123 wip"] });
     await settle(j, (await j.start({ ...remove, seen: fingerprint })).id);

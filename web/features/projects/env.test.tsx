@@ -19,24 +19,24 @@ describe("newEnvProblem", () => {
 
   test("a ticket key, a free name and a repo can start", () => {
     expect(ok("ABC-123", "abc-123")).toBeNull();
-    expect(ok("ABC-123", "otro.nombre_2")).toBeNull();
+    expect(ok("ABC-123", "other.name_2")).toBeNull();
   });
 
   test("names the missing or malformed ticket", () => {
-    expect(ok("", "x")).toContain("Escribe la clave");
-    expect(ok("FEATURE/ABC-1", "x")).toContain("no es una clave");
-    expect(ok("ABC", "x")).toContain("no es una clave");
+    expect(ok("", "x")).toContain("Enter the ticket key");
+    expect(ok("FEATURE/ABC-1", "x")).toContain("is not a ticket key");
+    expect(ok("ABC", "x")).toContain("is not a ticket key");
   });
 
   test("names a name the provider would refuse", () => {
-    expect(ok("ABC-2", "")).toContain("Escribe un nombre");
+    expect(ok("ABC-2", "")).toContain("Enter a name");
     for (const name of ["con espacio", "-opcion", ".oculto", "a/b", "x".repeat(64)])
-      expect(ok("ABC-2", name)).toContain("solo admite");
+      expect(ok("ABC-2", name)).toContain("only allows");
   });
 
   test("an env that exists and no repos are refused", () => {
-    expect(ok("ABC-1", "abc-1")).toBe("Ya hay un entorno «abc-1».");
-    expect(newEnvProblem("ABC-2", "abc-2", [], [])).toBe("Elige al menos un repo.");
+    expect(ok("ABC-1", "abc-1")).toBe("There is already an environment “abc-1”.");
+    expect(newEnvProblem("ABC-2", "abc-2", [], [])).toBe("Pick at least one repo.");
   });
 });
 
@@ -45,8 +45,8 @@ describe("JobOutput", () => {
     const html = await renderWith(<JobOutput summary={summary()} />, [
       withJob(job({ output: "pulled backend\n" })),
     ]);
-    expect(html).toContain('aria-label="Resultado: Actualizar env-a"');
-    expect(html).toContain("terminado · 1:05");
+    expect(html).toContain('aria-label="Result: Update env-a"');
+    expect(html).toContain("finished · 1:05");
     expect(html).toContain("pulled backend");
   });
 
@@ -55,8 +55,8 @@ describe("JobOutput", () => {
     const html = await renderWith(<JobOutput summary={summary(failed)} />, [
       withJob(job({ ...failed, output: "x", truncated: true })),
     ]);
-    expect(html).toContain("falló: exited with 3");
-    expect(html).toContain("sus últimos 256 KB");
+    expect(html).toContain("failed: exited with 3");
+    expect(html).toContain("its last 256 KB");
   });
 
   test("a running job with nothing written yet says it waits", async () => {
@@ -64,8 +64,8 @@ describe("JobOutput", () => {
     const html = await renderWith(<JobOutput summary={summary(running)} />, [
       withJob(job(running)),
     ]);
-    expect(html).toContain("en curso");
-    expect(html).toContain("Esperando la primera línea");
+    expect(html).toContain("running");
+    expect(html).toContain("Waiting for the provider’s first line");
   });
 });
 
@@ -83,23 +83,23 @@ describe("removing an env", () => {
 
   test("the stepper marks the steps done, the current one and how many there are", async () => {
     const html = await renderWith(<Stepper steps={["intro", "losses", "last"]} current="losses" />);
-    expect(html).toContain("Paso 2 de 3 · Lo que se pierde");
-    expect(html).toContain('aria-current="step" aria-label="Paso 2: Lo que se pierde"');
+    expect(html).toContain("Step 2 of 3 · What would be lost");
+    expect(html).toContain('aria-current="step" aria-label="Step 2: What would be lost"');
     const clean = await renderWith(<Stepper steps={["intro", "last"]} current="last" />);
-    expect(clean).toContain("Paso 2 de 2 · Último aviso");
+    expect(clean).toContain("Step 2 of 2 · Last warning");
   });
 
   test("step 1 says what goes and waits for the dry run before going on", async () => {
     const props = { name: "env-a", onRecheck: noop, onCancel: noop, onNext: noop };
     const checking = await renderWith(<RemoveIntro {...props} checking error={null} />);
     expect(checking).toContain(
-      "Las ramas de git se quedan. Las terminales abiertas dentro del entorno se cierran al borrar.",
+      "Git branches stay. Terminals open inside the environment close on delete.",
     );
-    expect(checking).toContain("Comprobando qué se perdería");
-    expect(checking).toMatch(/disabled=""[^>]*>Sí, continuar</);
+    expect(checking).toContain("Checking what would be lost");
+    expect(checking).toMatch(/disabled=""[^>]*>Yes, continue</);
     const failed = await renderWith(<RemoveIntro {...props} checking={false} error="boom" />);
-    expect(failed).toContain("No se pudo comprobar: boom");
-    expect(failed).toContain(">Volver a comprobar</button>");
+    expect(failed).toContain("Could not check: boom");
+    expect(failed).toContain(">Check again</button>");
   });
 
   test("step 2 lists every loss, commits first, and goes on only once reviewed", async () => {
@@ -114,14 +114,14 @@ describe("removing an env", () => {
         onNext={noop}
       />,
     );
-    expect(html).toContain("Hay 14 cambios pendientes");
-    expect(html.indexOf("Commits que no están en ningún remoto")).toBeLessThan(
-      html.indexOf("Cambios sin commit"),
+    expect(html).toContain("14 pending changes");
+    expect(html.indexOf("Commits not on any remote")).toBeLessThan(
+      html.indexOf("Uncommitted changes"),
     );
     // Every line, without a cut: the last place to see them.
     expect(html).toContain("src/f11.ts");
-    expect(html).toContain("He revisado los 14 cambios que se pierden");
-    expect(html).toMatch(/disabled=""[^>]*>Sí, continuar</);
+    expect(html).toContain("I have reviewed the 14 changes that would be lost");
+    expect(html).toMatch(/disabled=""[^>]*>Yes, continue</);
   });
 
   test("step 3 is the last call: one box ticked, a red button that starts off", async () => {
@@ -130,25 +130,25 @@ describe("removing an env", () => {
       dirty: { backend: ["?? reports/"], contract: [" M package-lock.json"] },
     });
     const html = await renderWith(<RemoveLastCall {...props} preview={lossy} error={null} />);
-    expect(html).toContain("Esto no se puede deshacer");
-    expect(html).toContain("Se pierden 2 cambios en backend, contract.");
+    expect(html).toContain("This cannot be undone");
+    expect(html).toContain("2 changes in backend, contract would be lost.");
     expect(html).toContain(
-      'Sí, borrar <span class="font-mono">env-a</span> y perder estos cambios',
+      'Yes, delete <span class="font-mono">env-a</span> and lose these changes',
     );
     expect(html).not.toContain('type="text"');
     expect(html).toMatch(/class="btn btn-danger[^"]*" disabled=""/);
-    expect(html).not.toContain("terminal abierta");
+    expect(html).not.toContain("open terminal");
     const clean = await renderWith(
       <RemoveLastCall
         {...props}
         preview={preview({ warnings: ["docker: not running"] })}
-        error="lo pendiente ha cambiado"
+        error="what is pending has changed"
       />,
     );
-    expect(clean).toContain("No se pierde trabajo");
+    expect(clean).toContain("No work is lost");
     expect(clean).toContain("docker: not running");
-    expect(clean).toContain("lo pendiente ha cambiado");
-    expect(clean).toContain(">Volver a revisar</button>");
+    expect(clean).toContain("what is pending has changed");
+    expect(clean).toContain(">Check again</button>");
   });
 
   test("step 3 names the open terminals the remove closes, without asking anything more", async () => {
@@ -160,13 +160,13 @@ describe("removing an env", () => {
     const html = await renderWith(
       <RemoveLastCall {...props} preview={preview({ open })} error={null} />,
     );
-    expect(html).toContain("Se cierran 2 terminales abiertas. Mira que no tengan nada a medias:");
-    expect(html).toContain('«claude» en <span class="font-mono">env-a/backend</span>');
+    expect(html).toContain("2 open terminals will close. Check they have nothing half-done:");
+    expect(html).toContain('“claude” in <span class="font-mono">env-a/backend</span>');
     expect(html.match(/type="checkbox"/g)).toHaveLength(1);
     const one = await renderWith(
       <RemoveLastCall {...props} preview={preview({ open: open.slice(0, 1) })} error={null} />,
     );
-    expect(one).toContain("Se cierra 1 terminal abierta. Mira que no tenga nada a medias:");
+    expect(one).toContain("1 open terminal will close. Check it has nothing half-done:");
   });
 
   test("the remove sends the fingerprint of the approved losses, and none when clean", () => {
@@ -187,14 +187,14 @@ describe("removing an env", () => {
   });
 
   test("porcelain lines read as a word and a path", () => {
-    expect(porcelain("?? reports/")).toEqual({ word: "nuevo", path: "reports/" });
+    expect(porcelain("?? reports/")).toEqual({ word: "new", path: "reports/" });
     expect(porcelain(" M package-lock.json")).toEqual({
-      word: "modificado",
+      word: "modified",
       path: "package-lock.json",
     });
-    expect(porcelain("D  old.ts")).toEqual({ word: "borrado", path: "old.ts" });
+    expect(porcelain("D  old.ts")).toEqual({ word: "deleted", path: "old.ts" });
     expect(porcelain("contract:  M openapi.yaml")).toEqual({
-      word: "modificado",
+      word: "modified",
       path: "contract/openapi.yaml",
     });
     expect(porcelain("something else")).toEqual({ word: null, path: "something else" });
@@ -202,12 +202,12 @@ describe("removing an env", () => {
 });
 
 describe("env panes", () => {
-  test("«Borrar entorno…» waits while the env is busy and opens no modal by itself", async () => {
+  test("“Delete environment…” waits while the env is busy and opens no modal by itself", async () => {
     const busy = await renderWith(<RemoveEnv name="env-a" busy />);
-    expect(busy).toMatch(/disabled=""[^>]*aria-label="Borrar entorno…"/);
+    expect(busy).toMatch(/disabled=""[^>]*aria-label="Delete environment…"/);
     const idle = await renderWith(<RemoveEnv name="env-a" busy={false} />);
-    expect(idle).toContain('aria-label="Borrar entorno…"');
-    expect(idle).not.toMatch(/disabled=""[^>]*aria-label="Borrar entorno…"/);
+    expect(idle).toContain('aria-label="Delete environment…"');
+    expect(idle).not.toMatch(/disabled=""[^>]*aria-label="Delete environment…"/);
     expect(idle).not.toContain("<dialog");
   });
 
@@ -222,38 +222,38 @@ describe("env panes", () => {
   ];
   const idle = { pending: false, error: null, start: async () => true };
 
-  test("the Entornos buttons: a create running shows on «Nuevo», and no modal opens by itself", async () => {
+  test("the Environments buttons: a create running shows on “New”, and no modal opens by itself", async () => {
     const html = await renderWith(<EnvsActions envs={projects().envs} />, [
       [["envjobs"], { jobs: [{ ...created, state: "running", endedAt: null }] }],
     ]);
-    expect(html).toContain('aria-label="Nuevo entorno (se está creando uno)"');
-    expect(html).toContain('aria-label="Diagnóstico"');
+    expect(html).toContain('aria-label="New environment (one is being created)"');
+    expect(html).toContain('aria-label="Diagnostics"');
     expect(html).not.toContain("<dialog");
   });
 
-  test("Nuevo entorno: the form, every repo, and the new env's progress", async () => {
+  test("New environment: the form, every repo, and the new env's progress", async () => {
     const html = await renderWith(<NewEnvBody envs={projects().envs} jobs={idle} />, [
       [["envjobs"], { jobs: [created] }],
       withJob(job({ ...created, output: "cloning backend" })),
     ]);
-    expect(html).toContain('aria-label="Nuevo entorno"');
+    expect(html).toContain('aria-label="New environment"');
     expect(html).toContain(">backend</span>");
-    expect(html).toMatch(/disabled=""[^>]*>Crear entorno</);
+    expect(html).toMatch(/disabled=""[^>]*>Create environment</);
     expect(html).toContain("cloning backend");
   });
 
-  test("Diagnóstico: every status and the check-up", async () => {
+  test("Diagnostics: every status and the check-up", async () => {
     const html = await renderWith(<CheckBody envs={projects().envs} check={idle} />, [
       [["envjobs"], { jobs: [created] }],
       status,
     ]);
-    expect(html).toContain("3 en marcha");
-    expect(html).toContain("los usan env-a");
+    expect(html).toContain("3 running");
+    expect(html).toContain("used by env-a");
     expect(html).toContain("proxy status exited with 4: boom");
     expect(html).toContain('<span class="font-mono">env-a</span>');
-    expect(html).toContain(">Revisar</button>");
-    expect(html).not.toContain('aria-label="Resultado: Diagnóstico"');
-    // The create's progress belongs to «Nuevo entorno».
+    expect(html).toContain(">Check</button>");
+    expect(html).not.toContain('aria-label="Result: Diagnosis"');
+    // The create's progress belongs to "New environment".
     expect(html).not.toContain("abc-9");
   });
 });

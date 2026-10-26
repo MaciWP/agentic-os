@@ -6,7 +6,7 @@ import { Composer } from "./composer.tsx";
 import { AgentComposer, FONT, keepFocus, useKeyPress } from "./mobile.tsx";
 import { TERM_ICON } from "./panel.tsx";
 
-// What a phone shows of a terminal: a slim header whose «⋯» holds every other action in words,
+// What a phone shows of a terminal: a slim header whose "⋯" holds every other action in words,
 // the conversation or the screen, a card while the agent asks, and the composer. Keys show only
 // for the screen, and leave while the keyboard is up.
 
@@ -37,22 +37,22 @@ export function terminalMenu(o: {
 }): (MenuItem | false)[] {
   return [
     o.reading !== null && {
-      label: o.reading ? "Ver terminal" : "Leer",
+      label: o.reading ? "View terminal" : "Read",
       onSelect: () => o.onView(o.reading ? "terminal" : "read"),
     },
-    o.onMessage && { label: "Mensaje al agente", onSelect: o.onMessage },
-    o.onRename && { label: "Renombrar", onSelect: o.onRename },
+    o.onMessage && { label: "Message to the agent", onSelect: o.onMessage },
+    o.onRename && { label: "Rename", onSelect: o.onRename },
     o.agent && {
-      label: "Mensajes y reservas",
-      href: `/agentes?s=mensajes&a=${encodeURIComponent(o.id)}`,
+      label: "Messages and reservations",
+      href: `/agents?s=messages&a=${encodeURIComponent(o.id)}`,
     },
-    o.onRestart && { label: "Reiniciar", onSelect: o.onRestart },
-    o.onStop && { label: "Parar", danger: true, onSelect: o.onStop },
+    o.onRestart && { label: "Restart", onSelect: o.onRestart },
+    o.onStop && { label: "Stop", danger: true, onSelect: o.onStop },
   ];
 }
 
 // A menu of labelled rows a finger can hit; choosing one closes it. `actions` are the view's
-// own icon buttons (a Mesa tile's), in a row at the end.
+// own icon buttons (a Deck tile's), in a row at the end.
 export function PhoneMenu({
   items,
   font,
@@ -71,7 +71,7 @@ export function PhoneMenu({
       <button
         type="button"
         className={`${TERM_ICON} size-10 text-[18px]`}
-        aria-label="Más acciones"
+        aria-label="More actions"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -81,7 +81,7 @@ export function PhoneMenu({
         <>
           <button
             type="button"
-            aria-label="Cerrar el menú"
+            aria-label="Close the menu"
             className="fixed inset-0 z-30 cursor-default bg-black/30"
             onClick={close}
           />
@@ -120,11 +120,11 @@ export function PhoneMenu({
                 )),
             )}
             <div className="flex min-h-11 items-center gap-1 px-3 text-[14px]">
-              <span className="flex-1">Letra</span>
+              <span className="flex-1">Text size</span>
               <button
                 type="button"
                 className="btn min-h-10 min-w-10"
-                aria-label="Letra más pequeña"
+                aria-label="Smaller text"
                 disabled={font <= FONT.min}
                 onClick={() => onFont(font - 1)}
               >
@@ -133,7 +133,7 @@ export function PhoneMenu({
               <button
                 type="button"
                 className="btn min-h-10 min-w-10"
-                aria-label="Letra más grande"
+                aria-label="Larger text"
                 disabled={font >= FONT.max}
                 onClick={() => onFont(font + 1)}
               >
@@ -171,7 +171,7 @@ export function PhoneDock({
   // The screen shows, not the conversation.
   keysShown: boolean;
   asks: boolean;
-  // A coordination message to the agent instead of typing («Mensaje al agente» in «⋯»).
+  // A coordination message to the agent instead of typing ("Message to the agent" in "⋯").
   message: boolean;
   onType: () => void;
   dictation: Dictation;
@@ -191,7 +191,7 @@ export function PhoneDock({
       {asks && enabled && <AskCard id={id} press={press} />}
       {keysShown && !typing && (
         <fieldset
-          aria-label="Teclas de terminal"
+          aria-label="Terminal keys"
           className="flex min-w-0 gap-1 overflow-x-auto px-2 pt-2"
         >
           {PHONE_KEYS.map(([label, key]) => (
@@ -219,7 +219,7 @@ export function PhoneDock({
           enabled={enabled}
           extra={
             <button type="button" className="btn min-h-11 shrink-0" onClick={onType}>
-              Escribir
+              Type
             </button>
           }
         />

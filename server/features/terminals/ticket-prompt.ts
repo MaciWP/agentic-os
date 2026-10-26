@@ -9,7 +9,7 @@ const TRUNCATED = "\n[truncated]";
 export const MAX_SAVED_BYTES = 4 * 1024;
 // The description leaves room for the discussion; the newest comments fill the rest.
 export const MAX_DESCRIPTION_BYTES = 6 * 1024;
-// "Llevar a…" pastes into the PTY instead of passing argv, so it can carry far more; it stays
+// "Move to…" pastes into the PTY instead of passing argv, so it can carry far more; it stays
 // under the PTY host's MAX_INPUT (64 KiB) with room for the bracketed paste markers.
 export const MAX_BRING_BYTES = 60 * 1024;
 
@@ -188,7 +188,7 @@ export function ticketPrompt(
   );
 }
 
-// "Llevar a…" without a task: the whole ticket and its discussion, and no instruction. The
+// "Move to…" without a task: the whole ticket and its discussion, and no instruction. The
 // user types their own after it.
 export function ticketContext(t: Ticket, comments: Comment[]): string {
   const url = ticketUrl(t);
@@ -264,7 +264,7 @@ export function reviewPrompt(
   );
 }
 
-// "Llevar a…" without a task: the PR's fields, description and discussion (not its diff), and
+// "Move to…" without a task: the PR's fields, description and discussion (not its diff), and
 // no instruction.
 export function prContext(
   repo: { owner: string; name: string },

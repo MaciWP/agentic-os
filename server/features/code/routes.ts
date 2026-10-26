@@ -22,7 +22,7 @@ const WriteBody = FileQuery.extend({ text: z.string(), base: z.string().min(1).m
 // A 1 MB file as JSON, every character escaped at worst; write.ts holds the text to 1 MB.
 const writeLimit = bodyLimit({
   maxSize: READ_LIMIT * 6 + 4096,
-  onError: (c) => c.json({ error: "too_large", detail: "El texto pasa de 1 MB." }, 413),
+  onError: (c) => c.json({ error: "too_large", detail: "The text is over 1 MB." }, 413),
 });
 
 // The images the tile shows as images, by extension; nothing else is served raw.
@@ -80,10 +80,10 @@ export function codeRoutes({ config, terminals }: Deps, places: Places, bus: Eve
       const q = FileQuery.safeParse(c.req.query());
       if (!q.success) return c.json(bad(q.error.issues), 400);
       const type = imageType(q.data.path);
-      if (!type) return c.json({ error: "not_an_image", detail: "Solo se sirven imágenes." }, 415);
+      if (!type) return c.json({ error: "not_an_image", detail: "Only images are served." }, 415);
       const file = await statCode(await where(q.data.location), q.data.path);
       if (file.size > RAW_LIMIT) {
-        return c.json({ error: "too_large", detail: "La imagen pasa de 20 MB." }, 413);
+        return c.json({ error: "too_large", detail: "The image is over 20 MB." }, 413);
       }
       const headers = {
         ETag: file.version,

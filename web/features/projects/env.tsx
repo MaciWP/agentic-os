@@ -17,23 +17,23 @@ function EnvStatus({ envs }: { envs: Projects["envs"] }) {
   const s = status.data?.configured ? status.data : null;
   return (
     <div className="space-y-2 text-[12px]">
-      {status.isError && <Failure error={`No se pudo leer el estado: ${status.error.message}`} />}
-      {status.isPending && <p className="text-ink-2">Leyendo el estado…</p>}
+      {status.isError && <Failure error={`Could not read the status: ${status.error.message}`} />}
+      {status.isPending && <p className="text-ink-2">Reading status…</p>}
       {s && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          <dt className="text-ink-2">Servicios compartidos</dt>
+          <dt className="text-ink-2">Shared services</dt>
           <dd>
             {s.shared.error ? (
               <span className="text-bad">{s.shared.error}</span>
             ) : s.shared.value && s.shared.value.running > 0 ? (
               <span className="text-ok">
-                {s.shared.value.running} en marcha
+                {s.shared.value.running} running
                 {s.shared.value.envs.length > 0 && (
-                  <span className="text-ink-2"> · los usan {s.shared.value.envs.join(", ")}</span>
+                  <span className="text-ink-2"> · used by {s.shared.value.envs.join(", ")}</span>
                 )}
               </span>
             ) : (
-              <span className="text-ink-2">parados</span>
+              <span className="text-ink-2">stopped</span>
             )}
           </dd>
           <dt className="text-ink-2">Proxy HTTPS</dt>
@@ -41,17 +41,17 @@ function EnvStatus({ envs }: { envs: Projects["envs"] }) {
             {s.proxy.error ? (
               <span className="text-bad">{s.proxy.error}</span>
             ) : s.proxy.value?.up ? (
-              <span className="text-ok">activo · {s.proxy.value.hosts.length} direcciones</span>
+              <span className="text-ok">up · {s.proxy.value.hosts.length} addresses</span>
             ) : (
-              <span className="text-ink-2">parado</span>
+              <span className="text-ink-2">stopped</span>
             )}
           </dd>
         </dl>
       )}
       {envs.error ? (
-        <Failure error={`No se pudo leer los entornos: ${envs.error}`} />
+        <Failure error={`Could not read the environments: ${envs.error}`} />
       ) : envs.items.length === 0 ? (
-        <p className="text-ink-2">Ningún entorno todavía.</p>
+        <p className="text-ink-2">No environments yet.</p>
       ) : (
         <ul className="space-y-1">
           {envs.items.map((e) => (
@@ -71,7 +71,7 @@ function EnvStatus({ envs }: { envs: Projects["envs"] }) {
         disabled={status.isFetching}
         onClick={() => void status.refetch()}
       >
-        {status.isFetching ? "Actualizando…" : "Actualizar estado"}
+        {status.isFetching ? "Updating…" : "Update status"}
       </button>
     </div>
   );
@@ -79,7 +79,7 @@ function EnvStatus({ envs }: { envs: Projects["envs"] }) {
 
 type Jobs = ReturnType<typeof useStartJob>;
 
-// The "Nuevo entorno" modal: the form, and the last create's progress or result.
+// The "New environment" modal: the form, and the last create's progress or result.
 export function NewEnvBody({ envs, jobs }: { envs: Projects["envs"]; jobs: Jobs }) {
   const list = useEnvJobs();
   const created = latestJob(list.data?.jobs, (j) => j.action === "create");
@@ -92,16 +92,16 @@ export function NewEnvBody({ envs, jobs }: { envs: Projects["envs"]; jobs: Jobs 
   );
 }
 
-// The "Diagnóstico" modal: the state of every env and of what they share, and the check-up.
+// The "Diagnostics" modal: the state of every env and of what they share, and the check-up.
 export function CheckBody({ envs, check }: { envs: Projects["envs"]; check: Jobs }) {
   const list = useEnvJobs();
   const doctor = latestJob(list.data?.jobs, (j) => j.action === "doctor");
   return (
     <>
-      <Section title="Estado general">
+      <Section title="Overall status">
         <EnvStatus envs={envs} />
       </Section>
-      <Section title="Revisión">
+      <Section title="Check-up">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <button
             type="button"
@@ -109,9 +109,9 @@ export function CheckBody({ envs, check }: { envs: Projects["envs"]; check: Jobs
             disabled={check.pending || doctor?.state === "running"}
             onClick={() => void check.start({ action: "doctor" })}
           >
-            Revisar
+            Check
           </button>
-          <span className="text-ink-2">Docker, herramientas, repos y ficheros .env</span>
+          <span className="text-ink-2">Docker, tools, repos and .env files</span>
         </div>
         <Failure error={check.error} />
         {doctor && <JobOutput summary={doctor} />}
@@ -120,7 +120,7 @@ export function CheckBody({ envs, check }: { envs: Projects["envs"]; check: Jobs
   );
 }
 
-// The Entornos header's own buttons: "Nuevo entorno" and "Diagnóstico", each opening its modal.
+// The Environments header's own buttons: "New environment" and "Diagnostics", each opening its modal.
 // The jobs live here, not in the modal, so closing it never loses an error; a create still
 // running shows on its button.
 export function EnvsActions({ envs }: { envs: Projects["envs"] }) {
@@ -130,7 +130,7 @@ export function EnvsActions({ envs }: { envs: Projects["envs"] }) {
   const list = useEnvJobs();
   const creating = latestJob(list.data?.jobs, (j) => j.action === "create")?.state === "running";
   const close = () => setOpen(null);
-  const newLabel = creating ? "Nuevo entorno (se está creando uno)" : "Nuevo entorno";
+  const newLabel = creating ? "New environment (one is being created)" : "New environment";
   return (
     <span className="flex items-center gap-0.5">
       <button
@@ -141,7 +141,7 @@ export function EnvsActions({ envs }: { envs: Projects["envs"] }) {
         onClick={() => setOpen("new")}
       >
         <Icon name="plus" size={14} />
-        Nuevo
+        New
         {creating && (
           <span
             aria-hidden
@@ -152,19 +152,19 @@ export function EnvsActions({ envs }: { envs: Projects["envs"] }) {
       <button
         type="button"
         className="btn-ghost"
-        aria-label="Diagnóstico"
-        title="Diagnóstico: servicios compartidos, proxy y revisión"
+        aria-label="Diagnostics"
+        title="Diagnostics: shared services, proxy and check-up"
         onClick={() => setOpen("check")}
       >
         <Icon name="doctor" size={14} />
       </button>
       {open === "new" && (
-        <Modal title="Nuevo entorno" onClose={close}>
+        <Modal title="New environment" onClose={close}>
           <NewEnvBody envs={envs} jobs={jobs} />
         </Modal>
       )}
       {open === "check" && (
-        <Modal title="Diagnóstico" onClose={close}>
+        <Modal title="Diagnostics" onClose={close}>
           <CheckBody envs={envs} check={check} />
         </Modal>
       )}

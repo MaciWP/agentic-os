@@ -22,17 +22,19 @@ export function MachineSwitch() {
   if (machines.length === 0 && !currentMachine) return null;
   const here = machines.find((m) => m.id === currentMachine && !m.online);
   const options = [
-    { id: "", label: "Mac", online: true, title: "Este Mac" },
+    { id: "", label: "Mac", online: true, title: "This Mac" },
     ...machines.map((m) => ({
       id: m.id,
       label: m.label,
       online: m.online,
-      title: m.online ? `${m.label} · ${m.ms} ms` : `${m.label} no responde: ${m.error ?? ""}`,
+      title: m.online
+        ? `${m.label} · ${m.ms} ms`
+        : `${m.label} is not responding: ${m.error ?? ""}`,
     })),
   ];
   return (
     <fieldset className="flex shrink-0 items-center gap-0.5 rounded-md border border-line p-0.5">
-      <legend className="sr-only">Máquina</legend>
+      <legend className="sr-only">Machine</legend>
       {options.map((o) => (
         <button
           key={o.id || "hub"}
@@ -58,11 +60,11 @@ export function MachineSwitch() {
         <button
           key={`update-${m.id}`}
           type="button"
-          title={`${m.label} no tiene el código de este Mac`}
+          title={`${m.label} does not have this Mac’s code`}
           onClick={() => setUpdating(m)}
           className="rounded px-2 py-0.5 text-[12px] text-warn"
         >
-          Actualizar {m.label}
+          Update {m.label}
         </button>
       ))}
       {updating && <UpdateDialog machine={updating} onClose={() => setUpdating(null)} />}

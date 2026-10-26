@@ -1,15 +1,15 @@
 import { type CDPSession, expect, type Locator, type Page, test } from "@playwright/test";
 import { origin, removeTerminals, waitReady } from "./helpers.ts";
 
-// The Mesa under heavy output: six shells print several MB each at the same time, twice, and
-// the Mesa is left and opened again a few times. It reports frame times, long animation frames
+// The Deck under heavy output: six shells print several MB each at the same time, twice, and
+// the Deck is left and opened again a few times. It reports frame times, long animation frames
 // and the heap after GC. It fails when output is lost, a window gives up on its terminal, or the
 // heap grows the way a leak would: once every screen's scrollback is full, a second equal burst
 // or a remount must not add a burst's worth of memory. Only shells are launched, and removed.
 const headers = { origin, "content-type": "application/json" };
 const N = 6;
 const LINES = 150_000;
-const GAVE_UP = /no daba abasto|desbordó el búfer|Se ha cortado la conexión/;
+const GAVE_UP = /could not keep up|overflowed the buffer|connection was cut/;
 
 type Frames = { fps: number; p50: number; p99: number; max: number; over50: number };
 type Loaf = { count: number; totalMs: number; maxMs: number };
@@ -114,8 +114,8 @@ test.describe("terminal load", () => {
     test.setTimeout(600_000);
     await page.setViewportSize({ width: 1920, height: 1080 });
     const cdp = await page.context().newCDPSession(page);
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(N);
     for (let i = 0; i < N; i++) await waitReady(tiles.nth(i));
 
@@ -130,11 +130,11 @@ test.describe("terminal load", () => {
     }
     report.domNodes = await page.evaluate(() => document.getElementsByTagName("*").length);
 
-    // Leave the Mesa and come back: every terminal is mounted again from its snapshot.
+    // Leave the Deck and come back: every terminal is mounted again from its snapshot.
     for (let i = 1; i <= 15; i++) {
-      await page.getByRole("link", { name: "Inicio", exact: true }).click();
+      await page.getByRole("link", { name: "Home", exact: true }).click();
       await expect(page.locator(".xterm")).toHaveCount(0);
-      await page.getByRole("link", { name: "Mesa", exact: true }).click();
+      await page.getByRole("link", { name: "Deck", exact: true }).click();
       await expect(tiles).toHaveCount(N);
       for (let t = 0; t < N; t++)
         await expect(tiles.nth(t).locator(".xterm-rows")).toContainText(`END_${200 + t}x`);

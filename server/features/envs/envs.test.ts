@@ -78,11 +78,11 @@ describe("env provider list", () => {
     // notes has no .git; link is a symlink out of the env; borrowed's .git is a symlink.
     expect(a?.dirs).toEqual(["backend", "frontend"]);
     expect(a?.problem).toBeNull();
-    expect(envs.find((e) => e.name === "env-b")?.problem).toContain("no está en");
+    expect(envs.find((e) => e.name === "env-b")?.problem).toContain("not in");
     // A symlinked env is shown with its problem, so it is never offered as launchable.
     expect(envs.find((e) => e.name === "env-c")).toMatchObject({
       dirs: [],
-      problem: "no es un directorio real",
+      problem: "not a real directory",
     });
   });
 
@@ -166,13 +166,13 @@ describe("env locations", () => {
 
   test.each([
     ["env:leftover/backend", "not listed"],
-    ["env:env-b", "no está en"],
+    ["env:env-b", "not in"],
     ["env:env-a/notes", "no checkout"],
     ["env:env-a/link", "no checkout"],
     ["env:env-a/borrowed", "no checkout"],
     ["env:env-a/../env-c", "unknown location"],
     ["env:-x", "unknown location"],
-    ["env:env-c/repo", "no es un directorio real"],
+    ["env:env-c/repo", "not a real directory"],
   ])("rejects %s", async (id, why) => {
     const err = await resolveEnvLocation(config(), env, id).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(LaunchError);

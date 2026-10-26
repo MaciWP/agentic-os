@@ -11,11 +11,11 @@ import type { SystemSnapshot } from "./queries.ts";
 export function SystemLine({ s, now }: { s: SystemSnapshot; now: number }) {
   const sum = totals(s);
   const title = [
-    `${s.terminals.length} term. en marcha`,
+    `${s.terminals.length} term. running`,
     cpuText(sum.cpu),
     memText(sum.rssKb),
     ...AGENTS.map(({ id, name }) => `${name} ${planText(s.plans[id], now)}`),
-    ...(s.app.hostStale ? ["PTY host con código antiguo"] : []),
+    ...(s.app.hostStale ? ["PTY host on old code"] : []),
   ].join(" · ");
   return (
     <span title={title} className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
@@ -43,12 +43,12 @@ export function SystemLine({ s, now }: { s: SystemSnapshot; now: number }) {
         );
       })}
       {s.awake.screen ? (
-        <span className="text-ok" title="La pantalla no se bloquea">
+        <span className="text-ok" title="The screen does not lock">
           <Icon name="screen" size={14} />
         </span>
       ) : (
         s.awake.held && (
-          <span className="text-ok" title="El Mac se mantiene despierto">
+          <span className="text-ok" title="The Mac stays awake">
             <Icon name="awake" size={14} />
           </span>
         )

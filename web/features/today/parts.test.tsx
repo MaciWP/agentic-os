@@ -15,8 +15,8 @@ const read = <T,>(over: object) => ({
   ...over,
 });
 
-describe("Hoy sections", () => {
-  const body = () => <p>cuerpo</p>;
+describe("Today sections", () => {
+  const body = () => <p>body</p>;
 
   test("a Google reconnect error asks to connect Google, not Jira", async () => {
     const error = new ApiError(401, "reconnect_required", "not connected", "google");
@@ -25,26 +25,26 @@ describe("Hoy sections", () => {
         {body}
       </Section>,
     );
-    expect(html).toContain("Google necesita conectarse");
+    expect(html).toContain("Google needs to be connected");
     expect(html).not.toContain("Jira");
-    expect(html).not.toContain("cuerpo");
+    expect(html).not.toContain("body");
   });
 
   test("a disabled provider says so instead of an empty list", async () => {
     const html = await renderWith(
-      <Section title="Correo" q={read({ data: { disabled: true } })} count={() => ""}>
+      <Section title="Mail" q={read({ data: { disabled: true } })} count={() => ""}>
         {body}
       </Section>,
     );
-    expect(html).toContain("Google está desactivado");
-    expect(html).not.toContain("cuerpo");
+    expect(html).toContain("Google is turned off in this profile");
+    expect(html).not.toContain("body");
   });
 });
 
 describe("reading panel", () => {
   const full = {
     id: "a1",
-    subject: "Factura",
+    subject: "Invoice",
     link: "https://mail.example/a1",
     messages: [
       {
@@ -53,7 +53,7 @@ describe("reading panel", () => {
         to: "me@gmail.com",
         cc: null,
         at: "2026-10-13T09:00:00Z",
-        body: "<b>hola</b>",
+        body: "<b>hello</b>",
         truncated: true,
       },
       {
@@ -70,21 +70,21 @@ describe("reading panel", () => {
 
   test("shows each body as text, never as HTML, and says what is missing", async () => {
     const html = await renderWith(<ThreadView q={read({ data: full })} onClose={() => {}} />);
-    expect(html).toContain("Factura");
-    expect(html).toContain("&lt;b&gt;hola&lt;/b&gt;");
-    expect(html).toContain("Para: me@gmail.com");
-    expect(html).toContain("Mensaje cortado");
-    expect(html).toContain("Sin texto");
+    expect(html).toContain("Invoice");
+    expect(html).toContain("&lt;b&gt;hello&lt;/b&gt;");
+    expect(html).toContain("To: me@gmail.com");
+    expect(html).toContain("Message cut off");
+    expect(html).toContain("No text");
     expect(html).toContain('href="https://mail.example/a1"');
   });
 
-  test("a failed read is an error with Reintentar, never an empty thread", async () => {
+  test("a failed read is an error with Retry, never an empty thread", async () => {
     const error = new ApiError(502, "provider_error", "Google 500 on /gmail/thread", "google");
     const html = await renderWith(
       <ThreadView q={read({ isError: true, error })} onClose={() => {}} />,
     );
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Reintentar");
+    expect(html).toContain("Retry");
     expect(html).not.toContain('id="thread-title"');
   });
 
@@ -93,14 +93,14 @@ describe("reading panel", () => {
     const html = await renderWith(
       <ThreadView q={read({ isError: true, error })} onClose={() => {}} />,
     );
-    expect(html).toContain("Google necesita conectarse");
+    expect(html).toContain("Google needs to be connected");
   });
 });
 
 describe("mail profile", () => {
   const profile = {
     trash: [],
-    labels: [{ name: "Compras", senders: [{ address: "a@amazon.es", name: "Amazon", count: 4 }] }],
+    labels: [{ name: "Shopping", senders: [{ address: "a@amazon.es", name: "Amazon", count: 4 }] }],
     correspondents: [{ address: "ana@x.com", name: "Ana", count: 2 }],
     senders: [{ address: "n@shop.com", name: "Shop", count: 8, unread: 6, category: "PROMOTIONS" }],
     sampled: { trash: 0, sent: 2, recent: 8, labels: 4 },
@@ -115,18 +115,18 @@ describe("mail profile", () => {
 
   test("shows what the user files, writes to and leaves unread, and says when trash is empty", async () => {
     const html = await renderWith(view({ data: profile }));
-    expect(html).toContain("La papelera está vacía");
-    expect(html).toContain("Compras");
+    expect(html).toContain("The trash is empty");
+    expect(html).toContain("Shopping");
     expect(html).toContain("Amazon");
     expect(html).toContain("Ana");
-    expect(html).toContain("Promociones");
+    expect(html).toContain("Promotions");
     expect(html).toContain("75 %");
   });
 
-  test("a failed read is an error with Reintentar, never an empty profile", async () => {
+  test("a failed read is an error with Retry, never an empty profile", async () => {
     const error = new ApiError(502, "provider_error", "Google 429 on /gmail/message", "google");
     const html = await renderWith(view({ isError: true, error }));
-    expect(html).toContain("Reintentar");
-    expect(html).not.toContain("papelera está vacía");
+    expect(html).toContain("Retry");
+    expect(html).not.toContain("trash is empty");
   });
 });

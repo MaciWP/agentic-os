@@ -14,7 +14,11 @@ URL="http://localhost:4317"
 LOG="$REPO/data/server.log"
 HOST_FILE="$REPO/data/pty-host.json"
 SUPERVISOR_FILE="$REPO/data/supervisor.pid"
-BUN=/opt/homebrew/bin/bun
+# Login Items start it with a bare PATH: Bun's own installer, then Homebrew on Apple silicon and Intel.
+BUN=""
+for b in "$HOME/.bun/bin/bun" /opt/homebrew/bin/bun /usr/local/bin/bun; do
+  [[ -x "$b" ]] && { BUN="$b"; break; }
+done
 
 up() { curl -fsS -o /dev/null --max-time 2 "$URL/"; }
 fail() {
@@ -28,6 +32,7 @@ wait_gone() {
   for _ in {1..40}; do kill -0 "$1" 2>/dev/null || return 0; sleep 0.25; done
   return 1
 }
+[[ -n "$BUN" ]] || fail "Bun not found in ~/.bun/bin, /opt/homebrew/bin or /usr/local/bin"
 
 # The supervisor goes before the server, or it would start it again. It stops the server with it.
 stop_supervisor() {

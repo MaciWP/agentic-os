@@ -3,7 +3,7 @@ import { storageFamily } from "../../storage.ts";
 import { createStore, useStore } from "../../store.ts";
 
 // Which file a checkout's code tile shows, and at which line: set by the tile itself (tree,
-// quick open, go to definition) and from outside it (the git diff's "Abrir en Código"). The
+// quick open, go to definition) and from outside it (the git diff's "Open in Code"). The
 // last file per checkout stays in this browser, so a reload reopens it.
 export type Target = { path: string; line: number | null; seq: number };
 

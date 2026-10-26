@@ -13,7 +13,7 @@ export function typedPath(path: string, platform: NodeJS.Platform = process.plat
   return path.replace(/([ \\'"])/g, "\\$1");
 }
 
-// Why a terminal takes no typed text, or null when it does: "Llevar a…" and a capture taken
+// Why a terminal takes no typed text, or null when it does: "Move to…" and a capture taken
 // with ⌃⌘4 ask the same.
 export function inputRefusal(
   t: TerminalInfo,

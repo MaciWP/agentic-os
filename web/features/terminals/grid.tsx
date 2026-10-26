@@ -3,7 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Icon } from "../../icons.tsx";
 import { PageBar } from "../../page-bar.tsx";
 import { useOpen } from "../../ui.tsx";
-import { useMesaBridge, usePalette } from "../palette/palette.tsx";
+import { useDeckBridge, usePalette } from "../palette/palette.tsx";
 import { RailSources } from "../projects/rail-sources.tsx";
 import {
   type BringItem,
@@ -13,6 +13,21 @@ import {
   bringTo,
   type Target,
 } from "./bring.ts";
+import { Border, Dock, GAP, PAD, PRESETS, Slot } from "./deck-layout.tsx";
+import { Rail } from "./deck-rail.tsx";
+import { DeckTabs, useEmptiedDeck } from "./deck-tabs.tsx";
+import {
+  activeDeck,
+  changeDecks,
+  type DeckState,
+  moveTerminal,
+  openInDeck,
+  readDecks,
+  resolveDeckSearch,
+  updateDeck,
+  useDecks,
+  type Workspace,
+} from "./decks.ts";
 import { DraftShelf } from "./draft-strip.tsx";
 import {
   closeSlot,
@@ -34,31 +49,16 @@ import {
   swap,
   tiles,
 } from "./grid-state.ts";
-import { Border, Dock, GAP, PAD, PRESETS, Slot } from "./mesa-layout.tsx";
-import { Rail } from "./mesa-rail.tsx";
-import { MesaTabs, useEmptiedMesa } from "./mesa-tabs.tsx";
-import {
-  activeMesa,
-  changeMesas,
-  type MesaState,
-  moveTerminal,
-  openInMesa,
-  readMesas,
-  resolveMesaSearch,
-  updateMesa,
-  useMesas,
-  type Workspace,
-} from "./mesas.ts";
 import { useNarrow } from "./mobile.tsx";
 import {
-  MesaOverview,
-  type MesaView,
-  mesaView,
+  DeckOverview,
+  type DeckView,
+  deckView,
   type Overview,
   ViewSwitch,
   viewName,
 } from "./overview.tsx";
-import { MesaContext } from "./place.ts";
+import { DeckContext } from "./place.ts";
 import {
   createTerminal,
   type TerminalInfo,
@@ -75,89 +75,88 @@ export type { GridSearch } from "./grid-state.ts";
 
 type Notice = { ok: boolean; text: string };
 
-// The Mesa: terminals and panels (git, an env's output) side by side, each live and numbered,
-// with a rail that lists the Mesas over the projects, whose tickets and PRs drag into a tile. Each named Mesa keeps its view in the workspace store; URL intents resolve once.
+// The Deck: terminals and panels (git, an env's output) side by side, each live and numbered,
+// with a rail that lists the Decks over the projects, whose tickets and PRs drag into a tile. Each named Deck keeps its view in the workspace store; URL intents resolve once.
 export function GridPage({ search }: { search: GridSearch }) {
   const navigate = useNavigate();
-  const { workspace, saved } = useMesas();
+  const { workspace, saved } = useDecks();
   const ready = useContext(WorkspaceReady);
   const [importNotice, setImportNotice] = useState("");
-  const [emptied, setEmptied] = useEmptiedMesa(workspace, ready);
+  const [emptied, setEmptied] = useEmptiedDeck(workspace, ready);
   const narrow = useNarrow();
-  // A link that names a terminal, a node or tiles opens Terminales; a narrow screen has no
+  // A link that names a terminal, a node or tiles opens Terminals; a narrow screen has no
   // overview. A plain visit returns to the view seen last.
   const bare = Object.values(search).every((v) => v === undefined);
   const intent = search.ids !== undefined || !!search.t || !!search.max || !!search.node;
   const shown = narrow || intent ? undefined : search.view;
-  // Where «Volver» leads after a Mesa opened from an overview, and the tile it opened on.
+  // Where "Back" leads after a Deck opened from an overview, and the tile it opened on.
   const [back, setBack] = useState<Overview | null>(null);
-  const [focus, setFocus] = useState<{ mesa: string; tile: string } | null>(null);
+  const [focus, setFocus] = useState<{ deck: string; tile: string } | null>(null);
   // Resolve URL intent against current ownership once per navigation. Tile/layout changes
   // write the store directly and never replay an old URL snapshot.
   useEffect(() => {
     if (!ready) return;
-    const before = readMesas();
-    const result = resolveMesaSearch(before, search);
+    const before = readDecks();
+    const result = resolveDeckSearch(before, search);
     // A link only adds what it names (or, an old one, its tiles): one intent per tile.
-    const [first, ...more] = result.workspace.mesas.flatMap((m) =>
-      tileIntents(m.id, before.mesas.find((b) => b.id === m.id)?.ids ?? [], m.ids),
+    const [first, ...more] = result.workspace.decks.flatMap((m) =>
+      tileIntents(m.id, before.decks.find((b) => b.id === m.id)?.ids ?? [], m.ids),
     );
     if (first) sendIntent(first, () => result.workspace);
-    else changeMesas(() => result.workspace);
+    else changeDecks(() => result.workspace);
     for (const next of more) sendIntent(next, (s) => s);
     if (result.omitted.length)
       setImportNotice(
-        `Algunas terminales siguen en ${result.omitted.join(", ")}. Ábrelas desde el listado.`,
+        `Some terminals remain in ${result.omitted.join(", ")}. Open them from the list.`,
       );
-    const stored = mesaView.get();
+    const stored = deckView.get();
     const view = narrow
       ? undefined
       : bare
-        ? stored === "terminales"
+        ? stored === "terminals"
           ? undefined
           : stored
         : intent
           ? undefined
           : search.view;
-    if (intent || view !== search.view || search.mesa !== result.workspace.activeId)
+    if (intent || view !== search.view || search.deck !== result.workspace.activeId)
       void navigate({
-        to: "/terminales",
-        search: { mesa: result.workspace.activeId, ...(view && { view }) },
+        to: "/terminals",
+        search: { deck: result.workspace.activeId, ...(view && { view }) },
         replace: true,
       });
   }, [search, navigate, ready, narrow, bare, intent]);
   // The view in the URL is the one to return to; a plain visit leaves it as it was.
   useEffect(() => {
-    if (ready && !narrow && !bare) mesaView.set(shown ?? "terminales");
+    if (ready && !narrow && !bare) deckView.set(shown ?? "terminals");
   }, [ready, narrow, bare, shown]);
   // Resolve during render too: direct/legacy links and server-rendered tests show the same
   // view before the canonical URL is written. Resolution is pure.
   if (!ready)
     return (
       <p role="status" className="p-3 text-ink-2">
-        Cargando la Mesa…
+        Loading the deck…
       </p>
     );
-  const view = resolveMesaSearch(workspace, search).workspace;
-  const active = activeMesa(view);
-  const onView = (v: MesaView) => {
+  const view = resolveDeckSearch(workspace, search).workspace;
+  const active = activeDeck(view);
+  const onView = (v: DeckView) => {
     setBack(null);
     void navigate({
-      to: "/terminales",
-      search: { mesa: active.id, ...(v !== "terminales" && { view: v }) },
+      to: "/terminals",
+      search: { deck: active.id, ...(v !== "terminals" && { view: v }) },
     });
   };
-  const onOpen = (mesa: string, tile?: string) => {
+  const onOpen = (deck: string, tile?: string) => {
     setBack(shown ?? null);
-    setFocus(tile ? { mesa, tile } : null);
-    void navigate({ to: "/terminales", search: { mesa } });
+    setFocus(tile ? { deck, tile } : null);
+    void navigate({ to: "/terminals", search: { deck } });
   };
   return (
     <>
       {!saved && (
         <p role="alert" className="bg-panel px-3 py-1 text-warn text-[12px]">
-          La distribución de los paneles no se guardará al recargar: el almacenamiento local no está
-          disponible.
+          The panel layout will not be saved on reload: local storage is not available.
         </p>
       )}
       {importNotice && (
@@ -166,9 +165,9 @@ export function GridPage({ search }: { search: GridSearch }) {
         </p>
       )}
       {shown ? (
-        <MesaOverview view={shown} workspace={view} onView={onView} onOpen={onOpen} />
+        <DeckOverview view={shown} workspace={view} onView={onView} onOpen={onOpen} />
       ) : (
-        <MesaPage
+        <DeckPage
           key={active.id}
           search={{ node: active.node }}
           current={active}
@@ -177,7 +176,7 @@ export function GridPage({ search }: { search: GridSearch }) {
           onEmptied={setEmptied}
           onView={onView}
           back={back}
-          focusTile={focus?.mesa === active.id ? focus.tile : undefined}
+          focusTile={focus?.deck === active.id ? focus.tile : undefined}
           onFocusTaken={() => setFocus(null)}
         />
       )}
@@ -185,7 +184,7 @@ export function GridPage({ search }: { search: GridSearch }) {
   );
 }
 
-function MesaPage({
+function DeckPage({
   search,
   current,
   workspace,
@@ -197,12 +196,12 @@ function MesaPage({
   onFocusTaken,
 }: {
   search: GridSearch;
-  current: MesaState;
+  current: DeckState;
   workspace: Workspace;
   emptied: string | null;
   onEmptied: (id: string | null) => void;
-  onView: (v: MesaView) => void;
-  // The overview this Mesa was opened from, for «Volver».
+  onView: (v: DeckView) => void;
+  // The overview this Deck was opened from, for "Back".
   back: Overview | null;
   // The terminal it was opened on, which takes the keys once.
   focusTile?: string;
@@ -210,14 +209,14 @@ function MesaPage({
 }) {
   const navigate = useNavigate();
   const select = (id: string) => {
-    void navigate({ to: "/terminales", search: { mesa: id } });
+    void navigate({ to: "/terminals", search: { deck: id } });
   };
   const read = useTerminals().data;
   const all = read?.terminals ?? [];
   const ids = current.ids;
   const narrow = useNarrow();
   const mobileTile = current.mobileId;
-  // A terminal opened on a full Mesa shows alone without joining the grid, so a command
+  // A terminal opened on a full Deck shows alone without joining the grid, so a command
   // asking a question is never out of sight. Until the terminals are read it is kept.
   const max =
     current.max &&
@@ -228,13 +227,13 @@ function MesaPage({
       ? current.max
       : undefined;
   // The rail starts open and remembers being folded.
-  const [picking, togglePicking] = useOpen("mesa:rail:left", true);
+  const [picking, togglePicking] = useOpen("deck:rail:left", true);
   // A link to a node lands on it: the rail opens, and its sources show the projects tree.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new node opens the rail
   useEffect(() => {
     if (search.node && !picking) togglePicking();
   }, [search.node]);
-  // «+ Claude»: an agent about no project, in the free folder, opened in this Mesa.
+  // "+ Claude": an agent about no project, in the free folder, opened in this Deck.
   const claude = useLaunch();
   const [notice, setNotice] = useState<Notice | null>(null);
   const [focus, setFocus] = useState({ id: focusTile ?? "", seq: focusTile ? 1 : 0 });
@@ -264,42 +263,42 @@ function MesaPage({
   const shape = JSON.stringify(tree);
   useEffect(() => {
     if (!box.w || !box.h) return;
-    changeMesas((s) => updateMesa(s, current.id, { layout: readLayout(JSON.parse(shape)) }));
+    changeDecks((s) => updateDeck(s, current.id, { layout: readLayout(JSON.parse(shape)) }));
   }, [shape, current.id, box.w, box.h]);
 
-  // Maximising is this browser's view; taking a tile out of the Mesa asks the server.
-  const maximise = (tile?: string) => changeMesas((s) => updateMesa(s, current.id, { max: tile }));
+  // Maximising is this browser's view; taking a tile out of the Deck asks the server.
+  const maximise = (tile?: string) => changeDecks((s) => updateDeck(s, current.id, { max: tile }));
   const remove = (id: string) =>
-    sendIntent({ kind: "remove", mesa: current.id, tile: id }, (s) =>
-      updateMesa(s, current.id, {
-        ids: activeMesa(s, current.id).ids.filter((x) => x !== id),
+    sendIntent({ kind: "remove", deck: current.id, tile: id }, (s) =>
+      updateDeck(s, current.id, {
+        ids: activeDeck(s, current.id).ids.filter((x) => x !== id),
         max: max === id ? undefined : max,
       }),
     );
   const openTile = (id: string) => {
-    const before = readMesas();
-    const local = (s: Workspace) => openInMesa(s, id, current.id);
-    const target = activeMesa(local(before));
-    // A tile already in a Mesa opens there; a full Mesa shows it alone, outside the grid.
-    const joins = target.ids.includes(id) && !activeMesa(before, target.id).ids.includes(id);
+    const before = readDecks();
+    const local = (s: Workspace) => openInDeck(s, id, current.id);
+    const target = activeDeck(local(before));
+    // A tile already in a Deck opens there; a full Deck shows it alone, outside the grid.
+    const joins = target.ids.includes(id) && !activeDeck(before, target.id).ids.includes(id);
     const next = joins
-      ? sendIntent({ kind: "add", mesa: target.id, tile: id }, local)
-      : changeMesas(local);
+      ? sendIntent({ kind: "add", deck: target.id, tile: id }, local)
+      : changeDecks(local);
     select(next.activeId);
-    if (!activeMesa(next).ids.includes(id))
+    if (!activeDeck(next).ids.includes(id))
       setNotice({
         ok: true,
-        text: `La Mesa está llena (${MAX_TILES} paneles): se muestra sola, fuera de la cuadrícula.`,
+        text: `The deck is full (${MAX_TILES} panels): it shows alone, outside the grid.`,
       });
   };
   const open = (t: TerminalInfo) => openTile(t.id);
   const move = (id: string, target: string) =>
     select(
-      sendIntent({ kind: "move", mesa: target, tile: id }, (s) => moveTerminal(s, id, target))
+      sendIntent({ kind: "move", deck: target, tile: id }, (s) => moveTerminal(s, id, target))
         .activeId,
     );
 
-  // Panel tiles keep their number in the Mesa but take no ticket or PR.
+  // Panel tiles keep their number in the Deck but take no ticket or PR.
   const targets: Target[] = order.flatMap((id, i) => {
     if (isPanel(id)) return [];
     const t = all.find((x) => x.id === id);
@@ -322,18 +321,18 @@ function MesaPage({
     const prompt = "prompt" in item;
     const blocked = prompt ? bringBlocked(shownAlone, true) : target.blocked;
     if (blocked)
-      return setNotice({ ok: false, text: `No se ha llevado ${what} a ${to}: ${blocked}.` });
+      return setNotice({ ok: false, text: `Could not bring ${what} to ${to}: ${blocked}.` });
     try {
       await bringTo(id, item);
       setNotice({
         ok: true,
         text: prompt
-          ? `${what} → ${to}. Enviado.`
-          : `${what} → ${to}. Revisa el texto y pulsa Enter en la terminal.`,
+          ? `${what} → ${to}. Sent.`
+          : `${what} → ${to}. Check the text and press Enter in the terminal.`,
       });
       setFocus((f) => ({ id, seq: f.seq + 1 }));
     } catch (err) {
-      setNotice({ ok: false, text: `No se ha llevado ${what} a ${to}: ${bringErrorText(err)}.` });
+      setNotice({ ok: false, text: `Could not bring ${what} to ${to}: ${bringErrorText(err)}.` });
     }
   };
 
@@ -342,7 +341,7 @@ function MesaPage({
   // A tile shown alone fills the grid; a narrow grid stacks the tiles (NARROW_FLOW).
   const placed = layoutRects(max || narrow ? null : tree, inset(PAD), GAP);
   const commit = (next: Layout | null) => {
-    changeMesas((s) => updateMesa(s, current.id, { layout: next, max }));
+    changeDecks((s) => updateDeck(s, current.id, { layout: next, max }));
   };
   const place = (tile: string, at: string | null, side: Side | "center") => {
     if (!tree) return;
@@ -350,20 +349,20 @@ function MesaPage({
     if (at) commit(isSlot(at) ? fill(tree, at, tile) : swap(tree, tile, at));
   };
   const palette = usePalette();
-  // A border is named by the tiles on each side: "Ancho entre las terminales 1 y 2 · 3".
+  // A border is named by the tiles on each side: "Width between terminals 1 and 2 · 3".
   const nums = (xs: string[]) =>
-    xs.map((x) => (isSlot(x) ? "hueco" : order.indexOf(x) + 1)).join(" · ");
+    xs.map((x) => (isSlot(x) ? "slot" : order.indexOf(x) + 1)).join(" · ");
   const presets = (vertical: boolean) =>
     order.length >= 2 &&
     !max && (
-      <fieldset aria-label="Distribución" className={`flex gap-0.5 ${vertical ? "flex-col" : ""}`}>
+      <fieldset aria-label="Layout" className={`flex gap-0.5 ${vertical ? "flex-col" : ""}`}>
         {PRESETS.map((p) => (
           <button
             key={p.id}
             type="button"
             className="btn-ghost justify-center"
-            aria-label={`Distribución: ${p.label}`}
-            title={`Distribución: ${p.label}`}
+            aria-label={`Layout: ${p.label}`}
+            title={`Layout: ${p.label}`}
             onClick={() => commit(preset(p.id, order))}
           >
             <Icon name={p.icon} size={14} />
@@ -371,8 +370,8 @@ function MesaPage({
         ))}
       </fieldset>
     );
-  const mesa = { id: current.id, ids, max, node: search.node, open, openTile, move };
-  useMesaBridge({ targets, bring: (id, item) => void bring(id, item), open });
+  const deck = { id: current.id, ids, max, node: search.node, open, openTile, move };
+  useDeckBridge({ targets, bring: (id, item) => void bring(id, item), open });
 
   const launchClaude = () => void claude.launch(() => createTerminal("claude", "scratch"));
   const claudeButton = (
@@ -380,7 +379,7 @@ function MesaPage({
       type="button"
       className="btn-ghost shrink-0 gap-1"
       disabled={claude.pending}
-      title="Claude en la carpeta libre, sin elegir proyecto"
+      title="Claude in the free folder, with no project chosen"
       onClick={launchClaude}
     >
       <Icon name="plus" size={14} />
@@ -389,9 +388,9 @@ function MesaPage({
   );
 
   return (
-    <MesaContext.Provider value={mesa}>
+    <DeckContext.Provider value={deck}>
       <div className="flex min-h-0 flex-1 flex-col">
-        <MesaTabs
+        <DeckTabs
           workspace={workspace}
           selected={current.id}
           onSelect={select}
@@ -401,48 +400,46 @@ function MesaPage({
           listShown={picking}
           onOpenTerminal={openTile}
           bar={
-            <>
-              <PageBar>
-                <h1 className="font-semibold">Mesa</h1>
-                <ViewSwitch view="terminales" onView={onView} />
-                {back && (
-                  <button
-                    type="button"
-                    className="btn-ghost shrink-0 gap-1"
-                    onClick={() => onView(back)}
-                  >
-                    <Icon name="undo" size={14} />
-                    Volver al {viewName(back)}
-                  </button>
-                )}
-                <p
-                  role="status"
-                  className={`min-w-0 flex-1 truncate text-[12px] ${claude.error || notice?.ok === false ? "text-bad" : "text-ink-2"}`}
-                  title={claude.error ?? notice?.text}
+            <PageBar>
+              <h1 className="font-semibold">Deck</h1>
+              <ViewSwitch view="terminals" onView={onView} />
+              {back && (
+                <button
+                  type="button"
+                  className="btn-ghost shrink-0 gap-1"
+                  onClick={() => onView(back)}
                 >
-                  {claude.error ? `No se ha abierto Claude: ${claude.error}` : notice?.text}
-                </p>
-                {claudeButton}
-              </PageBar>
+                  <Icon name="undo" size={14} />
+                  Back to {viewName(back)}
+                </button>
+              )}
               <WorkBar />
-            </>
+              <p
+                role="status"
+                className={`min-w-0 max-w-[40%] shrink truncate text-[12px] ${claude.error || notice?.ok === false ? "text-bad" : "text-ink-2"}`}
+                title={claude.error ?? notice?.text}
+              >
+                {claude.error ? `Could not open Claude: ${claude.error}` : notice?.text}
+              </p>
+              {claudeButton}
+            </PageBar>
           }
           rail={({ body, count, waits }) => (
             // The rail sits beside the tiles and takes its room from them, so nothing covers a
             // tile. The app is used on a desktop: below md there is no rail.
             <Rail
               id="grid-picker"
-              label="Mesas y proyectos"
-              name="el carril"
+              label="Decks and projects"
+              name="the rail"
               open={picking}
               onToggle={togglePicking}
               head={
                 <h2 className="flex items-center gap-1.5 px-1 font-semibold text-[12px]">
-                  Mesas
+                  Decks
                   <span className="font-normal text-[11px] text-ink-2 tabular-nums">{count}</span>
                   {waits > 0 && (
                     <span className="sr-only">
-                      {waits} te {waits === 1 ? "espera" : "esperan"}
+                      {waits} {waits === 1 ? "needs" : "need"} you
                     </span>
                   )}
                 </h2>
@@ -450,7 +447,7 @@ function MesaPage({
               tools={presets}
               foot={(vertical) => <DraftShelf vertical={vertical} />}
             >
-              {/* The Mesas at their own height, up to 70 %; the sources take the rest. One column of the
+              {/* The Decks at their own height, up to 70 %; the sources take the rest. One column of the
                   rail's width: an auto one would grow to its widest row and push past the edge. */}
               <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[fit-content(70%)_minmax(160px,1fr)]">
                 <div className="flex min-h-0 flex-col">{body}</div>
@@ -465,10 +462,10 @@ function MesaPage({
             <label className="flex shrink-0 items-center gap-2 px-3 py-2">
               Panel
               <select
-                aria-label="Panel visible"
+                aria-label="Visible panel"
                 value={mobileSelected ?? ""}
                 onChange={(e) => {
-                  changeMesas((s) => updateMesa(s, current.id, { mobileId: e.target.value }));
+                  changeDecks((s) => updateDeck(s, current.id, { mobileId: e.target.value }));
                   if (max) maximise(undefined);
                 }}
                 className="min-h-11 min-w-0 flex-1 rounded border border-line bg-panel px-2"
@@ -489,10 +486,10 @@ function MesaPage({
           >
             {shown.length === 0 ? (
               <div className="space-y-1 text-[12px] text-ink-2">
-                <p className="font-medium text-[13px] text-ink">Esta Mesa está vacía</p>
+                <p className="font-medium text-[13px] text-ink">This deck is empty</p>
                 <p>
-                  Abre una terminal con el «+» de un proyecto o con «+ Claude», y arrástrale un
-                  ticket o una PR.
+                  Open a terminal with a project's "+" or with "+ Claude", and drag a ticket or a PR
+                  onto it.
                 </p>
               </div>
             ) : (
@@ -556,7 +553,7 @@ function MesaPage({
               <Border
                 key={`${g.path.join(".")}/${g.k}`}
                 gap={g}
-                label={`${g.axis === "x" ? "Ancho" : "Alto"} entre las terminales ${nums(g.pair[0])} y ${nums(g.pair[1])}`}
+                label={`${g.axis === "x" ? "Width" : "Height"} between terminals ${nums(g.pair[0])} and ${nums(g.pair[1])}`}
                 onSize={(next) => tree && commit(resizeSplit(tree, g.path, next))}
               />
             ))}
@@ -566,8 +563,8 @@ function MesaPage({
                 <Dock key={side} side={side} onDrop={(tile) => place(tile, null, side)} />
               ))}
           </div>
-        </MesaTabs>
+        </DeckTabs>
       </div>
-    </MesaContext.Provider>
+    </DeckContext.Provider>
   );
 }

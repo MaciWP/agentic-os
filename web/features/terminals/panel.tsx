@@ -4,10 +4,10 @@ import { HarnessLogo } from "./logos.tsx";
 import { kindLabel, type TerminalInfo } from "./queries.ts";
 
 export const STATE: Record<TerminalInfo["state"], { label: string; dot: string }> = {
-  running: { label: "en marcha", dot: "bg-ok" },
-  exited: { label: "terminada", dot: "bg-ink-2" },
-  failed: { label: "fallida", dot: "bg-bad" },
-  lost: { label: "perdida", dot: "bg-warn" },
+  running: { label: "running", dot: "bg-ok" },
+  exited: { label: "finished", dot: "bg-ink-2" },
+  failed: { label: "failed", dot: "bg-bad" },
+  lost: { label: "lost", dot: "bg-warn" },
 };
 
 // What a running agent is doing, as its harness records it (ADR 0008).
@@ -16,8 +16,8 @@ export const AGENT_STATE: Record<
   { label: string; dot: string }
 > = {
   // The accent and a pulse, like a busy env: apart from a plain running terminal's steady green.
-  working: { label: "trabajando", dot: "bg-primary motion-safe:animate-attention" },
-  needs_you: { label: "te necesita", dot: "bg-warn" },
+  working: { label: "working", dot: "bg-primary motion-safe:animate-attention" },
+  needs_you: { label: "needs you", dot: "bg-warn" },
 };
 
 // What a terminal's colour and icon say, one phase for every surface (tile, header, rail,
@@ -32,12 +32,12 @@ export type Phase = {
   text: string;
 };
 const PHASE: Record<PhaseKey, Omit<Phase, "key">> = {
-  working: { label: "trabajando", icon: "spinner", color: "var(--accent)", text: "text-primary" },
-  asks: { label: "te pregunta", icon: "question", color: "var(--warn)", text: "text-warn" },
-  turn: { label: "turno terminado", icon: "done", color: "var(--ok)", text: "text-ok" },
-  running: { label: "en marcha", icon: null, color: "var(--ink-2)", text: "text-ink-2" },
-  exited: { label: "terminada", icon: null, color: "var(--line)", text: "text-ink-2/60" },
-  failed: { label: "fallida", icon: "warning", color: "var(--bad)", text: "text-bad" },
+  working: { label: "working", icon: "spinner", color: "var(--accent)", text: "text-primary" },
+  asks: { label: "asking you", icon: "question", color: "var(--warn)", text: "text-warn" },
+  turn: { label: "turn finished", icon: "done", color: "var(--ok)", text: "text-ok" },
+  running: { label: "running", icon: null, color: "var(--ink-2)", text: "text-ink-2" },
+  exited: { label: "finished", icon: null, color: "var(--line)", text: "text-ink-2/60" },
+  failed: { label: "failed", icon: "warning", color: "var(--bad)", text: "text-bad" },
 };
 
 export function phaseOf(t: TerminalInfo): Phase {
@@ -50,7 +50,7 @@ export function phaseOf(t: TerminalInfo): Phase {
     if (t.agent?.state === "working") return at("working");
     if (t.agent?.state === "needs_you")
       return t.agent.asks === "permission"
-        ? at("asks", "pide permiso")
+        ? at("asks", "asks permission")
         : t.agent.asks
           ? at("asks")
           : at("turn");
@@ -59,14 +59,14 @@ export function phaseOf(t: TerminalInfo): Phase {
   if (t.state === "exited" && !t.exitCode) return at("exited");
   return at(
     "failed",
-    t.state === "exited" ? `terminada con código ${t.exitCode}` : STATE[t.state].label,
+    t.state === "exited" ? `finished with code ${t.exitCode}` : STATE[t.state].label,
   );
 }
 
-// A Mesa's phase for its card: working first, since what waits already shows as its pill; then
-// failed, asks, done with its turn. null for a Mesa without terminals.
+// A Deck's phase for its card: working first, since what waits already shows as its pill; then
+// failed, asks, done with its turn. null for a Deck without terminals.
 const URGENCY: PhaseKey[] = ["working", "failed", "asks", "turn", "running", "exited"];
-export function mesaPhase(terminals: TerminalInfo[]): Phase | null {
+export function deckPhase(terminals: TerminalInfo[]): Phase | null {
   const phases = terminals.map(phaseOf);
   for (const key of URGENCY) {
     const p = phases.find((x) => x.key === key);
@@ -116,9 +116,9 @@ export function standingRank(s: Standing): number {
 // In a waiting terminal's dark header, why it waits, as a solid chip in its phase's colour; on
 // a narrow header the icon alone. Static: the tile's ring already pulses.
 const WAIT_PILL: Record<WaitKind, string> = {
-  asks: "Te pregunta",
-  failed: "Ha fallado",
-  turn: "Ha terminado",
+  asks: "Asking you",
+  failed: "Failed",
+  turn: "Finished",
 };
 // `wide`: the words always show (a rail card, which is no container).
 export function WaitPill({ kind, wide = false }: { kind: WaitKind; wide?: boolean }) {
@@ -158,7 +158,7 @@ export const rowText = (t: TerminalInfo) =>
 
 // The state in words: how it runs, plus what the dot cannot say alone.
 export const terminalState = (t: TerminalInfo, needsYou: boolean) =>
-  `${phaseOf(t).label}${needsYou && t.state !== "running" ? " · te necesita" : ""}${t.overflowed ? " · desbordada" : ""}`;
+  `${phaseOf(t).label}${needsYou && t.state !== "running" ? " · needs you" : ""}${t.overflowed ? " · overflowed" : ""}`;
 
 // The hover of a terminal's text: what runs when the text is something else, the state, and
 // the last prompt.
@@ -166,7 +166,7 @@ export const terminalHover = (t: TerminalInfo, state: string) =>
   [
     rowText(t) !== kindLabel(t) ? kindLabel(t) : null,
     state,
-    t.agent?.prompt ? `Último prompt: ${t.agent.prompt}` : null,
+    t.agent?.prompt ? `Last prompt: ${t.agent.prompt}` : null,
   ]
     .filter(Boolean)
     .join("\n");

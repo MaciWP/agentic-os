@@ -1,7 +1,9 @@
 // Count and time wording shared by every page.
 
+import { LOCALE } from "./locale.ts";
+
 export const plural = (n: number, one: string, many: string) =>
-  `${n.toLocaleString("es-ES")} ${n === 1 ? one : many}`;
+  `${n.toLocaleString(LOCALE)} ${n === 1 ? one : many}`;
 
 const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ["year", 365 * 24 * 3600],
@@ -11,7 +13,7 @@ const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ["hour", 3600],
   ["minute", 60],
 ];
-const rtf = new Intl.RelativeTimeFormat("es", { numeric: "auto", style: "short" });
+const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto", style: "short" });
 
 export function relativeTime(iso: string, now = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
@@ -19,10 +21,10 @@ export function relativeTime(iso: string, now = Date.now()): string {
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size) return rtf.format(Math.trunc(seconds / size), unit);
   }
-  return "ahora";
+  return rtf.format(0, "second");
 }
 
-const hhmm = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" });
+const hhmm = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" });
 
 // "07:05": a time of day, from a timestamp in ms or an ISO string.
 export const clockTime = (at: number | string) => hhmm.format(new Date(at));

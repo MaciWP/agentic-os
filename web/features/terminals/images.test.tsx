@@ -65,7 +65,7 @@ describe("ImageGrid", () => {
   test("loading shows placeholders, not an empty history", async () => {
     const html = await grid(undefined);
     expect(html).toContain("animate-pulse");
-    expect(html).not.toContain("Aún no hay imágenes");
+    expect(html).not.toContain("No images yet");
   });
 
   test("thumbnails come from the server by id, with their source and a draggable button", async () => {
@@ -78,14 +78,14 @@ describe("ImageGrid", () => {
     expect(html).toContain('loading="lazy"');
     expect(html.match(/data-thumb=/g)).toHaveLength(2);
     expect(html).not.toMatch(/data-thumb="[^"]*"[^>]*aria-pressed="true"/);
-    // Both sources: the filter shows, on "Todas".
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Todas</);
-    expect(html).toContain("Carpeta · hace 1 min");
-    expect(html).toContain("Pegar (0)");
-    expect(html).not.toContain("Carpeta de capturas");
+    // Both sources: the filter shows, on "All".
+    expect(html).toMatch(/aria-pressed="true"[^>]*>All</);
+    expect(html).toContain("Folder · 1 min. ago");
+    expect(html).toContain("Paste (0)");
+    expect(html).not.toContain("Screenshots folder");
     // A capture is always at hand, also for a terminal that takes no input yet.
-    expect(html).toMatch(/<button[^>]*>Capturar<\/button>/);
-    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Capturar/);
+    expect(html).toMatch(/<button[^>]*>Capture<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Capture/);
   });
 
   test("a folder it cannot read says so beside the pasted images, which stay", async () => {
@@ -96,27 +96,25 @@ describe("ImageGrid", () => {
         { source: "folder", state: "denied", dir: "/Users/me/Documents", detail: "EPERM" },
       ],
     });
-    expect(html).toContain("Carpeta de capturas");
+    expect(html).toContain("Screenshots folder");
     expect(html).toContain("/Users/me/Documents");
-    expect(html).toContain("el sistema no deja leerla");
+    expect(html).toContain("the system does not let it be read");
     expect(html).toContain("aria-pressed");
   });
 
   test("the clipboard watcher says when it watches and when it stopped", async () => {
     const sources = [ok("pasted", "/p")];
     const off = await grid({ items: [], sources, clipboard: { state: "off", detail: null } });
-    expect(off).not.toContain("cada imagen que copies");
-    expect(off).not.toContain("vigilante");
+    expect(off).not.toContain("every image you copy");
+    expect(off).not.toContain("watcher");
     const on = await grid({ items: [], sources, clipboard: { state: "watching", detail: null } });
-    expect(on).toContain("Se guarda cada imagen que copies.");
+    expect(on).toContain("Every image you copy is saved.");
     const failed = await grid({
       items: [],
       sources,
       clipboard: { state: "failed", detail: "ended (1): execution error" },
     });
-    expect(failed).toContain(
-      "El vigilante del portapapeles se ha parado: ended (1): execution error.",
-    );
+    expect(failed).toContain("The clipboard watcher has stopped: ended (1): execution error.");
   });
 
   test("captures have their own filter, and say so on their thumbnail", async () => {
@@ -124,8 +122,8 @@ describe("ImageGrid", () => {
       items: [item("captured:00000000-0000-4000-8000-000000000000.png")],
       sources: [ok("pasted", "/p"), ok("captured", "/p/captures"), ok("folder", "/f")],
     });
-    expect(html).toMatch(/aria-pressed="false"[^>]*>Capturas</);
-    expect(html).toContain("Capturada · hace 1 min");
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Screenshots</);
+    expect(html).toContain("Captured · 1 min. ago");
   });
 
   test("on the Mac, ⌃⌘4's trouble is said, with the grant when it lacks the permission", async () => {
@@ -135,43 +133,43 @@ describe("ImageGrid", () => {
     for (const state of ["off", "starting", "ready", "capturing"])
       expect(await shown(state)).not.toContain('role="status" class="text-[11px] text-warn"');
     const denied = await shown("denied");
-    expect(denied).toContain("necesita el permiso de Grabación de pantalla");
-    expect(denied).toMatch(/<button[^>]*>Conceder permiso<\/button>/);
-    expect(await shown("taken")).toContain("macOS no deja usar ⌃⌘4: otra app tiene esas teclas.");
+    expect(denied).toContain("needs the Screen Recording permission");
+    expect(denied).toMatch(/<button[^>]*>Grant permission<\/button>/);
+    expect(await shown("taken")).toContain("macOS does not allow ⌃⌘4: another app has those keys");
     expect(await shown("not_installed")).toContain("bun run mac:build AgenticCapture");
     expect(await shown("failed", "the helper ended")).toContain(
-      "El atajo ⌃⌘4 se ha parado: the helper ended.",
+      "The ⌃⌘4 shortcut has stopped: the helper ended",
     );
   });
 
   test("an empty history explains how to fill it; an upload in progress is not empty", async () => {
     const empty = { items: [], sources: [ok("pasted", "/p"), ok("folder", "/f")] };
     expect(await grid(empty)).toMatch(
-      /Aún no hay imágenes\. .*captura una zona con (⌃⌘4|Ctrl\+Shift\+4)/,
+      /No images yet\. .*capture an area with (⌃⌘4|Ctrl\+Shift\+4)/,
     );
     const uploading = await grid(empty, { open: true, marks: null, uploading: true });
-    expect(uploading).toContain("Guardando…");
-    expect(uploading).not.toContain("Aún no hay imágenes");
+    expect(uploading).toContain("Saving…");
+    expect(uploading).not.toContain("No images yet");
   });
 
-  test("a terminal that takes no input says why, and Pegar stays off", async () => {
+  test("a terminal that takes no input says why, and Paste stays off", async () => {
     const html = await grid(
       { items: [item("folder:a.png")], sources: [ok("folder", "/f")] },
       undefined,
-      "la terminal no está en marcha",
+      "the terminal is not running",
     );
-    expect(html).toContain("Esta terminal no recibe imágenes: la terminal no está en marcha.");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Pegar \(0\)/);
+    expect(html).toContain("This terminal takes no images: the terminal is not running.");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Paste \(0\)/);
   });
 
-  test("the app's history only drags: no Pegar, and a failed Cmd+V says why", async () => {
+  test("the app's history only drags: no Paste, and a failed Cmd+V says why", async () => {
     const html = await renderWith(
       <ImageGrid
         id={null}
         blocked={null}
         picker={{ ...CLOSED, open: true }}
         grid={{ current: null }}
-        notice="No se ha guardado la imagen: la imagen pasa de 10 MB."
+        notice="Could not save the image: the image exceeds 10 MB."
         close={() => {}}
       />,
       [
@@ -179,10 +177,10 @@ describe("ImageGrid", () => {
         [["access"], { remote: false, desktop: true }],
       ],
     );
-    expect(html).not.toContain("Pegar (");
-    expect(html).toContain("Arrastra una miniatura a cualquier terminal.");
-    expect(html).toMatch(/<button[^>]*>Capturar<\/button>/);
-    expect(html).toContain("No se ha guardado la imagen: la imagen pasa de 10 MB.");
+    expect(html).not.toContain("Paste (");
+    expect(html).toContain("Drag a thumbnail to any terminal.");
+    expect(html).toMatch(/<button[^>]*>Capture<\/button>/);
+    expect(html).toContain("Could not save the image: the image exceeds 10 MB.");
   });
 
   test("a remote device shoots its own screen, and says so where the browser cannot", async () => {
@@ -219,11 +217,11 @@ describe("ImageGrid", () => {
       }
     };
     const pc = await remote(() => {});
-    expect(pc).toMatch(/<button[^>]*>Capturar<\/button>/);
-    expect(pc).not.toMatch(/<button[^>]*disabled=""[^>]*>Capturar/);
-    expect(pc).toContain("Elige la pantalla o la ventana de este equipo");
+    expect(pc).toMatch(/<button[^>]*>Capture<\/button>/);
+    expect(pc).not.toMatch(/<button[^>]*disabled=""[^>]*>Capture/);
+    expect(pc).toContain("Choose the screen or window of this machine");
     // The Mac's helper is not this device's to fix.
-    expect(pc).not.toContain("Conceder permiso");
-    expect(await remote()).toMatch(/<button[^>]*disabled=""[^>]*>Sin captura aquí<\/button>/);
+    expect(pc).not.toContain("Grant permission");
+    expect(await remote()).toMatch(/<button[^>]*disabled=""[^>]*>No capture here<\/button>/);
   });
 });

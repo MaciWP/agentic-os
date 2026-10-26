@@ -129,7 +129,7 @@ describe("places", () => {
     expect(await places(config, root)).toEqual([{ id: "repos", label: "Repos", path: root }]);
     expect(await places(config, join(root, "plain"))).toEqual([
       { id: "repos", label: "Repos", path: root },
-      { id: "home", label: "Inicio", path: join(root, "plain") },
+      { id: "home", label: "Home", path: join(root, "plain") },
     ]);
   });
 });
@@ -163,7 +163,7 @@ describe("routes", () => {
     expect(ok.json.path).toBe(root);
     expect(await get(`/folders?path=${encodeURIComponent(join(root, "missing"))}`)).toEqual({
       status: 404,
-      json: { error: "not_found", detail: `No existe la carpeta ${join(root, "missing")}.` },
+      json: { error: "not_found", detail: `The folder ${join(root, "missing")} does not exist.` },
     });
     expect((await get("/folders")).status).toBe(400);
     const listed = await get("/places");

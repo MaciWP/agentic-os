@@ -15,12 +15,12 @@ import { createTerminal, useLaunch } from "../terminals/queries.ts";
 import { useProposal, useSortActions } from "../today/queries.ts";
 import { useEscape } from "../today/thread.tsx";
 
-// The mail categorizer in Inicio: «Categorizar» starts an agent on the column's saved prompt;
-// what it proposes is reviewed here, in the centre, and applied only after the user's click in
+// The mail categorizer in Home: "Categorize" starts an agent on the column's saved prompt;
+// what it proposes is reviewed here, in the center, and applied only after the user's click in
 // AgenticMac's dialog on the Mac (server/features/mail). Nothing is ever sent or deleted for good.
 
-export const ACCOUNT_LABEL: Record<MailAccount, string> = { work: "Trabajo", personal: "Personal" };
-const TRASH: Record<MailAccount, string> = { work: "Elementos eliminados", personal: "Papelera" };
+export const ACCOUNT_LABEL: Record<MailAccount, string> = { work: "Work", personal: "Personal" };
+const TRASH: Record<MailAccount, string> = { work: "Deleted items", personal: "Trash" };
 
 export type ProposalGroup = {
   key: string;
@@ -48,7 +48,7 @@ export function proposalGroups(account: MailAccount, items: ProposalItem[]): Pro
         key === "trash"
           ? TRASH[account]
           : key === "archive"
-            ? "Archivar (sin etiqueta)"
+            ? "Archive (no label)"
             : key.slice("move:".length),
       isNew: items.some((i) => i.newFolder),
       items,
@@ -56,16 +56,16 @@ export function proposalGroups(account: MailAccount, items: ProposalItem[]): Pro
 }
 
 const RESULT: Record<ItemResult, [string, string]> = {
-  ok: ["ordenado", "ordenados"],
-  skipped: ["sin marcar", "sin marcar"],
-  gone: ["ya no estaba en la bandeja", "ya no estaban en la bandeja"],
-  not_found: ["no encontrado", "no encontrados"],
-  no_folder: ["sin carpeta", "sin carpeta"],
-  error: ["con error", "con error"],
-  unknown: ["salió de la bandeja sin confirmación", "salieron de la bandeja sin confirmación"],
+  ok: ["sorted", "sorted"],
+  skipped: ["not marked", "not marked"],
+  gone: ["no longer in the inbox", "no longer in the inbox"],
+  not_found: ["not found", "not found"],
+  no_folder: ["no folder", "no folder"],
+  error: ["failed", "failed"],
+  unknown: ["left the inbox unconfirmed", "left the inbox unconfirmed"],
 };
 
-// "12 ordenados · 1 con error", in the order RESULT names them.
+// "12 sorted · 1 failed", in the order RESULT names them.
 export function resultLine(items: ProposalItem[]): string {
   const counts = new Map<ItemResult, number>();
   for (const i of items) if (i.result) counts.set(i.result, (counts.get(i.result) ?? 0) + 1);
@@ -80,12 +80,12 @@ export function resultLine(items: ProposalItem[]): string {
 // What a failed apply means; a cancel or a timeout moved nothing.
 function applyError(error: unknown): string {
   if (error instanceof ApiError && error.code === "cancelled")
-    return "Cancelado en el Mac: no se ha movido nada.";
+    return "Cancelled on the Mac: nothing was moved.";
   if (error instanceof ApiError && error.code === "timeout")
-    return "Nadie confirmó en el Mac a tiempo: no se ha movido nada.";
+    return "Nobody confirmed on the Mac in time: nothing was moved.";
   if (error instanceof ApiError && error.code === "busy")
-    return "Ya hay un diálogo abierto en el Mac para esta propuesta.";
-  return `No se ha podido aplicar: ${errorText(error)}`;
+    return "A dialog is already open on the Mac for this proposal.";
+  return `Could not apply: ${errorText(error)}`;
 }
 
 // The column's footer: start the agent, and review what it proposed.
@@ -100,24 +100,24 @@ export function SortActions({ account, onReview }: { account: MailAccount; onRev
           type="button"
           className="btn text-[12px]"
           disabled={run.pending}
-          title="Abre un agente que aprende de tus carpetas y propone dónde va cada correo. No mueve nada."
+          title="Opens an agent that learns from your folders and proposes where each mail goes. It moves nothing."
           onClick={() =>
             run.launch(() =>
               createTerminal("claude", "scratch", { savedPrompt: sortPromptId(account) }),
             )
           }
         >
-          {run.pending ? "Abriendo…" : "Categorizar"}
+          {run.pending ? "Opening…" : "Categorize"}
         </button>
         {pending && (
           <button type="button" className="btn btn-primary text-[12px]" onClick={onReview}>
-            Revisar propuesta · {pending.items.length}
+            Review proposal · {pending.items.length}
           </button>
         )}
       </div>
       {q.isError && (
         <InlineError className="text-[12px]">
-          No se ha podido leer la propuesta: {errorText(q.error)}
+          Could not read the proposal: {errorText(q.error)}
         </InlineError>
       )}
       {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
@@ -137,21 +137,21 @@ export function ProposalView({ account, onClose }: { account: MailAccount; onClo
       className="mx-auto w-full max-w-[760px] px-5 py-5 md:px-8"
     >
       <button type="button" className="btn-ghost -ml-2 text-[12px]" onClick={onClose} title="Esc">
-        <Icon name="close" size={12} /> Cerrar
+        <Icon name="close" size={12} /> Close
       </button>
       <h1 id="sort-title" className="mt-3 text-[20px] leading-7 font-semibold">
-        Ordenar {ACCOUNT_LABEL[account]}
+        Sort {ACCOUNT_LABEL[account]}
       </h1>
       {q.isPending && !done ? (
-        <p className="mt-2 text-[13px] text-ink-2">Leyendo la propuesta…</p>
+        <p className="mt-2 text-[13px] text-ink-2">Reading the proposal…</p>
       ) : q.isError && !done ? (
         <InlineError className="mt-2 text-[13px]">
-          No se ha podido leer la propuesta: {errorText(q.error)}
+          Could not read the proposal: {errorText(q.error)}
         </InlineError>
       ) : !proposal ? (
         <p className="mt-2 text-[13px] text-ink-2">
-          No hay ninguna propuesta pendiente. Pulsa «Categorizar» en la columna{" "}
-          {ACCOUNT_LABEL[account]} para que un agente prepare una.
+          No pending proposal. Press “Categorize” in the {ACCOUNT_LABEL[account]} column so an agent
+          prepares one.
         </p>
       ) : done ? (
         <Applied proposal={done} />
@@ -205,9 +205,9 @@ function Review({
   return (
     <>
       <p className="mt-1 text-[13px] text-ink-2">
-        {plural(proposal.items.length, "correo", "correos")} · propuesta{" "}
-        {relativeTime(proposal.createdAt, Date.now())}. Desmarca lo que deba quedarse donde está;
-        nada se mueve hasta que lo confirmes en el Mac.
+        {plural(proposal.items.length, "mail", "mails")} · proposal{" "}
+        {relativeTime(proposal.createdAt, Date.now())}. Untick what should stay where it is; nothing
+        moves until you confirm on the Mac.
       </p>
       <div className="mt-4 flex flex-col gap-4">
         {groups.map((g) => {
@@ -218,7 +218,7 @@ function Review({
               <legend className="flex w-full items-center gap-2 px-1 pb-1">
                 <input
                   type="checkbox"
-                  aria-label={`Todos en ${g.title}`}
+                  aria-label={`All in ${g.title}`}
                   checked={on === ids.length}
                   ref={(el) => {
                     if (el) el.indeterminate = on > 0 && on < ids.length;
@@ -226,7 +226,7 @@ function Review({
                   onChange={(e) => toggle(ids, e.target.checked)}
                 />
                 <span className="text-[14px] font-semibold">→ {g.title}</span>
-                {g.isNew && <span className="pill">carpeta nueva</span>}
+                {g.isNew && <span className="pill">new folder</span>}
                 <span className="text-[12px] text-ink-2 tabular-nums">
                   {on} de {ids.length}
                 </span>
@@ -244,8 +244,8 @@ function Review({
                   />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex gap-2 text-[13px]">
-                      <span className="shrink-0 font-medium">{i.from || "(sin remitente)"}</span>
-                      <span className="min-w-0 truncate">{i.subject ?? "(sin asunto)"}</span>
+                      <span className="shrink-0 font-medium">{i.from || "(no sender)"}</span>
+                      <span className="min-w-0 truncate">{i.subject ?? "(no subject)"}</span>
                     </span>
                     <span className="text-[12px] text-ink-2">{i.reason}</span>
                   </span>
@@ -262,7 +262,7 @@ function Review({
           disabled={busy !== null || kept.size === 0 || remote}
           onClick={() => run("apply")}
         >
-          {busy === "apply" ? "Confirma en el Mac…" : `Aplicar ${kept.size}`}
+          {busy === "apply" ? "Confirm on the Mac…" : `Apply ${kept.size}`}
         </button>
         <button
           type="button"
@@ -270,24 +270,24 @@ function Review({
           disabled={busy !== null}
           onClick={() => run("discard")}
         >
-          Descartar
+          Discard
         </button>
         <span className="text-[12px] text-ink-2">
           {remote
-            ? "Se aplica desde el Mac: el diálogo de confirmación sale en su pantalla."
-            : "Saldrá un diálogo en el Mac para confirmar. No se envía ni se borra nada para siempre."}
+            ? "Applied from the Mac: the confirmation dialog appears on its screen."
+            : "A dialog will appear on the Mac to confirm. Nothing is sent or deleted for good."}
         </span>
       </div>
       {error !== null && (
         <div className="flex flex-wrap items-center gap-2">
           <InlineError className="text-[13px]">
             {reconnect
-              ? "Google necesita el permiso para ordenar Gmail: reconéctalo y vuelve a aplicar."
+              ? "Google needs permission to sort Gmail: reconnect it and apply again."
               : applyError(error)}
           </InlineError>
           {reconnect && (
             <Reconnect provider="google" className="btn text-[12px]">
-              Reconectar Google
+              Reconnect Google
             </Reconnect>
           )}
         </div>
@@ -301,14 +301,14 @@ function Applied({ proposal }: { proposal: Proposal }) {
   return (
     <div className="mt-2 flex flex-col gap-3">
       <p role="status" className="text-[13px]">
-        Aplicada: {resultLine(proposal.items)}.
+        Applied: {resultLine(proposal.items)}.
       </p>
       {failed.length > 0 && (
         <ul className="flex flex-col gap-1">
           {failed.map((i) => (
             <li key={i.id} className="text-[13px]">
-              <span className="font-medium">{i.from || "(sin remitente)"}</span>{" "}
-              {i.subject ?? "(sin asunto)"}{" "}
+              <span className="font-medium">{i.from || "(no sender)"}</span>{" "}
+              {i.subject ?? "(no subject)"}{" "}
               <span className="text-ink-2">· {RESULT[i.result as ItemResult][0]}</span>
             </li>
           ))}

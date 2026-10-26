@@ -13,7 +13,7 @@ const seeds = (): [unknown[], unknown][] => [
   [
     ["prs"],
     {
-      // Only the configured repos count: «elsewhere» is not one of them.
+      // Only the configured repos count: "elsewhere" is not one of them.
       prs: [
         { ...pr(7, "review"), repo: "alpha" },
         { ...pr(8, "mine"), repo: "elsewhere" },
@@ -24,17 +24,17 @@ const seeds = (): [unknown[], unknown][] => [
   ],
 ];
 
-const tabs = (html: string) => html.slice(html.indexOf('aria-label="Fuentes del carril"'));
+const tabs = (html: string) => html.slice(html.indexOf('aria-label="Rail sources"'));
 
 describe("RailSources", () => {
   test("opens on the projects tree; Tickets and PRs say how many they hold", async () => {
     const disk = memoryStorage("local", {});
     try {
       const html = await renderWith(<RailSources />, seeds());
-      expect(tabs(html)).toMatch(/aria-pressed="true"[^>]*>Proyectos<\/button>/);
+      expect(tabs(html)).toMatch(/aria-pressed="true"[^>]*>Projects<\/button>/);
       expect(tabs(html)).toMatch(/>Tickets<span[^>]*>2<\/span><\/button>/);
       expect(tabs(html)).toMatch(/>PRs<span[^>]*>1<\/span><\/button>/);
-      expect(html).toContain('aria-label="Otros proyectos"');
+      expect(html).toContain('aria-label="Other projects"');
       expect(html).not.toContain("ABC-2");
     } finally {
       disk.restore();
@@ -52,14 +52,14 @@ describe("RailSources", () => {
       const tickets = await renderWith(<RailSources />, seeds());
       expect(tickets).toContain("ABC-2");
       const linked = await renderWith(<RailSources node="repo:alpha" />, seeds());
-      expect(tabs(linked)).toMatch(/aria-pressed="true"[^>]*>Proyectos/);
+      expect(tabs(linked)).toMatch(/aria-pressed="true"[^>]*>Projects/);
     } finally {
       disk.restore();
     }
   });
 
   test("an unknown kept tab falls back to the projects", () => {
-    const disk = memoryStorage("local", { "aos.rail.source": "mesas" });
+    const disk = memoryStorage("local", { "aos.rail.source": "decks" });
     try {
       expect(railSource.get()).toBe("projects");
     } finally {

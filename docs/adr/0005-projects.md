@@ -14,20 +14,20 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
 
 ## Decision
 
-- **One tree, three kinds of section.** The third home column ("Proyectos") lists
-  Entornos (the provider's `list --json`), one section per repo `group` in
+- **One tree, three kinds of section.** The third home column ("Projects") lists
+  Environments (the provider's `list --json`), one section per repo `group` in
   `config.repos` (the main checkout plus loose worktrees; the group's name lives
-  only in `data/config.json`), and «Otros proyectos»: the repos in no group, the
+  only in `data/config.json`), and "Other projects": the repos in no group, the
   `app` location and the terminals of no node. A repo is a heading
-  (`repo-group:<id>`: git icon, name, «⋯» with Nuevo worktree and Quitar repo, the
+  (`repo-group:<id>`: git icon, name, "⋯" with New worktree and Remove from list, the
   running count while folded) that launches nothing; under it sit its checkouts as
-  sibling rows: main (`repo:<id>`, named by its branch, tagged «principal», labelled
-  `<id>/<branch>`) and each worktree (tagged «worktree»). When `config.repos` lists
+  sibling rows: main (`repo:<id>`, named by its branch, tagged "main", labelled
+  `<id>/<branch>`) and each worktree (tagged "worktree"). When `config.repos` lists
   the app's own folder, Agentic OS is that repo (2026-10-07): `GET /api/projects`
   answers `app.location: "repo:<id>"`, the folder node goes, and the `app`
   location (kept for old links and launches) and the terminals of no node sit
   under that repo's main row. `addRepo` accepts the app's folder itself, never one
-  inside or around it. "Añadir repo" there opens the
+  inside or around it. "Add repo" there opens the
   app's folder picker and appends the chosen git root to
   `config.repos` as a local-only repo, written atomically and validated as a whole;
   the server adopts it in memory and the PTY host re-reads the file on its next
@@ -69,18 +69,18 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
   and proxy hosts), the repos and the app location. The provider's list takes
   about two seconds, so it is cached on the server with the proxy status, one
   load at a time, and an invalidated load never fills the cache. The cache is
-  dropped when an env-kind terminal ends and on `?fresh=1` ("Actualizar" and
+  dropped when an env-kind terminal ends and on `?fresh=1` ("Refresh" and
   the error retries). The git scan is not cached: it runs on each request and
   takes milliseconds. A provider failure, or an `envs.root` that does not
   exist, stays on the envs group (`error`); a provider that is not configured
   is `configured: false`. While the tree loads (seconds on a cold server) or
-  when the route fails, the column lists every terminal flat, so Parar and
-  Quitar are never out of reach.
+  when the route fails, the column lists every terminal flat, so Stop and
+  Remove are never out of reach.
 - **Change events.** `projects` is a fourth SSE topic. The server publishes it
   when a terminal ends, since an env command may have changed the env list and
   a shell may have added a worktree. Nothing polls, so an idle dashboard still
   makes no requests. Worktrees created outside the app show on the next read:
-  a terminal ending, "Actualizar", or a page load.
+  a terminal ending, "Refresh", or a page load.
 - **Links.** An env links to its `url` and to the proxy hosts whose first label
   is the env name or ends in `-<name>`. Only `http(s)` URLs that parse reach an
   `href`; a proxy host must look like a host name (with an optional port) and
@@ -107,10 +107,10 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
   names the files. Until 2026-10-05 any changed tracked file blocked it, and a
   submodule on another commit counted as one, so the backend and frontend
   checkouts never moved. A submodule with its own changes or commits no remote
-  has is left where it is and the answer says so. "Actualizar repos" runs it
+  has is left where it is and the answer says so. "Update repos" runs it
   on every repo and answers one line per repo; `git.autoUpdateMinutes` repeats
   it on the server (default off).
-  Stage, commit and push came on 2026-10-06 as a Mesa tile per checkout: ADR 0009.
+  Stage, commit and push came on 2026-10-06 as a Deck tile per checkout: ADR 0009.
 - **Native worktrees.** `POST/DELETE /api/projects/worktrees` add and remove
   them under `realpath(worktrees.root)/<repo>/<slug>`; without the root the
   action is hidden with its reason. The branch passes `check-ref-format`, the
@@ -119,7 +119,7 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
   base is `origin/HEAD`, then `ls-remote --symref`, and `remote set-head` is
   never run. Remove never uses `--force`: it is refused with a terminal inside,
   with initialized submodules, and with ignored files unless the user confirms
-  ("Quitar igualmente"), because git deletes those silently. The branch stays.
+  ("Remove anyway"), because git deletes those silently. The branch stays.
   The base is picked from `GET /api/projects/repos/:id/branches` (local and
   remote branches). Env repos are allowed too, for a quick fix without the
   env's containers.
@@ -134,38 +134,38 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
   forgotten one blocked every remove) and the terminals inside the env that the
   modal listed (`close`: their ids, from the preview's `open`). Since 2026-10-07
   an open terminal no longer means closing the modal to hunt it down: the last
-  step names each one ("Se cierran N terminales abiertas") and the existing tick
+  step names each one ("N open terminals will close") and the existing tick
   covers it. A remove the conflict rules refuse closes nothing. Any other
   terminal still running inside the env, one opened after the modal read the
   list, refuses the remove, naming it and its folder. A remove that ends well
   also takes the env's ended terminals off the list; a failed one keeps them. An env
-  terminal is named by its command ("Logs", "Diagnóstico"), not by its kind,
+  terminal is named by its command ("Logs", "Diagnostics"), not by its kind,
   so two commands on one env tell apart. A new env appears in the tree once
   the provider lists it; until then its create terminal is the tile. Since
-  2026-10-05 only the logs and the Mesa rail's start and create still use this
+  2026-10-05 only the logs and the Deck rail's start and create still use this
   route; the rest run as jobs (below).
 - **Env state and one click (2026-10-05).** Each env shows a badge from the
   provider's own `servers` per repo (`"stopped"` or the servers alive):
-  levantado, a medias, parado, or trabajando… while a create, start, stop,
-  update or remove terminal of it runs (`envState`). The row offers Levantar
-  (when not up) or Parar (up or a medias) and Logs, each one click into a tile.
-  A ticket in the Mesa's rail shows its env (by branch or by name) with the same
-  badge and Levantar, or "Crear entorno" with the ticket as branch and name and
+  running, partial, stopped, or working… while a create, start, stop,
+  update or remove terminal of it runs (`envState`). The row offers Start
+  (when not up) or Stop (up or partial) and Logs, each one click into a tile.
+  A ticket in the Deck's rail shows its env (by branch or by name) with the same
+  badge and Start, or "Create environment" with the ticket as branch and name and
   every repo. The new-env form says under its button why it is disabled, takes
   the name in lowercase and refuses a name already taken; the name rule is one
   shared pattern (`shared/envs.ts`) for the form and the server.
 
 ## Env commands without a terminal (2026-10-05)
 
-- **What the app offers.** The Entornos block's header offers Nuevo entorno and
-  Diagnóstico, each in a modal: the form with the create's progress, and Estado
-  general (shared services, proxy and each env's badge) with Revisar (`doctor`).
-  Until 2026-10-05 these lived in an envs node, "Gestionar entornos", opened in
+- **What the app offers.** The Environments block's header offers New environment and
+  Diagnostics, each in a modal: the form with the create's progress, and Check-up
+  (shared services, proxy and each env's badge) with Check again (`doctor`).
+  Until 2026-10-05 these lived in an envs node, "Manage environments", opened in
   the drawer; the user asked for the buttons directly. An env command whose env
-  is not listed now shows among the loose terminals. Each env offers Arrancar, Parar, Actualizar, Logs and Borrar.
-  Since 2026-10-06 they sit on the env's row in the tree (Levantar or Parar in
+  is not listed now shows among the loose terminals. Each env offers Start, Stop, Update, Logs and Delete.
+  Since 2026-10-06 they sit on the env's row in the tree (Start or Stop in
   sight, the rest behind "⋯"), not in the drawer, and a command's output opens
-  as a job tile in the Mesa (ADR 0006). The
+  as a job tile in the Deck (ADR 0006). The
   per-env proxy, the submodule contract commands, `shared stop`/`shared down`,
   `proxy stop`, `fix-hooks` and the status commands as terminals are gone from
   the app and the server: the user did not use them, and the destructive ones
@@ -184,19 +184,19 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
 - **One command per env, across both.** A job checks the running env terminals
   and the running jobs with the same conflict rules; the terminal routes check
   the running jobs too. The env must be listed by the provider, except for a
-  create. The badge reads "trabajando…" while a job of the env runs.
-- **Remove after a dry run, in up to three steps.** "Borrar entorno…" opens a
+  create. The badge reads "working…" while a job of the env runs.
+- **Remove after a dry run, in up to three steps.** "Delete environment…" opens a
   modal and reads `GET /api/envs/:name/remove-preview` (`remove <env> --dry-run
   --json`, 60 s): uncommitted changes and commits in no remote, per repo, and a
   `fingerprint` (sha256 of those losses, keys sorted), plus `open`, the terminals
   running inside the env (not in the fingerprint). Step 1 says what goes;
-  step 2, only with losses, lists every one of them and needs "He revisado" ticked;
-  step 3, "Último aviso", needs one more box ticked ("Sí, borrar <env>"); the
+  step 2, only with losses, lists every one of them and needs "I have reviewed" ticked;
+  step 3, "Last warning", needs one more box ticked ("Yes, delete <env>"); the
   client sends the name as `confirm`, which the server still requires. Leftovers (a PR review
   report, a helper doc) are the common case, so losses do not block the remove:
   the job sends the fingerprint as `seen`, and the server runs the dry run again
   right before spawning. Losses with no `seen`, or a different fingerprint, are
-  refused ("vuelve a revisarlo"), so only what the user saw is lost; matching
+  refused ("check it again"), so only what the user saw is lost; matching
   losses run `remove <env> --yes --force-dirty`. A clean env runs `--yes` alone,
   whatever the client sends; the decision comes from the server's own read. The
   create job adds `--yes` too, and so does `start` in a job or a terminal: the
@@ -211,7 +211,7 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
 - The tree is as fresh as its last read. A worktree added or removed in a
   shell outside the app is missing until one of the triggers above.
 - The badge is as fresh as the env list: it changes when an env terminal ends
-  or on "Actualizar". A server that dies on its own shows as up until then.
+  or on "Refresh". A server that dies on its own shows as up until then.
 - Jobs live in the server's memory: a server restart kills the running ones and
   forgets the finished ones (the last 20 are kept). The provider's own state is
   what counts; the next list shows it.

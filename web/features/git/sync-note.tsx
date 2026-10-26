@@ -21,11 +21,11 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
   const canPush = Boolean(s.branch) && (!s.upstream || Boolean(s.ahead));
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
-      <span className="font-mono font-medium">{s.branch ?? "HEAD separado"}</span>
+      <span className="font-mono font-medium">{s.branch ?? "detached HEAD"}</span>
       {s.upstream ? (
         <span className="truncate font-mono text-ink-2">→ {s.upstream}</span>
       ) : (
-        s.branch && <span className="text-ink-2">sin upstream</span>
+        s.branch && <span className="text-ink-2">no upstream</span>
       )}
       {text && (
         <span className="font-mono text-ink-2 tabular-nums" title={words}>
@@ -39,10 +39,10 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
             type="button"
             className="btn-ghost"
             disabled={busy}
-            title="git fetch: trae las ramas del remoto sin tocar tus ficheros"
+            title="git fetch: brings the remote branches without touching your files"
             onClick={() => write.mutate("fetch")}
           >
-            {doing("fetch", "Buscar cambios", "Buscando…")}
+            {doing("fetch", "Fetch", "Fetching…")}
           </button>
         )}
         {s.branch && s.upstream && Boolean(s.behind) && (
@@ -50,11 +50,11 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
             type="button"
             className="btn-ghost gap-1"
             disabled={busy}
-            title={`Avanza ${s.branch} hasta ${s.upstream}, solo si no hay que mezclar nada`}
+            title={`Advances ${s.branch} to ${s.upstream}, only if nothing has to be merged`}
             onClick={() => write.mutate("pull")}
           >
             <Icon name="down" size={13} />
-            {doing("pull", "Avanzar", "Avanzando…")}
+            {doing("pull", "Advance", "Advancing…")}
           </button>
         )}
         {canPush && (
@@ -64,13 +64,13 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
             disabled={busy}
             title={
               s.upstream
-                ? `Sube ${plural(s.ahead ?? 0, "commit", "commits")} a ${s.upstream}; nunca a la fuerza`
-                : `Publica ${s.branch} en el remoto y la deja siguiéndolo`
+                ? `Pushes ${plural(s.ahead ?? 0, "commit", "commits")} to ${s.upstream}; never forced`
+                : `Publishes ${s.branch} to the remote and makes it follow it`
             }
             onClick={() => write.mutate("push")}
           >
             <Icon name="up" size={13} />
-            {doing("push", s.upstream ? "Subir" : "Publicar rama", "Subiendo…")}
+            {doing("push", s.upstream ? "Push" : "Publish branch", "Pushing…")}
           </button>
         )}
       </span>
@@ -92,12 +92,7 @@ export function SyncNote({
 }) {
   const line = "border-b border-line px-3 py-2 text-[12px]";
   if (error) {
-    const what =
-      op === "fetch"
-        ? "No se han podido buscar cambios"
-        : op === "push"
-          ? "No se ha subido"
-          : "No avanza";
+    const what = op === "fetch" ? "Could not fetch" : op === "push" ? "Not pushed" : "Not advanced";
     return (
       <InlineError className={line}>
         {what}: {gitErrorText(error)}
@@ -109,8 +104,8 @@ export function SyncNote({
     return (
       <p role="status" className={`${line} text-ink-2`}>
         {result.upstreamSet
-          ? `${result.branch} publicada en ${result.remote}; ahora la sigue.`
-          : `${result.branch} subida a ${result.remote}: ${plural(result.commits, "commit", "commits")}.`}
+          ? `${result.branch} published to ${result.remote}; it now follows it.`
+          : `${result.branch} pushed to ${result.remote}: ${plural(result.commits, "commit", "commits")}.`}
       </p>
     );
   }
@@ -118,11 +113,11 @@ export function SyncNote({
   return (
     <p role="status" className={`${line} ${pulled?.submodules?.error ? "text-bad" : "text-ink-2"}`}>
       {!pulled
-        ? "Remoto consultado: los contadores ya incluyen lo nuevo."
+        ? "Remote checked: the counters now include what is new."
         : [
             pulled.result === "updated"
-              ? `${pulled.branch} avanzada ${plural(pulled.commits, "commit", "commits")}: ${pulled.from?.slice(0, 7)} → ${pulled.to?.slice(0, 7)}.`
-              : `${pulled.branch} ya estaba al día con su upstream.`,
+              ? `${pulled.branch} advanced ${plural(pulled.commits, "commit", "commits")}: ${pulled.from?.slice(0, 7)} → ${pulled.to?.slice(0, 7)}.`
+              : `${pulled.branch} was already up to date with its upstream.`,
             submoduleText(pulled.submodules),
           ]
             .filter(Boolean)

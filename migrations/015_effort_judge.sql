@@ -1,5 +1,5 @@
 -- Passes of the weekly effort judge (server/features/usage/judge.ts): Sonnet reads each Log Pose
--- turn of a span and says the effort level and advisor gauge it would have set. Consumo compares
+-- turn of a span and says the effort level and advisor gauge it would have set. Usage compares
 -- that with the mod's choice and with the level the turn ran at.
 
 -- state: running → done, capped (the budget ran out part way) or failed. `trigger` is 'auto' for

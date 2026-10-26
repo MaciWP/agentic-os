@@ -11,8 +11,8 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
   if (n < 2)
     return (
       <p className="rounded-md border border-dashed border-line px-4 py-6 text-[12px] text-ink-2">
-        Con un solo día no hay curva que contar: la línea de tiempo dice cuándo se gastó. Elige 7
-        días o más para ver cómo crece.
+        With a single day there is no curve to tell: the timeline says when it was spent. Pick 7
+        days or more to see how it grows.
       </p>
     );
   const weekly = L.buckets.length !== t.daily.length;
@@ -39,7 +39,7 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
   });
   const labels = [0, Math.floor((n - 1) / 2), n - 1];
   const barTitle = (b: Bucket, x: number) =>
-    `${weekly ? `Semana del ${dateText(startOf(b.day), { day: "numeric", month: "long" })}` : dateText(startOf(b.day), { weekday: "long", day: "numeric", month: "long" })}: ${L.fmt(x)}`;
+    `${weekly ? `Week of ${dateText(startOf(b.day), { day: "numeric", month: "long" })}` : dateText(startOf(b.day), { weekday: "long", day: "numeric", month: "long" })}: ${L.fmt(x)}`;
   return (
     <figure className="flex flex-col gap-2">
       <figcaption className="flex items-baseline justify-between text-[11px] text-ink-2">
@@ -48,7 +48,7 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
             aria-hidden
             className="mr-1.5 inline-block size-2 rounded-[2px] bg-[var(--cat-other)]"
           />
-          por {weekly ? "semana" : "día"} · máx. {L.fmt(max)}
+          per {weekly ? "week" : "day"} · max {L.fmt(max)}
         </span>
         <span>
           <span aria-hidden className="mr-1.5 inline-block h-0.5 w-3 bg-primary align-middle" />
@@ -58,7 +58,7 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
       {/* Two plots on one clock, each with its own scale: a day's spend and the running total
           never share an axis. */}
       <ol
-        aria-label={weekly ? "Por semana" : "Por día"}
+        aria-label={weekly ? "Per week" : "Per day"}
         className="flex h-[96px] items-end gap-px border-b border-line"
       >
         {L.buckets.map((b, i) => (
@@ -89,7 +89,7 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
         {dots.map(({ s, left, top }) => (
           <span
             key={s.key}
-            title={`${s.terminal ?? harnessName(s.harness)} · ${L.fmt(amountOf(s, L.o.unit))} · terminó ${dateText(Date.parse(s.last), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}
+            title={`${s.terminal ?? harnessName(s.harness)} · ${L.fmt(amountOf(s, L.o.unit))} · ended ${dateText(Date.parse(s.last), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}
             className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--bg)]"
             style={{
               left: `${left}%`,

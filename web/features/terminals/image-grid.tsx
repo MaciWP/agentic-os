@@ -48,24 +48,24 @@ function useImages(open: boolean) {
   });
 }
 
-const SHOW = { all: "Todas", pasted: "Pegadas", captured: "Capturas", folder: "Carpeta" } as const;
+const SHOW = { all: "All", pasted: "Pasted", captured: "Screenshots", folder: "Folder" } as const;
 const SOURCE_NAME: Record<SourceState["source"], string> = {
-  pasted: "Imágenes pegadas",
-  captured: "Capturas",
-  folder: "Carpeta de capturas",
+  pasted: "Pasted images",
+  captured: "Screenshots",
+  folder: "Screenshots folder",
 };
 type Show = keyof typeof SHOW;
 const FOLDER_STATE: Record<Exclude<SourceState["state"], "ok">, string> = {
-  missing: "no existe",
-  denied: "el sistema no deja leerla; dale permiso al servidor en los ajustes de privacidad",
-  error: "no se ha podido leer",
+  missing: "does not exist",
+  denied: "the system does not let it be read; give the server permission in the privacy settings",
+  error: "could not be read",
 };
 // What keeps ⌃⌘4 from working; denied has its own line, with the grant.
 const HOTKEY_PROBLEM: Record<string, string> = {
-  taken: `macOS no deja usar ${captureShortcut(true)}: otra app tiene esas teclas`,
-  not_installed: `${captureShortcut(true)} no funciona: falta AgenticCapture.app («bun run mac:build AgenticCapture»)`,
-  not_inherited: `macOS no ha dejado capturar con ${captureShortcut(true)}`,
-  failed: `El atajo ${captureShortcut(true)} se ha parado`,
+  taken: `macOS does not allow ${captureShortcut(true)}: another app has those keys`,
+  not_installed: `${captureShortcut(true)} does not work: AgenticCapture.app is missing ("bun run mac:build AgenticCapture")`,
+  not_inherited: `macOS did not allow capturing with ${captureShortcut(true)}`,
+  failed: `The ${captureShortcut(true)} shortcut has stopped`,
 };
 const SKELETON = "aspect-[4/3] rounded bg-white/5 motion-safe:animate-pulse";
 // A delete asks twice; the first press is forgotten after this long.
@@ -90,7 +90,7 @@ export function ImageGrid({
   // The image shown large in place of the grid, owned by the popover so Esc can go back.
   preview?: string | null;
   onPreview?: (image: string | null) => void;
-  // A terminal's history: Capturar closes it and types the capture into the terminal.
+  // A terminal's history: Capture closes it and types the capture into the terminal.
   onCapture?: () => void;
   close: () => void;
 }) {
@@ -107,7 +107,7 @@ export function ImageGrid({
   const [message, setMessage] = useState<string | null>(null);
   // Enter pressed while an image was uploading: it pastes once the image is marked.
   const queued = useRef(false);
-  // Uploads from this panel (Subir, a drop) on their way.
+  // Uploads from this panel (Upload, a drop) on their way.
   const [saving, setSaving] = useState(0);
   const [show, setShow] = useState<Show>("all");
   // The pasted image a first delete press is waiting on.
@@ -123,11 +123,11 @@ export function ImageGrid({
       if ("item" in shot) {
         void client.invalidateQueries({ queryKey: ["images"] });
         setMarked((marks) => markAll(marks, [shot.item.id]));
-      } else if ("clipboard" in shot) setHint("Recorta la zona y pulsa Ctrl+V en la terminal.");
+      } else if ("clipboard" in shot) setHint("Crop the area and press Ctrl+V in the terminal.");
     },
     onError: (err) => {
       setDenied(err instanceof ApiError && err.code === "capture_denied");
-      setMessage(`No se ha capturado: ${bringErrorText(err)}.`);
+      setMessage(`Could not capture: ${bringErrorText(err)}.`);
     },
   });
   const grant = useMutation({
@@ -138,16 +138,16 @@ export function ImageGrid({
       void client.invalidateQueries({ queryKey: ["images"] });
       setHint(
         granted
-          ? "Permiso concedido: ya puedes capturar."
-          : "Activa AgenticCapture en Ajustes del Sistema › Privacidad y seguridad › Grabación de pantalla y vuelve a pulsar Conceder permiso.",
+          ? "Permission granted: you can capture now."
+          : "Turn on AgenticCapture in System Settings › Privacy & Security › Screen Recording and press Grant permission again.",
       );
     },
-    onError: (err) => setMessage(`No se ha pedido el permiso: ${bringErrorText(err)}.`),
+    onError: (err) => setMessage(`Could not ask for permission: ${bringErrorText(err)}.`),
   });
   const send = useMutation({
     mutationFn: (ids: string[]) => bringTo(id ?? "", { images: ids }),
     onSuccess: close,
-    onError: (err) => setMessage(`No se han pegado: ${bringErrorText(err)}.`),
+    onError: (err) => setMessage(`Could not paste them: ${bringErrorText(err)}.`),
   });
   const remove = useMutation({
     // One already gone is as good as deleted.
@@ -177,12 +177,12 @@ export function ImageGrid({
       void client.invalidateQueries({ queryKey: ["images"] });
       setMarked((marks) => marks.filter((m) => m !== image));
     },
-    onError: (err) => setMessage(`No se ha borrado: ${bringErrorText(err)}.`),
+    onError: (err) => setMessage(`Could not delete it: ${bringErrorText(err)}.`),
   });
   const paste = (ids: string[]) => {
     if (ids.length === 0 || blocked || send.isPending) return;
     if (!id) {
-      setMessage("Arrastra las imágenes a una terminal para pegarlas.");
+      setMessage("Drag the images to a terminal to paste them.");
       return;
     }
     setMessage(null);
@@ -214,7 +214,7 @@ export function ImageGrid({
   // Images from this device, chosen or dropped: kept, then marked first.
   const keep = async (files: File[], others = 0) => {
     setMessage(
-      others ? "Solo se guardan imágenes PNG, JPEG, GIF o WebP; el resto se ha dejado." : null,
+      others ? "Only PNG, JPEG, GIF or WebP images are saved; the rest were left out." : null,
     );
     if (files.length === 0) return;
     setSaving((n) => n + 1);
@@ -231,14 +231,14 @@ export function ImageGrid({
   const toggle = (image: string) => {
     setArmed(null);
     const next = toggleMark(marked, image);
-    setMessage(next ? null : `Como mucho ${MAX_BRING_IMAGES} imágenes a la vez.`);
+    setMessage(next ? null : `At most ${MAX_BRING_IMAGES} images at a time.`);
     if (next) setMarked(next);
   };
   // A pasted or captured image goes on the second press; a folder's image is the user's and
   // stays.
   const erase = (item: ImageItem) => {
     if (item.source === "folder") {
-      setMessage("Solo se borran las imágenes pegadas o capturadas; las de la carpeta son tuyas.");
+      setMessage("Only pasted or captured images are deleted; the ones in the folder are yours.");
       return;
     }
     if (armed !== item.id) return setArmed(item.id);
@@ -312,7 +312,7 @@ export function ImageGrid({
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; "Subir…" does the same from the keyboard
+    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; "Upload…" does the same from the keyboard
     <div
       className={`flex min-w-0 flex-col gap-2 rounded ${over ? "ring-2 ring-term-accent" : ""}`}
       onDragOver={(e) => {
@@ -335,9 +335,9 @@ export function ImageGrid({
       }}
     >
       <div className="flex items-center gap-2">
-        <span className="shrink-0 font-semibold">Imágenes recientes</span>
+        <span className="shrink-0 font-semibold">Recent images</span>
         {sources.length > 1 && (
-          <fieldset className="m-0 flex min-w-0 gap-0.5 border-0 p-0" aria-label="Origen">
+          <fieldset className="m-0 flex min-w-0 gap-0.5 border-0 p-0" aria-label="Source">
             {(Object.keys(SHOW) as Show[]).map((key) => (
               <button
                 key={key}
@@ -357,7 +357,7 @@ export function ImageGrid({
           </fieldset>
         )}
         <span className="flex-1" />
-        <button type="button" className={TERM_ICON} aria-label="Cerrar" onClick={close}>
+        <button type="button" className={TERM_ICON} aria-label="Close" onClick={close}>
           <Icon name="close" size={12} />
         </button>
       </div>
@@ -369,13 +369,13 @@ export function ImageGrid({
       ))}
       {clipboard?.state === "failed" && (
         <p role="status" className="text-[11px] text-warn" title={clipboard.detail ?? ""}>
-          El vigilante del portapapeles se ha parado: {clipboard.detail}.
+          The clipboard watcher has stopped: {clipboard.detail}.
         </p>
       )}
       {(denied || hotkey === "denied") && (
         <p role="status" className="flex items-center gap-2 text-[11px] text-warn">
           <span className="min-w-0 flex-1">
-            Para capturar, AgenticCapture necesita el permiso de Grabación de pantalla.
+            To capture, AgenticCapture needs the Screen Recording permission.
           </span>
           <button
             type="button"
@@ -386,7 +386,7 @@ export function ImageGrid({
               grant.mutate();
             }}
           >
-            {grant.isPending ? "Pidiendo…" : "Conceder permiso"}
+            {grant.isPending ? "Asking…" : "Grant permission"}
           </button>
         </p>
       )}
@@ -401,9 +401,9 @@ export function ImageGrid({
       )}
       {images.isError && (
         <InlineError className="text-[11px]">
-          No se ha podido leer el historial: {errorText(images.error)}.{" "}
+          Could not read the history: {errorText(images.error)}.{" "}
           <button type="button" className="underline" onClick={() => void images.refetch()}>
-            Reintentar
+            Retry
           </button>
         </InlineError>
       )}
@@ -429,8 +429,8 @@ export function ImageGrid({
           ref={grid}
           aria-label={
             id
-              ? "Miniaturas: Espacio marca, Enter pega, P amplía, Supr borra"
-              : "Miniaturas: Espacio marca, P amplía, Supr borra"
+              ? "Thumbnails: Space marks, Enter pastes, P enlarges, Delete deletes"
+              : "Thumbnails: Space marks, P enlarges, Delete deletes"
           }
           tabIndex={-1}
           onKeyDown={onKeyDown}
@@ -441,7 +441,7 @@ export function ImageGrid({
               role="status"
               className="grid aspect-[4/3] place-items-center rounded border border-white/15 text-[11px] text-white/60"
             >
-              Guardando…
+              Saving…
             </div>
           )}
           {images.isPending
@@ -466,8 +466,8 @@ export function ImageGrid({
       {!images.isPending && shown.length === 0 && !uploading && (
         <p className="text-white/60">
           {items.length === 0
-            ? `Aún no hay imágenes. Pega una con ${shortcut("V")}, captura una zona con ${captureShortcut()} o suéltala aquí.`
-            : "No hay imágenes de este origen."}
+            ? `No images yet. Paste one with ${shortcut("V")}, capture an area with ${captureShortcut()} or drop it here.`
+            : "No images from this source."}
         </p>
       )}
       {hint && (
@@ -477,24 +477,24 @@ export function ImageGrid({
       )}
       {(message || notice || blocked) && (
         <InlineError className="text-[11px]">
-          {message ?? notice ?? `Esta terminal no recibe imágenes: ${blocked}.`}
+          {message ?? notice ?? `This terminal takes no images: ${blocked}.`}
         </InlineError>
       )}
       <div className="flex items-center gap-2 border-white/10 border-t pt-2 text-[11px] text-white/55">
         <span className="min-w-0 flex-1">
-          Arrastra una miniatura a cualquier terminal.
-          {clipboard?.state === "watching" && " Se guarda cada imagen que copies."}
+          Drag a thumbnail to any terminal.
+          {clipboard?.state === "watching" && " Every image you copy is saved."}
         </span>
         <label
           className="cursor-pointer rounded px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-white/10"
-          title="Sube imágenes de este dispositivo; quedan marcadas en el historial"
+          title="Upload images from this device; they are marked in the history"
         >
-          Subir…
+          Upload…
           <input
             type="file"
             multiple
             accept="image/png,image/jpeg,image/webp,image/gif"
-            aria-label="Subir imagen"
+            aria-label="Upload image"
             className="sr-only"
             onChange={(e) => {
               const files = [...(e.target.files ?? [])];
@@ -507,12 +507,10 @@ export function ImageGrid({
           type="button"
           className="rounded px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-white/10 disabled:opacity-40"
           title={`${
-            desktop
-              ? "Selecciona una zona de la pantalla"
-              : "Elige la pantalla o la ventana de este equipo"
+            desktop ? "Select an area of the screen" : "Choose the screen or window of this machine"
           } (${captureShortcut()}${
-            hotkey === "ready" || hotkey === "capturing" ? " en cualquier app" : " en una terminal"
-          }); ${onCapture ? "se pega en esta terminal" : "queda marcada en el historial"}`}
+            hotkey === "ready" || hotkey === "capturing" ? " in any app" : " in a terminal"
+          }); ${onCapture ? "it is pasted in this terminal" : "it is marked in the history"}`}
           disabled={!capturable || shoot.isPending}
           onClick={() => {
             setMessage(null);
@@ -522,7 +520,7 @@ export function ImageGrid({
             onCapture();
           }}
         >
-          {!capturable ? "Sin captura aquí" : shoot.isPending ? "Capturando…" : "Capturar"}
+          {!capturable ? "No capture here" : shoot.isPending ? "Capturing…" : "Capture"}
         </button>
         {id && (
           <button
@@ -532,16 +530,16 @@ export function ImageGrid({
             onClick={() => paste(marked.length ? marked : previewed ? [previewed.id] : [])}
           >
             {send.isPending
-              ? "Pegando…"
+              ? "Pasting…"
               : marked.length === 0 && previewed
-                ? "Pegar esta"
-                : `Pegar (${marked.length})`}
+                ? "Paste this"
+                : `Paste (${marked.length})`}
           </button>
         )}
       </div>
       <p className="text-[10.5px] text-white/40 pointer-coarse:hidden">
-        {id ? "Clic o Espacio marca · Enter pega · " : "Clic o Espacio marca · "}P o doble clic
-        amplía · Supr borra una pegada o capturada · suelta aquí imágenes del ordenador
+        {id ? "Click or Space marks · Enter pastes · " : "Click or Space marks · "}P or double click
+        enlarges · Delete deletes a pasted or captured one · drop images from your computer here
       </p>
     </div>
   );

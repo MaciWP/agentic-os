@@ -3,7 +3,7 @@
 Hold **⌃⌘** in a terminal tile, speak, release. The text appears at the prompt as if
 pasted; nothing is sent until you press Enter. **Esc** while holding cancels. The
 microphone button in the tile header does the same with two clicks. Once released, you can go
-to another Mesa or page: the text still lands in that terminal. Leaving while you still speak
+to another Deck or page: the text still lands in that terminal. Leaving while you still speak
 drops the recording.
 
 Everything runs on this Mac: no account, no network, no audio kept. Design and trade-offs:
@@ -59,8 +59,8 @@ In `data/config.json` (the path must be absolute):
   the value the test set picks.
 - `warmSeconds` (default 30): the microphone stays open this long after a dictation, so the
   next one hears from the first moment. A USB headset took about 280 ms to open; a word said in
-  that time was lost. 0 opens it only while recording. The pill says "Abriendo el micro…" until
-  the first sound arrives: start speaking when it says "Escuchando".
+  that time was lost. 0 opens it only while recording. The pill says "Opening the microphone…" until
+  the first sound arrives: start speaking when it says "Listening".
 - `browserProcessing` (default true): the browser's echo cancellation, noise suppression and
   gain control. With a headset there is no echo to cancel; try `false` with the test set.
 - `evalCapture` (default false): keeps every dictation in `data/voice-eval/` (a WAV and what the
@@ -88,7 +88,7 @@ the terms written but never said, and the decode time per second of audio. Synth
 
 The tile shows the reason as a notice. If the browser has no microphone permission, allow
 it for the app's address in the browser and, on macOS, under System Settings → Privacy &
-Security → Microphone. "No se ha oído nada" means the recording was silent: check the input
+Security → Microphone. "Nothing was heard" means the recording was silent: check the input
 device.
 
 Every dictation leaves one line in the server log (`data/server.log` when started with

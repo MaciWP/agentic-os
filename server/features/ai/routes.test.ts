@@ -56,7 +56,7 @@ test("in game mode the Messages API answers in the API's error shape, not retrie
   expect(res.status).toBe(403);
   const body = (await res.json()) as { type: string; error: { type: string; message: string } };
   expect(body.type).toBe("error");
-  expect(body.error.message).toContain("modo juego");
+  expect(body.error.message).toContain("Game mode");
   await post("/game-mode", { on: false });
 });
 

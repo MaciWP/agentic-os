@@ -42,7 +42,7 @@ test("an alert while the app is behind another one reaches the system, and its c
   const id = ((await res.json()) as { terminal: { id: string } }).terminal.id;
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${id}`);
+    await page.goto(`/terminals?ids=${id}`);
     await expect(page.locator(`section[data-terminal-id="${id}"]`)).toBeVisible();
 
     await request.post(`/api/terminals/${id}/stop`, { headers });
@@ -51,13 +51,13 @@ test("an alert while the app is behind another one reaches the system, and its c
     await expect.poll(shown).toEqual([
       {
         title: expect.stringMatching(/^Shell · /),
-        body: expect.stringMatching(/^ha terminado/),
+        body: expect.stringMatching(/^finished/),
         tag: `terminal:${id}`,
         requireInteraction: true,
       },
     ]);
-    // «Siguiente» shows too, for when the user comes back.
-    const next = page.getByRole("button", { name: /^Siguiente: Shell · .+, ha terminado/ });
+    // "Next" shows too, for when the user comes back.
+    const next = page.getByRole("button", { name: /^Next: Shell · .+, finished/ });
     await expect(next).toBeVisible();
 
     await page.evaluate(() => (window as never as { __click: () => void }).__click());

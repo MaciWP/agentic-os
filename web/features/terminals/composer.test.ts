@@ -34,11 +34,11 @@ test("a phone dictation lands in the draft and never types into the terminal", a
     return Response.json({ text: "hola" });
   }) as typeof fetch;
   try {
-    setDraft("t2", "ya escrito");
+    setDraft("t2", "already typed");
     const result = await draftTranscriptions.transcribe("t2", new Int16Array(160));
     expect(result).toEqual({ outcome: "done", text: "hola" });
     // Kept on disk, so the draft is there when the composer opens again, after a reload too.
-    expect(disk.data.get("aos.terminal.draft:t2")).toBe("ya escrito hola ");
+    expect(disk.data.get("aos.terminal.draft:t2")).toBe("already typed hola ");
     expect(posts).toEqual(["/api/voice/transcribe"]);
   } finally {
     disk.restore();

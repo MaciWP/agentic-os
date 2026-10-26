@@ -1,9 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { addMesa, origin, removeTerminals, waitReady, workspaceIntent } from "./helpers.ts";
+import { addDeck, origin, removeTerminals, waitReady, workspaceIntent } from "./helpers.ts";
 
 // The images in a Claude draft, as the hud mod reports them, show at full resolution on a shelf
-// at the foot of the Mesa's left rail, open or folded, and over the bottom left corner of a
+// at the foot of the Deck's left rail, open or folded, and over the bottom left corner of a
 // popped-out window: never over a terminal. Only a running Claude session may set them, and an
 // e2e run launches no real Claude, so the server's refusal of a shell is checked for real while
 // the list a Claude session would cause reaches the window through its own socket and the
@@ -55,23 +55,23 @@ test.describe("draft images", () => {
     expect(refused.status()).toBe(403);
   });
 
-  test("in the Mesa they sit at the foot of the left rail, open or folded, numbered", async ({
+  test("in the Deck they sit at the foot of the left rail, open or folded, numbered", async ({
     page,
     request,
   }) => {
-    const mesa = crypto.randomUUID();
-    await addMesa(request, { id: mesa, name: `Borrador ${mesa.slice(0, 6)}`, ids: [id] });
+    const deck = crypto.randomUUID();
+    await addDeck(request, { id: deck, name: `Draft ${deck.slice(0, 6)}`, ids: [id] });
     try {
       const tell = await routeDrafts(page);
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`/terminales?mesa=${mesa}`);
+      await page.goto(`/terminals?deck=${deck}`);
       await waitReady(page.locator(`[data-terminal-id="${id}"]`));
       const rail = page.locator("#grid-picker");
       if (!(await rail.isVisible()))
-        await page.getByRole("button", { name: "Mostrar el carril" }).click();
+        await page.getByRole("button", { name: "Show the rail" }).click();
 
       tell(1, 2);
-      const shelf = rail.getByRole("region", { name: "Imágenes del borrador" });
+      const shelf = rail.getByRole("region", { name: "Draft images" });
       await expect(shelf.getByRole("img")).toHaveCount(2);
       await expect(shelf.getByText("#2", { exact: true })).toBeVisible();
       await expect(shelf.getByText("1×1 · 1 KB").first()).toBeVisible();
@@ -81,22 +81,22 @@ test.describe("draft images", () => {
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(tile?.x ?? 0);
       await page.screenshot({ path: `${EVIDENCE}/rail-open-1440.png` });
 
-      await shelf.getByRole("button", { name: "Ver la imagen 1 en grande" }).click();
-      const large = page.getByRole("dialog", { name: "Imagen #1 del borrador" });
+      await shelf.getByRole("button", { name: "View image 1 larger" }).click();
+      const large = page.getByRole("dialog", { name: "Image #1" });
       await expect(large.getByRole("img")).toBeVisible();
       // The prompt was sent: the draft empties, and the large view goes with it.
       tell();
       await expect(large).toBeHidden();
       await expect(shelf).toBeHidden();
 
-      await page.getByRole("button", { name: "Ocultar el carril" }).click();
+      await page.getByRole("button", { name: "Hide the rail" }).click();
       tell(1);
-      const folded = page.getByRole("region", { name: "Imágenes del borrador" });
-      await expect(folded.getByRole("button", { name: "Ver la imagen 1 en grande" })).toBeVisible();
+      const folded = page.getByRole("region", { name: "Draft images" });
+      await expect(folded.getByRole("button", { name: "View image 1 larger" })).toBeVisible();
       await page.screenshot({ path: `${EVIDENCE}/rail-folded-1440.png` });
-      await page.getByRole("button", { name: "Mostrar el carril" }).click();
+      await page.getByRole("button", { name: "Show the rail" }).click();
     } finally {
-      await workspaceIntent(request, { kind: "close", mesa });
+      await workspaceIntent(request, { kind: "close", deck });
     }
   });
 
@@ -106,7 +106,7 @@ test.describe("draft images", () => {
     await page.goto(`/terminal/${id}`);
     await waitReady(page.locator("body"), id);
     tell(1, 2);
-    const shelf = page.getByRole("region", { name: "Imágenes del borrador" });
+    const shelf = page.getByRole("region", { name: "Draft images" });
     await expect(shelf.getByRole("img")).toHaveCount(2);
     const box = await shelf.boundingBox();
     expect(box?.x ?? 999).toBeLessThan(40);

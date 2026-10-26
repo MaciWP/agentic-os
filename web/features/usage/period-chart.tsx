@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { type PointerEvent, useState } from "react";
 import type { QuotaSample } from "../../../server/features/usage/types.ts";
+import { LOCALE } from "../../locale.ts";
 import { harnessName } from "./charts.tsx";
 import type { Pace, Series } from "./period-view.ts";
 
@@ -8,7 +9,7 @@ const HOUR = 3_600_000;
 const x = (h: number, hours: number) => (h / hours) * 100;
 
 const hourText = (ms: number) =>
-  new Date(ms).toLocaleString("es-ES", {
+  new Date(ms).toLocaleString(LOCALE, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -22,7 +23,7 @@ function dayTicks(start: number, hours: number): { h: number; label: string }[] 
   for (let h = 0; h <= hours; h++) {
     const d = new Date(start + h * HOUR);
     if (d.getHours() !== 0 || d.getMinutes() !== 0) continue;
-    out.push({ h, label: d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric" }) });
+    out.push({ h, label: d.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric" }) });
   }
   return hours > 8 * 24 ? out.filter((_, i) => i % 7 === 0) : out;
 }
@@ -226,7 +227,7 @@ function Tip({
       )}
       style={{ left: `${left}%` }}
     >
-      <span className="text-ink-2">hasta {hourText(start + (at + 1) * HOUR)}</span>
+      <span className="text-ink-2">until {hourText(start + (at + 1) * HOUR)}</span>
       <span className="flex justify-between font-semibold tabular-nums">
         <span>Total</span>
         {fmt(total)}
@@ -246,7 +247,7 @@ function Tip({
       ))}
       {before !== null && (
         <span className="flex justify-between border-t border-line pt-1 text-ink-2 tabular-nums">
-          <span>Periodo anterior</span>
+          <span>Previous period</span>
           {fmt(before)}
         </span>
       )}
@@ -321,7 +322,7 @@ export function QuotaStrip({
               className="inline-block h-0.5 w-3"
               style={{ background: `var(--h-${harness}, var(--ink-2))` }}
             />
-            {harnessName(harness)} {list.at(-1)?.percent} % de la cuota
+            {harnessName(harness)} {list.at(-1)?.percent} % of the quota
           </span>
         ))}
       </p>

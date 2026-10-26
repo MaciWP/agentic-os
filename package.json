@@ -1,5 +1,12 @@
 {
   "name": "agentic-os",
+  "description": "A local cockpit for working with several coding agents at once: Jira tickets, GitHub PRs, notes and live agent terminals in one window.",
+  "license": "MIT",
+  "author": "Oriol Macias (https://oriolmacias.dev)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MaciWP/agentic-os.git"
+  },
   "private": true,
   "type": "module",
   "engines": {

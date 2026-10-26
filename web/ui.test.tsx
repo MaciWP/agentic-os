@@ -14,7 +14,7 @@ describe("ErrorState", () => {
     // The remote ingress refuses /auth/* with a 409 JSON page: no link there.
     const remote = await render(true);
     expect(remote).not.toContain("/auth/");
-    expect(remote).toContain("Reconéctalo desde el Mac");
+    expect(remote).toContain("Reconnect it from the Mac");
   });
 
   test("a failed access read keeps the reconnect link: the Mac is the usual case", async () => {
@@ -26,8 +26,8 @@ describe("ErrorState", () => {
 describe("ErrorState request ID", () => {
   test("a failed call shows the ID that finds its line in the server log", async () => {
     const err = new ApiError(503, "pty_host_unavailable", "host gone", null, null, "r-1");
-    expect(await renderWith(<ErrorState error={err} />)).toContain("ID de la petición: r-1");
-    expect(await renderWith(<ErrorState error={reconnect} />)).not.toContain("ID de la petición");
+    expect(await renderWith(<ErrorState error={err} />)).toContain("Request ID: r-1");
+    expect(await renderWith(<ErrorState error={reconnect} />)).not.toContain("Request ID");
   });
 });
 

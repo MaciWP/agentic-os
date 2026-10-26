@@ -6,12 +6,12 @@ import { ProposalView, proposalGroups, resultLine, SortActions } from "./mail-so
 const item = (id: string, over: Partial<ProposalItem> = {}): ProposalItem => ({
   id,
   op: "move",
-  folder: "Facturas",
+  folder: "Invoices",
   newFolder: false,
   outside: false,
-  reason: "Siempre archivas sus facturas aquí",
+  reason: "You always file their invoices here",
   from: "Ana",
-  subject: `Asunto ${id}`,
+  subject: `Subject ${id}`,
   result: null,
   ...over,
 });
@@ -22,8 +22,8 @@ const proposal: Proposal = {
   createdAt: "2026-10-16T08:00:00.000Z",
   status: "pending",
   items: [
-    item("t1", { op: "trash", folder: null, reason: "Spam: nunca lo abres" }),
-    item("t2", { folder: "Viajes" }),
+    item("t1", { op: "trash", folder: null, reason: "Spam: you never open it" }),
+    item("t2", { folder: "Travel" }),
     item("t3"),
   ],
 };
@@ -33,12 +33,12 @@ describe("a proposal's groups", () => {
     expect(
       proposalGroups("personal", proposal.items).map((g) => [g.title, g.items.length]),
     ).toEqual([
-      ["Facturas", 1],
-      ["Viajes", 1],
-      ["Papelera", 1],
+      ["Invoices", 1],
+      ["Travel", 1],
+      ["Trash", 1],
     ]);
     expect(proposalGroups("work", [item("a", { op: "trash", folder: null })])[0]?.title).toBe(
-      "Elementos eliminados",
+      "Deleted items",
     );
   });
 
@@ -46,14 +46,14 @@ describe("a proposal's groups", () => {
     const groups = proposalGroups("personal", [
       item("a", { op: "trash", folder: null }),
       item("b", { op: "archive", folder: null }),
-      item("c", { folder: "Viajes", newFolder: true }),
+      item("c", { folder: "Travel", newFolder: true }),
       item("d"),
     ]);
     expect(groups.map((g) => [g.title, g.isNew])).toEqual([
-      ["Facturas", false],
-      ["Viajes", true],
-      ["Archivar (sin etiqueta)", false],
-      ["Papelera", false],
+      ["Invoices", false],
+      ["Travel", true],
+      ["Archive (no label)", false],
+      ["Trash", false],
     ]);
   });
 
@@ -64,7 +64,7 @@ describe("a proposal's groups", () => {
       item("c", { result: "gone" }),
       item("d", { result: "skipped" }),
     ];
-    expect(resultLine(items)).toBe("2 ordenados · 1 sin marcar · 1 ya no estaba en la bandeja");
+    expect(resultLine(items)).toBe("2 sorted · 1 not marked · 1 no longer in the inbox");
   });
 });
 
@@ -79,11 +79,11 @@ describe("the review", () => {
       [["mail", "proposal", "personal"], { proposal }],
       access(true),
     ]);
-    expect(html).toContain("Ordenar Personal");
-    expect(html).toContain("→ Papelera");
-    expect(html).toContain("Spam: nunca lo abres");
-    expect(html).toContain("Aplicar 3");
-    expect(html).toContain("Saldrá un diálogo en el Mac");
+    expect(html).toContain("Sort Personal");
+    expect(html).toContain("→ Trash");
+    expect(html).toContain("Spam: you never open it");
+    expect(html).toContain("Apply 3");
+    expect(html).toContain("A dialog will appear on the Mac");
     expect(html.match(/checked=""/g)?.length).toBe(6);
   });
 
@@ -92,25 +92,25 @@ describe("the review", () => {
       [["mail", "proposal", "personal"], { proposal }],
       access(false),
     ]);
-    expect(html).toContain("Se aplica desde el Mac");
+    expect(html).toContain("Applied from the Mac");
   });
 
   test("nothing pending says how to get a proposal", async () => {
     const html = await renderWith(<ProposalView account="work" onClose={() => {}} />, [
       [["mail", "proposal", "work"], { proposal: null }],
     ]);
-    expect(html).toContain("No hay ninguna propuesta pendiente");
+    expect(html).toContain("No pending proposal");
   });
 
   test("the column offers the agent, and the review once a proposal waits", async () => {
     const none = await renderWith(<SortActions account="work" onReview={() => {}} />, [
       [["mail", "proposal", "work"], { proposal: null }],
     ]);
-    expect(none).toContain("Categorizar");
-    expect(none).not.toContain("Revisar propuesta");
+    expect(none).toContain("Categorize");
+    expect(none).not.toContain("Review proposal");
     const waiting = await renderWith(<SortActions account="personal" onReview={() => {}} />, [
       [["mail", "proposal", "personal"], { proposal }],
     ]);
-    expect(waiting).toContain("Revisar propuesta · 3");
+    expect(waiting).toContain("Review proposal · 3");
   });
 });

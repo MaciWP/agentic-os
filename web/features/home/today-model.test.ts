@@ -48,8 +48,8 @@ describe("the local day", () => {
     inZone("Europe/Madrid", () => {
       const today = localDay(0, new Date("2026-10-14T09:00:00+02:00")).from;
       expect(carried("2026-10-14T06:00:00.000Z", today)).toBeNull();
-      expect(carried("2026-10-13T21:30:00.000Z", today)).toBe("desde ayer");
-      expect(carried("2026-10-11T08:00:00.000Z", today)).toBe("desde hace 3 días");
+      expect(carried("2026-10-13T21:30:00.000Z", today)).toBe("since yesterday");
+      expect(carried("2026-10-11T08:00:00.000Z", today)).toBe("for 3 days");
     });
   });
 });
@@ -165,7 +165,7 @@ describe("untimed rows", () => {
       task(6, { dueOn: "2026-10-16", dueHm: "10:00" }),
     ]);
     expect(rows.map((r) => r.task.id)).toEqual([3, 4, 5, 2, 1]);
-    expect(rows.map((r) => r.note)).toEqual([null, "vencida", "desde ayer", null, null]);
+    expect(rows.map((r) => r.note)).toEqual([null, "overdue", "since yesterday", null, null]);
   });
 });
 
@@ -193,17 +193,17 @@ describe("the user's order", () => {
 describe("a mail as a task", () => {
   test("reads its subject by the task rules and links the mail", () => {
     const g = taskFromMail(
-      { account: "outlook", key: "abc@example.test", subject: "Revisar contrato mañana urgente" },
+      { account: "outlook", key: "abc@example.test", subject: "Review contract tomorrow urgent" },
       new Date(2026, 9, 16, 9),
     );
     expect(g).toMatchObject({
-      title: "Revisar contrato urgente",
+      title: "Review contract urgent",
       dueOn: "2026-10-17",
       priority: 1,
       source: "mail:outlook",
       sourceKey: "abc@example.test",
     });
-    expect(taskFromMail({ account: "gmail", key: "t1", subject: null }).title).toBe("(sin asunto)");
+    expect(taskFromMail({ account: "gmail", key: "t1", subject: null }).title).toBe("(no subject)");
   });
 });
 
@@ -240,44 +240,44 @@ test("tickets: in progress first, nothing done", () => {
 
 describe("a meeting note's checklist", () => {
   const body = [
-    "# Reunión · Comité",
-    "## Tareas",
-    "- [ ] Enviar acta mañana",
-    "- [x] Reservar sala",
-    "  * [ ]   Revisar  ABC-12 !",
+    "# Meeting · Committee",
+    "## Tasks",
+    "- [ ] Send minutes tomorrow",
+    "- [x] Book room",
+    "  * [ ]   Review  ABC-12 !",
     "- [ ] ",
-    "- [ ] enviar acta MAÑANA",
-    "texto - [ ] suelto",
+    "- [ ] send minutes TOMORROW",
+    "text - [ ] loose",
   ].join("\n");
 
   test("reads the open lines with text, nothing ticked or empty", () => {
     expect(checklist(body)).toEqual([
-      "Enviar acta mañana",
-      "Revisar  ABC-12 !",
-      "enviar acta MAÑANA",
+      "Send minutes tomorrow",
+      "Review  ABC-12 !",
+      "send minutes TOMORROW",
     ]);
   });
 
   test("a line already made, or written twice, is pending once at most", () => {
     const lines = checklist(body);
-    expect(pendingLines(lines, [])).toEqual(["Enviar acta mañana", "Revisar  ABC-12 !"]);
-    expect(pendingLines(lines, [{ sourceKey: "enviar acta mañana" }])).toEqual([
-      "Revisar  ABC-12 !",
+    expect(pendingLines(lines, [])).toEqual(["Send minutes tomorrow", "Review  ABC-12 !"]);
+    expect(pendingLines(lines, [{ sourceKey: "send minutes tomorrow" }])).toEqual([
+      "Review  ABC-12 !",
     ]);
   });
 
   test("each line becomes a task of the meeting, read by the task rules", () => {
     const [a, b] = tasksFromNote(
       7,
-      ["Enviar acta mañana", "Revisar  ABC-12 !"],
+      ["Send minutes tomorrow", "Review  ABC-12 !"],
       new Date(2026, 9, 16, 9),
     );
     expect(a).toMatchObject({
-      title: "Enviar acta",
+      title: "Send minutes",
       dueOn: "2026-10-17",
       source: "meeting:7",
-      sourceKey: "enviar acta mañana",
+      sourceKey: "send minutes tomorrow",
     });
-    expect(b).toMatchObject({ priority: 1, about: "ABC-12", sourceKey: "revisar abc-12 !" });
+    expect(b).toMatchObject({ priority: 1, about: "ABC-12", sourceKey: "review abc-12 !" });
   });
 });

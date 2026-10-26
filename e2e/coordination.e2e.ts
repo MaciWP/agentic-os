@@ -81,31 +81,29 @@ for (const width of [1280, 390])
         },
       });
     });
-    await page.goto(`${origin}/agentes?s=consultas`);
+    await page.goto(`${origin}/agents?s=consultations`);
     await expect(
-      page
-        .getByRole("navigation", { name: "Secciones de Agentes" })
-        .locator('[aria-current="page"]'),
+      page.getByRole("navigation", { name: "Agents sections" }).locator('[aria-current="page"]'),
     ).toHaveCount(1);
-    await page.getByRole("button", { name: "Nueva consulta" }).click();
-    const project = page.getByRole("combobox", { name: "Proyecto", exact: true });
+    await page.getByRole("button", { name: "New consultation" }).click();
+    const project = page.getByRole("combobox", { name: "Project", exact: true });
     await expect(project.locator("option").nth(1)).toBeAttached();
     await project.selectOption({ index: 1 });
-    await page.getByLabel("Pregunta", { exact: true }).fill("Review the API");
-    await page.getByLabel("Modelo de Claude").fill("fixture-claude");
-    await page.getByLabel("Modelo de Codex").fill("fixture-codex");
-    await page.getByRole("button", { name: "Preparar lote", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Aprobar y lanzar 2 respuestas" })).toBeVisible();
+    await page.getByLabel("Question", { exact: true }).fill("Review the API");
+    await page.getByLabel("Model for Claude").fill("fixture-claude");
+    await page.getByLabel("Model for Codex").fill("fixture-codex");
+    await page.getByRole("button", { name: "Prepare batch", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Approve and launch 2 answers" })).toBeVisible();
     expect(approved).toBe(0);
     await noClippedControls(page);
     await page.screenshot({ path: `data/evidence/coordination/approval-${width}.png` });
-    await page.getByRole("button", { name: "Aprobar y lanzar 2 respuestas" }).focus();
+    await page.getByRole("button", { name: "Approve and launch 2 answers" }).focus();
     await page.keyboard.press("Enter");
     await expect.poll(() => approved).toBe(1);
-    await page.getByRole("button", { name: "Cancelar consulta" }).click();
+    await page.getByRole("button", { name: "Cancel consultation" }).click();
     await expect(page.getByText("The API needs request validation.")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Preparar síntesis", exact: true }),
+      page.getByRole("button", { name: "Prepare synthesis", exact: true }),
     ).toBeVisible();
     await noClippedControls(page);
   });
@@ -128,11 +126,11 @@ test("real isolated API reservation appears in Agents and releases with confirma
   expect(acquired.ok()).toBe(true);
   const [reservation] = await acquired.json();
   try {
-    await page.goto(`${origin}/agentes?s=reservas`);
+    await page.goto(`${origin}/agents?s=reservations`);
     const row = page.getByRole("listitem").filter({ hasText: reservation.path });
     await expect(row).toBeVisible();
     page.once("dialog", (dialog) => dialog.accept());
-    await row.getByRole("button", { name: "Liberar" }).click();
+    await row.getByRole("button", { name: "Release" }).click();
     await expect(row).toHaveCount(0);
   } finally {
     await request.delete(`/api/coordination/reservations/${reservation.id}`, { headers, data: {} });

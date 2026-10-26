@@ -8,7 +8,7 @@ import { run } from "../../run.ts";
 import { MacError, type MacRunner, runHelper } from "../mac/run.ts";
 import { ImageError } from "./store.ts";
 
-// "Capturar" in the image history. macOS: the system's own selection (`screencapture -i`: drag
+// "Capture" in the image history. macOS: the system's own selection (`screencapture -i`: drag
 // a zone, Space for a window, Esc to cancel), run by AgenticCapture.app, the bundle macOS
 // grants Screen Recording to (scripts/mac/AgenticCapture.swift); run from the server's own
 // process tree it answers to Terminal and is denied. The image goes to the user's temp folder,

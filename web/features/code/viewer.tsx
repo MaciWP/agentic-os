@@ -89,7 +89,7 @@ export function CodeViewer({
         <pre
           data-code-text
           className="relative flex-1 py-2 pr-6 pl-3 text-ink"
-          title="⌘/Ctrl+clic en un nombre: ir a su definición"
+          title="⌘/Ctrl+click a name: go to its definition"
           onClick={onClick}
         >
           {line !== null && line <= lines.length && (

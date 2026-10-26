@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import type { Ticket } from "../../../server/features/jira/issues.ts";
 import { relativeTime } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { DisabledState, ErrorState, isOff, SkeletonRows } from "../../ui.tsx";
 import { LaunchAgent } from "../terminals/launch.tsx";
 import { AdfView, InlineMarkdown } from "./adf-view.tsx";
@@ -57,7 +58,7 @@ export function TicketDetail({
           rel="noreferrer noopener"
           className="btn-ghost shrink-0 whitespace-nowrap"
         >
-          Abrir en Jira ↗
+          Open in Jira ↗
         </a>
       </div>
 
@@ -66,20 +67,22 @@ export function TicketDetail({
       </h1>
 
       <dl className="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-2 border-y border-line py-3">
-        <Prop label="Estado">
+        <Prop label="Status">
           <JiraStatus status={t.status} />
         </Prop>
-        <Prop label="Tipo">
+        <Prop label="Type">
           <TypeIcon type={t.issuetype} />
           <span>{t.issuetype}</span>
         </Prop>
-        <Prop label="Estimación">
+        <Prop label="Estimate">
           <Estimate points={t.points} size={t.size} />
-          {t.points === null && t.size === null && <span className="text-ink-2">Sin estimar</span>}
+          {t.points === null && t.size === null && (
+            <span className="text-ink-2">Not estimated</span>
+          )}
         </Prop>
-        {t.priority && <Prop label="Prioridad">{t.priority}</Prop>}
+        {t.priority && <Prop label="Priority">{t.priority}</Prop>}
         {t.labels.length > 0 && (
-          <Prop label="Etiquetas">
+          <Prop label="Labels">
             {t.labels.map((l) => (
               <span key={l} className="pill">
                 {l}
@@ -87,8 +90,8 @@ export function TicketDetail({
             ))}
           </Prop>
         )}
-        <Prop label="Actualizado">
-          <time dateTime={t.updated} title={new Date(t.updated).toLocaleString("es")}>
+        <Prop label="Updated">
+          <time dateTime={t.updated} title={new Date(t.updated).toLocaleString(LOCALE)}>
             {relativeTime(t.updated)}
           </time>
         </Prop>
@@ -98,20 +101,20 @@ export function TicketDetail({
 
       <details className="mt-5">
         <summary className="cursor-pointer text-[12px] text-ink-2">
-          Lanzar otro agente a mano
+          Launch another agent by hand
         </summary>
         <LaunchAgent ticketKey={t.key} />
       </details>
 
       <section aria-labelledby="ac-title" className="mt-6">
         <h2 id="ac-title" className="section-title">
-          Criterios de aceptación
+          Acceptance criteria
           {t.acceptanceCriteria.length > 0 && (
             <span className="text-ink-2 tabular-nums"> {t.acceptanceCriteria.length}</span>
           )}
         </h2>
         {t.acceptanceCriteria.length === 0 ? (
-          <p className="mt-2 text-ink-2">Sin ACs detectados en la descripción.</p>
+          <p className="mt-2 text-ink-2">No ACs found in the description.</p>
         ) : (
           <ol className="mt-2 space-y-1.5">
             {t.acceptanceCriteria.map((ac, i) => (
@@ -129,7 +132,7 @@ export function TicketDetail({
 
       <section aria-labelledby="desc-title" className="mt-8">
         <h2 id="desc-title" className="section-title">
-          Descripción
+          Description
         </h2>
         <div className="mt-2">
           <AdfView doc={t.descriptionAdf} />

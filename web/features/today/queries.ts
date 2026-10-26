@@ -10,10 +10,10 @@ import { type StoredValue, storageKey } from "../../storage.ts";
 // server answers its copy at once and says when the new one differs (topics "google", "mac").
 const EVERY_MS = 60_000;
 
-// Inicio's reads stay in the browser half an hour, so coming back draws the last copy at once.
+// Home's reads stay in the browser half an hour, so coming back draws the last copy at once.
 // A failure the server named (Mail closed, no grant, Google disconnected) is its answer and
 // shows at once; only a failure with no name, a dropped connection, is tried again.
-const INICIO = {
+const HOME = {
   gcTime: 30 * 60_000,
   retry: (failures: number, err: Error) =>
     failures < 1 && !(err instanceof ApiError && err.code !== "http_error"),
@@ -21,7 +21,7 @@ const INICIO = {
 
 export function useAgenda() {
   return useQuery({
-    ...INICIO,
+    ...HOME,
     queryKey: ["google", "agenda"],
     queryFn: async () => unwrap(await api.api.google.agenda.$get()),
     refetchInterval: pollEvery(EVERY_MS),
@@ -59,7 +59,7 @@ function keptInbox<T extends object>(
 
 export function useMail() {
   return useQuery({
-    ...INICIO,
+    ...HOME,
     queryKey: ["google", "inbox"],
     ...keptInbox(gmailCopy, async () => unwrap(await api.api.google.inbox.$get())),
     refetchInterval: pollEvery(EVERY_MS),
@@ -77,7 +77,7 @@ export function useThread(id: string | null) {
 }
 
 // What the user does with their mail: ~1,500 Gmail reads, so the server keeps it 30 minutes and
-// «Volver a leer» asks for a fresh one.
+// "Read again" asks for a fresh one.
 const profile = serverCachedQuery(["google", "cleanup", "profile"], async (query) =>
   unwrap(await api.api.google.cleanup.profile.$get({ query })),
 );
@@ -90,7 +90,7 @@ export function useMailProfile(enabled: boolean) {
 // Outlook through the Mac (server/features/mac): the same pace as Google.
 export function useOutlookAgenda() {
   return useQuery({
-    ...INICIO,
+    ...HOME,
     queryKey: ["mac", "outlook", "agenda"],
     queryFn: async () => unwrap(await api.api.mac.outlook.agenda.$get()),
     refetchInterval: pollEvery(EVERY_MS),
@@ -99,14 +99,14 @@ export function useOutlookAgenda() {
 
 export function useOutlookInbox() {
   return useQuery({
-    ...INICIO,
+    ...HOME,
     queryKey: ["mac", "outlook", "inbox"],
     ...keptInbox(outlookCopy, async () => unwrap(await api.api.mac.outlook.inbox.$get())),
     refetchInterval: pollEvery(EVERY_MS),
   });
 }
 
-// «Dar permiso»: macOS's Calendars prompt on the Mac, or the Settings list when it does not ask.
+// "Give permission": macOS's Calendars prompt on the Mac, or the Settings list when it does not ask.
 type CalendarGrant = { calendar: "granted" | "denied" | "unanswered"; settings: boolean };
 export const grantCalendar = () => mutate<CalendarGrant>("/api/mac/outlook/grant", "POST");
 
@@ -125,7 +125,7 @@ export function useOutlookMessage(id: string | null) {
 // last answer stays while a new read syncs.
 export function useMeetingSync(body: MeetingSync, enabled = true) {
   return useQuery({
-    ...INICIO,
+    ...HOME,
     queryKey: ["meetings", "day", body],
     enabled,
     queryFn: () => mutate<{ meetings: Meeting[] }>("/api/meetings/sync", "POST", body),
@@ -136,7 +136,7 @@ export function useMeetingSync(body: MeetingSync, enabled = true) {
 // Meetings of earlier days never closed: the carry-over.
 export function useOpenMeetings(before: string) {
   return useQuery({
-    ...INICIO,
+    ...HOME,
     queryKey: ["meetings", "open", before],
     queryFn: async () => unwrap(await api.api.meetings.open.$get({ query: { before } })),
   });
@@ -169,7 +169,7 @@ export function useMeetingActions() {
 // when the server's "mail" event says an agent sent a new one.
 export function useProposal(account: MailAccount) {
   return useQuery({
-    ...INICIO,
+    ...HOME,
     queryKey: ["mail", "proposal", account],
     queryFn: async () =>
       unwrap(await api.api.mail[":account"].proposal.$get({ param: { account } })),

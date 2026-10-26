@@ -22,22 +22,22 @@ import {
   withMode,
 } from "../terminals/bring.ts";
 import { ContextDialog, type ContextItem } from "../terminals/context-dialog.tsx";
+import { deckSearch } from "../terminals/decks.ts";
 import { HarnessDot } from "../terminals/harness.tsx";
-import { mesaSearch } from "../terminals/mesas.ts";
 import { type TerminalInfo, useTerminals } from "../terminals/queries.ts";
 import { useTickets } from "../tickets/queries.ts";
 import { buildItems, matchItems, PAGES, type PaletteItem } from "./items.ts";
 
-// What the Mesa lends the palette while it is open: its numbered tiles, the bring that types
-// into one (and says how it went in the Mesa's own notice), and the open that adds a tile.
-export type MesaBridge = {
+// What the Deck lends the palette while it is open: its numbered tiles, the bring that types
+// into one (and says how it went in the Deck's own notice), and the open that adds a tile.
+export type DeckBridge = {
   targets: Target[];
   bring: (id: string, item: BringItem) => void;
   open: (t: TerminalInfo) => void;
 };
 
-// What the open Mesa can do from the palette: rename it, close it, move it to a block.
-export type MesaCommand = {
+// What the open Deck can do from the palette: rename it, close it, move it to a block.
+export type DeckCommand = {
   key: string;
   label: string;
   hint?: string;
@@ -45,33 +45,33 @@ export type MesaCommand = {
   run: () => void;
 };
 
-// `copy` opens «Copiar contexto» for a ticket or a PR, from the palette or a projects row.
+// `copy` opens “Copy context” for a ticket or a PR, from the palette or a projects row.
 type Palette = {
-  mesa: { current: MesaBridge | null };
-  commands: { current: MesaCommand[] };
+  deck: { current: DeckBridge | null };
+  commands: { current: DeckCommand[] };
   show: () => void;
   copy: (item: ContextItem) => void;
 };
 const PaletteContext = createContext<Palette | null>(null);
 export const usePalette = () => useContext(PaletteContext);
 
-// The Mesa registers itself on every render and leaves on unmount. A ref, not state: the
-// palette reads it only when it opens or picks, so the Mesa never re-renders the shell.
-export function useMesaBridge(bridge: MesaBridge) {
+// The Deck registers itself on every render and leaves on unmount. A ref, not state: the
+// palette reads it only when it opens or picks, so the Deck never re-renders the shell.
+export function useDeckBridge(bridge: DeckBridge) {
   const palette = usePalette();
   useEffect(() => {
-    if (palette) palette.mesa.current = bridge;
+    if (palette) palette.deck.current = bridge;
   });
   useEffect(
     () => () => {
-      if (palette) palette.mesa.current = null;
+      if (palette) palette.deck.current = null;
     },
     [palette],
   );
 }
 
-// The Mesa list lends its commands the same way: on every render, gone on unmount.
-export function useMesaCommands(commands: MesaCommand[]) {
+// The Deck list lends its commands the same way: on every render, gone on unmount.
+export function useDeckCommands(commands: DeckCommand[]) {
   const palette = usePalette();
   useEffect(() => {
     if (palette) palette.commands.current = commands;
@@ -96,7 +96,7 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [copying, setCopying] = useState<ContextItem | null>(null);
   const [palette] = useState<Palette>(() => ({
-    mesa: { current: null },
+    deck: { current: null },
     commands: { current: [] },
     show: () => setOpen(true),
     copy: setCopying,
@@ -116,7 +116,7 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
       {children}
       {open && (
         <PaletteDialog
-          mesaRef={palette.mesa}
+          deckRef={palette.deck}
           commands={palette.commands.current}
           onCopy={setCopying}
           onClose={() => setOpen(false)}
@@ -138,17 +138,17 @@ export function sourceNotes(
 ): string[] {
   const prErrors = prs.data && !isOff(prs.data) ? prs.data.errors : [];
   return [
-    own.terminals.isPending && "Cargando terminales…",
-    own.terminals.isError && "No se leyeron las terminales: no salen.",
-    own.projects.isPending && "Cargando proyectos…",
-    own.projects.isError && "No se leyeron los proyectos: no salen.",
-    tickets.isPending && "Cargando tickets…",
-    tickets.isError && "Jira no responde: sin tickets.",
-    tickets.data && isOff(tickets.data) && "Jira sin conectar: sin tickets.",
-    prs.isPending && "Cargando PR…",
-    prs.isError && "GitHub no responde: sin PR.",
-    prs.data && isOff(prs.data) && "GitHub sin conectar: sin PR.",
-    prErrors.length > 0 && `GitHub incompleto: ${prErrors.join(" · ")}`,
+    own.terminals.isPending && "Loading terminals…",
+    own.terminals.isError && "Could not read the terminals: none listed.",
+    own.projects.isPending && "Loading projects…",
+    own.projects.isError && "Could not read the projects: none listed.",
+    tickets.isPending && "Loading tickets…",
+    tickets.isError && "Jira is not responding: no tickets.",
+    tickets.data && isOff(tickets.data) && "Jira not connected: no tickets.",
+    prs.isPending && "Loading PRs…",
+    prs.isError && "GitHub is not responding: no PRs.",
+    prs.data && isOff(prs.data) && "GitHub not connected: no PRs.",
+    prErrors.length > 0 && `GitHub incomplete: ${prErrors.join(" · ")}`,
   ].filter((n): n is string => typeof n === "string");
 }
 
@@ -158,9 +158,9 @@ export function PaletteButton() {
     <button
       type="button"
       className="btn-ghost ml-auto size-7 justify-center"
-      aria-label="Buscar"
+      aria-label="Search"
       aria-keyshortcuts="Meta+K Control+K"
-      title={`Buscar (${shortcut("K")})`}
+      title={`Search (${shortcut("K")})`}
       onClick={() => palette?.show()}
     >
       <Icon name="search" />
@@ -188,22 +188,22 @@ const bringItem = (it: PaletteItem): ContextItem | null =>
 
 // Read only while open: the terminals come with the shell's own stream, the rest from the
 // server's caches, so a closed palette costs no request. A ticket or a PR opens a second step:
-// a Mesa tile to bring it to, «Copiar contexto», or open it.
+// a Deck tile to bring it to, “Copy context”, or open it.
 // ponytail: no launching from the palette (harness × location is a dialog of its own, and the
 // tree's "+" already does it); add it when launching from the keyboard is asked for.
 function PaletteDialog({
-  mesaRef,
+  deckRef,
   commands,
   onCopy,
   onClose,
 }: {
-  mesaRef: Palette["mesa"];
-  commands: MesaCommand[];
+  deckRef: Palette["deck"];
+  commands: DeckCommand[];
   onCopy: (item: ContextItem) => void;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const mesa = mesaRef.current;
+  const deck = deckRef.current;
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -213,7 +213,7 @@ function PaletteDialog({
   const projects = useProjects();
   const tickets = useTickets();
   const prs = usePullRequests();
-  // The same choice as the Mesa's rail: content alone, or with the task.
+  // The same choice as the Deck's rail: content alone, or with the task.
   const [bringMode] = useBringMode();
 
   useEffect(() => {
@@ -247,9 +247,9 @@ function PaletteDialog({
             ? { disabled: true, hint: it.hint }
             : {
                 run: go(() =>
-                  mesa
-                    ? mesa.open(t)
-                    : void navigate({ to: "/terminales", search: mesaSearch({ t: t.id }) }),
+                  deck
+                    ? deck.open(t)
+                    : void navigate({ to: "/terminals", search: deckSearch({ t: t.id }) }),
                 ),
               }),
         };
@@ -258,7 +258,7 @@ function PaletteDialog({
         const c = commands.find((x) => x.key === a.key);
         return {
           ...base,
-          icon: <Icon name={c?.icon ?? "mesa"} />,
+          icon: <Icon name={c?.icon ?? "deck"} />,
           ...(c ? { run: go(c.run) } : { disabled: true }),
         };
       }
@@ -266,7 +266,7 @@ function PaletteDialog({
         return {
           ...base,
           icon: <Icon name="folder" />,
-          run: go(() => void navigate({ to: "/terminales", search: mesaSearch({ node: a.node }) })),
+          run: go(() => void navigate({ to: "/terminals", search: deckSearch({ node: a.node }) })),
         };
       default: {
         const item = bringItem(it);
@@ -294,29 +294,29 @@ function PaletteDialog({
   const rows: Row[] =
     bringing && what
       ? [
-          ...(mesa?.targets ?? []).map(
+          ...(deck?.targets ?? []).map(
             (t): Row => ({
               key: t.id,
-              group: `Llevar ${whatLabel} a…`,
+              group: `Move ${whatLabel} to…`,
               label: t.name,
               icon: <span className="tile-num">{t.n}</span>,
               ...(t.blocked
                 ? { disabled: true, hint: t.blocked }
-                : { run: go(() => mesa?.bring(t.id, withMode(what, bringMode))) }),
+                : { run: go(() => deck?.bring(t.id, withMode(what, bringMode))) }),
             }),
           ),
           {
             key: "copy",
-            group: "O bien",
-            label: "Copiar contexto",
-            hint: "Para pegarlo donde quieras",
+            group: "Or",
+            label: "Copy context",
+            hint: "To paste it anywhere",
             icon: <Icon name="copy" />,
             run: go(() => onCopy(what)),
           },
           {
             key: "open",
-            group: "O bien",
-            label: bringing.action.go === "pr" ? "Abrir la PR en GitHub" : "Abrir el ticket",
+            group: "Or",
+            label: bringing.action.go === "pr" ? "Open the PR on GitHub" : "Open the ticket",
             icon: <Icon name={bringing.action.go === "pr" ? "external" : "ticket"} />,
             run: go(() => openItem(bringing)),
           },
@@ -350,10 +350,10 @@ function PaletteDialog({
       ref={dialog}
       aria-label={
         bringing
-          ? mesa
-            ? `Llevar ${whatLabel} a una terminal`
-            : `Qué hacer con ${whatLabel}`
-          : "Buscar"
+          ? deck
+            ? `Move ${whatLabel} to a terminal`
+            : `What to do with ${whatLabel}`
+          : "Search"
       }
       className="palette"
       onClose={onClose}
@@ -378,15 +378,15 @@ function PaletteDialog({
           aria-activedescendant={activeId}
           aria-label={
             bringing
-              ? mesa
-                ? "Elige la terminal"
-                : "Elige qué hacer"
-              : "Buscar páginas, terminales, proyectos, tickets o PR"
+              ? deck
+                ? "Choose the terminal"
+                : "Choose what to do"
+              : "Search pages, terminals, projects, tickets or PRs"
           }
           placeholder={
             bringing
-              ? `${mesa ? `Llevar ${whatLabel} a…` : whatLabel} (Esc vuelve)`
-              : "Ir a una página, terminal, proyecto, ticket o PR…"
+              ? `${deck ? `Move ${whatLabel} to…` : whatLabel} (Esc goes back)`
+              : "Go to a page, terminal, project, ticket or PR…"
           }
           className="h-11 min-w-0 flex-1 bg-transparent text-[14px] outline-none"
           value={bringing ? "" : query}
@@ -398,7 +398,7 @@ function PaletteDialog({
           onKeyDown={onKeyDown}
         />
       </div>
-      <div id="palette-list" role="listbox" aria-label="Resultados" className="option-list">
+      <div id="palette-list" role="listbox" aria-label="Results" className="option-list">
         {rows.map((r, i) => (
           <PaletteRow
             key={r.key}
@@ -411,7 +411,7 @@ function PaletteDialog({
         ))}
         {rows.length === 0 && (
           <div role="presentation" className="px-3 py-3 text-[12px] text-ink-2">
-            Nada coincide con «{query}».
+            Nothing matches “{query}”.
           </div>
         )}
       </div>
@@ -419,9 +419,7 @@ function PaletteDialog({
         {notes.map((n) => (
           <span key={n}>{n}</span>
         ))}
-        <span className="ml-auto">
-          ↑↓ moverse · Enter elegir · Esc {bringing ? "volver" : "cerrar"}
-        </span>
+        <span className="ml-auto">↑↓ move · Enter choose · Esc {bringing ? "back" : "close"}</span>
       </p>
     </dialog>
   );

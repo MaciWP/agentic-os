@@ -159,11 +159,10 @@ export class EnvJobs {
     if (req.action === "remove") {
       const now = await removePreview(cfg, env, req.name);
       if (!isClean(now)) {
-        if (!req.seen) throw new LaunchError("hay cambios pendientes: revísalos antes de borrar");
+        if (!req.seen)
+          throw new LaunchError("there are pending changes: review them before deleting");
         if (req.seen !== now.fingerprint)
-          throw new LaunchError(
-            "lo pendiente ha cambiado desde que lo revisaste; vuelve a revisarlo",
-          );
+          throw new LaunchError("what is pending changed since you reviewed it; review it again");
         argv = [...argv, "--force-dirty"];
       }
       // A remove that cannot run closes nothing.

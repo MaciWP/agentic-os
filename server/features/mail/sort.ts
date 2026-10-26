@@ -64,8 +64,8 @@ const shown = (items: ProposalItem[]): MacBatchItem[] =>
           op: "move",
           folder:
             i.op === "archive"
-              ? "Archivar (quitar de la bandeja)"
-              : `${i.folder}${i.newFolder ? " (carpeta nueva)" : ""}`,
+              ? "Archive (remove from inbox)"
+              : `${i.folder}${i.newFolder ? " (new folder)" : ""}`,
         },
   );
 

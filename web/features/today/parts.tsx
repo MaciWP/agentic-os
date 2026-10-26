@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { DisabledState, ErrorState, isOff, SkeletonRows } from "../../ui.tsx";
 
-// The pieces of «Hoy»: a section that says how its source was read.
+// The pieces of "Today": a section that says how its source was read.
 
 type Read<T> = {
   isPending: boolean;

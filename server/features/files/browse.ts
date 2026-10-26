@@ -59,12 +59,12 @@ export const LIST_LIMIT = 2000;
 const errno = (err: unknown) => (err as NodeJS.ErrnoException | null)?.code;
 
 // macOS answers EPERM when its privacy settings keep a folder from this process.
-export function readError(err: unknown, path: string, what = "la carpeta"): never {
+export function readError(err: unknown, path: string, what = "The folder"): never {
   const code = errno(err);
-  if (code === "ENOENT") throw new FileError(404, "not_found", `No existe ${what} ${path}.`);
-  if (code === "ENOTDIR") throw new FileError(400, "not_a_folder", `${path} no es una carpeta.`);
+  if (code === "ENOENT") throw new FileError(404, "not_found", `${what} ${path} does not exist.`);
+  if (code === "ENOTDIR") throw new FileError(400, "not_a_folder", `${path} is not a folder.`);
   if (code === "EACCES" || code === "EPERM")
-    throw new FileError(403, "no_access", `macOS no deja leer ${path}.`);
+    throw new FileError(403, "no_access", `macOS does not let this process read ${path}.`);
   throw err;
 }
 
@@ -80,7 +80,7 @@ const byName = (a: Entry, b: Entry) =>
     ? a.kind === "folder"
       ? -1
       : 1
-    : a.name.localeCompare(b.name, "es", { numeric: true, sensitivity: "base" });
+    : a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" });
 
 type ListOptions = { limit?: number; files?: boolean; dotfiles?: boolean };
 
@@ -93,11 +93,9 @@ export async function listFolders(
   path: string,
   { limit = LIST_LIMIT, files = false, dotfiles = false }: ListOptions = {},
 ): Promise<Listing<Entry>> {
-  if (!isAbsolute(path))
-    throw new FileError(400, "not_absolute", "La ruta tiene que ser absoluta.");
+  if (!isAbsolute(path)) throw new FileError(400, "not_absolute", "The path must be absolute.");
   const dir = await realpath(path).catch((err) => readError(err, path));
-  if (!(await isFolder(dir)))
-    throw new FileError(400, "not_a_folder", `${path} no es una carpeta.`);
+  if (!(await isFolder(dir))) throw new FileError(400, "not_a_folder", `${path} is not a folder.`);
   const dirents = await readdir(dir, { withFileTypes: true }).catch((err) => readError(err, path));
   const candidates = dirents.filter(
     (d) =>
@@ -167,8 +165,8 @@ export async function places(
   const repos = commonParent(config.repos.map((r) => dirname(r.localPath)));
   const candidates: (Place | null)[] = [
     repos ? { id: "repos", label: "Repos", path: repos } : null,
-    { id: "home", label: "Inicio", path: home },
-    config.envs ? { id: "envs", label: "Entornos", path: config.envs.root } : null,
+    { id: "home", label: "Home", path: home },
+    config.envs ? { id: "envs", label: "Environments", path: config.envs.root } : null,
     config.worktrees ? { id: "worktrees", label: "Worktrees", path: config.worktrees.root } : null,
     ...driveRoots(platform),
   ];

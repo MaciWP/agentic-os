@@ -70,7 +70,7 @@ export function removeBlocker(terminals: Run[], dir: string, name: string): stri
   for (const t of terminals) {
     if (t.state !== "running" || !heldBy(t, dir, name)) continue;
     if (t.harness === "env") return `env ${name} still runs ${t.action ?? "a command"}`;
-    return `la terminal «${labelOf(t)}» sigue abierta en ${folderOf(t, dir, name)}: párala antes de borrar`;
+    return `terminal “${labelOf(t)}” is still open in ${folderOf(t, dir, name)}: stop it before deleting`;
   }
   return null;
 }

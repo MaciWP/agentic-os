@@ -1,7 +1,7 @@
 // The grid's state, apart from its page so links elsewhere can point into it without loading
 // it.
 
-// What a tile's header carries while dragged: its id. The grid's edges and the Mesa tabs take it.
+// What a tile's header carries while dragged: its id. The grid's edges and the Deck tabs take it.
 export const TILE_MIME = "application/x-aos-tile";
 
 // Each tile is a live xterm with its own share of the PTY output; six keep the page light.
@@ -9,13 +9,13 @@ export const MAX_TILES = 6;
 
 // `node` marks a projects tree node and unfolds it in the rail.
 export type GridSearch = {
-  mesa?: string;
+  deck?: string;
   t?: string;
   ids?: string;
   max?: string;
   node?: string;
-  // Every Mesa at once instead of the open one's terminals (overview.tsx).
-  view?: "mosaico" | "lienzo";
+  // Every Deck at once instead of the open one's terminals (overview.tsx).
+  view?: "mosaic" | "canvas";
 };
 
 // A tile is a terminal, by its id, a checkout's git view, by its location, or the output of an
@@ -184,7 +184,7 @@ function beside(tree: Layout, target: string, id: string, side: Side): Layout {
   return tidy(next) ?? tree;
 }
 
-// A tile moved beside another, taking half of its place, or along a whole side of the Mesa
+// A tile moved beside another, taking half of its place, or along a whole side of the Deck
 // (`target` null), taking an even share. The tile itself or an unknown target changes nothing.
 export function dock(tree: Layout, id: string, target: string | null, side: Side): Layout {
   if (id === target || !leaves(tree).includes(id)) return tree;
@@ -240,8 +240,8 @@ export function defaultLayout(ids: string[], width: number): Layout | null {
   return tidy({ dir: "col", kids: rows, sizes: even(rows.length) });
 }
 
-// The ready-made layouts. Columnas: one row. Cuadrícula: rows of the same width, as square as
-// the count allows, and the places left over in the last row are slots. Principal: the first
+// The ready-made layouts. Columns: one row. Grid: rows of the same width, as square as
+// the count allows, and the places left over in the last row are slots. Main: the first
 // tile at full height on the left, the others stacked beside it.
 export type Preset = "columns" | "grid" | "main";
 const row = (kids: Layout[]): Layout => ({ dir: "row", kids, sizes: even(kids.length) });
@@ -266,7 +266,7 @@ export function preset(kind: Preset, ids: string[]): Layout | null {
   return tidy(col(rows));
 }
 
-// A length as a share of the Mesa's box plus pixels, so the browser lays the tiles out from
+// A length as a share of the Deck's box plus pixels, so the browser lays the tiles out from
 // its own size, at once, with no measure: `calc(f × 100% + px)`.
 export type Len = { f: number; px: number };
 export type Rect = { x: Len; y: Len; w: Len; h: Len };
@@ -275,7 +275,7 @@ export const times = (a: Len, k: number): Len => ({ f: a.f * k, px: a.px * k });
 export const px = (px: number): Len => ({ f: 0, px });
 export const lenAt = (l: Len, size: number) => l.f * size + l.px;
 export const cssLen = (l: Len) => `calc(${l.f * 100}% + ${l.px}px)`;
-// The Mesa's whole box, inside a padding.
+// The Deck's whole box, inside a padding.
 export const inset = (pad: number): Rect => ({
   x: px(pad),
   y: px(pad),
@@ -340,7 +340,7 @@ export function layoutRects(tree: Layout | null, box: Rect, gap: number) {
   return { tiles, gaps };
 }
 
-// The layout for the tiles in the Mesa: the kept one without the tiles that left it, and each
+// The layout for the tiles in the Deck: the kept one without the tiles that left it, and each
 // new tile in the first slot, or beside the largest tile, along its longer side. Nothing kept,
 // or only slots, gives the first layout.
 export function reconcile(

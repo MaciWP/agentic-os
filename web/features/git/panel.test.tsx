@@ -13,8 +13,8 @@ describe("GitCounts", () => {
 
   test("commits to push and pull and the changed files, spelled out for screen readers", () => {
     const html = counts({ branch: "main", ahead: 1, behind: 2, changed: 4, truncated: false });
-    expect(html).toContain("↑1 ↓2 · 4 cambios");
-    expect(html).toContain("1 commit por delante, 2 commits por detrás, 4 ficheros cambiados");
+    expect(html).toContain("↑1 ↓2 · 4 changes");
+    expect(html).toContain("1 commit ahead, 2 commits behind, 4 files changed");
     const capped = counts({
       branch: "x",
       ahead: null,
@@ -22,6 +22,6 @@ describe("GitCounts", () => {
       changed: 2000,
       truncated: true,
     });
-    expect(capped).toContain("2000+ cambios");
+    expect(capped).toContain("2000+ changes");
   });
 });

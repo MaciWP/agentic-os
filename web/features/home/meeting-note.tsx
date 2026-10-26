@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import { clockTime } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { ErrorState, errorText, SkeletonRows } from "../../ui.tsx";
 import { Editor } from "../memory/editor.tsx";
 import { docQuery, useMemoryDoc } from "../memory/queries.ts";
@@ -9,7 +10,7 @@ import { tasksBySource, useObjectiveActions, useTasksBySource } from "../objecti
 import { useMeetingActions } from "../today/queries.ts";
 import { checklist, noteSource, pendingLines, tasksFromNote } from "./today-model.ts";
 
-// A meeting's note in Inicio's centre (one Markdown note in Notas per meeting), with the two
+// A meeting's note in Home's center (one Markdown note in Notes per meeting), with the two
 // things a meeting ends in: its `- [ ]` lines passed to tasks, and its close. Closing with
 // lines not passed asks first and lets the user close anyway.
 
@@ -50,35 +51,35 @@ export function MeetingNoteView({
   };
   const pass = async () => {
     const { tasks } = await act.createMany(tasksFromNote(meeting.id, pending));
-    return `${tasks.length === 1 ? "1 tarea pasada" : `${tasks.length} tareas pasadas`} a Hoy.`;
+    return `${tasks.length === 1 ? "1 task moved" : `${tasks.length} tasks moved`} to Today.`;
   };
   const close = async () => {
     await meet.close(meeting.id);
     setClosed(true);
     setWarn(false);
-    return "Reunión cerrada.";
+    return "Meeting closed.";
   };
 
   const start = new Date(meeting.start);
   return (
     <article
-      aria-label={`Nota de ${meeting.title ?? "la reunión"}`}
+      aria-label={`Note for ${meeting.title ?? "the meeting"}`}
       className="mx-auto flex w-full max-w-[760px] flex-col gap-3 px-5 py-5 md:px-8"
     >
       <div className="flex items-center gap-2 text-[12px] text-ink-2">
         <button type="button" className="btn-ghost -ml-2" onClick={onBack}>
-          ← Volver a Hoy
+          ← Back to Today
         </button>
       </div>
       <header>
         <h1 className="text-[20px] leading-7 font-semibold text-balance">
-          {meeting.title ?? "(sin título)"}
+          {meeting.title ?? "(untitled)"}
         </h1>
         <p className="text-[12px] text-ink-2">
-          {start.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}
+          {start.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}
           {!meeting.allDay && ` · ${clockTime(meeting.start)}–${clockTime(meeting.end)}`} ·{" "}
           {SOURCE_NAME[meeting.source]}
-          {closed && " · cerrada"}
+          {closed && " · closed"}
         </p>
       </header>
       <div className="flex flex-wrap items-center gap-2">
@@ -86,10 +87,10 @@ export function MeetingNoteView({
           type="button"
           className="btn text-[12px]"
           disabled={busy || pending.length === 0}
-          title="Lee la versión guardada de la nota"
+          title="Reads the saved version of the note"
           onClick={() => run(pass)}
         >
-          {pending.length === 0 ? "Nada por pasar a tareas" : `Pasar ${pending.length} a tareas`}
+          {pending.length === 0 ? "Nothing to move to tasks" : `Move ${pending.length} to tasks`}
         </button>
         {closed ? (
           <button
@@ -100,11 +101,11 @@ export function MeetingNoteView({
               run(async () => {
                 await meet.reopen(meeting.id);
                 setClosed(false);
-                return "Reunión reabierta.";
+                return "Meeting reopened.";
               })
             }
           >
-            Reabrir reunión
+            Reopen meeting
           </button>
         ) : (
           <button
@@ -113,7 +114,7 @@ export function MeetingNoteView({
             disabled={busy}
             onClick={() => (pending.length > 0 ? setWarn(true) : run(close))}
           >
-            Cerrar reunión
+            Close meeting
           </button>
         )}
       </div>
@@ -121,8 +122,8 @@ export function MeetingNoteView({
         <div role="alert" className="flex flex-wrap items-center gap-2 text-[12px]">
           <span className="text-warn">
             {pending.length === 1
-              ? "Queda 1 línea sin pasar a tareas."
-              : `Quedan ${pending.length} líneas sin pasar a tareas.`}
+              ? "1 line not yet moved to tasks."
+              : `${pending.length} lines not yet moved to tasks.`}
           </span>
           <button
             type="button"
@@ -132,11 +133,11 @@ export function MeetingNoteView({
               run(async () => {
                 const passed = await pass();
                 await close();
-                return `${passed} Reunión cerrada.`;
+                return `${passed} Meeting closed.`;
               })
             }
           >
-            Pasar y cerrar
+            Move and close
           </button>
           <button
             type="button"
@@ -144,10 +145,10 @@ export function MeetingNoteView({
             disabled={busy}
             onClick={() => run(close)}
           >
-            Cerrar igualmente
+            Close anyway
           </button>
           <button type="button" className="btn-ghost text-[12px]" onClick={() => setWarn(false)}>
-            Cancelar
+            Cancel
           </button>
         </div>
       )}
@@ -168,14 +169,14 @@ export function MeetingNoteView({
       )}
       {made.isError && (
         <p role="alert" className="text-[12px] text-bad">
-          No se han podido leer las tareas de esta reunión: {errorText(made.error)}
+          Could not read the tasks of this meeting: {errorText(made.error)}
         </p>
       )}
     </article>
   );
 }
 
-// «Notas» and «Cerrar» on a meeting's row in «Hoy». Closing a meeting whose note still has
+// "Notes" and "Close" on a meeting's row in "Today". Closing a meeting whose note still has
 // lines not passed to tasks says so first, and lets the user open the note or close anyway.
 export function MeetingActions({
   meeting,
@@ -210,9 +211,9 @@ export function MeetingActions({
   if (left !== null)
     return (
       <span role="alert" className="flex shrink-0 items-center gap-1 text-[12px]">
-        <span className="text-warn">{left} sin pasar</span>
+        <span className="text-warn">{left} not moved</span>
         <button type="button" className="btn-ghost text-[12px]" onClick={onNote}>
-          Abrir nota
+          Open note
         </button>
         <button
           type="button"
@@ -222,7 +223,7 @@ export function MeetingActions({
             run(meet.close(meeting.id));
           }}
         >
-          Cerrar igualmente
+          Close anyway
         </button>
       </span>
     );
@@ -231,15 +232,15 @@ export function MeetingActions({
       <button
         type="button"
         className="btn-ghost text-[12px]"
-        aria-label={`Notas de ${title}`}
+        aria-label={`Notes for ${title}`}
         onClick={onNote}
       >
-        {meeting.noteId ? "Nota" : "Notas"}
+        {meeting.noteId ? "Note" : "Notes"}
       </button>
       <button
         type="button"
         className="btn-ghost text-[12px]"
-        aria-label={`${closed ? "Reabrir" : "Cerrar"} ${title}`}
+        aria-label={`${closed ? "Reopen" : "Close"} ${title}`}
         onClick={() =>
           closed
             ? run(meet.reopen(meeting.id))
@@ -251,7 +252,7 @@ export function MeetingActions({
               )
         }
       >
-        {closed ? "Reabrir" : "Cerrar"}
+        {closed ? "Reopen" : "Close"}
       </button>
     </span>
   );

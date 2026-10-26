@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import {
   appNode,
-  currentMesa,
+  currentDeck,
   mainName,
   noClippedControls,
   openTree,
@@ -12,11 +12,11 @@ import {
   unfoldRepo,
 } from "./helpers.ts";
 
-// Read only: the git tiles in the Mesa on the app's own checkout, checked against git
+// Read only: the git tiles in the Deck on the app's own checkout, checked against git
 // itself, and the tree's counts against the summary. Evidence holds company data.
 const EVIDENCE = "data/evidence/w2";
 
-// The tiles' layout is the test's: it starts from one empty Mesa, whatever an earlier file left.
+// The tiles' layout is the test's: it starts from one empty Deck, whatever an earlier file left.
 test.beforeEach(async ({ request }) => resetWorkspace(request));
 
 type Status = {
@@ -45,7 +45,7 @@ function gitPaths(): string[] {
   return paths.sort();
 }
 
-test("git opens as a Mesa tile that lists what git lists and shows a file's diff", async ({
+test("git opens as a Deck tile that lists what git lists and shows a file's diff", async ({
   page,
 }) => {
   const s = (await (await page.request.get("/api/git/status?location=app")).json()) as Status;
@@ -56,28 +56,28 @@ test("git opens as a Mesa tile that lists what git lists and shows a file's diff
   const rest = s.files.filter((f) => f.kind === "conflict" || f.y !== ".");
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  // An old projects link lands in the Mesa with the node marked in the tree, no drawer.
-  await page.goto("/proyectos?node=app&tab=git");
-  await expect.poll(async () => (await currentMesa(page))?.node).toBe("app");
-  await expect(page.getByRole("complementary", { name: /^Proyecto / })).toHaveCount(0);
+  // An old projects link lands in the Deck with the node marked in the tree, no drawer.
+  await page.goto("/projects?node=app&tab=git");
+  await expect.poll(async () => (await currentDeck(page))?.node).toBe("app");
+  await expect(page.getByRole("complementary", { name: /^Project / })).toHaveCount(0);
   const p = await projectsOf(page);
   const { name: appName, row: app, location } = await appNode(page);
   await expect(app).toHaveAttribute("aria-current", "true");
-  // With Git picked above the tree, the row's «+» opens its git as a tile.
+  // With Git picked above the tree, the row's "+" opens its git as a tile.
   const launch = await rowPlus(page, location, appName, "Git");
   await expect(launch).toBeVisible();
   await noClippedControls(page);
   await launch.click();
   await expect
-    .poll(async () => (await currentMesa(page))?.ids)
+    .poll(async () => (await currentDeck(page))?.ids)
     .toContain(`git:${encodeURIComponent(p.app.location)}`);
 
-  const tile = page.getByRole("region", { name: `Git de ${appName}` });
+  const tile = page.getByRole("region", { name: `Git of ${appName}` });
   await expect(tile).toBeVisible();
   const rows = tile.locator("[data-pick]");
   await expect(rows).toHaveCount(staged.length + rest.length);
   if (untracked.length > 0)
-    await expect(tile.getByRole("region", { name: "Sin seguimiento" })).toContainText(
+    await expect(tile.getByRole("region", { name: "Untracked" })).toContainText(
       String(untracked.length),
     );
 
@@ -87,9 +87,9 @@ test("git opens as a Mesa tile that lists what git lists and shows a file's diff
   const name = (await row.getAttribute("aria-label")) ?? "";
   const path = name.slice(0, name.lastIndexOf(", "));
   await row.click();
-  await expect(tile.getByRole("region", { name: `Diff de ${path}` })).toBeVisible();
+  await expect(tile.getByRole("region", { name: `Diff of ${path}` })).toBeVisible();
   await expect(rows.first()).toBeVisible();
-  await expect(tile.getByRole("button", { name: "Ficheros" })).toBeHidden();
+  await expect(tile.getByRole("button", { name: "Files", exact: true })).toBeHidden();
   if (staged.length + rest.length > 1) {
     await rows.first().focus();
     await page.keyboard.press("j");
@@ -110,14 +110,14 @@ test("git opens as a Mesa tile that lists what git lists and shows a file's diff
     await expect(page.locator("[data-git-tile]")).toHaveCount(2);
     await expect(tile).toBeVisible();
     // The file picked while wide keeps its diff, now in place of the list.
-    await expect(tile.getByRole("region", { name: /^Diff de / })).toBeVisible();
+    await expect(tile.getByRole("region", { name: /^Diff of / })).toBeVisible();
     await expect(rows.first()).toBeHidden();
-    await tile.getByRole("button", { name: "Ficheros" }).click();
+    await tile.getByRole("button", { name: "Files", exact: true }).click();
     await expect(rows.first()).toBeVisible();
     await rows.first().click();
-    await expect(tile.getByRole("region", { name: /^Diff de / })).toBeVisible();
+    await expect(tile.getByRole("region", { name: /^Diff of / })).toBeVisible();
     await expect(rows.first()).toBeHidden();
-    await tile.getByRole("button", { name: "Ficheros" }).click();
+    await tile.getByRole("button", { name: "Files", exact: true }).click();
     await expect(rows.first()).toBeVisible();
     await noClippedControls(page);
     await page.screenshot({ path: `${EVIDENCE}/git-tiles-two-1280-dark.png` });
@@ -129,21 +129,21 @@ test("each checkout in the tree shows the summary's counts", async ({ page }) =>
   // apart can count a file more or less than the tree shows.
   const summary = page.waitForResponse((r) => r.url().endsWith("/api/git/summary") && r.ok());
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/terminales?node=app");
+  await page.goto("/terminals?node=app");
   const { items } = (await (await summary).json()) as {
     items: Record<string, { ahead: number | null; behind: number | null; changed: number }>;
   };
   const tree = await openTree(page);
   // An env's checkouts sit under it, and a repo's under its heading, folded until opened.
-  const folded = tree.getByRole("button", { name: /^Desplegar / });
-  // Each click renames its button to "Plegar …", so the first folded one is always the next;
+  const folded = tree.getByRole("button", { name: /^Expand / });
+  // Each click renames its button to "Collapse …", so the first folded one is always the next;
   // an unfolded heading can show more folded rows.
   for (let n = 0; n < 50 && (await folded.count()) > 0; n++) await folded.first().click();
   const shown = Object.values(items).filter((g) => g.ahead || g.behind || g.changed);
   expect(shown.length).toBeGreaterThan(0);
   for (const g of shown) {
     const parts = [g.ahead ? `↑${g.ahead}` : "", g.behind ? `↓${g.behind}` : ""].filter(Boolean);
-    const text = [parts.join(" "), g.changed ? `${g.changed} cambio` : ""]
+    const text = [parts.join(" "), g.changed ? `${g.changed} change` : ""]
       .filter(Boolean)
       .join(" · ");
     await expect(tree.getByText(new RegExp(`^${text}s?$`)).first()).toBeAttached();

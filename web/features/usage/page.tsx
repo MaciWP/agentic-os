@@ -33,7 +33,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   const now = new Date();
   const pick = periodOf(search);
   const usage = useUsage(pick);
-  const go = (next: UsageSearch) => void navigate({ to: "/consumo", search: next, replace: true });
+  const go = (next: UsageSearch) => void navigate({ to: "/usage", search: next, replace: true });
   const onPick = (p: PeriodPick) =>
     go({
       ...(p.kind !== "week" && { kind: p.kind }),
@@ -59,7 +59,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <h1 className="font-semibold">Consumo</h1>
+        <h1 className="font-semibold">Usage</h1>
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-12 px-4 pt-6 pb-16 md:px-8 xl:px-10">
@@ -75,7 +75,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
                 r={usage.data}
                 now={now.getTime()}
                 search={search}
-                onTab={(tab) => go({ ...search, tab: tab === "gasto" ? undefined : tab })}
+                onTab={(tab) => go({ ...search, tab: tab === "spend" ? undefined : tab })}
                 onTicket={(key) => go({ ...search, ticket: ticketParam(key) })}
               />
             </>
@@ -87,7 +87,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
 }
 
 // The period below the chart, by topic. Every figure with a target says what decision it
-// serves; counts with none go to the inventory. In Gasto the ledger ranks the tickets, and the
+// serves; counts with none go to the inventory. In Spend the ledger ranks the tickets, and the
 // one picked shows its whole life, which does not fit in one week. Only the open tab's panel
 // is in the page.
 function UsageBody({
@@ -112,19 +112,19 @@ function UsageBody({
   const story = H?.tickets.find((t) => t.key === picked);
   return (
     <Tabs
-      value={search.tab ?? "gasto"}
+      value={search.tab ?? "spend"}
       onValueChange={(v) => onTab(v as UsageTab)}
       className="gap-6"
     >
       {note}
-      <UsageTabList badge={{ salud: healthFaults(r) }} />
-      <Panel tab="gasto">
+      <UsageTabList badge={{ health: healthFaults(r) }} />
+      <Panel tab="spend">
         <SpendStats r={r} L={L} />
         <Section
           id="usage-tickets"
           title="Tickets"
-          hint="¿qué ticket se llevó el gasto? Elige uno para ver toda su historia"
-          why="si un ticket se dispara, abrir su historia y ver qué lo encareció"
+          hint="which ticket took the spend? Pick one to see its whole story"
+          why="if a ticket spikes, open its story and see what made it dearer"
         >
           <TicketLedger
             L={L}
@@ -135,7 +135,7 @@ function UsageBody({
           />
         </Section>
       </Panel>
-      <Panel tab="modelos">
+      <Panel tab="models">
         <Models r={r} L={L}>
           <EffortPanel r={r} L={L} />
         </Models>
@@ -145,25 +145,25 @@ function UsageBody({
       </Panel>
       <Panel tab="router">
         <Router r={r.router} />
-        <Section id="usage-skills" title="Skills" hint="¿cubren el trabajo?">
+        <Section id="usage-skills" title="Skills" hint="do they cover the work?">
           <SkillReach r={r} />
         </Section>
       </Panel>
-      <Panel tab="salud">
+      <Panel tab="health">
         <HealthStats r={r} />
         <Hooks r={r} />
-        <Section id="usage-sources" title="De dónde salen estas cifras">
+        <Section id="usage-sources" title="Where these figures come from">
           <Meta r={r} now={now} />
           <PriceNote L={L} r={r} />
           <IngestNote errors={r.ingest.errors} />
           {r.router && r.router.errors.length > 0 && (
-            <Note tone="bad" title="No se ha podido leer algún log del router">
+            <Note tone="bad" title="Could not read a router log">
               <span className="font-mono">{r.router.errors.join(" · ")}</span>
             </Note>
           )}
         </Section>
       </Panel>
-      <Panel tab="inventario">
+      <Panel tab="inventory">
         <HarnessUse r={r} />
       </Panel>
     </Tabs>

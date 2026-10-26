@@ -68,7 +68,7 @@ export const workerRemote = {
   held: (to: string) => splitAddress(to)?.machine === HUB,
   relay: async (m: CoordMessage): Promise<Outcome> => ({
     status: "failed",
-    error: `un worker solo escribe a @${HUB}, no a ${m.to}`,
+    error: `a worker only writes to @${HUB}, not to ${m.to}`,
   }),
 };
 
@@ -122,7 +122,7 @@ export function hubMessages(deps: {
   const { machines, tokens, store, get = fetch } = deps;
   const call = async (machine: MachineConfig, path: string, body?: unknown) => {
     const token = await tokens.get(machine.id);
-    if (!token) throw new Error(`${machine.label} no está emparejado`);
+    if (!token) throw new Error(`${machine.label} is not paired`);
     const res = await get(new URL(`/api/coordination/remote${path}`, machine.origin).href, {
       method: body === undefined ? "GET" : "POST",
       headers: {
@@ -141,8 +141,7 @@ export function hubMessages(deps: {
     async relay(m: CoordMessage): Promise<Outcome> {
       const address = splitAddress(m.to);
       const machine = machines.find((x) => x.id === address?.machine);
-      if (!machine)
-        return { status: "failed", error: `no hay ninguna máquina «${address?.machine}»` };
+      if (!machine) return { status: "failed", error: `there is no machine “${address?.machine}”` };
       try {
         return Status.parse(await call(machine, "/inbound", toWire(store, m)));
       } catch (err) {

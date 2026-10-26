@@ -33,9 +33,9 @@ export type NotesLayer = {
 type Edit = { anchor: number; from: number; to: number; kind: NoteKind; text: string };
 
 const STATUS: Record<Exclude<NoteStatus, "pending">, [string, string]> = {
-  sent: ["enviada", "text-primary border-primary/40"],
-  touched: ["tocada", "text-ok border-ok/40"],
-  untouched: ["sin tocar", "text-bad border-bad/40"],
+  sent: ["sent", "text-primary border-primary/40"],
+  touched: ["touched", "text-ok border-ok/40"],
+  untouched: ["untouched", "text-bad border-bad/40"],
 };
 
 // A card spans the whole diff grid, which long lines make wider than the tile: its content
@@ -43,7 +43,7 @@ const STATUS: Record<Exclude<NoteStatus, "pending">, [string, string]> = {
 const IN_VIEW = "sticky left-0 flex w-[min(100cqw,640px)] flex-col pr-3 pl-4 text-[12.5px]";
 
 const where = (n: { side: "old" | "new"; start: number; end: number }) =>
-  `${n.start === n.end ? `línea ${n.start}` : `líneas ${n.start}–${n.end}`}${n.side === "old" ? " (borrada)" : ""}`;
+  `${n.start === n.end ? `line ${n.start}` : `lines ${n.start}–${n.end}`}${n.side === "old" ? " (deleted)" : ""}`;
 
 function NoteCard({
   note,
@@ -69,9 +69,9 @@ function NoteCard({
               className={`rounded-full border px-1.5 ${tone}`}
               title={
                 status === "touched"
-                  ? "Esas líneas ya no están igual en el diff: el agente las cambió. Si el cambio es el correcto lo decides tú."
+                  ? "Those lines are no longer the same in the diff: the agent changed them. Whether the change is right is up to you."
                   : status === "untouched"
-                    ? "Esas líneas siguen igual en el diff."
+                    ? "Those lines are still the same in the diff."
                     : undefined
               }
             >
@@ -81,10 +81,10 @@ function NoteCard({
           <button
             type="button"
             className="ml-auto text-ink-2 hover:text-ink"
-            aria-label={`Borrar la nota de ${where(note)}`}
+            aria-label={`Delete the note of ${where(note)}`}
             onClick={onRemove}
           >
-            Borrar
+            Delete
           </button>
         </span>
         <p className="whitespace-pre-wrap text-ink">{note.text}</p>
@@ -113,10 +113,10 @@ function NoteEditor({
     <div className="col-span-full border-y border-warn/40 bg-warn/5 font-sans">
       <div className={`${IN_VIEW} gap-1.5 py-2`}>
         <span className="font-mono text-[11px] text-warn">
-          Nueva nota · {label}
-          {edit.from === edit.to && " · Mayús+clic en otra línea del bloque para un rango"}
+          New note · {label}
+          {edit.from === edit.to && " · Shift+click another line of the block for a range"}
         </span>
-        <fieldset aria-label="Tipo de nota" className="flex flex-wrap gap-1">
+        <fieldset aria-label="Note type" className="flex flex-wrap gap-1">
           {NOTE_KINDS.map((k) => (
             <button
               key={k}
@@ -131,8 +131,8 @@ function NoteEditor({
         </fieldset>
         <textarea
           ref={box}
-          aria-label="Texto de la nota"
-          placeholder="¿Qué debe hacer el agente aquí?"
+          aria-label="Note text"
+          placeholder="What should the agent do here?"
           maxLength={2000}
           rows={2}
           value={edit.text}
@@ -148,7 +148,7 @@ function NoteEditor({
             }
           }}
         />
-        <fieldset className="flex flex-wrap gap-1" aria-label="Frases rápidas">
+        <fieldset className="flex flex-wrap gap-1" aria-label="Quick phrases">
           {PHRASES.map((p) => (
             <button
               key={p}
@@ -170,12 +170,12 @@ function NoteEditor({
             disabled={!edit.text.trim()}
             onClick={onSave}
           >
-            Guardar nota
+            Save note
           </button>
           <button type="button" className="btn h-6 text-[12px]" onClick={onCancel}>
-            Descartar
+            Discard
           </button>
-          <span className="self-center text-[11px] text-ink-2">⌘↵ guarda · Esc descarta</span>
+          <span className="self-center text-[11px] text-ink-2">⌘↵ saves · Esc discards</span>
         </div>
       </div>
     </div>
@@ -187,7 +187,7 @@ const takesNotes = (t: TerminalInfo, location: string) =>
   t.location === location && t.state === "running" && t.harness !== "shell" && t.harness !== "env";
 const terminalLabel = (t: TerminalInfo) => t.name ?? HARNESS_LABEL[t.harness];
 
-// «N notas · Enviar a ▾»: every pending note of the checkout goes in one paste, never followed
+// "N notes · Send to ▾": every pending note of the checkout goes in one paste, never followed
 // by Enter. Sent ones stay to show whether the agent touched their lines, until cleared.
 function SendBar({ location, notes }: { location: string; notes: readonly Note[] }) {
   const terminals = useTerminals();
@@ -205,21 +205,21 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
   if (notes.length === 0) return null;
   const files = new Set(pendingOf(notes).map((n) => n.path)).size;
   const reason = terminals.isError
-    ? "no se pudo leer la lista de terminales"
+    ? "could not read the terminal list"
     : agents.length === 0
-      ? "no hay ningún agente en marcha en este checkout"
+      ? "no agent is running in this checkout"
       : null;
   return (
     <section
-      aria-label="Notas del diff"
+      aria-label="Diff notes"
       className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-line bg-[var(--hover)] px-3 py-1.5 text-[12px]"
     >
       <span className="font-mono font-medium text-warn">
-        {pending === 1 ? "1 nota" : `${pending} notas`}
+        {pending === 1 ? "1 note" : `${pending} notes`}
       </span>
       <span className="text-ink-2">
-        {pending ? `en ${files} ${files === 1 ? "fichero" : "ficheros"}` : "todo enviado"}
-        {pending > MAX_BRING_NOTES && ` · se envían las ${MAX_BRING_NOTES} primeras`}
+        {pending ? `in ${files} ${files === 1 ? "file" : "files"}` : "all sent"}
+        {pending > MAX_BRING_NOTES && ` · the first ${MAX_BRING_NOTES} are sent`}
       </span>
       {sent > 0 && (
         <button
@@ -227,7 +227,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
           className="text-ink-2 hover:text-ink"
           onClick={() => clearSent(location)}
         >
-          Limpiar enviadas
+          Clear sent
         </button>
       )}
       <span className="ml-auto flex items-center gap-1.5">
@@ -236,7 +236,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
         ) : (
           <>
             <label htmlFor={`notes-to-${location}`} className="text-ink-2">
-              Enviar a
+              Send to
             </label>
             <select
               id={`notes-to-${location}`}
@@ -258,7 +258,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
           disabled={!target || pending === 0 || send.isPending}
           onClick={() => target && send.mutate(target.id)}
         >
-          {pending ? `Enviar ${Math.min(pending, MAX_BRING_NOTES)}` : "Nada que enviar"}
+          {pending ? `Send ${Math.min(pending, MAX_BRING_NOTES)}` : "Nothing to send"}
         </button>
       </span>
       {send.error && (
@@ -344,9 +344,12 @@ export function useDiffNotes(location: string, pick: Pick, lines: readonly DiffL
   const gone = placed.filter((p) => p.end < 0);
   const top =
     gone.length > 0 ? (
-      <section aria-label="Notas sobre líneas que ya no están" className="border-b border-line">
+      <section
+        aria-label="Notes on lines that are no longer there"
+        className="border-b border-line"
+      >
         <p className="px-3 py-1 text-[11.5px] text-ink-2">
-          Notas sobre líneas que ya no están en este diff
+          Notes on lines that are no longer in this diff
         </p>
         {gone.map((p) => (
           <NoteCard

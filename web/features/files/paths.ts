@@ -1,4 +1,5 @@
 import type { FolderEntry } from "../../../server/features/files/browse.ts";
+import { LOCALE } from "../../locale.ts";
 
 // The text of a picker's path field, as pure functions: what it means, and how a path is
 // written back into it. Paths are POSIX; `home` is the host's, from GET /api/files/places.
@@ -17,7 +18,7 @@ export function splitInput(text: string): { dir: string; tail: string } {
 }
 
 // macOS keeps names decomposed (NFD) and the keyboard types them composed: compare both.
-const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase("es");
+const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase(LOCALE);
 
 // The folders whose name starts with what was typed, case ignored.
 export function filterEntries(entries: FolderEntry[], tail: string) {

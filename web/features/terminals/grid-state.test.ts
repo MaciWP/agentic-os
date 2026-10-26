@@ -171,7 +171,7 @@ describe("layout", () => {
     expect(inRow.sizes.map((v) => Math.round(v * 100))).toEqual([50, 25, 25]);
   });
 
-  test("a tile dropped on a side of the Mesa runs along all of it with an even share", () => {
+  test("a tile dropped on a side of the Deck runs along all of it with an even share", () => {
     const tree = row(t("a"), t("b"), t("c"));
     const bottom = dock(tree, "c", null, "bottom");
     expect(bottom).toEqual({ dir: "col", kids: [row(t("a"), t("b")), t("c")], sizes: [0.5, 0.5] });
@@ -208,7 +208,7 @@ describe("layout", () => {
   test("tiles and borders fill the box exactly, gaps between them, at any size", () => {
     const tree = col(row(t("a"), t("b")), t("c"));
     const { tiles, gaps } = layoutRects(tree, inset(12), 12);
-    // In pixels on a 1036 × 636 Mesa: 12 of padding around, 12 between tiles.
+    // In pixels on a 1036 × 636 Deck: 12 of padding around, 12 between tiles.
     const at = (r: Rect | undefined) =>
       r && {
         x: lenAt(r.x, 1036),

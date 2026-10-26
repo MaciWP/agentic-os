@@ -34,17 +34,17 @@ export async function worktreeRoot(
   config: Config,
 ): Promise<{ root: string | null; error: string | null }> {
   const cfg = config.worktrees;
-  if (!cfg) return { root: null, error: "El perfil no tiene worktrees.root." };
+  if (!cfg) return { root: null, error: "The profile has no worktrees.root." };
   const root = await real(cfg.root);
-  if (!root) return { root: null, error: `${cfg.root} no existe.` };
+  if (!root) return { root: null, error: `${cfg.root} does not exist.` };
   const others = [
-    ...(config.envs ? [{ name: "la carpeta de entornos", path: config.envs.root }] : []),
-    ...config.repos.map((r) => ({ name: `el checkout de ${r.id}`, path: r.localPath })),
+    ...(config.envs ? [{ name: "the environments folder", path: config.envs.root }] : []),
+    ...config.repos.map((r) => ({ name: `the ${r.id} checkout`, path: r.localPath })),
   ];
   for (const o of others) {
     const path = await real(o.path);
     if (path && (isInside(path, root) || isInside(root, path))) {
-      return { root: null, error: `${cfg.root} se solapa con ${o.name}.` };
+      return { root: null, error: `${cfg.root} overlaps ${o.name}.` };
     }
   }
   return { root, error: null };
@@ -52,7 +52,7 @@ export async function worktreeRoot(
 
 async function usableRoot(config: Config) {
   const { root, error } = await worktreeRoot(config);
-  if (!root) throw new GitRefusal("no_root", error ?? "Sin carpeta de worktrees.");
+  if (!root) throw new GitRefusal("no_root", error ?? "No worktrees folder.");
   return root;
 }
 
@@ -62,7 +62,7 @@ async function mainCheckout(config: Config, env: Record<string, string>, repoId:
   if (!bin) throw new LaunchError("git.bin is not set in the profile");
   const at: Where = { bin, cwd: resolveLocation(config, `repo:${repoId}`).cwd, env };
   if (!(await isRepoRoot(at))) {
-    throw new GitRefusal("not_a_repo", "La carpeta no es la raíz de un repo de git.");
+    throw new GitRefusal("not_a_repo", "The folder is not the root of a git repo.");
   }
   return at;
 }
@@ -70,7 +70,7 @@ async function mainCheckout(config: Config, env: Record<string, string>, repoId:
 // git's own check, and its answer must be the name itself: `@{-1}` passes and expands to
 // the branch checked out before.
 async function checkBranch(at: Where, branch: string) {
-  const bad = new GitRefusal("bad_branch", `"${branch}" no es un nombre de rama válido.`);
+  const bad = new GitRefusal("bad_branch", `"${branch}" is not a valid branch name.`);
   if (!branch || branch.length > MAX_BRANCH || branch.startsWith("-") || branch.includes("@{")) {
     throw bad;
   }
@@ -166,7 +166,7 @@ function refusalOf(err: unknown): unknown {
   if (words.includes("containing submodules")) {
     return new GitRefusal(
       "submodules",
-      "Tiene submódulos inicializados: git no lo quita sin forzar y la app nunca fuerza. Quítalo a mano.",
+      "It has initialized submodules: git does not remove it without forcing and the app never forces. Remove it by hand.",
     );
   }
   return err;
@@ -197,7 +197,7 @@ export async function addWorktree(
   const { branch } = req;
   await checkBranch(at, branch);
   const slug = slugOf(branch);
-  if (!slug) throw new GitRefusal("bad_branch", `"${branch}" no da un nombre de carpeta.`);
+  if (!slug) throw new GitRefusal("bad_branch", `"${branch}" gives no folder name.`);
 
   return exclusive(at.cwd, async () => {
     let fetchError: string | null = null;
@@ -225,7 +225,7 @@ export async function addWorktree(
         if (!(await hasRef(at, req.base))) {
           throw new GitRefusal(
             "bad_base",
-            `${req.base} no es una rama local ni remota de ${req.repo}.`,
+            `${req.base} is not a local or remote branch of ${req.repo}.`,
           );
         }
         base = req.base;
@@ -234,7 +234,7 @@ export async function addWorktree(
         if (!base) {
           throw new GitRefusal(
             "bad_base",
-            "No se sabe cuál es la rama por defecto del remoto: elige la base a mano.",
+            "The remote's default branch is unknown: pick the base by hand.",
           );
         }
       }
@@ -249,14 +249,11 @@ export async function addWorktree(
     });
     const dirStat = await lstat(repoDir);
     if (!dirStat.isDirectory() || (await real(repoDir)) !== repoDir) {
-      throw new GitRefusal(
-        "no_root",
-        `${repoDir} no es una carpeta normal dentro de worktrees.root.`,
-      );
+      throw new GitRefusal("no_root", `${repoDir} is not a regular folder inside worktrees.root.`);
     }
     const path = join(repoDir, slug);
     if (await lstat(path).catch(() => null)) {
-      throw new GitRefusal("exists", `${path} ya existe.`);
+      throw new GitRefusal("exists", `${path} already exists.`);
     }
 
     const flags =
@@ -308,7 +305,7 @@ export async function removeWorktree(
   if (!isInside(root, wt.cwd) || wt.cwd === root) {
     throw new GitRefusal(
       "not_app_worktree",
-      "La app solo quita los worktrees que crea en worktrees.root; este quítalo a mano.",
+      "The app only removes worktrees it creates in worktrees.root; remove this one by hand.",
     );
   }
   const main = await mainCheckout(config, env, repoId);
@@ -328,10 +325,10 @@ export async function removeWorktree(
       if (ignored.length > 0) {
         const shown = ignored.slice(0, SHOWN_IGNORED).join(", ");
         const more =
-          ignored.length > SHOWN_IGNORED ? ` y ${ignored.length - SHOWN_IGNORED} más` : "";
+          ignored.length > SHOWN_IGNORED ? ` and ${ignored.length - SHOWN_IGNORED} more` : "";
         throw new GitRefusal(
           "ignored",
-          `Tiene ficheros ignorados que se borrarían con él: ${shown}${more}.`,
+          `It has ignored files that would be deleted with it: ${shown}${more}.`,
         );
       }
     }

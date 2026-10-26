@@ -17,7 +17,7 @@ export type Objective = z.infer<typeof Objective>;
 export const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 export const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-// A goal as a task of the day on Inicio: open, or closed (done) at `closedAt`. `dueOn` hides
+// A goal as a task of the day on Home: open, or closed (done) at `closedAt`. `dueOn` hides
 // it until that day; `position` is the user's order; `source` + `sourceKey` name what made it
 // (`mail:outlook` + a Message-ID, `note:<id>` + a line hash), so it is made once.
 export const Task = z.object({
@@ -98,7 +98,7 @@ export type ObjectiveChoice = z.infer<typeof ObjectiveChoice>;
 // The key the usage report files an objective's work under: the ticket key, or goal:<id>.
 export const objectiveKey = (o: Objective) => (o.kind === "ticket" ? o.ticket : `goal:${o.id}`);
 
-// A goal's key in the usage report and in the Consumo URL.
+// A goal's key in the usage report and in the Usage URL.
 export const GOAL_KEY = /^goal:\d+$/;
 
 // How every list names it.

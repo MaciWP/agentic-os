@@ -32,14 +32,14 @@ export function AskCard({ id, press }: { id: string; press: (key: TerminalKey) =
     .filter(Boolean)
     .slice(-ASK_LINES);
   return (
-    <section aria-label="El agente pregunta" className="border-b border-white/10 bg-term-ask/60">
+    <section aria-label="The agent is asking" className="border-b border-white/10 bg-term-ask/60">
       {q.error ? (
         <p role="alert" className="px-3 py-2 text-[13px] text-bad">
-          No se ha podido leer la terminal: {errorText(q.error)}.
+          Could not read the terminal: {errorText(q.error)}.
         </p>
       ) : (
         <pre className="max-h-[40dvh] overflow-auto px-3 py-2 font-mono text-[12px] leading-snug whitespace-pre-wrap break-words text-white/90">
-          {lines ? lines.join("\n") : "Leyendo la terminal…"}
+          {lines ? lines.join("\n") : "Reading the terminal…"}
         </pre>
       )}
       <div className="grid grid-cols-4 gap-1.5 px-2 pb-2">

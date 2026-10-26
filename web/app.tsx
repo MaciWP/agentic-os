@@ -12,18 +12,18 @@ import { lazy } from "react";
 import { ISSUE_KEY } from "../shared/envs.ts";
 import { GOAL_KEY } from "../shared/objectives.ts";
 import { RouteCrash } from "./crash.tsx";
-import { InicioPage } from "./features/home/page.tsx";
+import { HomePage } from "./features/home/page.tsx";
 import type { DocsSearch } from "./features/memory/desk-model.ts";
 import type { AgentsSearch } from "./features/monitor/page.tsx";
+import { deckSearch } from "./features/terminals/decks.ts";
 import type { GridSearch } from "./features/terminals/grid.tsx";
-import { mesaSearch } from "./features/terminals/mesas.ts";
 import { usePhone } from "./features/terminals/mobile.tsx";
 import type { TicketsSearch } from "./features/tickets/board.tsx";
 import { USAGE_TABS, type UsageSearch, type UsageTab } from "./features/usage/queries.ts";
 import { Shell } from "./shell.tsx";
 
-// Inicio is the landing page and ships in the first chunk; every other page loads on its first
-// visit, so the dashboard opens without the Mesa, Consumo or the docs editor. A page passed
+// Home is the landing page and ships in the first chunk; every other page loads on its first
+// visit, so the dashboard opens without the Deck, Usage or the docs editor. A page passed
 // through `lazy` suspends inside its own route (`wrapInSuspense`), so the Shell never blinks.
 const GridPage = lazy(() =>
   import("./features/terminals/grid.tsx").then((m) => ({ default: m.GridPage })),
@@ -58,16 +58,26 @@ const terminalRoute = createRoute({
 const homeRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
-  component: InicioPage,
+  component: HomePage,
 });
-// «Hoy» merged into Inicio (2026-10-14); old links still land.
-const todayRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/hoy",
-  beforeLoad: () => {
-    throw redirect({ to: "/" });
-  },
-});
+// The paths the app had in Spanish, and "Hoy" (Today, merged into Home on 2026-10-14): bookmarks and
+// phones still land, with their search string.
+const LEGACY = {
+  "/hoy": "/",
+  "/proyectos": "/projects",
+  "/terminales": "/terminals",
+  "/agentes": "/agents",
+  "/consumo": "/usage",
+} as const;
+const legacyRoutes = Object.entries(LEGACY).map(([path, to]) =>
+  createRoute({
+    getParentRoute: () => appRoute,
+    path,
+    beforeLoad: ({ search }) => {
+      throw redirect({ to, search: search as never, replace: true });
+    },
+  }),
+);
 // `w`, whose tickets the board shows, and `b`, which Jira board, on the board and on an open
 // ticket alike, so opening a teammate's ticket keeps their board.
 const ticketsSearch = (search: Record<string, unknown>): TicketsSearch => ({
@@ -87,15 +97,15 @@ const ticketRoute = createRoute({
   validateSearch: ticketsSearch,
 });
 const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-// The projects page lives in the Mesa now; old links and bookmarks land there with their node
+// The projects page lives in the Deck now; old links and bookmarks land there with their node
 // marked in the tree and their terminal as a tile. Its tabs are gone, so `tab` goes.
 const projectsRedirect = createRoute({
   getParentRoute: () => appRoute,
-  path: "/proyectos",
+  path: "/projects",
   beforeLoad: ({ search }: { search: Record<string, unknown> }) => {
     throw redirect({
-      to: "/terminales",
-      search: mesaSearch({ node: text(search.node), t: text(search.t) }),
+      to: "/terminals",
+      search: deckSearch({ node: text(search.node), t: text(search.t) }),
       replace: true,
     });
   },
@@ -103,37 +113,37 @@ const projectsRedirect = createRoute({
 // Which terminals, and the one shown alone; ids are UUIDs, so a comma joins them.
 const gridRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/terminales",
+  path: "/terminals",
   validateSearch: (search: Record<string, unknown>): GridSearch => ({
-    mesa: text(search.mesa),
+    deck: text(search.deck),
     t: text(search.t),
     ids: typeof search.ids === "string" ? search.ids : undefined,
     max: text(search.max),
     node: text(search.node),
-    view: search.view === "mosaico" || search.view === "lienzo" ? search.view : undefined,
+    view: search.view === "mosaic" || search.view === "canvas" ? search.view : undefined,
   }),
   wrapInSuspense: true,
-  // A phone gets the list and each terminal's own page; a Mesa it asks for by name stays.
+  // A phone gets the list and each terminal's own page; a Deck it asks for by name stays.
   component: function Grid() {
     const search = gridRoute.useSearch();
     const phone = usePhone();
     if (phone && search.t) return <Navigate to="/terminal/$id" params={{ id: search.t }} replace />;
-    if (phone && !search.mesa && !search.ids && !search.node) return <PhoneTerminals />;
+    if (phone && !search.deck && !search.ids && !search.node) return <PhoneTerminals />;
     return <GridPage search={search} />;
   },
 });
 // The filters and the view ride in the search string, so a reload keeps them.
 const agentsRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/agentes",
+  path: "/agents",
   validateSearch: (search: Record<string, unknown>): AgentsSearch => {
     const h = text(search.h);
     const p = text(search.p);
     return {
       ...(h && { h }),
       ...(p && { p }),
-      ...(search.v === "carriles" && { v: "carriles" as const }),
-      ...(["consultas", "mensajes", "reservas"].includes(String(search.s)) && {
+      ...(search.v === "lanes" && { v: "lanes" as const }),
+      ...(["consultations", "messages", "reservations"].includes(String(search.s)) && {
         s: search.s as AgentsSearch["s"],
       }),
       ...(text(search.a) && { a: text(search.a) }),
@@ -148,7 +158,7 @@ const agentsRoute = createRoute({
 // old link's dates are dropped and it opens on the current week.
 const usageRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: "/consumo",
+  path: "/usage",
   validateSearch: (search: Record<string, unknown>): UsageSearch => {
     const offset = Number(search.offset);
     const ticket = text(search.ticket);
@@ -157,7 +167,7 @@ const usageRoute = createRoute({
       ...(Number.isInteger(offset) && offset > 0 && offset <= 120 && { offset }),
       ...(ticket &&
         (ticket === "none" || ISSUE_KEY.test(ticket) || GOAL_KEY.test(ticket)) && { ticket }),
-      ...(search.tab !== "gasto" &&
+      ...(search.tab !== "spend" &&
         USAGE_TABS.includes(search.tab as UsageTab) && { tab: search.tab as UsageTab }),
     };
   },
@@ -174,7 +184,7 @@ const docsRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): DocsSearch => ({
     ...(text(search.id) && { id: text(search.id) }),
     ...(text(search.q) && { q: text(search.q) }),
-    ...(search.v === "dia" && { v: "dia" as const }),
+    ...(search.v === "day" && { v: "day" as const }),
   }),
   wrapInSuspense: true,
   component: function Docs() {
@@ -187,7 +197,7 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     appRoute.addChildren([
       homeRoute,
-      todayRoute,
+      ...legacyRoutes,
       projectsRedirect,
       gridRoute,
       agentsRoute,

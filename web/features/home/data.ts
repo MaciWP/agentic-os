@@ -47,7 +47,7 @@ export function agentsSource(
   if (agents.data && agents.data.missing.length > 0)
     return {
       state: "partial",
-      problems: [`Sin datos de ${agents.data.missing.map((h) => HARNESS_LABEL[h]).join(", ")}`],
+      problems: [`No data from ${agents.data.missing.map((h) => HARNESS_LABEL[h]).join(", ")}`],
     };
   return { state: "ok" };
 }
@@ -95,7 +95,7 @@ export function useInboxData(): InboxData {
       terminals.data?.terminals,
     ),
     sources: [
-      { id: "agents", label: "Agentes", ...agentsState },
+      { id: "agents", label: "Agents", ...agentsState },
       { id: "prs", label: "GitHub", ...prState },
       { id: "tickets", label: "Jira", ...ticketState },
     ],

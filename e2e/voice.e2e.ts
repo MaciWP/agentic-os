@@ -16,11 +16,11 @@ test.use({
   },
 });
 
-// A shell open in its own window, or as a Mesa tile inside the app, ready to dictate into;
+// A shell open in its own window, or as a Deck tile inside the app, ready to dictate into;
 // stopped and removed at the end.
 async function withShell(
   page: Page,
-  where: "window" | "mesa",
+  where: "window" | "deck",
   run: (shell: {
     rows: ReturnType<Page["locator"]>;
     screen: () => Promise<string>;
@@ -48,12 +48,12 @@ async function withShell(
     ).text;
   try {
     await page.goto(
-      where === "window" ? `/terminal/${terminal.id}` : `/terminales?ids=${terminal.id}`,
+      where === "window" ? `/terminal/${terminal.id}` : `/terminals?ids=${terminal.id}`,
     );
-    await expect(page.getByText("en marcha").first()).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
     const rows = page.locator(".xterm-rows");
     await waitReady(page.locator("body"), terminal.id);
-    await expect(page.getByRole("button", { name: "Dictar" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Dictate" })).toBeEnabled();
     // A click, as a hand focuses the tile: the page may then start audio.
     await page.locator(".xterm-screen").click();
     await run({ rows, screen });
@@ -71,7 +71,7 @@ test("holding ⌃⌘ dictates into the terminal without pressing Enter", async (
     const hold = async (ms: number, end: () => Promise<void>) => {
       await page.keyboard.down("Control");
       await page.keyboard.down("Meta");
-      await expect(page.getByRole("button", { name: "Parar el dictado" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Stop dictation" })).toBeVisible();
       await page.waitForTimeout(ms);
       await end();
       // The release starts with the first key up, and the app sends then: a time taken after
@@ -86,16 +86,16 @@ test("holding ⌃⌘ dictates into the terminal without pressing Enter", async (
     // The phrase lasts 3.9 s; a longer hold hears it whole at least once.
     await page.keyboard.down("Control");
     await page.keyboard.down("Meta");
-    await expect(page.getByRole("button", { name: "Parar el dictado" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop dictation" })).toBeVisible();
     // Over the terminal, not only in the header.
-    await expect(page.getByRole("status").filter({ hasText: "Escuchando" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Listening" })).toBeVisible();
     await page.waitForTimeout(4500);
     await page.keyboard.up("Meta");
     await page.keyboard.up("Control");
 
     await expect(rows).toContainText(/hola mundo/i, { timeout: 30_000 });
     // Each dictation ends before the next can start.
-    await expect(page.getByRole("button", { name: "Dictar" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Dictate" })).toBeVisible({ timeout: 15_000 });
     expect(await screen()).toMatch(/hola mundo/i);
     // Pasted, not run: no shell answered the line.
     expect(await screen()).not.toMatch(/command not found|not found/i);
@@ -111,12 +111,12 @@ test("holding ⌃⌘ dictates into the terminal without pressing Enter", async (
     expect(sent).toHaveLength(1);
     expect(sent[0]).toBeGreaterThanOrEqual(released);
     expect(await screen()).not.toMatch(/command not found|not found/i);
-    await expect(page.getByRole("button", { name: "Dictar" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Dictate" })).toBeVisible({ timeout: 15_000 });
 
     // Esc after a long hold drops all of it.
     let screenBefore = await screen();
     await hold(5000, () => page.keyboard.press("Escape"));
-    await expect(page.getByRole("button", { name: "Dictar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Dictate" })).toBeVisible();
     await page.waitForTimeout(2000);
     expect(sent).toHaveLength(1);
     expect(await screen()).toBe(screenBefore);
@@ -125,17 +125,17 @@ test("holding ⌃⌘ dictates into the terminal without pressing Enter", async (
     screenBefore = await screen();
     sent.length = 0;
     await hold(500, () => page.keyboard.press("Escape"));
-    await expect(page.getByRole("button", { name: "Dictar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Dictate" })).toBeVisible();
     await page.waitForTimeout(1000);
     expect(sent).toEqual([]);
     expect(await screen()).toBe(screenBefore);
   });
 });
 
-// The text of a released dictation reaches its terminal after its tile is gone (the Mesa left
-// for Inicio), and the tile shown again meanwhile shows the wait.
+// The text of a released dictation reaches its terminal after its tile is gone (the Deck left
+// for Home), and the tile shown again meanwhile shows the wait.
 test("leaving the terminal while it transcribes keeps the text", async ({ page }) => {
-  await withShell(page, "mesa", async ({ rows, screen }) => {
+  await withShell(page, "deck", async ({ rows, screen }) => {
     // The transcription leaves only once the view is gone, so it cannot win the race.
     let release = () => {};
     const away = new Promise<void>((resolve) => {
@@ -145,17 +145,15 @@ test("leaving the terminal while it transcribes keeps the text", async ({ page }
       await away;
       await route.continue();
     });
-    const home = page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Inicio" });
+    const home = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" });
 
     await page.keyboard.down("Control");
     await page.keyboard.down("Meta");
-    await expect(page.getByRole("button", { name: "Parar el dictado" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Stop dictation" })).toBeVisible();
     await page.waitForTimeout(4500);
     await page.keyboard.up("Meta");
     await page.keyboard.up("Control");
-    const waiting = page.getByRole("status").filter({ hasText: "Transcribiendo" });
+    const waiting = page.getByRole("status").filter({ hasText: "Transcribing" });
     await expect(waiting).toBeVisible();
 
     // In-app moves, never a reload: a reload drops the request itself.
@@ -171,6 +169,6 @@ test("leaving the terminal while it transcribes keeps the text", async ({ page }
     expect(await screen()).not.toMatch(/command not found|not found/i);
     await page.goBack();
     await expect(rows).toContainText(/hola mundo/i, { timeout: 20_000 });
-    await expect(page.getByRole("button", { name: "Dictar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Dictate" })).toBeVisible();
   });
 });

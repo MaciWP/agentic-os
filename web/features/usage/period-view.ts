@@ -13,13 +13,13 @@ export type Filters = {
   hidden: Set<string>;
   colorBy: ColorBy;
   unit: Unit;
-  // The one series picked in «De dónde sale», or null.
+  // The one series picked in "Where it comes from", or null.
   focus: string | null;
 };
 
-// Series past these share «Otros»: the palette has five validated slots.
+// Series past these share "Other": the palette has five validated slots.
 export const SLOTS = 5;
-export const OTHER = "\0otros";
+export const OTHER = "\0other";
 // Under this many hours the pace is noise, and no projection is drawn.
 export const MIN_PROJECTION_HOURS = 6;
 const PACE_HOURS = 24;
@@ -36,10 +36,10 @@ export function seriesOf(r: PeriodRow, by: ColorBy): string {
 }
 
 export function seriesLabel(key: string, goals: Record<string, string>): string {
-  if (key === OTHER) return "Otros";
+  if (key === OTHER) return "Other";
   const name = key.slice(2);
   if (key.startsWith("t:")) return goals[name] ?? name;
-  if (key.startsWith("p:")) return name || "sin carpeta";
+  if (key.startsWith("p:")) return name || "no folder";
   return name;
 }
 
@@ -90,7 +90,7 @@ export const colorOf = (key: string, slots: Map<string, number>, by: ColorBy) =>
 
 export type Series = { key: string; total: number; cum: number[] };
 
-// The running total of each shown series, hour by hour: the slotted ones by size, «Otros» last.
+// The running total of each shown series, hour by hour: the slotted ones by size, "Other" last.
 export function stackOf(
   rows: PeriodRow[],
   hours: number,
@@ -252,7 +252,7 @@ export function paceOf(
   };
 }
 
-// Local weekday (Monday first) by hour of the day, for «Cuándo gastas».
+// Local weekday (Monday first) by hour of the day, for "When you spend".
 export function heatOf(rows: PeriodRow[], start: string, unit: Unit): number[][] {
   const grid = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
   const t0 = Date.parse(start);

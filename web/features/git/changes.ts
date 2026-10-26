@@ -3,14 +3,14 @@ import { plural } from "../../format.ts";
 import type { GitStatus } from "./queries.ts";
 
 export const CODE: Record<string, string> = {
-  M: "modificado",
-  A: "añadido",
-  D: "borrado",
-  R: "renombrado",
-  C: "copiado",
-  T: "tipo cambiado",
-  U: "en conflicto",
-  "?": "nuevo",
+  M: "modified",
+  A: "added",
+  D: "deleted",
+  R: "renamed",
+  C: "copied",
+  T: "type changed",
+  U: "conflicted",
+  "?": "new",
 };
 
 // The letter's colour says what happened to the file, as editors do: added green, deleted
@@ -30,8 +30,8 @@ export const TONE: Record<string, string> = {
 export function sync(ahead: number | null, behind: number | null) {
   const text = [ahead ? `↑${ahead}` : "", behind ? `↓${behind}` : ""].filter(Boolean).join(" ");
   const words = [
-    ahead ? `${plural(ahead, "commit", "commits")} por delante` : "",
-    behind ? `${plural(behind, "commit", "commits")} por detrás` : "",
+    ahead ? `${plural(ahead, "commit", "commits")} ahead` : "",
+    behind ? `${plural(behind, "commit", "commits")} behind` : "",
   ].filter(Boolean);
   return { text, words: words.join(", ") };
 }

@@ -3,6 +3,7 @@ import { shouldPlay } from "../../chime.ts";
 import { isNextKey } from "../../keys.ts";
 import type { JobSummary } from "../projects/env-jobs.ts";
 import { waitCount } from "../terminals/panel.tsx";
+import { ENV_ACTION_LABEL } from "../terminals/queries.ts";
 import { terminal } from "../terminals/test-fixtures.ts";
 import {
   alerts,
@@ -34,39 +35,39 @@ describe("alert texts", () => {
     const permission = terminalAlert(
       terminal({ id: "a", agent: { ...needsYou, asks: "permission" } }),
     );
-    expect(permission).toMatchObject({ kind: "asks", detail: "pide permiso para seguir" });
+    expect(permission).toMatchObject({ kind: "asks", detail: "asks permission to continue" });
     const asks = terminalAlert(terminal({ id: "a", agent: { ...needsYou, asks: "question" } }));
     expect(asks).toMatchObject({
       key: "terminal:a",
       kind: "asks",
       tone: "warn",
       title: "Claude · work/repo",
-      detail: "te pregunta algo",
+      detail: "is asking you something",
       tile: "a",
       terminal: "a",
     });
     expect(terminalAlert(terminal({ agent: needsYou }))).toMatchObject({
       kind: "turn",
-      detail: "ha terminado su turno",
+      detail: "finished its turn",
     });
     const shell = { harness: "shell" as const, name: "api" };
     expect(terminalAlert(terminal({ ...shell, state: "exited", exitCode: 0 }))).toMatchObject({
       kind: "ended",
       tone: "warn",
       title: "api · work/repo",
-      detail: "ha terminado",
+      detail: "finished",
     });
     expect(terminalAlert(terminal({ ...shell, state: "exited", exitCode: 2 }))).toMatchObject({
       tone: "bad",
-      detail: "ha terminado con código 2",
+      detail: "finished with code 2",
     });
     expect(terminalAlert(terminal({ ...shell, state: "lost" }))).toMatchObject({
       tone: "bad",
-      detail: "se ha perdido",
+      detail: "was lost",
     });
     expect(terminalAlert(terminal({ ...shell, state: "failed", error: "no zsh" }))).toMatchObject({
       tone: "bad",
-      detail: "ha fallado: no zsh",
+      detail: "failed: no zsh",
     });
   });
 
@@ -75,17 +76,17 @@ describe("alert texts", () => {
       key: "job:j1",
       kind: "job_ok",
       tone: "ok",
-      title: "Arrancar abc-732",
-      detail: "listo",
+      title: `${ENV_ACTION_LABEL.start} abc-732`,
+      detail: "done",
       tile: "job:abc-732",
     });
     expect(jobAlert(job({ state: "failed", error: "port 8000 in use" }))).toMatchObject({
       kind: "job_failed",
       tone: "bad",
-      detail: "ha fallado: port 8000 in use",
+      detail: "failed: port 8000 in use",
     });
     expect(jobAlert(job({ action: "doctor", env: null, state: "ok" }))).toMatchObject({
-      title: "Diagnóstico",
+      title: ENV_ACTION_LABEL.doctor,
       tile: null,
     });
   });
@@ -169,7 +170,7 @@ describe("signals", () => {
     expect(tuneOf([ok])).toBe("done");
   });
 
-  test("«Siguiente» goes by kind, then the one waiting longest; a finished job is not pending", () => {
+  test("The Next button goes by kind, then the one waiting longest; a finished job is not pending", () => {
     // The store keeps the newest first.
     const store = [ok, turn, asks, ended, fail];
     expect(queueOf(store).map((a) => a.key)).toEqual([
@@ -200,7 +201,7 @@ describe("signals", () => {
     expect(isNextKey({ ...key, metaKey: true, code: "Comma" }, true)).toBe(false);
   });
 
-  test("a Mesa counts what waits by kind", () => {
+  test("a Deck counts what waits by kind", () => {
     const list = [
       terminal({ id: "a", agent: needsYou }),
       terminal({ id: "b", agent: { ...needsYou, asks: "question" } }),

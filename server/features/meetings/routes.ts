@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Language } from "../../../shared/language.ts";
 import { MeetingNote, MeetingSync, MeetingsBefore } from "../../../shared/meetings.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { meetingNote } from "./note.ts";
@@ -13,9 +14,11 @@ const id = (raw: string) => {
 export function meetingRoutes({
   meetings,
   memory,
+  language,
 }: {
   meetings: MeetingStore;
   memory: MemoryStore;
+  language?: Language;
 }) {
   return (
     new Hono()
@@ -43,7 +46,7 @@ export function meetingRoutes({
         const n = id(c.req.param("id"));
         const body = MeetingNote.safeParse(await c.req.json().catch(() => null));
         if (!n || !body.success) return c.json({ error: "bad_request" }, 400);
-        return c.json(await meetingNote(meetings, memory, n, body.data.attendees));
+        return c.json(await meetingNote(meetings, memory, n, body.data.attendees, language));
       })
       .post("/:id/reopen", (c) => {
         const n = id(c.req.param("id"));

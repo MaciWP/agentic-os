@@ -2,15 +2,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { noClippedControls, origin, removeTerminals } from "./helpers.ts";
 
-// A terminal's name and "Abrir carpeta". The name is set from the window's header and then
-// names the terminal on the Mesa tile, in the Mesa's picker and in the palette.
-// "Abrir carpeta" runs the e2e profile's fake editor, which only records its arguments in the
+// A terminal's name and "Open folder". The name is set from the window's header and then
+// names the terminal on the Deck tile, in the Deck's picker and in the palette.
+// "Open folder" runs the e2e profile's fake editor, which only records its arguments in the
 // log named by AOS_E2E_EDITOR_LOG; without that variable the click is never made.
 // Only shells at repo:contract and repo:frontend are launched, stopped and removed again.
 const EVIDENCE = "data/evidence/L2";
 const EDITOR_LOG = process.env.AOS_E2E_EDITOR_LOG;
 const headers = { origin, "content-type": "application/json" };
-const NAME = "Pruebas API";
+const NAME = "API tests";
 
 type Listed = { id: string; name: string | null; cwd: string };
 
@@ -55,10 +55,10 @@ test.describe("terminal name", () => {
     await page.goto(`/terminal/${ids[0]}`);
     const header = page
       .locator("header")
-      .filter({ has: page.getByRole("button", { name: "Renombrar" }) });
+      .filter({ has: page.getByRole("button", { name: "Rename" }) });
     await expect(header).toContainText("Shell");
-    await header.getByRole("button", { name: "Renombrar" }).click();
-    const field = page.getByRole("textbox", { name: "Nombre de la terminal" });
+    await header.getByRole("button", { name: "Rename" }).click();
+    const field = page.getByRole("textbox", { name: "Terminal name" });
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("maxlength", "40");
     await field.fill(`  ${NAME}  `);
@@ -74,8 +74,8 @@ test.describe("terminal name", () => {
     page.on("request", (r) => {
       if (r.url().endsWith("/name")) sent++;
     });
-    await header.getByRole("button", { name: "Renombrar" }).click();
-    await field.fill("otro nombre");
+    await header.getByRole("button", { name: "Rename" }).click();
+    await field.fill("another name");
     await field.press("Escape");
     await expect(field).toHaveCount(0);
     await page.waitForTimeout(300);
@@ -84,13 +84,13 @@ test.describe("terminal name", () => {
     await shoot(page, "named");
   });
 
-  test("the name follows the terminal to the Mesa, its list and the palette", async ({ page }) => {
+  test("the name follows the terminal to the Deck, its list and the palette", async ({ page }) => {
     await page.request.post(`/api/terminals/${ids[0]}/name`, { headers, data: { name: NAME } });
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tile = page.getByRole("region", { name: new RegExp(`^${NAME} en `) });
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tile = page.getByRole("region", { name: new RegExp(`^${NAME} in `) });
     await expect(tile).toHaveCount(1);
-    await expect(page.locator("section[aria-label^='Shell en ']")).toHaveCount(1);
+    await expect(page.locator("section[aria-label^='Shell in ']")).toHaveCount(1);
     // The name is shown whole: the cwd gives way first, and on the narrower tiles beside the
     // rail the live state shrinks to its dot.
     const chip = tile.locator('header [data-part="title"]');
@@ -98,17 +98,17 @@ test.describe("terminal name", () => {
     const whole = () => chip.evaluate((el) => el.scrollWidth <= el.clientWidth);
     await expect.poll(whole).toBe(true);
 
-    // A Mesa still called «Mesa N» goes by the name of a terminal in it.
-    const rail = page.getByRole("region", { name: "Mesas y proyectos" });
+    // A Deck still called "Deck N" goes by the name of a terminal in it.
+    const rail = page.getByRole("region", { name: "Decks and projects" });
     await expect(rail.getByRole("tab", { selected: true })).toContainText(NAME);
     await expect.poll(whole).toBe(true);
-    await shoot(page, "mesa");
+    await shoot(page, "deck");
 
     await page.keyboard.press("Meta+K");
-    const dialog = page.getByRole("dialog", { name: "Buscar", exact: true });
-    await page.keyboard.type("pruebas api");
-    // The open Mesa goes by that name too, so its commands match it: one terminal among them.
-    const named = dialog.getByRole("option").filter({ hasNotText: "la Mesa" });
+    const dialog = page.getByRole("dialog", { name: "Search", exact: true });
+    await page.keyboard.type("api tests");
+    // The open Deck goes by that name too, so its commands match it: one terminal among them.
+    const named = dialog.getByRole("option").filter({ hasNotText: "the Deck" });
     await expect(named).toHaveCount(1);
     await expect(named).toContainText(NAME);
     // The kind still finds it.
@@ -117,7 +117,7 @@ test.describe("terminal name", () => {
     await page.keyboard.press("Escape");
   });
 
-  test("Abrir carpeta hands the terminal's own folder to the editor", async ({ page }) => {
+  test("Open folder hands the terminal's own folder to the editor", async ({ page }) => {
     test.skip(!EDITOR_LOG, "AOS_E2E_EDITOR_LOG names the fake editor's log");
     const log = EDITOR_LOG ?? "";
     writeFileSync(log, "");
@@ -125,15 +125,15 @@ test.describe("terminal name", () => {
     const cwd = (await listed(page, id))?.cwd;
     expect(cwd).toBeTruthy();
     await page.goto(`/terminal/${id}`);
-    const open = page.getByRole("button", { name: "Abrir carpeta" });
+    const open = page.getByRole("button", { name: "Open folder" });
     await expect(open).toBeEnabled();
-    await expect(open).toHaveAttribute("title", `Abrir ${cwd} en el editor`);
+    await expect(open).toHaveAttribute("title", `Open ${cwd} in the editor`);
     await open.click();
     await expect.poll(() => readFileSync(log, "utf8"), { timeout: 5000 }).toBe(`${cwd}\n`);
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
 
-  test("a failed Abrir carpeta says why in words and the notice closes", async ({ page }) => {
+  test("a failed Open folder says why in words and the notice closes", async ({ page }) => {
     let clicks = 0;
     await page.route("**/open-folder", (route) => {
       clicks++;
@@ -141,12 +141,12 @@ test.describe("terminal name", () => {
     });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/terminal/${ids[1]}`);
-    await page.getByRole("button", { name: "Abrir carpeta" }).click();
+    await page.getByRole("button", { name: "Open folder" }).click();
     const notice = page.getByRole("alert");
-    await expect(notice).toHaveText("La carpeta de esta terminal ya no existe.");
+    await expect(notice).toHaveText("This terminal's folder no longer exists.");
     expect(clicks).toBe(1);
     await shoot(page, "notice");
-    await notice.getByRole("button", { name: "Cerrar aviso" }).click();
+    await notice.getByRole("button", { name: "Dismiss notice" }).click();
     await expect(notice).toHaveCount(0);
   });
 });

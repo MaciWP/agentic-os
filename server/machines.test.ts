@@ -41,7 +41,7 @@ const machine = { id: "win", label: "PC", origin: `http://127.0.0.1:${upstream.p
 const closed = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
 const deadPort = closed.port;
 closed.stop(true);
-const dead = { id: "off", label: "Portátil", origin: `http://127.0.0.1:${deadPort}` };
+const dead = { id: "off", label: "Laptop", origin: `http://127.0.0.1:${deadPort}` };
 
 // A worker that takes the connection and never answers it: a path that hangs.
 const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
@@ -152,19 +152,19 @@ test("only a worker that does not answer is looked up in Tailscale, and says whi
     ["win", null],
     ["off", { online: true, lastSeen: null }],
   ]);
-  expect(body.machines[1]?.error).toContain("no publica su ruta Serve");
+  expect(body.machines[1]?.error).toContain("does not publish its Serve route");
 });
 
 test("an offline worker says what to do: Serve without a server, or no Serve at all", () => {
   expect(offlineReason(null, "x", { online: false, lastSeen: "2026-10-11T00:31:00Z" })).toBe(
-    "apagada o fuera de Tailscale (vista por última vez el 11 oct, 00:31): enciéndela; el worker arranca al iniciar sesión",
+    "off or out of Tailscale (last seen Oct 11 at 12:31 AM): turn it on; the worker starts at sign-in",
   );
   // An HTTP answer comes from the worker's side, whatever Tailscale says.
-  expect(offlineReason(502, "", { online: true, lastSeen: null })).toContain("su servidor no");
-  expect(offlineReason(502, "")).toContain("espera inicio de sesión");
+  expect(offlineReason(502, "", { online: true, lastSeen: null })).toContain("its server does not");
+  expect(offlineReason(502, "")).toContain("wait for sign-in");
   expect(offlineReason(404, "")).toBe("HTTP 404");
   expect(offlineReason(null, "The operation timed out.")).toBe(
-    "sin respuesta (The operation timed out.): la máquina está apagada o no publica Tailscale Serve; arranca el worker en ella",
+    "no answer (The operation timed out.): the machine is off or does not publish Tailscale Serve; start the worker on it",
   );
 });
 
@@ -293,5 +293,5 @@ test("Tailscale Serve's 502 without the worker's request ID is the machine down"
   const held = await routes.request("/api/machines/pc/ai");
   expect([held.status, held.headers.get("retry-after")]).toEqual([503, "2"]);
   // A held answer keeps what to do about it, not only that the machine is down.
-  expect(((await held.json()) as { detail: string }).detail).toContain("Tailscale Serve responde");
+  expect(((await held.json()) as { detail: string }).detail).toContain("Tailscale Serve answers");
 });

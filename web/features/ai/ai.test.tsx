@@ -46,24 +46,24 @@ describe("local AI", () => {
   });
 
   test("the row names the state, the queue, game mode and where it runs", () => {
-    expect(engineText(state({ state: "ready", inFlight: 2 }))).toBe("Trabajando (2 en curso)");
-    expect(engineText(state({ gameMode: true }))).toBe("Modo juego: no arranca");
+    expect(engineText(state({ state: "ready", inFlight: 2 }))).toBe("Working (2 in progress)");
+    expect(engineText(state({ gameMode: true }))).toBe("Game mode: will not start");
     const row = (ai: Ai) =>
       text(
         renderToStaticMarkup(<AiRows ai={ai} pending={false} error={null} onAction={() => {}} />),
       );
     const off = row({ base: "/api/machines/win/ai", machine: "win", state: state() });
-    expect(off).toContain("Corre en win. Se apaga tras 15 min sin uso.");
-    expect(off).toContain("Encender");
+    expect(off).toContain("Runs on win. Shuts down after 15 min idle.");
+    expect(off).toContain("Turn on");
     const failed = row({
       base: "/api/ai",
       machine: null,
-      state: state({ state: "failed", detail: "el motor terminó con código 3" }),
+      state: state({ state: "failed", detail: "engine exited with code 3" }),
     });
-    expect(failed).toContain("Ha fallado");
-    expect(failed).toContain("el motor terminó con código 3");
+    expect(failed).toContain("Failed");
+    expect(failed).toContain("engine exited with code 3");
     expect(row({ base: "/api/ai", machine: null, state: state({ state: "ready" }) })).toContain(
-      "Apagar",
+      "Turn off",
     );
   });
 });

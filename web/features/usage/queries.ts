@@ -11,6 +11,7 @@ import type {
 } from "../../../server/features/usage/types.ts";
 import { dayOf, daysBefore } from "../../../shared/days.ts";
 import { api, mutate, unwrap } from "../../api.ts";
+import { LOCALE } from "../../locale.ts";
 import { pollEvery } from "../../poll.ts";
 
 export type { HookLine, JiraBrief, TicketUsage, UsageLine, UsagePeriod, UsageReport, UsageSession };
@@ -19,7 +20,7 @@ export { dayOf, daysBefore };
 // The period the whole page reads: a quota week or a calendar month, `offset` back from the
 // current one. `ticket`: the one open in the detail, "none" for the work with no ticket; none
 // for every ticket at once. `tab`: the topic shown under the chart; none for spend.
-export const USAGE_TABS = ["gasto", "modelos", "logpose", "router", "salud", "inventario"] as const;
+export const USAGE_TABS = ["spend", "models", "logpose", "router", "health", "inventory"] as const;
 export type UsageTab = (typeof USAGE_TABS)[number];
 export type UsageSearch = {
   kind?: UsagePeriod["kind"];
@@ -89,12 +90,12 @@ export const useJiraBriefs = (keys: string[]) =>
     staleTime: 5 * 60_000,
   });
 
-const USD = new Intl.NumberFormat("es-ES", { style: "currency", currency: "USD" });
-const ONE = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+const USD = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD" });
+const ONE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 
 export const money = (cost: number | null) => (cost === null ? "—" : USD.format(cost));
 
-// 950 · 12,3 k · 1.585,2 M: millions keep growing, so a billion still reads as millions.
+// 950 · 12.3 k · 1,585.2 M: millions keep growing, so a billion still reads as millions.
 export function tokenText(n: number): string {
   if (n < 1000) return String(n);
   if (n < 1e6) return `${ONE.format(n / 1e3)} k`;
@@ -105,4 +106,4 @@ export const totalTokens = (l: UsageLine) =>
   l.tokens.input + l.tokens.cacheRead + l.tokens.cacheWrite + l.tokens.output;
 
 export const tokenTitle = (l: UsageLine) =>
-  `entrada ${tokenText(l.tokens.input)} · caché leída ${tokenText(l.tokens.cacheRead)} · caché escrita ${tokenText(l.tokens.cacheWrite)} · salida ${tokenText(l.tokens.output)}`;
+  `input ${tokenText(l.tokens.input)} · cache read ${tokenText(l.tokens.cacheRead)} · cache write ${tokenText(l.tokens.cacheWrite)} · output ${tokenText(l.tokens.output)}`;

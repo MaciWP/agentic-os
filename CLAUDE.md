@@ -35,7 +35,7 @@ of them.
   once. Never start a second one by hand while `data/supervisor.pid` names a live supervisor;
   without one, use `NODE_ENV=production bun server/index.ts`. Terminals survive it, because
   they live in the PTY host. That host builds terminal argv and is kept while terminals run, so
-  a change to what it imports (launch flags, env) needs both restarted: **Reiniciar todo** in
+  a change to what it imports (launch flags, env) needs both restarted: **Restart everything** in
   the system panel (from any device, `POST /api/system/restart`), or
   `~/Applications/start-agentic-os.command` (a link to `scripts/start-agentic-os.command`),
   which uses the same route. A session runs inside the host, so it never asks for that

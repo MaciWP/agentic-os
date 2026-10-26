@@ -22,13 +22,13 @@ test("a tab's failure is one web line with its page, request and stack, never a 
     kind: "rejection",
     message: "fetch failed at https://h.test/cb?code=secret",
     stack: "Error\n    at x (http://h.test/assets/a.js?v=1:1:2)",
-    path: "/mesa",
+    path: "/deck",
     request: "r-1",
   });
   expect(res.status).toBe(204);
   const [line, ...rest] = lines();
   expect(rest).toEqual([]);
-  expect(line).toContain("ERROR web: rejection: fetch failed at https://h.test/cb path=/mesa");
+  expect(line).toContain("ERROR web: rejection: fetch failed at https://h.test/cb path=/deck");
   expect(line).toContain("request=r-1");
   expect(line).not.toContain("secret");
   expect(line).not.toContain("v=1");

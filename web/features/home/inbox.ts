@@ -8,9 +8,9 @@ import type { TicketRow } from "../tickets/groups.ts";
 export type BucketId = "needs" | "running" | "todo";
 
 export const BUCKETS: { id: BucketId; title: string }[] = [
-  { id: "needs", title: "Te necesita" },
-  { id: "running", title: "En marcha" },
-  { id: "todo", title: "Por empezar" },
+  { id: "needs", title: "Needs you" },
+  { id: "running", title: "Running" },
+  { id: "todo", title: "To start" },
 ];
 
 type Outside = AgentsSnapshot["outside"][number];
@@ -22,7 +22,7 @@ export type InboxItem =
   | { kind: "pr"; id: string; pr: Pr }
   | { kind: "ticket"; id: string; ticket: TicketRow };
 
-// Within "Te necesita", what cannot wait comes first: a terminal that failed, an agent that
+// Within "Needs you", what cannot wait comes first: a terminal that failed, an agent that
 // asked a question, a review asked of the user, then an agent whose turn ended.
 export type Urgency = "failed" | "asks" | "review" | "idle";
 const RANK: Record<Urgency, number> = { failed: 0, asks: 1, review: 2, idle: 3 };
@@ -56,7 +56,7 @@ function placeTerminal(t: TerminalInfo, status: string | null | undefined): Plac
     return state.bucket === "working" ? { bucket: "running", label: state.label } : null;
   // Running with no word for what it does (Grok records none): it runs, it is not waiting.
   if (state.bucket !== "waiting") return { bucket: "running", label: state.label };
-  // Claude's own word tells a question ("esperándote") from a finished turn ("en espera");
+  // Claude's own word tells a question (Claude's "waiting on you" label) from a finished turn;
   // the harness state says only that it waits.
   if (status === "waiting") return { bucket: "needs", urgency: "asks", label: STATUS.waiting };
   // Codex and a harness state with no Claude word: a finished turn, never a question (the
@@ -66,10 +66,10 @@ function placeTerminal(t: TerminalInfo, status: string | null | undefined): Plac
 
 // Claude's word for a session outside the app, only while its process is proven alive.
 function placeOutside(s: Outside): Placed | null {
-  if (s.state !== "activa") return null;
+  if (s.state !== "active") return null;
   if (s.status === "waiting") return { bucket: "needs", urgency: "asks", label: STATUS.waiting };
   if (s.status === "idle") return { bucket: "needs", urgency: "idle", label: STATUS.idle };
-  return { bucket: "running", label: (s.status && STATUS[s.status]) ?? "activa" };
+  return { bucket: "running", label: (s.status && STATUS[s.status]) ?? "active" };
 }
 
 // Newest first by a field the events keep fresh; ties keep the source order.
@@ -154,7 +154,7 @@ export function coverage(
   return { needs: of("needs"), running: of("running"), todo: of("todo") };
 }
 
-// The same window the sessions scan calls "reciente" (server/features/sessions/scan.ts).
+// The same window the sessions scan calls "recent" (server/features/sessions/scan.ts).
 export const RECENT_MS = 10 * 60_000;
 
 export type Change = { id: string; at: string; what: string; item: InboxItem };

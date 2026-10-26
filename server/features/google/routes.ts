@@ -52,18 +52,18 @@ export function googleRoutes({ config, db }: Deps, reads = googleReads(db)) {
     })
     .get("/callback", async (c) => {
       const error = c.req.query("error");
-      if (error) return oauthPage("Google rechazó la autorización", error);
+      if (error) return oauthPage("Google refused the authorization", error);
       const verdict = consumeState(c.req.query("state"), getCookie(c, COOKIE));
       deleteCookie(c, COOKIE, { path: "/auth/google" });
-      if (!verdict.ok) return oauthPage("Estado OAuth inválido", verdict.reason);
+      if (!verdict.ok) return oauthPage("Invalid OAuth state", verdict.reason);
       const code = c.req.query("code");
-      if (!code) return oauthPage("Falta el código de autorización", "code missing");
+      if (!code) return oauthPage("Authorization code missing", "code missing");
       try {
         const tokens = await exchangeCode(code, redirectUri, verdict.verifier);
         // Google lets the user untick a scope on its consent screen; only sorting needs modify.
         const missing = READ_SCOPES.filter((s) => !tokens.scope.split(" ").includes(s));
         if (missing.length > 0)
-          return oauthPage("Faltan permisos de Google", missing.join("\n"), 409);
+          return oauthPage("Google permissions missing", missing.join("\n"), 409);
         const me = await fetchProfile(tokens.accessToken);
         saveConnection(db, "google", {
           accountId: me.emailAddress,
@@ -76,7 +76,7 @@ export function googleRoutes({ config, db }: Deps, reads = googleReads(db)) {
         profile.invalidate();
       } catch (err) {
         if (!(err instanceof ProviderError)) throw err;
-        return oauthPage("Google no respondió", err.message, 502);
+        return oauthPage("Google did not answer", err.message, 502);
       }
       return c.redirect(verdict.returnTo);
     });

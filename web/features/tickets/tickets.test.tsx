@@ -15,16 +15,16 @@ describe("groupByStatus", () => {
   test("keeps the workflow order and puts unknown statuses last, by name", () => {
     const groups = groupByStatus([
       t("A", "Release Ready"),
-      t("B", "Bloqueado"),
+      t("B", "Blocked"),
       t("C", "QUÉ"),
       t("D", "Release Ready"),
-      t("E", "Archivado"),
+      t("E", "Archived"),
     ]);
     expect(groups.map((g) => [g.status, g.known, g.tickets.map((x) => x.key)])).toEqual([
       ["QUÉ", true, ["C"]],
       ["Release Ready", true, ["A", "D"]],
-      ["Archivado", false, ["E"]],
-      ["Bloqueado", false, ["B"]],
+      ["Archived", false, ["E"]],
+      ["Blocked", false, ["B"]],
     ]);
   });
 
@@ -89,15 +89,15 @@ describe("AdfView", () => {
   });
 
   test("says so when there is no description", () => {
-    expect(html(null)).toContain("Sin descripción.");
+    expect(html(null)).toContain("No description.");
   });
 });
 
 describe("InlineMarkdown", () => {
   const md = (value: string) => renderToStaticMarkup(<InlineMarkdown text={value} />);
   test("renders strong, code and safe links from adf.ts output", () => {
-    expect(md("**Fuera:** guardar `x` en [S3](https://aws.example)")).toBe(
-      '<strong>Fuera:</strong> guardar <code class="adf-code">x</code> en <a href="https://aws.example/" target="_blank" rel="noreferrer noopener" class="adf-link">S3</a>',
+    expect(md("**Out:** save `x` in [S3](https://aws.example)")).toBe(
+      '<strong>Out:</strong> save <code class="adf-code">x</code> in <a href="https://aws.example/" target="_blank" rel="noreferrer noopener" class="adf-link">S3</a>',
     );
   });
   test("keeps the label but drops an unsafe link", () => {
@@ -124,12 +124,12 @@ describe("provider errors surface as errors", () => {
       [[["access"], { remote: false, desktop: true }]],
     );
     expect(reconnect).toContain('href="/auth/atlassian/start"');
-    expect(reconnect).toContain("Reintentar");
+    expect(reconnect).toContain("Retry");
 
     const provider = renderToStaticMarkup(
       <ErrorState error={new ApiError(502, "provider_error", "Jira 503", "jira")} />,
     );
-    expect(provider).toContain("Jira ha devuelto un error");
+    expect(provider).toContain("Jira returned an error");
     expect(provider).toContain("Jira 503");
     expect(provider).not.toContain("/auth/atlassian/start");
 
@@ -137,7 +137,7 @@ describe("provider errors surface as errors", () => {
     const envs = renderToStaticMarkup(
       <ErrorState error={new ApiError(502, "provider_error", "list exited with 1", "envs")} />,
     );
-    expect(envs).toContain("El proveedor de entornos ha fallado");
+    expect(envs).toContain("The environments provider failed");
     expect(envs).not.toContain("Jira");
   });
 

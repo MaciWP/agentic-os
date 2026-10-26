@@ -304,7 +304,7 @@ describe("start", () => {
     t.kickoffs.start({ key: "ABC-7", mode: "start" });
     const k = await t.done();
     expect(k).toMatchObject({ state: "failed", step: "env", job: "job-1" });
-    expect(k.error).toBe("create falló (exited with 1): a · b · branch exists");
+    expect(k.error).toBe("create failed (exited with 1): a · b · branch exists");
     expect(t.launched).toEqual([]);
     expect(t.calls).toEqual([]);
   });
@@ -314,7 +314,7 @@ describe("start", () => {
     t.kickoffs.start({ key: "ABC-7", mode: "start" });
     const k = await t.done();
     expect(k.state).toBe("failed");
-    expect(k.error).toContain("servicios a medias en abc-7: backend stopped");
+    expect(k.error).toContain("services partly up in abc-7: backend stopped");
     expect(t.launched).toEqual([]);
   });
 
@@ -334,7 +334,7 @@ describe("start", () => {
     expect(k.warning).toBe("Jira: ABC-7 has no transition to status 3");
   });
 
-  test("GitHub unread: the start goes on and its context says so, never «no PRs»", async () => {
+  test("GitHub unread: the start goes on and its context says so, never 'no PRs'", async () => {
     const t = setup({ githubErrors: ["acme/api: gh 502"] });
     t.kickoffs.start({ key: "ABC-7", mode: "start" });
     expect(await t.done()).toMatchObject({ state: "ok", terminal: "claude-1" });
@@ -346,7 +346,7 @@ describe("start", () => {
   test("one chain per ticket at a time", async () => {
     const t = setup();
     t.kickoffs.start({ key: "ABC-7", mode: "start" });
-    expect(() => t.kickoffs.start({ key: "ABC-7", mode: "review" })).toThrow("ya está arrancando");
+    expect(() => t.kickoffs.start({ key: "ABC-7", mode: "review" })).toThrow("is already starting");
     await t.done();
     expect(() => t.kickoffs.start({ key: "ABC-7", mode: "start" })).not.toThrow();
     await t.done();
@@ -470,7 +470,7 @@ describe("review", () => {
       t.kickoffs.start({ key: "ABC-7", mode: "review" });
       const k = await t.done();
       expect(k).toMatchObject({ state: "failed", terminal: "old" });
-      expect(k.error).toContain("Claude está ocupado");
+      expect(k.error).toContain("Claude is busy");
       expect(t.typed).toEqual([]);
     }
   });
@@ -488,12 +488,14 @@ describe("reviewPulls", () => {
       ),
     ).toEqual([6]);
     expect(() => reviewPulls([pull(1, 5, true)], undefined, ["frontend"])).toThrow(
-      "no tiene PRs abiertas de otros",
+      "has no open PRs from others",
     );
     expect(() => reviewPulls([pull(0, 4), pull(0, 8)], undefined, ["backend"])).toThrow(
-      "hay dos PRs en backend",
+      "there are two PRs in backend",
     );
-    expect(() => reviewPulls([pull(1, 6)], undefined, ["backend"])).toThrow("no conoce frontend");
+    expect(() => reviewPulls([pull(1, 6)], undefined, ["backend"])).toThrow(
+      "does not know frontend",
+    );
   });
 });
 

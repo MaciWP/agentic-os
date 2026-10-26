@@ -215,14 +215,14 @@ export async function listEnvs(cfg: EnvsConfig, env: Record<string, string>): Pr
           servers: status(r.servers),
         })),
       };
-      if (!ENV_NAME.test(e.env)) return { ...base, dirs: [], problem: "nombre no válido" };
+      if (!ENV_NAME.test(e.env)) return { ...base, dirs: [], problem: "invalid name" };
       const dir = join(root, e.env);
       // The env itself must be a real directory under the root, not a link to somewhere else.
       const self = await lstat(dir).catch(() => null);
       if (self && !self.isDirectory())
-        return { ...base, dirs: [], problem: "no es un directorio real" };
+        return { ...base, dirs: [], problem: "not a real directory" };
       const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
-      if (!entries) return { ...base, dirs: [], problem: `no está en ${cfg.root}` };
+      if (!entries) return { ...base, dirs: [], problem: `not in ${cfg.root}` };
       const dirs: string[] = [];
       for (const entry of entries) {
         // Symlinks are skipped: a checkout must live inside the env.
@@ -230,7 +230,7 @@ export async function listEnvs(cfg: EnvsConfig, env: Record<string, string>): Pr
         if (await hasGit(join(dir, entry.name))) dirs.push(entry.name);
       }
       dirs.sort();
-      return { ...base, dirs, problem: dirs.length === 0 ? "sin repos en disco" : null };
+      return { ...base, dirs, problem: dirs.length === 0 ? "no repos on disk" : null };
     }),
   );
 }
@@ -243,7 +243,7 @@ export const envLocations = (e: Env): { id: string; label: string }[] =>
   e.problem
     ? []
     : [
-        { id: `env:${e.name}`, label: `${e.name} (entorno completo)` },
+        { id: `env:${e.name}`, label: `${e.name} (full environment)` },
         ...e.dirs.map((d) => ({ id: `env:${e.name}/${d}`, label: `${e.name}/${d}` })),
       ];
 

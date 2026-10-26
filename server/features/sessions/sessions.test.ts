@@ -110,7 +110,7 @@ describe("external sessions", () => {
     expect(parseLstart("yesterday")).toBeNull();
   });
 
-  test("Claude: activa only for the same live process; ended, app and bad files counted apart", async () => {
+  test("Claude: active only for the same live process; ended, app and bad files counted apart", async () => {
     const r = await scan();
     const ids = r.sessions.filter((s) => s.harness === "claude").map((s) => s.id);
     expect(ids).toEqual(["s-101"]);
@@ -123,7 +123,7 @@ describe("external sessions", () => {
       name: "n101",
       kind: "interactive",
       status: "busy",
-      state: "activa",
+      state: "active",
       startedAt: "2026-10-01T07:00:00.000Z",
       updatedAt: "2026-10-01T07:55:00.000Z",
     });
@@ -143,22 +143,22 @@ describe("external sessions", () => {
     const r = await scan();
     const grok = r.sessions.filter((s) => s.harness === "grok");
     expect(grok.map((s) => [s.id, s.state, s.startedAt])).toEqual([
-      ["g-201", "activa", "2026-10-01T07:00:00.000Z"],
+      ["g-201", "active", "2026-10-01T07:00:00.000Z"],
     ]);
   });
 
-  test("Codex: last 24 h by mtime, reciente vs desconocida, header only", async () => {
+  test("Codex: last 24 h by mtime, recent vs unknown, header only", async () => {
     const r = await scan();
     const codex = r.sessions.filter((s) => s.harness === "codex");
     expect(codex.map((s) => [s.id, s.state])).toEqual([
-      ["c-recent", "reciente"],
-      ["c-quiet", "desconocida"],
-      ["c-yesterday", "desconocida"],
+      ["c-recent", "recent"],
+      ["c-quiet", "unknown"],
+      ["c-yesterday", "unknown"],
     ]);
     expect(codex[0]).toMatchObject({ pid: null, cwd: "/work/c-recent", kind: "codex-tui" });
   });
 
-  test("totals: skipped and ended counted, activa first", async () => {
+  test("totals: skipped and ended counted, active first", async () => {
     const r = await scan();
     // skipped: 105 (bad json), 106 (shape), rollout-e (broken), rollout-f (not a header)
     expect(r.skipped).toBe(4);
@@ -166,11 +166,11 @@ describe("external sessions", () => {
     expect(r.ended).toBe(5);
     expect(r.missing).toEqual([]);
     expect(r.sessions.map((s) => s.state)).toEqual([
-      "activa",
-      "activa",
-      "reciente",
-      "desconocida",
-      "desconocida",
+      "active",
+      "active",
+      "recent",
+      "unknown",
+      "unknown",
     ]);
   });
 
@@ -193,7 +193,7 @@ describe("external sessions", () => {
       const r = await scanSessions({ home: other, now: NOW, appPids: new Set(), procs });
       expect(r.sessions.filter((x) => x.harness === "codex").map((x) => x.id)).toEqual(["c-long"]);
       expect(r.sessions.find((x) => x.id === "s-101")).toMatchObject({
-        state: "activa",
+        state: "active",
         startedAt: null,
         updatedAt: null,
       });

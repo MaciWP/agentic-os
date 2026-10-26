@@ -261,7 +261,7 @@ describe("boards", () => {
     expect(pageBoards({ ...bare, boards: [] })).toEqual([
       {
         id: "open",
-        name: "Abiertos",
+        name: "Open",
         columns: null,
         jql: "project = ABC AND statusCategory != Done ORDER BY updated DESC",
       },

@@ -105,7 +105,10 @@ const report = (over: Partial<UsageReport> = {}): UsageReport => ({
 
 const BRIEFS = {
   briefs: {
-    "ABC-1033": { title: "Login roto", status: { name: "En curso", category: "indeterminate" } },
+    "ABC-1033": {
+      title: "Broken login",
+      status: { name: "In progress", category: "indeterminate" },
+    },
   },
 };
 
@@ -120,77 +123,77 @@ const render = (r: UsageReport, search: UsageSearch = WEEK, jira: unknown = BRIE
 describe("usage page", () => {
   test("one tab per topic: spend opens, the rest are one click away", async () => {
     const html = await render(report());
-    expect(html).toContain("1,25");
-    expect(html).toMatch(/aria-current="true"[^>]*>.*?Todos los tickets/s);
-    expect(html).toContain("Login roto");
-    expect(html).toContain("Sin ticket");
+    expect(html).toContain("1.25");
+    expect(html).toMatch(/aria-current="true"[^>]*>.*?All tickets/s);
+    expect(html).toContain("Broken login");
+    expect(html).toContain("No ticket");
     // Six topics in order, spend selected; only its panel is in the page.
     const tabs = [...html.matchAll(/role="tab"[^>]*>(.*?)<\/button>/gs)].map((m) =>
       (m[1] ?? "").replace(/<[^>]+>/g, ""),
     );
     expect(tabs.map((t) => t.replace(/\d+$/, ""))).toEqual([
-      "Gasto y tickets",
-      "Modelos",
+      "Spend and tickets",
+      "Models",
       "Log Pose",
-      "Router y skills",
-      "Salud",
-      "Inventario",
+      "Router and skills",
+      "Health",
+      "Inventory",
     ]);
-    expect(html).toMatch(/aria-selected="true"[^>]*>.*?Gasto y tickets/s);
+    expect(html).toMatch(/aria-selected="true"[^>]*>.*?Spend and tickets/s);
     // Radix keeps every panel's box; the closed ones are hidden and empty.
     const panels = [...html.matchAll(/<div[^>]*role="tabpanel"[^>]*>/g)].map((m) => m[0]);
     expect(panels).toHaveLength(6);
     expect(panels.filter((p) => !/\shidden/.test(p))).toHaveLength(1);
     expect(html).not.toContain('aria-label="Hooks"');
-    // What is broken shows on the Salud tab from any other: the hook's 6 failed runs.
-    expect(html).toContain('aria-label="6 fallos"');
+    // What is broken shows on the Health tab from any other: the hook's 6 failed runs.
+    expect(html).toContain('aria-label="6 failures"');
     // No emoji stands in for an icon.
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
 
-    const models = await render(report(), { tab: "modelos" });
+    const models = await render(report(), { tab: "models" });
     for (const panel of [
-      "Quién usa cada modelo",
-      "¿Y si fuera otro modelo?",
-      "Gasto por nivel de effort",
+      "Who uses each model",
+      "What if it were another model?",
+      "Spend by effort level",
     ])
       expect(models).toContain(`aria-label="${panel}"`);
     // The advisor's share of a model is its own part of the bar.
-    expect(models).toMatch(/title="Advisor: [^"]*0,50/);
+    expect(models).toMatch(/title="Advisor: [^"]*0.50/);
 
-    const health = await render(report(), { tab: "salud" });
+    const health = await render(report(), { tab: "health" });
     // The cost is the API's price, not a bill; the model with no price is named there, once.
     expect(health).toMatch(
-      /role="note".*?Coste equivalente en la API.*?no se cobra por token.*?Sin precio, fuera del coste.*?gpt-x/s,
+      /role="note".*?Equivalent API cost.*?not billed per token.*?No price, left out of the cost.*?gpt-x/s,
     );
     // Hooks that fail are flagged, and the failed runs are the hook's red part of its bar.
-    expect(health).toContain("6 fallos");
+    expect(health).toContain("6 failures");
     expect(health).toContain("graphify-nudge.sh");
-    expect(health).toContain('title="falla: 6"');
+    expect(health).toContain('title="fails: 6"');
     expect(health).toContain('aria-label="Hooks"');
-    expect(health).toContain("sin datos del router en este periodo");
+    expect(health).toContain("no router data in this period");
 
     // The inventory is a tab of its own now, open with every count panel.
-    const inventory = await render(report(), { tab: "inventario" });
-    for (const panel of ["Comandos", "Herramientas", "Servidores MCP"])
+    const inventory = await render(report(), { tab: "inventory" });
+    for (const panel of ["Commands", "Tools", "MCP servers"])
       expect(inventory).toContain(`aria-label="${panel}"`);
   });
 
-  test("a clean period leaves the Salud tab unmarked", async () => {
+  test("a clean period leaves the Health tab unmarked", async () => {
     const html = await render(report({ events: { ...report().events, hooks: [] } }));
-    expect(html).not.toMatch(/aria-label="\d+ fallos?"/);
+    expect(html).not.toMatch(/aria-label="\d+ failures?"/);
   });
 
   test("effort and advisor: the advisor's share, high effort's share, levels low to high", async () => {
     const html = await render(report());
-    const section = html.slice(html.indexOf('aria-label="Gasto en este periodo"'));
-    // The advisor is 0,40 of 1,25 in one of the period's sessions.
-    expect(section).toMatch(/32\s%\s*del periodo ·\s*1 llamada, [^<]*cada una/);
-    expect(section).toContain("en 1 de 2 sesiones de Claude");
+    const section = html.slice(html.indexOf('aria-label="Spend in this period"'));
+    // The advisor is 0,40 of 1.25 in one of the period's sessions.
+    expect(section).toMatch(/32\s?%\s*of the period ·\s*1 call, [^<]*each/);
+    expect(section).toContain("in 1 of 2 Claude sessions");
     // high is half of the calls with a level; the one without stays out and is named.
-    expect(section).toMatch(/50\s%/);
-    expect(section).toContain("1 llamada sin nivel");
+    expect(section).toMatch(/50\s?%/);
+    expect(section).toContain("1 call no level");
     // 32 % of the spend is past the advisor's alarm of 15 %.
-    expect(section).toMatch(/fuera<\/span><span[^>]*>· objetivo ≤ 10 %/);
+    expect(section).toMatch(/off goal<\/span><span[^>]*>· goal ≤ 10 %/);
     expect(
       effortsOf([line(""), line("xhigh"), line("new"), line("low")]).map((l) => l.key),
     ).toEqual(["low", "xhigh", "new", ""]);
@@ -202,10 +205,10 @@ describe("usage page", () => {
       [[["usage-jira", ["ABC-1033"]], BRIEFS]],
       failQuery(KEY, report(), "db locked"),
     );
-    expect(kept).toContain("lo que ves puede estar desfasado: db locked");
-    expect(kept).toContain("Login roto");
+    expect(kept).toContain("what you see may be out of date: db locked");
+    expect(kept).toContain("Broken login");
     const blank = await renderWith(<UsagePage search={WEEK} />, [], failQuery(KEY));
-    expect(blank).toContain("No se han podido cargar los datos");
+    expect(blank).toContain("Could not load the data");
   });
 
   test("skills and subagents join what was started with what was spent", () => {
@@ -215,14 +218,14 @@ describe("usage page", () => {
       ["drillme-clarify", 2, false],
     ]);
     expect(subagentRows(report())).toMatchObject([
-      { name: "Explore", count: 4, models: "haiku ×3, hereda ×1" },
+      { name: "Explore", count: 4, models: "haiku ×3, inherits ×1" },
     ]);
   });
 
   test("with every model priced, the note still says the cost is not a bill", async () => {
-    const html = await render(report({ unpriced: [] }), { tab: "salud" });
-    expect(html).toMatch(/role="note".*?Coste equivalente en la API.*?no se cobra por token/s);
-    expect(html).not.toContain("Sin precio, fuera del coste");
+    const html = await render(report({ unpriced: [] }), { tab: "health" });
+    expect(html).toMatch(/role="note".*?Equivalent API cost.*?not billed per token/s);
+    expect(html).not.toContain("No price, left out of the cost");
   });
 
   test("a ticket picked in the URL opens with its link, the work with no ticket as none", async () => {
@@ -230,29 +233,31 @@ describe("usage page", () => {
     expect(html).toContain('href="/tickets/ABC-1033"');
     expect(html).toContain('aria-label="ABC-1033"');
     const none = await render(report(), { ticket: "none" });
-    expect(none).toContain('aria-label="Sin ticket"');
-    expect(none).not.toContain("Abrir ticket");
+    expect(none).toContain('aria-label="No ticket"');
+    expect(none).not.toContain("Open ticket");
   });
 
   test("no prices counts in tokens, and a session shows its id's unique end", async () => {
     const html = await render(report({ total: line("total", { cost: null }) }));
-    const health = await render(report({ total: line("total", { cost: null }) }), { tab: "salud" });
-    expect(`${html}${health}`).toContain("Sin precios");
-    expect(html).not.toContain("equivalente API ·");
+    const health = await render(report({ total: line("total", { cost: null }) }), {
+      tab: "health",
+    });
+    expect(`${html}${health}`).toContain("No prices");
+    expect(html).not.toContain("API equivalent ·");
     // The full id stays in the title; the visible part is its end, where UUIDv7 ids differ.
     expect(html).toContain("Codex 00beef");
   });
 
   test("Jira not configured leaves the keys and says why", async () => {
     const html = await render(report(), WEEK, { disabled: true });
-    expect(html).toContain("Jira no está configurado");
-    expect(html).not.toContain("Login roto");
+    expect(html).toContain("Jira is not configured");
+    expect(html).not.toContain("Broken login");
   });
 
   test("a failed read of some transcripts is said, not hidden", async () => {
     const html = await render(
       report({ ingest: { lastRunAt: null, ms: 1, files: 1, errors: ["/x.jsonl: boom"] } }),
-      { tab: "salud" },
+      { tab: "health" },
     );
     expect(html).toContain('role="alert"');
     expect(html).toContain("/x.jsonl: boom");
@@ -262,14 +267,14 @@ describe("usage page", () => {
     const html = await render(
       report({ total: line("total", { calls: 0, cost: 0 }), byTicket: [], tickets: {} }),
     );
-    expect(html).toContain("Sin llamadas en este periodo.");
+    expect(html).toContain("No calls in this period.");
   });
 });
 
 test("token counts in k and M", () => {
   expect([tokenText(950), tokenText(12_345), tokenText(1_585_200_000)]).toEqual([
     "950",
-    "12,3 k",
-    "1585,2 M",
+    "12.3 k",
+    "1,585.2 M",
   ]);
 });

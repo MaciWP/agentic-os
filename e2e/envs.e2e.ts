@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { throwawayParent } from "./fixture.ts";
 import {
-  currentMesa,
+  currentDeck,
   noClippedControls,
   openTree,
   origin,
@@ -82,47 +82,47 @@ test.describe("env commands", () => {
 
   test("an env's command runs without a terminal; its output opens as a tile", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/terminales?node=env:fake-a");
+    await page.goto("/terminals?node=env:fake-a");
     await (await rowActions(page, "env:fake-a", "fake-a"))
-      .getByRole("button", { name: "Levantar fake-a" })
+      .getByRole("button", { name: "Start fake-a" })
       .click();
 
     // No terminal: the env's output tile.
-    await expect.poll(async () => (await currentMesa(page))?.ids).toContain("job:fake-a");
-    const tile = page.getByRole("region", { name: "Salida de fake-a" });
-    const result = tile.getByLabel("Resultado: Arrancar fake-a");
+    await expect.poll(async () => (await currentDeck(page))?.ids).toContain("job:fake-a");
+    const tile = page.getByRole("region", { name: "Output of fake-a" });
+    const result = tile.getByLabel("Result: Start fake-a");
     await expect(result).toContainText("FAKE-ENV start fake-a");
-    await expect(result).toContainText("terminado");
+    await expect(result).toContainText("finished");
     await shoot(page, "env");
     await expect(page.locator(".xterm-rows")).toHaveCount(0);
     expect(called()).toContain("start fake-a\n");
   });
 
   test("the logs, which never end, open a terminal", async ({ page }) => {
-    await page.goto("/terminales?node=env:fake-a");
+    await page.goto("/terminals?node=env:fake-a");
     await (await rowActions(page, "env:fake-a", "fake-a"))
       .getByRole("button", { name: "Logs fake-a" })
       .click();
-    await expect.poll(async () => (await currentMesa(page))?.ids.length ?? 0).toBeGreaterThan(0);
+    await expect.poll(async () => (await currentDeck(page))?.ids.length ?? 0).toBeGreaterThan(0);
     await expect(page.locator(".xterm-rows")).toContainText("FAKE-ENV logs fake-a --follow");
   });
 
-  test("removing a clean env takes two steps: ¿Borrar? then a ticked last call", async ({
+  test("removing a clean env takes two steps: Delete? then a ticked last call", async ({
     page,
   }) => {
-    await page.goto("/terminales?node=env:fake-b");
+    await page.goto("/terminals?node=env:fake-b");
     await (await rowActions(page, "env:fake-b", "fake-b"))
-      .getByRole("button", { name: "Borrar entorno…" })
+      .getByRole("button", { name: "Delete environment…" })
       .click();
-    const dialog = page.getByRole("dialog", { name: "Borrar fake-b" });
-    await expect(dialog).toContainText("Paso 1 de 2");
-    await dialog.getByRole("button", { name: "Sí, continuar" }).click();
-    const form = dialog.getByRole("form", { name: "Borrar entorno" });
-    await expect(dialog).toContainText("Paso 2 de 2 · Último aviso");
-    await expect(form).toContainText("No se pierde trabajo");
-    const submit = form.getByRole("button", { name: "Borrar fake-b" });
+    const dialog = page.getByRole("dialog", { name: "Delete fake-b" });
+    await expect(dialog).toContainText("Step 1 of 2");
+    await dialog.getByRole("button", { name: "Yes, continue" }).click();
+    const form = dialog.getByRole("form", { name: "Delete environment" });
+    await expect(dialog).toContainText("Step 2 of 2 · Last warning");
+    await expect(form).toContainText("No work is lost");
+    const submit = form.getByRole("button", { name: "Delete fake-b" });
     await expect(submit).toBeDisabled();
-    await form.getByRole("checkbox", { name: "Sí, borrar fake-b" }).check();
+    await form.getByRole("checkbox", { name: "Yes, delete fake-b" }).check();
     await expect(submit).toBeEnabled();
     await shoot(page, "remove");
     await submit.click();
@@ -131,26 +131,26 @@ test.describe("env commands", () => {
     await expect(dialog).toBeHidden();
     await expect(
       page
-        .getByRole("region", { name: "Salida de fake-b" })
-        .getByLabel("Resultado: Borrar entorno fake-b"),
+        .getByRole("region", { name: "Output of fake-b" })
+        .getByLabel("Result: Delete environment fake-b"),
     ).toContainText("FAKE-ENV remove fake-b --yes");
     expect(called()).toContain("remove fake-b --yes\n");
   });
 
   test("a new env from a ticket key shows the create's progress", async ({ page }) => {
-    await page.goto("/terminales");
+    await page.goto("/terminals");
     const rail = await openTree(page);
-    await rail.getByRole("button", { name: "Nuevo entorno", exact: true }).click();
-    const pane = page.getByRole("dialog", { name: "Nuevo entorno" });
-    const form = pane.getByRole("form", { name: "Nuevo entorno" });
-    const create = form.getByRole("button", { name: "Crear entorno" });
+    await rail.getByRole("button", { name: "New environment", exact: true }).click();
+    const pane = page.getByRole("dialog", { name: "New environment" });
+    const form = pane.getByRole("form", { name: "New environment" });
+    const create = form.getByRole("button", { name: "Create environment" });
     await expect(create).toBeDisabled();
-    await form.getByRole("textbox", { name: "Ticket (rama feature/<clave>)" }).fill("abc-123");
-    await expect(form.getByRole("textbox", { name: "Nombre" })).toHaveValue("abc-123");
+    await form.getByRole("textbox", { name: "Ticket (branch feature/<key>)" }).fill("abc-123");
+    await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("abc-123");
     await form.getByRole("checkbox", { name: "frontend" }).uncheck();
     await create.click();
 
-    await expect(pane.getByLabel("Resultado: Crear entorno abc-123")).toContainText(
+    await expect(pane.getByLabel("Result: Create environment abc-123")).toContainText(
       "FAKE-ENV create abc-123",
     );
     await shoot(page, "envs");
@@ -159,18 +159,18 @@ test.describe("env commands", () => {
     );
   });
 
-  test("the general status and the check-up show in the Diagnóstico modal", async ({ page }) => {
-    await page.goto("/terminales");
+  test("the general status and the check-up show in the Diagnostics modal", async ({ page }) => {
+    await page.goto("/terminals");
     const rail = await openTree(page);
-    await rail.getByRole("button", { name: "Diagnóstico", exact: true }).click();
-    const pane = page.getByRole("dialog", { name: "Diagnóstico" });
-    const status = pane.getByRole("region", { name: "Estado general" });
-    await expect(status).toContainText("Servicios compartidos");
+    await rail.getByRole("button", { name: "Diagnostics", exact: true }).click();
+    const pane = page.getByRole("dialog", { name: "Diagnostics" });
+    const status = pane.getByRole("region", { name: "Overall status" });
+    await expect(status).toContainText("Shared services");
     await expect(status).toContainText("Proxy HTTPS");
     await expect(status).toContainText("fake-a");
-    const check = pane.getByRole("region", { name: "Revisión" });
-    await check.getByRole("button", { name: "Revisar" }).click();
-    await expect(check.getByLabel("Resultado: Diagnóstico")).toContainText("FAKE-ENV doctor");
+    const check = pane.getByRole("region", { name: "Check-up" });
+    await check.getByRole("button", { name: "Check" }).click();
+    await expect(check.getByLabel("Result: Diagnosis")).toContainText("FAKE-ENV doctor");
   });
 
   test("a second command on a busy env is refused, from the panel or a terminal", async ({
@@ -178,14 +178,14 @@ test.describe("env commands", () => {
     request,
   }) => {
     writeFileSync(hold, "");
-    await page.goto("/terminales?node=env:fake-a");
+    await page.goto("/terminals?node=env:fake-a");
     const more = await rowActions(page, "env:fake-a", "fake-a");
-    await more.getByRole("button", { name: "Actualizar fake-a" }).click();
-    const pane = page.getByRole("region", { name: "Salida de fake-a" });
-    await expect(pane.getByLabel("Resultado: Actualizar fake-a")).toContainText("en curso");
+    await more.getByRole("button", { name: "Update fake-a" }).click();
+    const pane = page.getByRole("region", { name: "Output of fake-a" });
+    await expect(pane.getByLabel("Result: Update fake-a")).toContainText("running");
     // Busy: the row's command and the menu's wait.
-    await expect(more.getByRole("button", { name: /^(Levantar|Parar) fake-a$/ })).toBeDisabled();
-    await expect(more.getByRole("button", { name: "Borrar entorno…" })).toBeDisabled();
+    await expect(more.getByRole("button", { name: /^(Start|Stop) fake-a$/ })).toBeDisabled();
+    await expect(more.getByRole("button", { name: "Delete environment…" })).toBeDisabled();
 
     const job = await request.post("/api/envs/jobs", {
       headers,
@@ -203,6 +203,6 @@ test.describe("env commands", () => {
     expect(run.status()).toBe(400);
     expect(called()).not.toContain("stop fake-a\n");
     rmSync(hold, { force: true });
-    await expect(pane.getByLabel("Resultado: Actualizar fake-a")).toContainText("terminado");
+    await expect(pane.getByLabel("Result: Update fake-a")).toContainText("finished");
   });
 });

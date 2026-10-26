@@ -35,17 +35,17 @@ export function Row({ label, value }: { label: ReactNode; value: ReactNode }) {
 }
 
 export const usageOr = (u: Usage | null | { cpu: number | null; rssKb: number | null }) =>
-  (u && usageText(u.cpu, u.rssKb)) ?? "no encontrado";
+  (u && usageText(u.cpu, u.rssKb)) ?? "not found";
 
 const NO_SOURCE: Record<Agent, string> = {
-  claude: "Sin dato: abre una sesión de Claude",
-  codex: "Sin dato: abre una sesión de Codex",
-  grok: "Sin dato: Grok no guarda sus límites en local",
+  claude: "No data: open a Claude session",
+  codex: "No data: open a Codex session",
+  grok: "No data: Grok does not store its limits locally",
 };
 const BAD_DATA: Record<Agent, string> = {
-  claude: "Sin dato: no se puede leer el uso guardado de Claude",
-  codex: "Sin dato: Codex guarda sus límites en otro formato",
-  grok: "Sin dato: Grok no guarda sus límites en local",
+  claude: "No data: Claude's saved usage cannot be read",
+  codex: "No data: Codex stores its limits in another format",
+  grok: "No data: Grok does not store its limits locally",
 };
 
 export function PlanRows({ agent, plan, now }: { agent: Agent; plan: PlanUsage; now: number }) {
@@ -56,13 +56,13 @@ export function PlanRows({ agent, plan, now }: { agent: Agent; plan: PlanUsage; 
       </p>
     );
   const row = (w: LimitWindow) => {
-    if (renewed(w.resetAt, now)) return "renovada · aún sin dato nuevo";
+    if (renewed(w.resetAt, now)) return "renewed · no new data yet";
     const at = resetAt(
       w.resetAt,
       w.minutes <= 1440 ? clockTime : (iso) => dayTime.format(new Date(iso)),
     );
-    const when = at && (w.minutes <= 1440 ? `a las ${at}` : `el ${at}`);
-    return `${pct(w.percent)}${when ? ` · se renueva ${when}` : ""}`;
+    const when = at && (w.minutes <= 1440 ? `at ${at}` : `on ${at}`);
+    return `${pct(w.percent)}${when ? ` · renews ${when}` : ""}`;
   };
   return (
     <>
@@ -70,7 +70,7 @@ export function PlanRows({ agent, plan, now }: { agent: Agent; plan: PlanUsage; 
         <Row key={w.minutes} label={windowName(w.minutes)} value={row(w)} />
       ))}
       <p className={`text-[11px] ${planStale(plan, now) ? "text-warn" : "text-ink-2"}`}>
-        Actualizado {relativeTime(plan.updatedAt, now)}
+        Updated {relativeTime(plan.updatedAt, now)}
       </p>
     </>
   );
@@ -81,7 +81,7 @@ const SCREEN_CHOICES: { choice: ScreenChoice; label: string }[] = [
   { choice: 60, label: "1 h" },
   { choice: 120, label: "2 h" },
   { choice: 240, label: "4 h" },
-  { choice: null, label: "Sin límite" },
+  { choice: null, label: "No limit" },
 ];
 
 // The screen lock a managed Mac puts after some idle minutes: held off for a time, or while
@@ -98,17 +98,17 @@ export function ScreenRow({
   onScreen: (choice: ScreenChoice) => void;
 }) {
   const state = !screen
-    ? "La pantalla se bloquea sola tras unos minutos sin usar el Mac."
+    ? "The screen locks by itself after a few idle minutes on the Mac."
     : screen.auto
-      ? "Activo mientras trabaja algún agente."
+      ? "Active while an agent is working."
       : screen.until
-        ? `Activo hasta las ${clockTime(screen.until)}.`
-        : "Activo hasta que lo quites.";
+        ? `Active until ${clockTime(screen.until)}.`
+        : "Active until you remove it.";
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex items-center gap-1.5 font-medium text-[12px] text-ink">
         <Icon name="screen" size={14} />
-        No bloquear la pantalla
+        Do not lock the screen
       </p>
       <p className={`text-[12px] ${screen ? "text-ok" : "text-ink-2"}`}>{state}</p>
       <div className="flex flex-wrap gap-1.5">
@@ -125,21 +125,21 @@ export function ScreenRow({
         ))}
         {screen && !screen.auto && (
           <button type="button" className="btn" disabled={pending} onClick={() => onScreen(false)}>
-            Quitar
+            Remove
           </button>
         )}
       </div>
-      {error && <p className="text-[12px] text-bad">No se ha cambiado: {error}.</p>}
+      {error && <p className="text-[12px] text-bad">Not changed: {error}.</p>}
       <p className="text-[11px] text-ink-2">
-        Deja la pantalla encendida. Bloquéala a mano con ⌃⌘Q cuando te vayas.
+        Keeps the screen on. Lock it by hand with ⌃⌘Q when you leave.
       </p>
     </div>
   );
 }
 
 const RENDERER_CHOICES: { choice: RendererChoice; label: string }[] = [
-  { choice: "auto", label: "Automático" },
-  { choice: "gpu", label: "GPU forzada" },
+  { choice: "auto", label: "Automatic" },
+  { choice: "gpu", label: "Forced GPU" },
   { choice: "dom", label: "CPU" },
 ];
 
@@ -155,10 +155,10 @@ export function RendererRow({
   const emulated = gpuName !== null && softwareGl(gpuName);
   const now =
     total === 0
-      ? "Ningún terminal abierto en esta pestaña."
+      ? "No terminal open in this tab."
       : onGpu === 0
-        ? `Ahora: CPU en ${plural(total, "terminal", "terminales")}.`
-        : `Ahora: GPU en ${onGpu} de ${plural(total, "terminal", "terminales")}.`;
+        ? `Now: CPU on ${plural(total, "terminal", "terminals")}.`
+        : `Now: GPU on ${onGpu} of ${plural(total, "terminal", "terminals")}.`;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap gap-1.5">
@@ -177,32 +177,31 @@ export function RendererRow({
       <p className="text-[12px] text-ink">{now}</p>
       <p className="truncate text-[11px] text-ink-2" title={gpuName ?? undefined}>
         {gpuName === null
-          ? "Este navegador no tiene WebGL2: dibuja siempre la CPU."
+          ? "This browser has no WebGL2: it always draws on the CPU."
           : `GPU: ${gpuName}`}
       </p>
       {emulated && choice === "auto" && (
         <p className="text-[12px] text-ink-2">
-          La GPU de este navegador la emula la CPU: Automático dibuja con la CPU.
+          This browser's GPU is emulated by the CPU: Automatic draws on the CPU.
         </p>
       )}
       {emulated && choice === "gpu" && (
         <p className="text-[12px] text-warn">
-          Con la GPU emulada, «GPU forzada» puede gastar varios núcleos.
+          With an emulated GPU, “Forced GPU” can use several cores.
         </p>
       )}
       <p className="text-[11px] text-ink-2">
-        Se guarda en este navegador. Para comparar, mira la CPU de la pestaña en el administrador de
-        tareas del navegador (⇧Esc).
+        Saved in this browser. To compare, check the tab's CPU in the browser's task manager (⇧Esc).
       </p>
     </div>
   );
 }
 
 const DESKTOP_STATE: Record<Exclude<DesktopPermission, "default">, string> = {
-  granted: "Activos: macOS te avisa cuando la app no está delante.",
+  granted: "On: macOS notifies you when the app is not in front.",
   denied:
-    "Chrome los tiene bloqueados. Actívalos en el icono a la izquierda de la dirección (Notificaciones) y en Ajustes del Sistema → Notificaciones → Google Chrome.",
-  unsupported: "Este navegador no permite avisos del sistema.",
+    "Chrome has them blocked. Turn them on in the icon left of the address bar (Notifications) and in System Settings → Notifications → Google Chrome.",
+  unsupported: "This browser does not allow system notifications.",
 };
 
 export function DesktopRow({
@@ -215,11 +214,11 @@ export function DesktopRow({
   return permission === "default" ? (
     <div className="flex flex-col items-start gap-1.5">
       <p className="text-[12px] text-ink-2">
-        Para enterarte con otra app delante: macOS avisa cuando un agente te necesita o algo
-        termina.
+        To find out while another app is in front: macOS notifies you when an agent needs you or
+        something finishes.
       </p>
       <button type="button" className="btn" onClick={onAsk}>
-        Activar avisos del sistema
+        Turn on system notifications
       </button>
     </div>
   ) : (

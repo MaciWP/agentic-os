@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { terminalMenu } from "./phone-chrome.tsx";
 
-describe("«Reiniciar»", () => {
+describe("Restart", () => {
   test("the phone menu offers it only while it can restart", () => {
     const menu = (onRestart: false | (() => void)) =>
       terminalMenu({
@@ -14,7 +14,7 @@ describe("«Reiniciar»", () => {
         onRestart,
         onStop: false,
       });
-    expect(menu(() => {})).toContainEqual(expect.objectContaining({ label: "Reiniciar" }));
-    expect(menu(false)).not.toContainEqual(expect.objectContaining({ label: "Reiniciar" }));
+    expect(menu(() => {})).toContainEqual(expect.objectContaining({ label: "Restart" }));
+    expect(menu(false)).not.toContainEqual(expect.objectContaining({ label: "Restart" }));
   });
 });

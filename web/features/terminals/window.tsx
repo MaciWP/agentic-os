@@ -57,7 +57,7 @@ import { ConversationReader, canRead } from "./reader.tsx";
 import { useTerminal } from "./terminal-socket.ts";
 import { actionError, bannerFor, EnvNext, exitText, MoreMenu, NameField } from "./window-parts.tsx";
 
-// The header's fill: its harness's colour (`--h`, from the Mesa tile's `data-harness`), and the
+// The header's fill: its harness's colour (`--h`, from the Deck tile's `data-harness`), and the
 // phase's while it waits for the user, which wins. Both static, so a waiting tile costs no frame
 // after it is painted. oklab, not oklch: a hue mixed toward the near-grey header stays itself.
 const headerFill = (phase: string, needsYou: boolean) =>
@@ -68,14 +68,14 @@ const headerFill = (phase: string, needsYou: boolean) =>
 // One terminal, live: the popped-out window and the embedded views use it. Only one view
 // holds a terminal at a time. `take` lets the first attach displace the view holding it (an
 // explicit open); otherwise, and on every automatic retry, the host keeps that view and this
-// one offers "Traer aquí". A view never takes a terminal back on its own.
+// one offers "Bring here". A view never takes a terminal back on its own.
 // `onOpen` shows a terminal this view started (the next step after an env create) in its place.
-// `lead` goes before the name (the Mesa's tile number), `actions` after the header's own icons
-// (the Mesa tile's objective, Mover and Ventana aparte) and `pinned` last, never folded into
-// «⋯» (the tile's Ampliar and Quitar); `overlay` sits
+// `lead` goes before the name (the Deck's tile number), `actions` after the header's own icons
+// (the Deck tile's goal, Move and Separate window) and `pinned` last, never folded into
+// "⋯" (the tile's Maximize and Remove); `overlay` sits
 // over the screen without resizing it (the tile's replies to a finished turn). A new
 // `focusSeq` puts the keys here.
-// `drag` makes the header the handle that moves the view (the Mesa's tiles), except while
+// `drag` makes the header the handle that moves the view (the Deck's tiles), except while
 // renaming, so the name field keeps its text selection.
 type HeaderDrag = { onDragStart: (e: DragEvent<HTMLElement>) => void; onDragEnd: () => void };
 type ViewProps = {
@@ -88,12 +88,12 @@ type ViewProps = {
   overlay?: ReactNode;
   focusSeq?: number;
   drag?: HeaderDrag;
-  // Whether the phone's dock offers this terminal on a page of its own («Pantalla completa»).
+  // Whether the phone's dock offers this terminal on a page of its own ("Full screen").
   expand?: boolean;
   onOpen: (terminal: TerminalInfo) => void;
 };
 
-// Keyed by id: a view switched to another terminal starts over, so a "Traer aquí" given to
+// Keyed by id: a view switched to another terminal starts over, so a "Bring here" given to
 // the previous one never carries to the next.
 export const TerminalView = (props: ViewProps) => <View key={props.id} {...props} />;
 
@@ -144,7 +144,7 @@ function View({
   const dictation = useDictation(
     id,
     () => !phone && termRef.current?.focus(),
-    (message) => setNotice(`No se ha transcrito: ${message}.`),
+    (message) => setNotice(`Could not transcribe: ${message}.`),
     phone ? draftTranscriptions : undefined,
   );
   // Read by the terminal's key handler, which is set up once per connection.
@@ -209,7 +209,7 @@ function View({
   const reading = readable && touchView === "read";
   const needsYou = useNeedsYou(id);
   const state = info ? terminalState(info, needsYou) : "";
-  // «Reiniciar» cuts a turn in progress: the same signal as the header's «trabajando».
+  // "Restart" cuts a turn in progress: the same signal as the header's "working".
   const working = info ? phaseOf(info).key === "working" : false;
   const restarting = action.isPending && action.variables?.action === "restart";
   // Same terminal, same id: the window attaches to the new process once the host answers.
@@ -219,7 +219,7 @@ function View({
       { id, action: "restart" },
       {
         onSuccess: () => reattach(false),
-        onError: (err) => setNotice(`No se ha reiniciado: ${actionError(err)}`),
+        onError: (err) => setNotice(`Could not restart: ${actionError(err)}`),
       },
     );
   };
@@ -238,7 +238,7 @@ function View({
   const banner = bannerFor(status, phone && reading);
 
   // A ticket, a PR or images of the history dropped here, or image files from the system (they
-  // are pasted as Cmd+V pastes them); in the Mesa the tile takes the app's own drops first.
+  // are pasted as Cmd+V pastes them); in the Deck the tile takes the app's own drops first.
   // Drops on the image picker are not drops on this terminal, though React bubbles them out of
   // its portal.
   const ownDrop = (e: DragEvent<HTMLElement>) =>
@@ -246,7 +246,7 @@ function View({
     e.currentTarget.contains(e.target as Node) &&
     !bringBlocked(info);
   // Every action in sight, as an icon. On a touch screen that is not a phone, or in a header
-  // under 26rem, the secondary ones go into «⋯» (at a size a finger can hit); a phone's has its
+  // under 26rem, the secondary ones go into "⋯" (at a size a finger can hit); a phone's has its
   // own menu, in words (PhoneMenu).
   const secondary = (
     <>
@@ -254,8 +254,8 @@ function View({
         <button
           type="button"
           className={TERM_ICON}
-          aria-label="Renombrar"
-          title="Renombrar"
+          aria-label="Rename"
+          title="Rename"
           onClick={() => setEditing(true)}
         >
           <Icon name="pencil" size={14} />
@@ -264,11 +264,11 @@ function View({
       {agent && info && (
         <a
           className={TERM_ICON}
-          href={`/agentes?s=mensajes&a=${encodeURIComponent(info.id)}`}
+          href={`/agents?s=messages&a=${encodeURIComponent(info.id)}`}
           target="_blank"
           rel="noreferrer"
-          aria-label="Mensajes y reservas del arnés"
-          title="Mensajes y reservas del arnés"
+          aria-label="Harness messages and reservations"
+          title="Harness messages and reservations"
         >
           <Icon name="agents" size={14} />
         </a>
@@ -277,11 +277,11 @@ function View({
         <button
           type="button"
           className={`${TERM_ICON} disabled:opacity-40 disabled:hover:bg-transparent`}
-          aria-label="Abrir carpeta"
+          aria-label="Open folder"
           title={
             list?.openFolder
-              ? `Abrir ${info.cwd} en el editor`
-              : "Abrir carpeta: añade terminals.editor en config.json"
+              ? `Open ${info.cwd} in the editor`
+              : "Open folder: add terminals.editor to config.json"
           }
           disabled={!list?.openFolder || openFolder.isPending}
           onClick={() => {
@@ -295,11 +295,11 @@ function View({
       {actions}
     </>
   );
-  // «Reiniciar» asks first only when it would cut a turn in progress.
+  // "Restart" asks first only when it would cut a turn in progress.
   const confirmRestart = () =>
-    (!working || window.confirm("¿Cortar el turno y reiniciar?")) && restart();
+    (!working || window.confirm("Cut the turn and restart?")) && restart();
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; the picker's Pegar button does the same from the keyboard
+    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; the picker's Paste button does the same from the keyboard
     <div
       className="@container flex h-full min-h-0 flex-col bg-term-bg text-term-ink"
       onDragOver={(e) => {
@@ -321,7 +321,7 @@ function View({
         setNotice(null);
         bringTo(id, item)
           .then(() => termRef.current?.focus())
-          .catch((err) => setNotice(`No se ha llevado a la terminal: ${bringErrorText(err)}.`));
+          .catch((err) => setNotice(`Could not bring it to the terminal: ${bringErrorText(err)}.`));
       }}
     >
       {/* The state and the harness as two marks, then what the terminal is about (the rail's
@@ -367,7 +367,7 @@ function View({
         )}
         {info && needsYou && <WaitPill kind={waitKindOf(info)} />}
         {/* The state's words only once connected, as before: until then the header says
-            "conectando…", and tests wait on these words to know the terminal is live. */}
+            "connecting…", and tests wait on these words to know the terminal is live. */}
         {info && (
           <span className="sr-only">{live ? `${kindLabel(info)}, ${state}` : kindLabel(info)}</span>
         )}
@@ -386,11 +386,11 @@ function View({
             title={exit ? exitText(exit) : undefined}
           >
             {restarting
-              ? "reiniciando…"
+              ? "restarting…"
               : status.kind === "connecting"
-                ? "conectando…"
+                ? "connecting…"
                 : status.kind === "reconnecting"
-                  ? "reconectando…"
+                  ? "reconnecting…"
                   : exit && exitText(exit)}
           </span>
         )}
@@ -411,8 +411,8 @@ function View({
           <button
             type="button"
             className={TERM_ICON}
-            aria-label="Reiniciar"
-            title={working ? "Cortar el turno y reiniciar" : "Reiniciar"}
+            aria-label="Restart"
+            title={working ? "Cut the turn and restart" : "Restart"}
             disabled={restarting}
             onClick={confirmRestart}
           >
@@ -423,8 +423,8 @@ function View({
           <button
             type="button"
             className={`${TERM_ICON} hover:text-bad`}
-            aria-label="Parar"
-            title="Parar"
+            aria-label="Stop"
+            title="Stop"
             onClick={() => action.mutate({ id, action: "stop" })}
           >
             <Icon name="stop" size={14} />
@@ -471,7 +471,7 @@ function View({
           <button
             type="button"
             className={TERM_ICON}
-            aria-label="Cerrar aviso"
+            aria-label="Dismiss notice"
             onClick={() => setNotice(null)}
           >
             <Icon name="close" size={12} />
@@ -492,7 +492,7 @@ function View({
                 setNotice(null);
                 resume.mutate(id, {
                   onSuccess: reconnect,
-                  onError: (err) => setNotice(`No se ha reanudado: ${errorText(err)}.`),
+                  onError: (err) => setNotice(`Could not resume: ${errorText(err)}.`),
                 });
               }}
             >

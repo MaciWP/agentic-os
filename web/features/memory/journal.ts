@@ -1,20 +1,21 @@
 import { dayOf } from "../../../shared/days.ts";
 import { clockTime } from "../../format.ts";
+import { LANGUAGE, LOCALE } from "../../locale.ts";
 import { ticketsIn } from "./keys.ts";
 import type { DocSummary } from "./queries.ts";
 
 // The notes desk's plain logic: days, groups, and where a quick note is written.
 
-export const NONE = "Sin ticket";
+export const NONE = "No ticket";
 
 export const dayKey = (ms: number) => dayOf(new Date(ms));
 const dateOf = (day: string) => new Date(`${day}T12:00:00`);
 
-// "Hoy", "Ayer", the weekday within a week, else the full date (with the year past ~10 months).
+// "Today", "Yesterday", the weekday within a week, else the full date (with the year past ~10 months).
 export function dayLabel(day: string, now: number): string {
   const diff = Math.round((dateOf(dayKey(now)).getTime() - dateOf(day).getTime()) / 86_400_000);
-  if (diff === 0) return "Hoy";
-  if (diff === 1) return "Ayer";
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
   const opts: Intl.DateTimeFormatOptions =
     diff < 7
       ? { weekday: "long" }
@@ -24,16 +25,16 @@ export function dayLabel(day: string, now: number): string {
           month: "long",
           year: diff > 300 ? "numeric" : undefined,
         };
-  return dateOf(day).toLocaleDateString("es-ES", opts);
+  return dateOf(day).toLocaleDateString(LOCALE, opts);
 }
 
 export const shortDate = (day: string) =>
-  dateOf(day).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+  dateOf(day).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 
-// "hoy", "ayer" or the short date, for an entry listed outside its day.
+// "today", "yesterday" or the short date, for an entry listed outside its day.
 export function shortDay(ms: number, now: number): string {
   const label = dayLabel(dayKey(ms), now);
-  if (label === "Hoy" || label === "Ayer") return label.toLowerCase();
+  if (label === "Today" || label === "Yesterday") return label.toLowerCase();
   return shortDate(dayKey(ms));
 }
 
@@ -46,7 +47,7 @@ export function groupByDay(docs: DocSummary[]): Group[] {
   return [...out].map(([id, list]) => ({ id, docs: list }));
 }
 
-// A note under each ticket it names; the ticket touched last comes first, «Sin ticket» last.
+// A note under each ticket it names; the ticket touched last comes first, "No ticket" last.
 export function groupByTicket(docs: DocSummary[], keysOf: (d: DocSummary) => string[]): Group[] {
   const out = new Map<string, DocSummary[]>();
   for (const d of docs) {
@@ -75,7 +76,8 @@ export function captureTarget(
     const summary = summaryOf(key);
     return { name: key, title: summary ? `${key} · ${summary}` : key, key };
   }
-  const name = `Diario ${dayKey(now)}`;
+  // In the user's language, so a day's notes keep landing in the same file.
+  const name = `${LANGUAGE === "es" ? "Diario" : "Journal"} ${dayKey(now)}`;
   return { name, title: name, key: null };
 }
 

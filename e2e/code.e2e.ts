@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import {
   appNode,
-  currentMesa,
+  currentDeck,
   noClippedControls,
   projectsOf,
   resetWorkspace,
@@ -11,7 +11,7 @@ import {
 
 // The code tile on the app's own checkout. The tree against the disk, a file in VS Code's
 // editor and colours under the page's CSP, ⌘P, ⌘-click to a definition and back, the views
-// (Markdown, image, indented JSON), and the git diff's "Abrir en Código". Evidence holds
+// (Markdown, image, indented JSON), and the git diff's "Open in Code". Evidence holds
 // company data. Saves only touch files these tests write under data/e2e (ignored by git).
 const EVIDENCE = "data/evidence/code";
 
@@ -38,19 +38,19 @@ async function openTile(page: Page) {
     });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/terminales?node=app");
+  await page.goto("/terminals?node=app");
   const p = await projectsOf(page);
   const { name: appName, location } = await appNode(page);
-  const launch = await rowPlus(page, location, appName, "Código");
+  const launch = await rowPlus(page, location, appName, "Code");
   await expect(launch).toBeVisible();
   await noClippedControls(page);
   await launch.click();
   await expect
-    .poll(async () => (await currentMesa(page))?.ids)
+    .poll(async () => (await currentDeck(page))?.ids)
     .toContain(`code:${encodeURIComponent(p.app.location)}`);
-  const tile = page.getByRole("region", { name: `Código de ${appName}` });
+  const tile = page.getByRole("region", { name: `Code of ${appName}` });
   await expect(tile).toBeVisible();
-  const tree = tile.getByRole("tree", { name: "Ficheros" });
+  const tree = tile.getByRole("tree", { name: "Files" });
   const row = (path: string) => tree.locator(`[data-path="${path}"]`);
   // The read-only viewer (indented JSON, touch screens) and the editor's visible lines.
   const code = tile.locator("[data-code-text]");
@@ -60,7 +60,7 @@ async function openTile(page: Page) {
   const quickOpen = async (path: string) => {
     await tree.locator('[tabindex="0"]').focus();
     await page.keyboard.press("ControlOrMeta+p");
-    const search = tile.getByRole("combobox", { name: "Abrir fichero" });
+    const search = tile.getByRole("combobox", { name: "Open file" });
     await search.fill(path);
     await expect(tile.getByRole("option").first()).toContainText(path.split("/").pop() ?? "");
     await search.press("Enter");
@@ -69,13 +69,13 @@ async function openTile(page: Page) {
   return { tile, tree, row, code, editor, lines, quickOpen };
 }
 
-test("code opens as a Mesa tile: tree, colours, quick open, definition, back", async ({ page }) => {
+test("code opens as a Deck tile: tree, colours, quick open, definition, back", async ({ page }) => {
   const { tile, tree, row, editor, lines: code } = await openTile(page);
 
   // The tree: folders first, what git ignores greyed, never .git. One Tab stop for all of it.
   await expect(tree.locator('[role="treeitem"][tabindex="0"]')).toHaveCount(1);
   await expect(row("server")).toHaveAttribute("aria-expanded", "false");
-  await expect(row("node_modules")).toHaveAttribute("title", /ignorado por git/);
+  await expect(row("node_modules")).toHaveAttribute("title", /ignored by git/);
   await expect(row(".git")).toHaveCount(0);
   await row("server").click();
   await row("server/place.ts").click();
@@ -97,7 +97,7 @@ test("code opens as a Mesa tile: tree, colours, quick open, definition, back", a
   // ⌘P inside the tile finds a file by its path.
   await row("server/place.ts").focus();
   await page.keyboard.press("ControlOrMeta+p");
-  const search = tile.getByRole("combobox", { name: "Abrir fichero" });
+  const search = tile.getByRole("combobox", { name: "Open file" });
   await expect(search).toBeFocused();
   await search.fill("server/features/code/routes.ts");
   await expect(tile.getByRole("option").first()).toContainText("routes.ts");
@@ -135,7 +135,7 @@ test("a file shows as what it is: Markdown, image, indented JSON", async ({ page
   try {
     const { tile, row, lines, quickOpen } = await openTile(page);
 
-    // Markdown opens formatted; "Código" shows its source. Its poll asks with the ETag, so an
+    // Markdown opens formatted; "Code" shows its source. Its poll asks with the ETag, so an
     // unchanged file costs a 304.
     const revalidated = page.waitForRequest(
       async (r) =>
@@ -143,13 +143,13 @@ test("a file shows as what it is: Markdown, image, indented JSON", async ({ page
       { timeout: 15_000 },
     );
     await row("README.md").click();
-    const view = tile.getByRole("region", { name: "Vista de README.md" });
+    const view = tile.getByRole("region", { name: "View of README.md" });
     // Prose starts at h2: the page has its own h1.
     await expect(view.getByRole("heading", { name: "Agentic OS", level: 2 })).toBeVisible();
     await page.screenshot({ path: `${EVIDENCE}/code-markdown-1440-dark.png` });
     // The wire carries a 304 and no body; Playwright reports the 200 the cache makes of it.
     expect((await (await revalidated).sizes()).responseBodySize).toBe(0);
-    await tile.getByRole("button", { name: "Código", exact: true }).click();
+    await tile.getByRole("button", { name: "Code", exact: true }).click();
     await expect(lines).toContainText("# Agentic OS");
 
     // An image is itself, with its size in the header.
@@ -161,28 +161,28 @@ test("a file shows as what it is: Markdown, image, indented JSON", async ({ page
     await expect(tile.locator("main header")).toContainText(/\d+ × \d+ px/);
     await page.screenshot({ path: `${EVIDENCE}/code-image-1440-dark.png` });
 
-    // JSON on one line: "Formatear" indents it in the file, as an edit that saves.
+    // JSON on one line: "Format" indents it in the file, as an edit that saves.
     await row("data").click();
     await row("data/e2e").click();
     await row(minified).click();
     await expect(lines).toContainText('{"name":"agentic-os"');
-    await tile.getByRole("button", { name: "Formatear" }).click();
+    await tile.getByRole("button", { name: "Format" }).click();
     await expect(lines).toContainText('"name": "agentic-os"');
     await expect
       .poll(() => readFileSync(minified, "utf8"))
       .toBe(`${JSON.stringify(value, null, 2)}\n`);
-    await expect(tile.locator("main header").getByRole("status")).toHaveText("Guardado");
+    await expect(tile.locator("main header").getByRole("status")).toHaveText("Saved");
 
     // Deleted under the tile: it says so, and once its row leaves the tree another row takes
     // Tab.
     rmSync(minified);
-    await expect(tile.getByText("Este fichero ya no existe")).toBeVisible({ timeout: 30_000 });
+    await expect(tile.getByText("This file no longer exists")).toBeVisible({ timeout: 30_000 });
     await expect(row(minified)).toHaveCount(0, { timeout: 30_000 });
     await expect(tile.locator('[role="treeitem"][tabindex="0"]')).toHaveCount(1);
 
     // A table of contents scrolls to its heading inside the document, not to a new tab.
     await quickOpen("e2e/fixtures/code-toc.md");
-    const doc = tile.getByRole("region", { name: /^Vista de / });
+    const doc = tile.getByRole("region", { name: /^View of / });
     await doc.getByRole("link", { name: "Use Compound Components" }).click();
     await expect(
       doc.getByRole("heading", { name: "1.2 Use Compound Components" }),
@@ -205,23 +205,23 @@ test("the git diff opens its file in the code tile, at its first change", async 
   if (!file) return;
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/terminales?node=app");
+  await page.goto("/terminals?node=app");
   const { name: appName, location } = await appNode(page);
   await (await rowPlus(page, location, appName, "Git")).click();
-  const git = page.getByRole("region", { name: `Git de ${appName}` });
+  const git = page.getByRole("region", { name: `Git of ${appName}` });
   await git.locator(`[data-pick="${`w:${file.path}`}"]`).click();
-  const diff = git.getByRole("region", { name: `Diff de ${file.path}` });
-  await diff.getByRole("button", { name: "Abrir en Código" }).click();
+  const diff = git.getByRole("region", { name: `Diff of ${file.path}` });
+  await diff.getByRole("button", { name: "Open in Code" }).click();
 
-  const tile = page.getByRole("region", { name: `Código de ${appName}` });
+  const tile = page.getByRole("region", { name: `Code of ${appName}` });
   await expect(tile).toBeVisible();
   await expect(tile.locator("main header")).toContainText(file.path.split("/").pop() ?? "");
   await expect(tile.locator(".code-line-mark")).toBeVisible();
-  // Beside the git tile the code tile is narrow: one pane, the file; "Ficheros" turns to the
+  // Beside the git tile the code tile is narrow: one pane, the file; "Files" turns to the
   // tree, unfolded down to it.
-  const tree = tile.getByRole("tree", { name: "Ficheros" });
+  const tree = tile.getByRole("tree", { name: "Files" });
   await expect(tree).toBeHidden();
-  await tile.getByRole("button", { name: "Ficheros", exact: true }).click();
+  await tile.getByRole("button", { name: "Files", exact: true }).click();
   await expect(tree.locator(`[data-path="${file.path}"]`)).toHaveAttribute("aria-selected", "true");
   await page.screenshot({ path: `${EVIDENCE}/code-from-git-diff-1440-dark.png` });
 });
@@ -283,9 +283,9 @@ test("the editor: under the CSP, smooth on a big file, same colours, keys", asyn
   const dir = "data/e2e/code-colours";
   const samples = {
     "sample.py":
-      'import os\n\n\ndef greet(name: str) -> str:\n    """Say hi."""\n    return f"hola {name}"  # año\n\n\nclass Box:\n    size = 3\n',
+      'import os\n\n\ndef greet(name: str) -> str:\n    """Say hi."""\n    return f"hi {name}"  # year\n\n\nclass Box:\n    size = 3\n',
     "sample.yaml":
-      "# año y más\nname: agentic\nitems:\n  - one: 1\n    two: 'dos'\n  - three: true\n",
+      "# year and more\nname: agentic\nitems:\n  - one: 1\n    two: 'two'\n  - three: true\n",
     "template.html":
       '{% extends "base.html" %}\n{% block body %}\n<div class="x">{{ user.name|title }}</div>\n{% endblock %}\n',
   };
@@ -362,11 +362,11 @@ test("the editor: under the CSP, smooth on a big file, same colours, keys", asyn
     evidence.keys = { count: keys.length, max: Math.max(...keys), all: keys };
 
     // ⌘V pastes text into the editor; ⌘K is still the app's palette.
-    await page.evaluate(() => navigator.clipboard.writeText("pegado-desde-el-portapapeles"));
+    await page.evaluate(() => navigator.clipboard.writeText("pasted-from-the-clipboard"));
     await page.keyboard.press("ControlOrMeta+v");
-    await expect(lines).toContainText("pegado-desde-el-portapapeles");
+    await expect(lines).toContainText("pasted-from-the-clipboard");
     await page.keyboard.press("ControlOrMeta+k");
-    const palette = page.getByRole("dialog", { name: "Buscar", exact: true });
+    const palette = page.getByRole("dialog", { name: "Search", exact: true });
     await expect(palette).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(palette).toBeHidden();
@@ -444,41 +444,41 @@ test("edits save by themselves; an agent's edit comes in; a conflict asks", asyn
     await lines.click();
     await page.keyboard.press("ControlOrMeta+ArrowUp");
     await page.keyboard.press("End");
-    await page.keyboard.type(" // mío");
-    await expect(status).toHaveText(/Sin guardar|Guardando…|Guardado/);
-    await expect.poll(disk).toBe("export const a = 1; // mío\n");
-    await expect(status).toHaveText("Guardado");
+    await page.keyboard.type(" // mine");
+    await expect(status).toHaveText(/Unsaved|Saving…|Saved/);
+    await expect.poll(disk).toBe("export const a = 1; // mine\n");
+    await expect(status).toHaveText("Saved");
 
     // An agent writes the file while nothing is unsaved: its text comes in by itself.
-    writeFileSync(file, "export const a = 2; // agente\n");
-    await expect(lines).toContainText("// agente", { timeout: 15_000 });
+    writeFileSync(file, "export const a = 2; // agent\n");
+    await expect(lines).toContainText("// agent", { timeout: 15_000 });
     await expect(conflict).toHaveCount(0);
 
     // An agent writes it under unsaved keys: the editor stops saving and asks.
     await page.keyboard.press("ControlOrMeta+ArrowUp");
     await page.keyboard.press("End");
-    await page.keyboard.type(" sin guardar");
-    writeFileSync(file, "export const a = 3; // agente otra vez\n");
+    await page.keyboard.type(" unsaved");
+    writeFileSync(file, "export const a = 3; // agent again\n");
     await expect(conflict).toBeVisible({ timeout: 15_000 });
-    await expect(status).toHaveText("Cambiado en disco");
+    await expect(status).toHaveText("Changed on disk");
     await page.screenshot({ path: `${EVIDENCE}/code-conflict-1440-dark.png` });
-    expect(disk()).toBe("export const a = 3; // agente otra vez\n");
-    await conflict.getByRole("button", { name: "Usar la versión del disco" }).click();
+    expect(disk()).toBe("export const a = 3; // agent again\n");
+    await conflict.getByRole("button", { name: "Use the disk version" }).click();
     await expect(conflict).toHaveCount(0);
-    await expect(lines).toContainText("// agente otra vez");
-    await expect(lines).not.toContainText("sin guardar");
-    expect(disk()).toBe("export const a = 3; // agente otra vez\n");
+    await expect(lines).toContainText("// agent again");
+    await expect(lines).not.toContainText("unsaved");
+    expect(disk()).toBe("export const a = 3; // agent again\n");
 
     // Again, and this time mine wins.
     await lines.click();
     await page.keyboard.press("ControlOrMeta+ArrowUp");
     await page.keyboard.press("End");
-    await page.keyboard.type(" mía");
+    await page.keyboard.type(" mine");
     writeFileSync(file, "export const a = 4;\n");
     await expect(conflict).toBeVisible({ timeout: 15_000 });
-    await conflict.getByRole("button", { name: "Guardar la mía encima" }).click();
-    await expect.poll(disk).toBe("export const a = 3; // agente otra vez mía\n");
-    await expect(status).toHaveText("Guardado");
+    await conflict.getByRole("button", { name: "Save mine over it" }).click();
+    await expect.poll(disk).toBe("export const a = 3; // agent again mine\n");
+    await expect(status).toHaveText("Saved");
     await expect(conflict).toHaveCount(0);
 
     // Typed and straight to another file while the save is on its way (held a second here):
@@ -492,14 +492,14 @@ test("edits save by themselves; an agent's edit comes in; a conflict asks", asyn
     await lines.click();
     await page.keyboard.press("ControlOrMeta+ArrowUp");
     await page.keyboard.press("End");
-    await page.keyboard.type(" fuera");
+    await page.keyboard.type(" outside");
     await row(`${dir}/other.ts`).click();
     await expect(lines).toContainText("export const b = 1;");
-    await expect.poll(disk).toBe("export const a = 3; // agente otra vez mía fuera\n");
+    await expect.poll(disk).toBe("export const a = 3; // agent again mine outside\n");
     await page.unrouteAll();
     await row(file).click();
-    await expect(lines).toContainText("mía fuera");
-    await expect(status).toHaveText("Guardado");
+    await expect(lines).toContainText("mine outside");
+    await expect(status).toHaveText("Saved");
     await page.waitForTimeout(6_000); // past one poll
     await expect(conflict).toHaveCount(0);
     expect(errors).toEqual([]);

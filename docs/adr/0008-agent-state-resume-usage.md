@@ -56,7 +56,7 @@ tools, hooks) by session, ticket and env, to decide what to change in Poneglyph.
   `effort` and a `resumes` count (migration 004). A host that shuts down leaves
   the rows of what it killed `running`; the next host marks them `lost` and
   `markLost` returns them. Each lost agent row with a session id and
-  `resumes < 3` is relaunched with its own terminal id (Mesa tiles and windows
+  `resumes < 3` is relaunched with its own terminal id (Deck tiles and windows
   attach again), ticket, name, model and effort, with `--resume <id>` (Codex:
   `codex resume <id>`) and the same permission bypass flags as a new terminal.
   A lost Codex without an id comes back on `codex resume` without one: Codex's
@@ -67,8 +67,8 @@ tools, hooks) by session, ticket and env, to decide what to change in Poneglyph.
   that ran 10 min or more before it was lost. A row at the cap stays `lost`;
   one whose folder is gone, or that finds the running cap full, stays `lost`
   with the reason in `error`.
-- **«Reanudar» (2026-10-07).** The attach of a lost row that could come back
-  answers 404 `lost` instead of `not_found`, and the window offers «Reanudar».
+- **"Resume" (2026-10-07).** The attach of a lost row that could come back
+  answers 404 `lost` instead of `not_found`, and the window offers "Resume".
   `POST /api/terminals/:id/resume` asks the host (protocol 10) to relaunch that
   row the same way, past the cap, which starts counting again.
 - **Usage read from transcripts.** `server/features/usage/ingest.ts` reads, at
@@ -105,7 +105,7 @@ tools, hooks) by session, ticket and env, to decide what to change in Poneglyph.
   all history. A model without a price shows "—" and is listed apart, never
   as zero. The page says "equivalente API": a subscription is not billed per
   token.
-- **`/consumo`.** `GET /api/usage?from&to` (local days, both included, zod
+- **`/usage`.** `GET /api/usage?from&to` (local days, both included, zod
   checked) answers by ticket, location, session (the 100 that cost most), model,
   skill, subagent, command, tool, MCP server and hook. The page reads it every
   minute while visible (ADR 0007) and shows a failed transcript read as an
@@ -137,9 +137,9 @@ shutdown coming back once with the next host, a crash loop stopping at the cap,
 a long-lived session counting again, a Codex without id on its picker, and one
 whose folder is gone staying lost with the reason;
 `server/features/terminals/terminals.test.ts` the resume and picker argv with
-permission bypass and no prompt, the `lost` attach and «Reanudar». A spike on
+permission bypass and no prompt, the `lost` attach and "Resume". A spike on
 2026-10-07 confirmed that the Codex TUI (0.160.1) holds its rollout open from
-the first message. Historical live verification before the 2026-10-06 permission change: a Claude launched from the Mesa went working → needs you →
+the first message. Historical live verification before the 2026-10-06 permission change: a Claude launched from the Deck went working → needs you →
 working; after a real host restart it came back with the same terminal id and
 name, `resumes = 1`, in plan mode and in the same conversation.
 

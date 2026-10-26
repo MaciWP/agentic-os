@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LOCALE } from "../../locale.ts";
 import { PageBar } from "../../page-bar.tsx";
 import { ErrorState, SkeletonRows } from "../../ui.tsx";
 import { HARNESS_LABEL, useTerminals } from "../terminals/queries.ts";
@@ -12,7 +13,7 @@ import {
   useMessage,
 } from "./queries.ts";
 
-export type CoordinationSection = "consultas" | "mensajes" | "reservas";
+export type CoordinationSection = "consultations" | "messages" | "reservations";
 export function CoordinationPage({
   section,
   agent,
@@ -24,17 +25,17 @@ export function CoordinationPage({
   return (
     <>
       <PageBar>
-        <h1 className="font-semibold">Agentes</h1>
-        <span className="text-[12px] text-ink-2">Coordinación</span>
+        <h1 className="font-semibold">Agents</h1>
+        <span className="text-[12px] text-ink-2">Coordination</span>
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {query.isPending ? (
           <SkeletonRows />
         ) : query.isError ? (
           <ErrorState error={query.error} onRetry={() => query.refetch()} />
-        ) : section === "consultas" ? (
+        ) : section === "consultations" ? (
           <Consultations data={query.data} />
-        ) : section === "mensajes" ? (
+        ) : section === "messages" ? (
           <Messages data={query.data} agent={agent} />
         ) : (
           <Reservations data={query.data} agent={agent} />
@@ -50,16 +51,16 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
   const full = useMessage(selected);
   const list = data.messages.filter((m) => !agent || m.from === agent || m.to === agent);
   const name = (id: string) =>
-    id === "user" ? "Tú" : (data.agents.find((a) => a.id === id)?.name ?? id);
+    id === "user" ? "You" : (data.agents.find((a) => a.id === id)?.name ?? id);
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,1fr)]">
       <section className="min-w-0">
-        <h2 className="mb-2 font-semibold">Mensajes{agent ? ` · ${name(agent)}` : ""}</h2>
+        <h2 className="mb-2 font-semibold">Messages{agent ? ` · ${name(agent)}` : ""}</h2>
         <p className="mb-4 text-[12px] text-ink-2">
-          Entregado significa escrito en la terminal. Con respuesta indica que hay una respuesta
-          registrada. Una entrega incierta requiere revisión manual.
+          Delivered means written to the terminal. Answered means an answer is recorded. An
+          uncertain delivery needs a manual check.
         </p>
-        {list.length === 0 && <p className="text-ink-2">Todavía no hay mensajes.</p>}
+        {list.length === 0 && <p className="text-ink-2">No messages yet.</p>}
         <ul className="space-y-2">
           {list.map((m) => (
             <li key={m.id} className="rounded-md border border-line p-3">
@@ -74,8 +75,8 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
                 </span>
                 <span className="mt-1 block whitespace-pre-wrap break-words">{m.preview}</span>
                 <span className="mt-1 block text-[11px] text-ink-2">
-                  {new Date(m.createdAt).toLocaleString("es-ES")}
-                  {m.replyTo ? " · respuesta" : ""}
+                  {new Date(m.createdAt).toLocaleString(LOCALE)}
+                  {m.replyTo ? " · reply" : ""}
                 </span>
               </button>
               {m.error && <p className="mt-1 text-bad">{m.error}</p>}
@@ -83,7 +84,7 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
           ))}
         </ul>
       </section>
-      <section className="min-w-0 space-y-4" aria-label="Enviar mensaje">
+      <section className="min-w-0 space-y-4" aria-label="Send message">
         {selected && (
           <div className="rounded-md border border-line p-3">
             {full.isPending ? (
@@ -92,7 +93,7 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
               <ErrorState error={full.error} />
             ) : (
               <>
-                <h3 className="font-medium">Mensaje completo</h3>
+                <h3 className="font-medium">Full message</h3>
                 <pre className="mt-2 whitespace-pre-wrap break-words font-sans">
                   {full.data.text}
                 </pre>
@@ -103,7 +104,7 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
                     className="btn mt-2"
                     onClick={() => setRecipient(full.data.from)}
                   >
-                    Responder al remitente
+                    Reply to sender
                   </button>
                 )}
               </>
@@ -127,16 +128,16 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
             );
           }}
         >
-          <h3 className="font-semibold">Enviar mensaje</h3>
+          <h3 className="font-semibold">Send message</h3>
           <label className="block">
-            Destinatario
+            Recipient
             <select
               value={recipient}
               onChange={(e) => setRecipient(e.target.value)}
               required
               className={`${field} mt-1`}
             >
-              <option value="">Selecciona un arnés</option>
+              <option value="">Select a harness</option>
               {data.agents
                 .filter((a) => a.state === "running")
                 .map((a) => (
@@ -148,11 +149,11 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
             </select>
           </label>
           <label className="block">
-            Mensaje
+            Message
             <textarea name="text" required maxLength={12000} rows={5} className={`${field} mt-1`} />
           </label>
           <p className="text-[12px] text-ink-2">
-            Se pegará y enviará directamente al arnés. No interrumpe la sesión.
+            It is pasted and sent straight to the harness. It does not interrupt the session.
           </p>
           {action.isError && <ErrorState error={action.error} />}
           <button
@@ -160,7 +161,7 @@ function Messages({ data, agent }: { data: Summary; agent?: string }) {
             className="btn btn-primary"
             disabled={action.isPending || !recipient}
           >
-            Enviar
+            Send
           </button>
         </form>
       </section>
@@ -173,12 +174,13 @@ function Reservations({ data, agent }: { data: Summary; agent?: string }) {
   const list = data.reservations.filter((r) => !agent || r.owner === agent);
   return (
     <div className="max-w-5xl space-y-4">
-      <h2 className="font-semibold">Reservas de ficheros</h2>
+      <h2 className="font-semibold">File reservations</h2>
       <p className="text-[12px] text-ink-2">
-        Las reservas son cooperativas: avisan y evitan que otro arnés reserve el mismo fichero. No
-        impiden que un editor lo modifique. Una reserva huérfana se conserva hasta que la liberes.
+        Reservations are cooperative: they warn and stop another harness from reserving the same
+        file. They do not stop an editor from changing it. An orphaned reservation is kept until you
+        release it.
       </p>
-      {list.length === 0 && <p className="text-ink-2">No hay ficheros reservados.</p>}
+      {list.length === 0 && <p className="text-ink-2">No reserved files.</p>}
       <ul className="space-y-2">
         {list.map((r) => (
           <li
@@ -190,7 +192,7 @@ function Reservations({ data, agent }: { data: Summary; agent?: string }) {
               <p className="mt-1 break-words">{r.reason}</p>
               <p className="mt-1 break-all text-[12px] text-ink-2">
                 {r.owner === "user"
-                  ? "Tú"
+                  ? "You"
                   : (data.agents.find((a) => a.id === r.owner)?.name ?? r.owner)}{" "}
                 · {STATE[r.status]}
               </p>
@@ -200,17 +202,17 @@ function Reservations({ data, agent }: { data: Summary; agent?: string }) {
               className="btn"
               disabled={action.isPending}
               onClick={() => {
-                if (window.confirm(`¿Liberar la reserva de ${r.path}?`))
+                if (window.confirm(`Release the reservation on ${r.path}?`))
                   action.mutate({ path: `/reservations/${r.id}`, method: "DELETE" });
               }}
             >
-              Liberar
+              Release
             </button>
           </li>
         ))}
       </ul>
       <details className="rounded-md border border-line p-4">
-        <summary className="cursor-pointer font-medium">Reservar ficheros para mí</summary>
+        <summary className="cursor-pointer font-medium">Reserve files for myself</summary>
         <form
           className="mt-3 space-y-3"
           onSubmit={(e) => {
@@ -230,7 +232,7 @@ function Reservations({ data, agent }: { data: Summary; agent?: string }) {
           }}
         >
           <label className="block">
-            Proyecto
+            Project
             <select name="location" required className={`${field} mt-1`}>
               {terminals.data?.locations.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -240,7 +242,7 @@ function Reservations({ data, agent }: { data: Summary; agent?: string }) {
             </select>
           </label>
           <label className="block">
-            Rutas relativas · una por línea
+            Relative paths · one per line
             <textarea
               name="paths"
               required
@@ -250,11 +252,11 @@ function Reservations({ data, agent }: { data: Summary; agent?: string }) {
             />
           </label>
           <label className="block">
-            Motivo
+            Reason
             <input name="reason" required maxLength={500} className={`${field} mt-1`} />
           </label>
           <button type="submit" className="btn" disabled={action.isPending}>
-            Reservar ficheros
+            Reserve files
           </button>
         </form>
       </details>

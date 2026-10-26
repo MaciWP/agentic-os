@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, type Mock, spyOn, test } from "bun:test";
-import type { SharedMesa, WorkspaceCommand } from "../../../shared/workspace.ts";
+import type { SharedDeck, WorkspaceCommand } from "../../../shared/workspace.ts";
 import {
-  changeMesas,
+  changeDecks,
   moveTerminal,
-  openInMesa,
-  readMesas,
-  updateMesa,
+  openInDeck,
+  readDecks,
+  updateDeck,
   writeMembership,
-} from "./mesas.ts";
+} from "./decks.ts";
 import {
   discardWorkspace,
   receive,
@@ -16,11 +16,11 @@ import {
   workspaceSync,
 } from "./workspace-sync.tsx";
 
-const start: SharedMesa[] = [
+const start: SharedDeck[] = [
   { id: "a", name: "A", ids: ["t1"] },
   { id: "b", name: "B", ids: [] },
 ];
-const members = () => readMesas().mesas.map((m) => [m.id, m.ids]);
+const members = () => readDecks().decks.map((m) => [m.id, m.ids]);
 // The fetch mock answers each POST in turn with the next handler.
 let answers: ((command: WorkspaceCommand) => Response | Promise<Response>)[] = [];
 const posted: WorkspaceCommand[] = [];
@@ -47,25 +47,25 @@ beforeEach(async () => {
   writeMembership(() => ({
     version: 1,
     activeId: "a",
-    mesas: start.map((m) => ({ ...m, ids: [...m.ids], layout: null })),
+    decks: start.map((m) => ({ ...m, ids: [...m.ids], layout: null })),
   }));
-  await receive({ revision: 1, mesas: start, blocks: [] });
+  await receive({ revision: 1, decks: start, blocks: [] });
 });
-// Back to one empty «Mesa 1», as a fresh browser starts, for the files that run next.
+// Back to one empty "Deck 1", as a fresh browser starts, for the files that run next.
 afterEach(() => {
   fetchSpy.mockRestore();
   writeMembership(() => ({
     version: 1,
-    activeId: "mesa-1",
-    mesas: [{ id: "mesa-1", name: "Mesa 1", ids: [], layout: null }],
+    activeId: "deck-1",
+    decks: [{ id: "deck-1", name: "Deck 1", ids: [], layout: null }],
   }));
 });
 
 test("a request names one tile and one intent; the answer decides what shows", async () => {
   answers.push(() =>
-    json(200, { revision: 2, mesas: [{ ...start[0], ids: ["t1", "t2"] }, start[1]] }),
+    json(200, { revision: 2, decks: [{ ...start[0], ids: ["t1", "t2"] }, start[1]] }),
   );
-  sendIntent({ kind: "add", mesa: "a", tile: "t2" }, (s) => openInMesa(s, "t2", "a"));
+  sendIntent({ kind: "add", deck: "a", tile: "t2" }, (s) => openInDeck(s, "t2", "a"));
   // Shown at once, before the answer.
   expect(members()).toEqual([
     ["a", ["t1", "t2"]],
@@ -75,18 +75,18 @@ test("a request names one tile and one intent; the answer decides what shows", a
   expect(posted).toHaveLength(1);
   expect(posted[0]?.action).toEqual({
     kind: "intent",
-    intent: { kind: "add", mesa: "a", tile: "t2" },
+    intent: { kind: "add", deck: "a", tile: "t2" },
   });
   expect(JSON.stringify(posted[0])).not.toContain('"ids"');
   expect(workspaceSync.get()).toMatchObject({ error: null, remote: { revision: 2 } });
 });
 
-test("a refusal says where the terminal is and puts the server's Mesas back", async () => {
-  const current = { revision: 3, mesas: [start[0], { ...start[1], ids: ["t9"] }] };
+test("a refusal says where the terminal is and puts the server's Decks back", async () => {
+  const current = { revision: 3, decks: [start[0], { ...start[1], ids: ["t9"] }] };
   answers.push(() => json(409, { error: "terminal_elsewhere", detail: "x", current }));
-  sendIntent({ kind: "add", mesa: "a", tile: "t9" }, (s) => openInMesa(s, "t9", "a"));
+  sendIntent({ kind: "add", deck: "a", tile: "t9" }, (s) => openInDeck(s, "t9", "a"));
   await settled();
-  expect(workspaceSync.get().error).toBe("La terminal ya estaba en «B».");
+  expect(workspaceSync.get().error).toBe("The terminal was already in “B”.");
   expect(workspaceSync.get().unconfirmed).toEqual([]);
   expect(members()).toEqual([
     ["a", ["t1"]],
@@ -98,12 +98,10 @@ test("a lost answer stays shown as unconfirmed; the retry sends the same id", as
   answers.push(() => {
     throw new TypeError("network");
   });
-  sendIntent({ kind: "move", mesa: "b", tile: "t1" }, (s) => moveTerminal(s, "t1", "b"));
+  sendIntent({ kind: "move", deck: "b", tile: "t1" }, (s) => moveTerminal(s, "t1", "b"));
   await settled();
-  expect(workspaceSync.get().error).toContain("No se ha confirmado el cambio");
-  expect(workspaceSync.get().unconfirmed.map((u) => u.label)).toEqual([
-    "Llevar una terminal a «B»",
-  ]);
+  expect(workspaceSync.get().error).toContain("The change was not confirmed");
+  expect(workspaceSync.get().unconfirmed.map((u) => u.label)).toEqual(["Move a terminal to “B”"]);
   // Nothing goes to storage for a later replay; the change stays on screen meanwhile.
   expect(members()).toEqual([
     ["a", []],
@@ -112,7 +110,7 @@ test("a lost answer stays shown as unconfirmed; the retry sends the same id", as
   answers.push(() =>
     json(200, {
       revision: 2,
-      mesas: [
+      decks: [
         { ...start[0], ids: [] },
         { ...start[1], ids: ["t1"] },
       ],
@@ -127,9 +125,9 @@ test("a lost answer stays shown as unconfirmed; the retry sends the same id", as
   expect(workspaceSync.get()).toMatchObject({ error: null, unconfirmed: [] });
 });
 
-test("giving up an unconfirmed request shows the server's Mesas", async () => {
+test("giving up an unconfirmed request shows the server's Decks", async () => {
   answers.push(() => json(500, { error: "internal" }));
-  sendIntent({ kind: "remove", mesa: "a", tile: "t1" }, (s) => updateMesa(s, "a", { ids: [] }));
+  sendIntent({ kind: "remove", deck: "a", tile: "t1" }, (s) => updateDeck(s, "a", { ids: [] }));
   await settled();
   expect(members()).toEqual([
     ["a", []],
@@ -154,17 +152,17 @@ test("an answer waits for the requests still on their way, so it never undoes th
           resolve(
             json(200, {
               revision: 3,
-              mesas: [
+              decks: [
                 { ...start[0], ids: ["t1", "t2"] },
                 { ...start[1], ids: ["t3"] },
               ],
             }),
           );
       }),
-    () => json(200, { revision: 2, mesas: [start[0], { ...start[1], ids: ["t3"] }] }),
+    () => json(200, { revision: 2, decks: [start[0], { ...start[1], ids: ["t3"] }] }),
   );
-  sendIntent({ kind: "add", mesa: "a", tile: "t2" }, (s) => openInMesa(s, "t2", "a"));
-  sendIntent({ kind: "add", mesa: "b", tile: "t3" }, (s) => openInMesa(s, "t3", "b"));
+  sendIntent({ kind: "add", deck: "a", tile: "t2" }, (s) => openInDeck(s, "t2", "a"));
+  sendIntent({ kind: "add", deck: "b", tile: "t3" }, (s) => openInDeck(s, "t3", "b"));
   await settled();
   // The second answer came first; it does not undo the first change, still on its way.
   expect(members()).toEqual([
@@ -181,9 +179,9 @@ test("an answer waits for the requests still on their way, so it never undoes th
 });
 
 test("a view change never changes membership: layout, maximise, tab order", () => {
-  changeMesas((s) => updateMesa(s, "a", { ids: [], layout: null, max: "t1" }));
-  changeMesas((s) => ({ ...s, mesas: [...s.mesas].reverse().slice(0, 1) }));
-  expect(readMesas().mesas.map((m) => [m.id, m.ids, m.max])).toEqual([
+  changeDecks((s) => updateDeck(s, "a", { ids: [], layout: null, max: "t1" }));
+  changeDecks((s) => ({ ...s, decks: [...s.decks].reverse().slice(0, 1) }));
+  expect(readDecks().decks.map((m) => [m.id, m.ids, m.max])).toEqual([
     ["b", [], undefined],
     ["a", ["t1"], "t1"],
   ]);

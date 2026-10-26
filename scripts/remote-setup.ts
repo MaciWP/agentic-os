@@ -120,7 +120,7 @@ async function main() {
   });
   writeFileSync(
     join(out, "activation.txt"),
-    `Review config.proposed.json before installing it as ${join(DATA_DIR, "config.json")}.\nThen restart the server (system panel, Reiniciar el servidor): terminals keep running.\nServe command (private, NOT Funnel):\n${JSON.stringify(bin)} serve --bg --https=443 http://127.0.0.1:${remote.port}\nURL: ${remote.origin}\nVerify with docs/remote-workspace.md before using it unattended.\n`,
+    `Review config.proposed.json before installing it as ${join(DATA_DIR, "config.json")}.\nThen restart the server (system panel, Restart the server): terminals keep running.\nServe command (private, NOT Funnel):\n${JSON.stringify(bin)} serve --bg --https=443 http://127.0.0.1:${remote.port}\nURL: ${remote.origin}\nVerify with docs/remote-workspace.md before using it unattended.\n`,
     { flag: "wx", mode: 0o600 },
   );
   console.log(`Prepared ${out}. Nothing was activated.`);

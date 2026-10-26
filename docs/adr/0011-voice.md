@@ -27,13 +27,13 @@ as a paste and no harness is asked for anything.
   word said in that time was lost; half the dictations come within 30 s of the one before,
   18 % within 5 s. As in Handy, which also keeps its stream 30 s. The pill says "Abriendo el
   micro…" until the first sound arrives. No pre-roll is prepended: audio without speech before
-  a short phrase is what turned "sí, hazlo" English.
+  a short phrase is what turned "sí, hazlo" ("yes, do it") English.
 - **One pass:** the whole recording is transcribed at once when the keys are released, as
   push-to-talk dictation apps on the same model do (Handy). Decoding takes about 50 ms per
   second of speech on the M3, so 30 s wait about 1.5 s. The audio graph (context and
   worklet) is built when a terminal opens and kept suspended between dictations, and the
   microphone opens in parallel with it: rebuilt each time, the first sound came about
-  0.5 s after the keys, and a quick "sí, hazlo" lost its "sí" (a 150 ms cut turns it into
+  0.5 s after the keys, and a quick "sí, hazlo" ("yes, do it") lost its "sí" (a 150 ms cut turns it into
   "Hazlo" or "Had lo"). The browser reports that delay with each dictation.
 - **Delivery:** `term.paste(text + " ")` in the focused tile. Bracketed paste applies when
   the program asked for it. The server's terminal code is unchanged.
@@ -67,8 +67,8 @@ ring marks the tile; while it transcribes, the pill says so. Both appear after 1
 
 Once released, a dictation belongs to its terminal, not to the tile that recorded it. The wait
 lives in the page (`web/features/voice/pending.ts`) and the text is pasted through
-`POST /api/terminals/:id/send`, so it lands even if the user moved to another Mesa, Agentes or
-Consumo meanwhile; that terminal's tile, shown again, shows the wait and Esc still drops it. A
+`POST /api/terminals/:id/send`, so it lands even if the user moved to another Deck, Agents or
+Usage meanwhile; that terminal's tile, shown again, shows the wait and Esc still drops it. A
 failure shows in the next view of that terminal. Leaving a tile while it still records drops
 the recording and frees the microphone. A reload drops a wait, since the browser cancels the
 request.

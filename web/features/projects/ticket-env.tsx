@@ -4,7 +4,7 @@ import { createEnv, runEnv, useLaunch, useTerminals } from "../terminals/queries
 import { EnvBadge } from "./env-badge.tsx";
 import { envState, groupTerminals, ticketEnv, useProjects } from "./queries.ts";
 
-// A ticket's env in one click: its state and "Levantar" when it exists, "Crear entorno" with
+// A ticket's env in one click: its state and "Start" when it exists, "Create environment" with
 // every repo of the profile when it does not. Each runs in a visible tile, where the provider
 // asks what it needs.
 export function TicketEnv({ ticket }: { ticket: string }) {
@@ -17,7 +17,7 @@ export function TicketEnv({ ticket }: { ticket: string }) {
   if (found === "unknown")
     return (
       <InlineError className="pt-0.5 text-[11px]">
-        No se pudieron leer los entornos: {p.envs.error}
+        Could not read the environments: {p.envs.error}
       </InlineError>
     );
   const env = found;
@@ -37,10 +37,10 @@ export function TicketEnv({ ticket }: { ticket: string }) {
           type="button"
           className="btn-ghost"
           disabled={run.pending || Boolean(env.problem)}
-          aria-label={`Levantar el entorno de ${ticket}`}
+          aria-label={`Start the environment of ${ticket}`}
           onClick={() => run.launch(() => runEnv("start", env.name))}
         >
-          Levantar
+          Start
         </button>
       )}
       {!env && !creating && (
@@ -48,11 +48,11 @@ export function TicketEnv({ ticket }: { ticket: string }) {
           type="button"
           className="btn-ghost"
           disabled={run.pending || p.envs.repos.length === 0}
-          aria-label={`Crear el entorno de ${ticket}`}
-          title={`Crea ${name} con ${p.envs.repos.join(", ")} en la rama ${ticketBranch(ticket)}`}
+          aria-label={`Create the environment of ${ticket}`}
+          title={`Creates ${name} with ${p.envs.repos.join(", ")} on branch ${ticketBranch(ticket)}`}
           onClick={() => run.launch(() => createEnv(name, p.envs.repos, ticket))}
         >
-          Crear entorno
+          Create environment
         </button>
       )}
       {run.error && (

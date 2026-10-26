@@ -10,8 +10,8 @@ import { ApiError, api, mutate, unwrap } from "../../api.ts";
 import { storageFamily } from "../../storage.ts";
 import { createStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
-import { mesaSearch, readMesas } from "./mesas.ts";
-import { useMesa } from "./place.ts";
+import { deckSearch, readDecks } from "./decks.ts";
+import { useDeck } from "./place.ts";
 
 export type { EnvAction, Harness, TerminalInfo };
 
@@ -22,23 +22,23 @@ export const HARNESS_LABEL: Record<TerminalKind, string> = {
   claude: "Claude",
   codex: "Codex",
   grok: "Grok",
-  env: "Entorno",
+  env: "Environment",
 };
 
 // What an env command is called wherever it shows: its button on an env, and its terminal.
 export const ENV_ACTION_LABEL: Record<EnvAction | "create", string> = {
-  create: "Crear entorno",
-  start: "Arrancar",
-  stop: "Parar",
-  update: "Actualizar",
-  remove: "Borrar entorno",
+  create: "Create environment",
+  start: "Start",
+  stop: "Stop",
+  update: "Update",
+  remove: "Delete environment",
   logs: "Logs",
-  doctor: "Diagnóstico",
+  doctor: "Diagnosis",
 };
 
 // What runs in it: an env command's terminal goes by its command; the others by their harness.
 // A Claude terminal whose model runs on the PC's engine (server/features/ai).
-export const LOCAL_LABEL = "Claude local";
+export const LOCAL_LABEL = "Local Claude";
 
 export const kindLabel = (t: TerminalInfo) =>
   t.harness === "env" && t.action
@@ -191,25 +191,25 @@ export const openTerminalWindow = (id: string) =>
 export const nodeKey = (t: TerminalInfo) =>
   t.harness === "env" && t.env ? `env:${t.env}` : t.location;
 
-// Starts a terminal and shows it as a tile in the Mesa, from any page, or hands it to
+// Starts a terminal and shows it as a tile in the Deck, from any page, or hands it to
 // `onStarted` instead. One launch at a time per form.
 export function useLaunch(onStarted?: (terminal: TerminalInfo) => void) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const mesa = useMesa();
+  const deck = useDeck();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function launch(start: () => Promise<{ terminal: TerminalInfo }>) {
     if (pending) return;
     setPending(true);
     setError(null);
-    const origin = mesa?.id ?? readMesas().activeId;
+    const origin = deck?.id ?? readDecks().activeId;
     try {
       const { terminal } = await start();
       if (onStarted) onStarted(terminal);
-      else if (mesa) mesa.open(terminal);
+      else if (deck) deck.open(terminal);
       else
-        void navigate({ to: "/terminales", search: mesaSearch({ mesa: origin, t: terminal.id }) });
+        void navigate({ to: "/terminals", search: deckSearch({ deck: origin, t: terminal.id }) });
     } catch (err) {
       setError(errorText(err));
     } finally {

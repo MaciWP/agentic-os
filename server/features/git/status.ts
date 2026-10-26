@@ -156,7 +156,7 @@ export async function readDiff(where: Where, file: GitFile, staged: boolean): Pr
   ];
   if (file.kind === "untracked") {
     // A nested repo or an empty dir is listed with a trailing slash; it has no text.
-    if (file.path.endsWith("/")) return { diff: "", truncated: false, note: "directorio" };
+    if (file.path.endsWith("/")) return { diff: "", truncated: false, note: "directory" };
     const { out, code, truncated } = await runGit(
       bin,
       cwd,

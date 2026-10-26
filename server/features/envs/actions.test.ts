@@ -182,7 +182,7 @@ describe("what runs in terminals, as the env rules see it", () => {
     expect(removeBlocker([t({ action: "logs" })], dir, "env-a")).toBe("env env-a still runs logs");
     expect(
       removeBlocker([t({ harness: "shell", env: null, cwd: "/w/env-a/backend" })], dir, "env-a"),
-    ).toBe("la terminal «shell» sigue abierta en env-a/backend: párala antes de borrar");
+    ).toBe("terminal “shell” is still open in env-a/backend: stop it before deleting");
     expect(
       removeBlocker(
         [
@@ -292,7 +292,7 @@ describe("env commands in terminals", () => {
     try {
       const shell = await m.create({ harness: "shell", location: "env:env-a/backend" });
       await expect(m.runEnv(request("remove", "env-a"))).rejects.toThrow(
-        "la terminal «shell» sigue abierta en env-a/backend: párala antes de borrar",
+        "terminal “shell” is still open in env-a/backend: stop it before deleting",
       );
       m.stop(shell.id);
       await settle(m, shell.id);

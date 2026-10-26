@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { storageKey } from "../../storage.ts";
 import { isOff } from "../../ui.tsx";
-import { SEGMENT } from "../terminals/mesa-rail.tsx";
+import { SEGMENT } from "../terminals/deck-rail.tsx";
 import { useProjects } from "./queries.ts";
 import { PrsList, TicketsList, usePrRows, useSourceTickets } from "./sources.tsx";
 import { ProjectsTree } from "./tree.tsx";
 
-// Under the Mesas in the rail: the places to work and what goes into the terminals, one tab at
+// Under the Decks in the rail: the places to work and what goes into the terminals, one tab at
 // a time, the tab kept in this browser. Tickets and PRs say how many they hold once read.
 export const RAIL_SOURCES = ["projects", "tickets", "prs"] as const;
 type RailSource = (typeof RAIL_SOURCES)[number];
@@ -37,13 +37,13 @@ export function RailSources({ node }: { node?: string }) {
     prs: prs.q.data && !isOff(prs.q.data) ? prs.prs.length : undefined,
   };
   const names: Record<RailSource, string> = {
-    projects: "Proyectos",
+    projects: "Projects",
     tickets: "Tickets",
     prs: "PRs",
   };
   return (
     <section aria-label={names[tab]} className="flex min-h-0 flex-col border-line border-t pt-3">
-      <fieldset aria-label="Fuentes del carril" className="flex shrink-0 items-center gap-0.5 px-2">
+      <fieldset aria-label="Rail sources" className="flex shrink-0 items-center gap-0.5 px-2">
         {RAIL_SOURCES.map((s) => (
           <button
             key={s}

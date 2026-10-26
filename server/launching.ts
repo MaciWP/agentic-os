@@ -21,7 +21,7 @@ export function listLocations(config: HostConfig): Location[] {
   for (const repo of config.repos) {
     out.push({ id: `repo:${repo.id}`, label: repo.id, cwd: repo.localPath });
   }
-  out.push({ id: SCRATCH, label: "Carpeta libre", cwd: config.terminals.scratch });
+  out.push({ id: SCRATCH, label: "Free folder", cwd: config.terminals.scratch });
   return out;
 }
 

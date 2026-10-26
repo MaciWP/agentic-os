@@ -20,7 +20,7 @@ const PNG = [
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
 ];
 // A macOS screenshot name: a narrow no-break space, plus % and #, which a URL must carry.
-const SHOT = "Captura de pantalla 2026-10-07 a las 10.00.00 100% #1.png";
+const SHOT = "Screenshot 2026-10-07 at 10.00.00 100% #1.png";
 
 // A thumbnail dragged with real pointer events, the way a hand moves it, dropped at `down` of
 // the target's height.
@@ -113,7 +113,7 @@ test.describe("image history", () => {
     mkdirSync(shots, { recursive: true });
     const now = Date.now() / 1000;
     writeFileSync(join(shots, SHOT), Buffer.from(PNG[0] ?? "", "base64"));
-    writeFileSync(join(shots, "segunda.png"), Buffer.from(PNG[1] ?? "", "base64"));
+    writeFileSync(join(shots, "second.png"), Buffer.from(PNG[1] ?? "", "base64"));
     utimesSync(join(shots, SHOT), now + 60, now + 60);
   });
 
@@ -136,13 +136,13 @@ test.describe("image history", () => {
     await page.goto(`/terminal/${ids[0]}`);
     const view = page.locator("body");
     await waitReady(view, ids[0]);
-    await page.getByRole("button", { name: "Imágenes recientes" }).click();
-    const panel = page.getByRole("dialog", { name: "Imágenes recientes" });
+    await page.getByRole("button", { name: "Recent images" }).click();
+    const panel = page.getByRole("dialog", { name: "Recent images" });
     await expect(panel).toBeVisible();
-    const shot = panel.getByRole("button", { name: /Captura de pantalla/ });
+    const shot = panel.getByRole("button", { name: /Screenshot \d{4}-/ });
     // Loaded through its id in the URL, % and # and the narrow space included.
     await expect(shot.locator("img")).toHaveJSProperty("naturalWidth", 1);
-    await expect(panel.getByRole("button", { name: /segunda\.png/ })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /second\.png/ })).toBeVisible();
     mkdirSync(EVIDENCE, { recursive: true });
     await shot.click();
     await expect(shot).toHaveAttribute("aria-pressed", "true");
@@ -170,7 +170,7 @@ test.describe("image history", () => {
     await view.locator(".xterm-helper-textarea").focus();
     const before = await rows.innerText();
     await page.keyboard.press("ControlOrMeta+Shift+V");
-    const panel = page.getByRole("dialog", { name: "Imágenes recientes" });
+    const panel = page.getByRole("dialog", { name: "Recent images" });
     await expect(panel).toBeVisible();
     await page.waitForTimeout(300);
     expect(await rows.innerText()).toBe(before);
@@ -191,19 +191,19 @@ test.describe("image history", () => {
     await paste(view, { png: [png] });
     // Typed without Enter, and the panel stays shut; a status says so and leads to it.
     await expect(rows).toContainText(/pastes\/[0-9a-f-]{36}\.png/);
-    const status = view.getByRole("status").filter({ hasText: "Imagen pegada" });
+    const status = view.getByRole("status").filter({ hasText: "Image pasted" });
     await expect(status).toBeVisible();
     await expect(panel).toBeHidden();
     await expect(view.locator(".xterm-helper-textarea")).toBeFocused();
     mkdirSync(EVIDENCE, { recursive: true });
     await page.screenshot({ path: `${EVIDENCE}/pasted.png` });
     // The status goes after a few seconds: its way to the history is taken first.
-    await status.getByRole("button", { name: "Ver en el historial" }).click();
+    await status.getByRole("button", { name: "View in the history" }).click();
     expect(brought).toHaveLength(1);
     await expect.poll(() => pasted(since)).toBe(1);
     const marked = panel.getByRole("button", { pressed: true }).and(panel.locator("[data-thumb]"));
     await expect(marked).toHaveCount(1);
-    await expect(marked).toHaveAccessibleName(/^Pegada/);
+    await expect(marked).toHaveAccessibleName(/^Pasted/);
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await clearLine(page, view);
@@ -220,14 +220,14 @@ test.describe("image history", () => {
 
     // Several images in one paste: one line, one path each.
     await paste(view, { png: [fresh(0, "multi"), fresh(1, "multi")] });
-    await expect(view.getByRole("status").filter({ hasText: "2 imágenes pegadas" })).toBeVisible();
+    await expect(view.getByRole("status").filter({ hasText: "2 images pasted" })).toBeVisible();
     await expect(rows).toContainText(/pastes\/[0-9a-f-]{36}\.png \S*pastes\/[0-9a-f-]{36}\.png/);
     expect(brought).toHaveLength(4);
     await clearLine(page, view);
 
     // A text paste still goes straight to the shell.
-    await paste(view, { text: "echo texto-pegado" });
-    await expect(rows).toContainText("echo texto-pegado");
+    await paste(view, { text: "echo pasted-text" });
+    await expect(rows).toContainText("echo pasted-text");
     await expect(panel).toBeHidden();
     await clearLine(page, view);
   });
@@ -235,25 +235,25 @@ test.describe("image history", () => {
   test("an image file dropped from the system is typed; other files are refused, and nothing opens", async ({
     page,
   }) => {
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
     await waitReady(tiles.nth(1));
     const screen = tiles.nth(1).locator("[data-terminal-screen]");
-    const image = { name: "diagrama.png", type: "image/png", b64: fresh(1, "drop") };
+    const image = { name: "diagram.png", type: "image/png", b64: fresh(1, "drop") };
     expect(await dropFiles(screen, [image])).toBe(true);
     await expect(tiles.nth(1).locator(".xterm-rows")).toContainText(/pastes\/[0-9a-f-]{36}\.png/);
     expect(brought).toEqual([expect.stringContaining(`/api/terminals/${ids[1]}/bring`)]);
     await clearLine(page, tiles.nth(1));
-    const pdf = { name: "informe.pdf", type: "application/pdf", b64: btoa("%PDF-1.4") };
+    const pdf = { name: "report.pdf", type: "application/pdf", b64: btoa("%PDF-1.4") };
     expect(await dropFiles(screen, [pdf])).toBe(true);
     await expect(tiles.nth(1).getByRole("alert")).toContainText(
-      "Solo se pegan imágenes PNG, JPEG, GIF o WebP.",
+      "Only PNG, JPEG, GIF or WebP images are pasted",
     );
     expect(brought).toHaveLength(1);
     // Dropped where nothing takes files, the page keeps it from replacing the app.
     expect(await dropFiles(page.locator("header").first(), [image])).toBe(true);
-    await expect(page).toHaveURL(/\/terminales/);
+    await expect(page).toHaveURL(/\/terminals/);
     expect(brought).toHaveLength(1);
   });
 
@@ -269,12 +269,12 @@ test.describe("image history", () => {
     await page.goto(`/terminal/${ids[0]}`);
     const view = page.locator("body");
     await waitReady(view, ids[0]);
-    await page.getByRole("button", { name: "Imágenes recientes" }).click();
-    const panel = page.getByRole("dialog", { name: "Imágenes recientes" });
+    await page.getByRole("button", { name: "Recent images" }).click();
+    const panel = page.getByRole("dialog", { name: "Recent images" });
     const thumb = panel.locator(`[data-thumb="${item.id}"]`);
     await thumb.focus();
     await page.keyboard.press("p");
-    const preview = panel.getByRole("group", { name: `Vista previa: ${item.name}` });
+    const preview = panel.getByRole("group", { name: `Preview: ${item.name}` });
     await expect(preview).toBeVisible();
     await expect(preview).toContainText("1×1");
     await page.screenshot({ path: `${EVIDENCE}/preview.png` });
@@ -284,14 +284,16 @@ test.describe("image history", () => {
     await expect(panel).toBeVisible();
     await expect(thumb).toBeFocused();
     // A folder's image is the user's: it is not deleted.
-    const shot = panel.getByRole("button", { name: /Captura de pantalla/ });
+    const shot = panel.getByRole("button", { name: /Screenshot \d{4}-/ });
     await shot.focus();
     await page.keyboard.press("Delete");
-    await expect(panel.getByRole("alert")).toContainText("Solo se borran las imágenes pegadas");
+    await expect(panel.getByRole("alert")).toContainText(
+      "Only pasted or captured images are deleted",
+    );
     // A pasted one goes on the second press.
     await thumb.focus();
     await page.keyboard.press("Delete");
-    await expect(thumb).toContainText("Pulsa otra vez para borrar");
+    await expect(thumb).toContainText("Press again to delete");
     await page.keyboard.press("Delete");
     await expect(thumb).toHaveCount(0);
     const list = (await (await request.get("/api/images")).json()) as { items: { id: string }[] };
@@ -305,11 +307,11 @@ test.describe("image history", () => {
     await page.goto(`/terminal/${ids[0]}`);
     const view = page.locator("body");
     await waitReady(view, ids[0]);
-    await page.getByRole("button", { name: "Imágenes recientes" }).click();
-    const panel = page.getByRole("dialog", { name: "Imágenes recientes" });
+    await page.getByRole("button", { name: "Recent images" }).click();
+    const panel = page.getByRole("dialog", { name: "Recent images" });
     await dragOnto(
       page,
-      panel.getByRole("button", { name: /segunda\.png/ }),
+      panel.getByRole("button", { name: /second\.png/ }),
       view.locator("[data-terminal-screen]"),
       // Below the panel, which hangs over the screen's upper right and reaches its middle.
       0.85,
@@ -320,19 +322,19 @@ test.describe("image history", () => {
     await clearLine(page, view);
   });
 
-  test("in the Mesa a thumbnail goes to the tile it is dropped on, which stays put", async ({
+  test("in the Deck a thumbnail goes to the tile it is dropped on, which stays put", async ({
     page,
   }) => {
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
     await waitReady(tiles.nth(1));
     const first = await tiles.nth(0).getAttribute("data-terminal-id");
-    await tiles.nth(0).getByRole("button", { name: "Imágenes recientes" }).click();
-    const panel = page.getByRole("dialog", { name: "Imágenes recientes" });
+    await tiles.nth(0).getByRole("button", { name: "Recent images" }).click();
+    const panel = page.getByRole("dialog", { name: "Recent images" });
     await expect(panel).toBeVisible();
-    await page.screenshot({ path: `${EVIDENCE}/mesa.png` });
-    await dragOnto(page, panel.getByRole("button", { name: /segunda\.png/ }), tiles.nth(1));
+    await page.screenshot({ path: `${EVIDENCE}/deck.png` });
+    await dragOnto(page, panel.getByRole("button", { name: /second\.png/ }), tiles.nth(1));
     await expect(tiles.nth(1).locator(".xterm-rows")).toContainText(/pastes\/[0-9a-f-]{36}\.png/);
     expect(brought).toEqual([expect.stringContaining(`/api/terminals/${ids[1]}/bring`)]);
     // The drag carried an image, not the tile it started from.
@@ -344,30 +346,30 @@ test.describe("image history", () => {
   test("outside a terminal the header's history opens by key or by a pasted image, and only drags", async ({
     page,
   }) => {
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
     await waitReady(tiles.nth(1));
     const away = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await away();
     await page.keyboard.press("ControlOrMeta+Shift+V");
-    const panel = page.getByRole("dialog", { name: "Imágenes recientes" });
+    const panel = page.getByRole("dialog", { name: "Recent images" });
     await expect(panel).toHaveAttribute("data-picker", "app");
-    await expect(panel.getByRole("button", { name: /^Pegar/ })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /^Paste/ })).toHaveCount(0);
     // The panel hangs from the header's right end over the top of the right tile: its lower
     // part still takes the drop.
     await expect(panel).toBeVisible();
-    await dragOnto(page, panel.getByRole("button", { name: /segunda\.png/ }), tiles.nth(1), 0.85);
+    await dragOnto(page, panel.getByRole("button", { name: /second\.png/ }), tiles.nth(1), 0.85);
     await expect(tiles.nth(1).locator(".xterm-rows")).toContainText(/pastes\/[0-9a-f-]{36}\.png/);
     expect(brought).toEqual([expect.stringContaining(`/api/terminals/${ids[1]}/bring`)]);
     await expect(panel).toBeVisible();
     await page.screenshot({ path: `${EVIDENCE}/app.png` });
-    await panel.getByRole("button", { name: "Cerrar" }).click();
+    await panel.getByRole("button", { name: "Close" }).click();
     await expect(panel).toBeHidden();
     await clearLine(page, tiles.nth(1));
 
     // In a text field the keys keep their own meaning.
-    await page.getByRole("button", { name: "Buscar" }).click();
+    await page.getByRole("button", { name: "Search" }).click();
     const search = page.getByRole("combobox");
     await expect(search).toBeFocused();
     await page.keyboard.press("ControlOrMeta+Shift+V");
@@ -391,8 +393,8 @@ test.describe("image history", () => {
     await expect(panel).toHaveAttribute("data-picker", "app");
     const marked = panel.getByRole("button", { pressed: true }).and(panel.locator("[data-thumb]"));
     await expect(marked).toHaveCount(1);
-    await expect(marked).toHaveAccessibleName(/^Pegada/);
-    await panel.getByRole("button", { name: "Cerrar" }).click();
+    await expect(marked).toHaveAccessibleName(/^Pasted/);
+    await panel.getByRole("button", { name: "Close" }).click();
     await expect(panel).toBeHidden();
   });
 });

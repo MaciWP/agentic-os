@@ -9,7 +9,7 @@ import { openDb } from "../../db.ts";
 import { errorHandler } from "../../errors.ts";
 import { memorySources } from "../memory/sources.ts";
 import { MemoryStore } from "../memory/store.ts";
-import { noteName } from "./note.ts";
+import { noteName, noteTemplate } from "./note.ts";
 import { meetingRoutes } from "./routes.ts";
 import { MeetingStore } from "./store.ts";
 
@@ -145,7 +145,7 @@ test("a meeting's note is made once from the template, found again, and remade i
   const synced = await post("/sync", {
     ...DAY,
     sources: ["outlook"],
-    events: [event("A", "2026-10-16T09:00:00Z", { title: "Comité" })],
+    events: [event("A", "2026-10-16T09:00:00Z", { title: "Committee" })],
   });
   const [m] = ((await synced.json()) as { meetings: Meeting[] }).meetings;
   const id = m?.id as number;
@@ -154,9 +154,9 @@ test("a meeting's note is made once from the template, found again, and remade i
   expect(meeting.noteId).toBe(noteId);
   expect(readdirSync(notes)).toEqual([`${noteName(meeting)}.md`]);
   const body = (await memory.get(noteId)).body;
-  expect(body).toStartWith("# Reunión · Comité · ");
+  expect(body).toStartWith("# Meeting · Committee · 10/16/2026 ");
   expect(body).toContain("- Ana\n- Luis");
-  expect(body).toContain("## Tareas\n- [ ] ");
+  expect(body).toContain("## Tasks\n- [ ] ");
 
   const again = (await (await post(`/${id}/note`, { attendees: [] })).json()) as { noteId: string };
   expect(again.noteId).toBe(noteId);
@@ -168,7 +168,7 @@ test("a meeting's note is made once from the template, found again, and remade i
   expect(remade.noteId).toBe(noteId);
   expect(readdirSync(notes)).toHaveLength(1);
 
-  // A note of that name already in Notas, not linked yet (a second sync row of the same
+  // A note of that name already in Notes, not linked yet (a second sync row of the same
   // event): it is found, never overwritten.
   const synced2 = await post("/sync", {
     ...DAY,
@@ -210,4 +210,20 @@ test("a sync where no calendar answered drops nothing and answers what the day k
   store.sync({ ...DAY, sources: ["outlook"], events: [event("kept", "2026-10-16T09:00:00Z")] });
   const out = store.sync({ ...DAY, sources: [], events: [] });
   expect(out.map((m) => m.eventKey)).toEqual(["kept"]);
+});
+
+test("with language es the note keeps the Spanish name and headings of the notes made before", () => {
+  const m = {
+    source: "outlook",
+    eventKey: "A",
+    occurrence: null,
+    start: "2026-10-16T09:00:00Z",
+    allDay: true,
+    title: null,
+  } as unknown as Meeting;
+  expect(noteName(m, "es")).toStartWith("Reunion 2026-10-16 ");
+  expect(noteName(m)).toStartWith("Meeting 2026-10-16 ");
+  const body = noteTemplate(m, [], "es");
+  expect(body).toStartWith("# Reunión · (sin título) · 16/10/2026");
+  expect(body).toContain("## Acuerdos");
 });

@@ -7,6 +7,7 @@ import { type ChipKind, parseTask } from "../../../shared/task-parse.ts";
 import { useAccess } from "../../access.ts";
 import { ApiError } from "../../api.ts";
 import { clockTime } from "../../format.ts";
+import { LANGUAGE, LOCALE } from "../../locale.ts";
 import { DisabledState, ErrorState, errorText, isOff, SkeletonRows } from "../../ui.tsx";
 import { useObjectiveActions, useTasks } from "../objectives/queries.ts";
 import { useTickets } from "../tickets/queries.ts";
@@ -18,9 +19,9 @@ import {
   useOpenMeetings,
   useOutlookAgenda,
 } from "../today/queries.ts";
+import { Action } from "./actions.tsx";
 import { casesOf, SourceProblems, State } from "./cases.tsx";
 import { useInboxData } from "./data.ts";
-import { Action } from "./inicio.tsx";
 import { macTitle } from "./mail-column.tsx";
 import { MeetingActions } from "./meeting-note.tsx";
 import { Who } from "./parts.tsx";
@@ -41,7 +42,7 @@ import {
   untimedRows,
 } from "./today-model.ts";
 
-// «Hoy», the centre of Inicio: what to do today, in one list. Meetings and timed tasks by the
+// "Today", the center of Home: what to do today, in one list. Meetings and timed tasks by the
 // clock, then what waits on the user, then the tasks by priority and order, then what earlier
 // days left open, then the assigned tickets. Nothing leaves on its own: a task stays until it is
 // ticked, a meeting until it is closed.
@@ -59,9 +60,9 @@ export function TodayList({
 }: {
   day: Day;
   mailOf: (task: Task) => MailLink;
-  // Opens a meeting's note in the centre, made the first time with these attendees.
+  // Opens a meeting's note in the center, made the first time with these attendees.
   onNote: (meeting: Meeting, attendees: string[]) => void;
-  // Opens «Ticket a ticket» in the centre: each ticket with its agents and PR.
+  // Opens "Ticket by ticket" in the center: each ticket with its agents and PR.
   onLanes: () => void;
 }) {
   const google = useAgenda();
@@ -87,7 +88,7 @@ export function TodayList({
 
   return (
     <section
-      aria-label="Hoy"
+      aria-label="Today"
       className={cn(
         "flex flex-col gap-6 rounded-lg outline-2 outline-offset-4 outline-transparent",
         over && "outline-dashed outline-primary",
@@ -121,11 +122,11 @@ export function TodayList({
         <CalendarState name="Outlook" q={outlook} grantable />
         {sync.isError && (
           <p role="alert" className="px-1 text-[12px] text-bad">
-            No se han podido guardar las reuniones: {errorText(sync.error)}
+            Could not save the meetings: {errorText(sync.error)}
           </p>
         )}
         {timed.length === 0 ? (
-          <Quiet>Ni reuniones ni tareas con hora hoy.</Quiet>
+          <Quiet>No meetings or timed tasks today.</Quiet>
         ) : (
           <ol className="flex flex-col">
             {timed.map((r) =>
@@ -146,13 +147,13 @@ export function TodayList({
 
       <Waiting />
 
-      <Block title="Tareas" count={untimed.filter((r) => !isDone(r.task, day)).length}>
+      <Block title="Tasks" count={untimed.filter((r) => !isDone(r.task, day)).length}>
         {tasks.isPending ? (
           <SkeletonRows count={2} />
         ) : tasks.isError ? (
           <ErrorState error={tasks.error} onRetry={() => tasks.refetch()} />
         ) : untimed.length === 0 ? (
-          <Quiet>Nada apuntado.</Quiet>
+          <Quiet>Nothing written down.</Quiet>
         ) : (
           <TaskOrder rows={untimed} day={day} mailOf={mailOf} run={run} />
         )}
@@ -163,7 +164,7 @@ export function TodayList({
       ) : (
         (earlier.data?.meetings.length ?? 0) > 0 && (
           <Block
-            title="Sin cerrar"
+            title="Not closed"
             count={earlier.data?.meetings.length ?? 0}
             action={
               <button
@@ -171,7 +172,7 @@ export function TodayList({
                 className="btn-ghost text-[12px]"
                 onClick={() => run(meet.closeBefore(day.from))}
               >
-                Cerrar las de días anteriores
+                Close those from earlier days
               </button>
             }
           >
@@ -185,12 +186,12 @@ export function TodayList({
                     {shortDay(m.start)}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-[13px]">
-                    {m.title ?? "(sin título)"}
+                    {m.title ?? "(untitled)"}
                   </span>
                   <span className="shrink-0 text-[11px] text-ink-2">{SOURCE_NAME[m.source]}</span>
                   <MeetingActions
                     meeting={m}
-                    title={m.title ?? "(sin título)"}
+                    title={m.title ?? "(untitled)"}
                     onNote={() => onNote(m, [])}
                     run={run}
                   />
@@ -207,7 +208,7 @@ export function TodayList({
 }
 
 const shortDay = (iso: string) =>
-  new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short" }).format(
+  new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short" }).format(
     new Date(iso),
   );
 
@@ -251,7 +252,7 @@ type Read = {
 
 // A calendar that is not answering says so above the list, so a quiet day is never a failed
 // read. One that is off says nothing: it was never part of the day. `grantable`: a missing
-// Calendars grant (Outlook through the Mac) offers «Dar permiso».
+// Calendars grant (Outlook through the Mac) offers "Give permission".
 function CalendarState({
   name,
   q,
@@ -261,7 +262,7 @@ function CalendarState({
   q: Read;
   grantable?: boolean;
 }) {
-  if (q.isPending) return <Quiet>{name}: leyendo…</Quiet>;
+  if (q.isPending) return <Quiet>{name}: reading…</Quiet>;
   if (!q.isError) return null;
   const code = q.error instanceof ApiError ? q.error.code : null;
   return (
@@ -270,7 +271,7 @@ function CalendarState({
         <span className="min-w-0 flex-1">
           {name}:{" "}
           {code === "reconnect_required"
-            ? "sin conectar"
+            ? "not connected"
             : (macTitle(q.error) ?? errorText(q.error))}
         </span>
         <button
@@ -278,7 +279,7 @@ function CalendarState({
           className="btn-ghost shrink-0 text-[12px]"
           onClick={() => q.refetch()}
         >
-          Reintentar
+          Retry
         </button>
       </p>
       {grantable && (code === "not_granted" || code === "denied") && (
@@ -316,18 +317,18 @@ function GrantCalendar({ onGranted }: { onGranted: () => void }) {
         disabled={remote || state === "asking"}
         onClick={ask}
       >
-        {state === "asking" ? "Esperando a macOS…" : "Dar permiso"}
+        {state === "asking" ? "Waiting for macOS…" : "Give permission"}
       </button>
       <span className="min-w-0 flex-1">
         {remote
-          ? "Se da desde el Mac: el aviso de macOS sale en su pantalla."
+          ? "Given from the Mac: the macOS prompt appears on its screen."
           : error !== null
-            ? `No se ha podido pedir el permiso: ${errorText(error)}`
+            ? `Could not ask for permission: ${errorText(error)}`
             : state === "settings"
-              ? "Se ha abierto Ajustes: marca AgenticMac en Calendarios y vuelve aquí."
+              ? "Settings opened: tick AgenticMac in Calendars and come back here."
               : state === "refused"
-                ? "macOS no ha dado el permiso."
-                : "macOS te preguntará en el Mac si AgenticMac puede leer tus calendarios."}
+                ? "macOS did not give permission."
+                : "macOS will ask on the Mac whether AgenticMac may read your calendars."}
       </span>
     </p>
   );
@@ -345,7 +346,7 @@ function AddTask({
 }) {
   const [text, setText] = useState("");
   const [drop, setDrop] = useState<ReadonlySet<ChipKind>>(new Set());
-  const parsed = text.trim() ? parseTask(text, new Date(), drop) : null;
+  const parsed = text.trim() ? parseTask(text, new Date(), drop, LANGUAGE) : null;
   return (
     <form
       className="flex flex-col gap-1"
@@ -353,7 +354,7 @@ function AddTask({
         e.preventDefault();
         if (!parsed) return;
         const title = GoalTitle.safeParse(parsed.title);
-        if (!title.success) return onError("Escribe la tarea: hasta 200 caracteres.");
+        if (!title.success) return onError("Write the task: up to 200 characters.");
         onError(null);
         onAdd({
           title: title.data,
@@ -370,20 +371,20 @@ function AddTask({
       }}
     >
       <input
-        aria-label="Nueva tarea"
-        placeholder="Añadir… (mañana 16:00, viernes, urgente, ABC-12)"
+        aria-label="New task"
+        placeholder="Add… (tomorrow 4pm, friday, urgent, ABC-12)"
         value={text}
         onChange={(e) => setText(e.target.value)}
         className="w-full rounded border border-line bg-panel px-2 py-1.5 text-[13px]"
       />
       {parsed && parsed.chips.length > 0 && (
-        <ul aria-label="Leído en la tarea" className="flex flex-wrap gap-1 px-1">
+        <ul aria-label="Read from the task" className="flex flex-wrap gap-1 px-1">
           {parsed.chips.map((c) => (
             <li key={c.kind}>
               <button
                 type="button"
                 className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-2 hover:text-ink"
-                aria-label={`Quitar ${c.label}`}
+                aria-label={`Remove ${c.label}`}
                 onClick={() => setDrop((d) => new Set([...d, c.kind]))}
               >
                 {c.label} <span aria-hidden>×</span>
@@ -409,7 +410,7 @@ function MeetingItem({
   const live = !r.allDay && Date.parse(r.start) <= now && now < Date.parse(r.end);
   const closed = r.meeting?.closedAt != null;
   const join = r.event?.meet ?? r.event?.link ?? null;
-  const title = r.title ?? "(sin título)";
+  const title = r.title ?? "(untitled)";
   return (
     <li
       className={cn(
@@ -418,12 +419,12 @@ function MeetingItem({
       )}
     >
       <span className="w-[86px] shrink-0 text-[12px] text-ink-2 tabular-nums">
-        {r.allDay ? "Todo el día" : `${clockTime(r.start)}–${clockTime(r.end)}`}
+        {r.allDay ? "All day" : `${clockTime(r.start)}–${clockTime(r.end)}`}
       </span>
       <span className={cn("min-w-0 flex-1 truncate text-[13px]", closed && "line-through")}>
         {title}
       </span>
-      {live && <span className="text-[11px] font-medium text-primary">ahora</span>}
+      {live && <span className="text-[11px] font-medium text-primary">now</span>}
       <span className="shrink-0 text-[11px] text-ink-2">{SOURCE_NAME[r.source]}</span>
       {join && (
         <a
@@ -431,9 +432,9 @@ function MeetingItem({
           target="_blank"
           rel="noreferrer"
           className="btn-ghost shrink-0 text-[12px]"
-          aria-label={`Abrir ${title}`}
+          aria-label={`Open ${title}`}
         >
-          {r.event?.meet ? "Unirse" : "Abrir"}
+          {r.event?.meet ? "Join" : "Open"}
         </a>
       )}
       {r.meeting && (
@@ -562,7 +563,7 @@ function TaskItem({
       </label>
       {r.note && (
         <span
-          className={cn("shrink-0 text-[11px]", r.note === "vencida" ? "text-bad" : "text-ink-2")}
+          className={cn("shrink-0 text-[11px]", r.note === "overdue" ? "text-bad" : "text-ink-2")}
         >
           {r.note}
         </span>
@@ -577,16 +578,16 @@ function TaskItem({
         </Link>
       )}
       {mail === "moved" ? (
-        <span className="shrink-0 text-[11px] text-ink-2">Correo movido</span>
+        <span className="shrink-0 text-[11px] text-ink-2">Mail moved</span>
       ) : (
         mail && (
           <button
             type="button"
             className="btn-ghost shrink-0 text-[11px]"
-            aria-label={`Abrir el correo de ${t.title}`}
+            aria-label={`Open the mail for ${t.title}`}
             onClick={mail.open}
           >
-            Correo
+            Mail
           </button>
         )
       )}
@@ -598,7 +599,7 @@ function TaskItem({
             t.priority ? "text-warn" : "text-ink-2 opacity-50 hover:opacity-100",
           )}
           aria-pressed={t.priority === 1}
-          aria-label={`Prioridad: ${t.title}`}
+          aria-label={`Priority: ${t.title}`}
           onClick={() => run(act.patch(t.id, { priority: t.priority ? 0 : 1 }))}
         >
           !
@@ -616,10 +617,10 @@ function Waiting() {
     (c) => c.level === "failed" || c.level === "asks" || c.level === "review",
   );
   return (
-    <Block title="Te esperan" count={cases.length}>
+    <Block title="Waiting for you" count={cases.length}>
       <SourceProblems data={data} />
       {cases.length === 0 ? (
-        data.coverage.needs.complete && <Quiet>Nada te espera.</Quiet>
+        data.coverage.needs.complete && <Quiet>Nothing is waiting for you.</Quiet>
       ) : (
         <ol className="flex flex-col">
           {cases.map((c) => (
@@ -639,7 +640,7 @@ function Waiting() {
   );
 }
 
-// The tickets assigned to the user, last: in progress first. «Ticket a ticket» opens the lanes,
+// The tickets assigned to the user, last: in progress first. "Ticket by ticket" opens the lanes,
 // which also hold the agents and goals with no ticket, so it shows whatever Jira answered.
 function Tickets({ onLanes }: { onLanes: () => void }) {
   const q = useTickets();
@@ -650,7 +651,7 @@ function Tickets({ onLanes }: { onLanes: () => void }) {
       count={rows.length}
       action={
         <button type="button" className="btn-ghost text-[12px]" onClick={onLanes}>
-          Ticket a ticket
+          Ticket by ticket
         </button>
       }
     >
@@ -661,7 +662,7 @@ function Tickets({ onLanes }: { onLanes: () => void }) {
       ) : q.data && isOff(q.data) ? (
         <DisabledState provider="Jira" />
       ) : rows.length === 0 ? (
-        <Quiet>Ningún ticket asignado abierto.</Quiet>
+        <Quiet>No open tickets assigned.</Quiet>
       ) : (
         <ol className="flex flex-col">
           {rows.map((t) => (

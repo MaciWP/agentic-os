@@ -26,7 +26,7 @@ export function ProjectIcon({ name, children }: { name: string; children: ReactN
   );
 }
 
-// A project's name as a tag in its colour: on a Mesa's card, its Mosaico cell and its Lienzo
+// A project's name as a tag in its colour: on a Deck's card, its Mosaic cell and its Canvas
 // region.
 export function ProjectTag({ name, className = "" }: { name: string; className?: string }) {
   return (

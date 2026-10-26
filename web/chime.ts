@@ -34,7 +34,7 @@ export function armChime(): () => void {
 
 // One tune per kind of wait, told apart by their shape: three low notes when something failed,
 // three rising ones when an agent asks, three falling ones when it finished its turn, one soft
-// note when an env command is done. Listed from the most urgent, as the Mesas count them
+// note when an env command is done. Listed from the most urgent, as the Decks count them
 // (`WAIT_KINDS`, features/terminals/panel.tsx).
 export const TUNES = ["failed", "asks", "turn", "done"] as const;
 export type Tune = (typeof TUNES)[number];
@@ -45,10 +45,10 @@ export const TUNE_NOTES: Record<Tune, { notes: number[]; gain: number }> = {
   done: { notes: [880], gain: 0.25 },
 };
 export const TUNE_LABEL: Record<Tune, string> = {
-  failed: "Ha fallado",
-  asks: "Te pregunta",
-  turn: "Ha terminado",
-  done: "Listo",
+  failed: "Failed",
+  asks: "Asking you",
+  turn: "Finished",
+  done: "Done",
 };
 
 // The user's volume, 0 to 1, kept in this browser.
@@ -79,7 +79,7 @@ export const useChimeReady = () => useStore(ready);
 // `test` plays at once, past the burst rule: the user asked to hear it.
 export function chime(tune: Tune, test = false): void {
   const ctx = audio.get();
-  // The click on «Probar» is the one that wakes the audio: play once it is up.
+  // The click on "Try" is the one that wakes the audio: play once it is up.
   if (test && ctx && ctx.state !== "running") {
     void ctx.resume().then(() => ctx.state === "running" && chime(tune, true));
     return;

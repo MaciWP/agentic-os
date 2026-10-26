@@ -22,8 +22,8 @@ async function shell(page: Page) {
 }
 
 const items = (page: Page) =>
-  page.getByRole("list", { name: /^Terminales en / }).getByRole("listitem");
-const running = (page: Page) => page.getByRole("button", { name: /^Parar Shell en / });
+  page.getByRole("list", { name: /^Running terminals/ }).getByRole("listitem");
+const running = (page: Page) => page.getByRole("button", { name: /^Stop Shell in / });
 
 // Requests the page makes after the first load, the held event stream aside.
 function countRequests(page: Page) {
@@ -38,7 +38,7 @@ function countRequests(page: Page) {
 async function settled(page: Page) {
   const stream = page.waitForResponse((r) => r.url().endsWith("/api/events"));
   await page.goto("/");
-  await expect(page.getByText("Ninguna terminal todavía.").or(items(page).first())).toBeVisible();
+  await expect(page.getByText("No terminals yet.").or(items(page).first())).toBeVisible();
   await stream;
   await page.waitForTimeout(1000);
 }

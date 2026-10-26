@@ -56,7 +56,7 @@ test("remote ingress preserves authentication through API and real WebSocket upg
         409,
       );
     expect((await fetch(`${base}/auth/atlassian/start`, { headers })).status).toBe(409);
-    // The folder picker and «Añadir repo» work remotely: the request reaches the route.
+    // The folder picker and "Add repo" work remotely: the request reaches the route.
     for (const path of ["/api/files/folders?path=%2F", "/api/files/places"])
       expect((await fetch(`${base}${path}`, { headers })).status).toBe(200);
     const addRepo = await fetch(`${base}/api/projects/repos`, {
@@ -74,7 +74,7 @@ test("remote ingress preserves authentication through API and real WebSocket upg
     });
     expect(await restart.json()).toEqual({
       error: "restart_refused",
-      detail: "este servidor no puede reiniciarse",
+      detail: "this server cannot be restarted",
     });
     const terminal = await terminals.create({ harness: "shell", location: "app" });
     const tokenResponse = await fetch(`${base}/api/terminals/${terminal.id}/attach`, {

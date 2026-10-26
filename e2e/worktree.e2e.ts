@@ -72,32 +72,32 @@ test.describe("native worktrees", () => {
     const trees = realpathSync(join(dirname(work), "trees"));
     const path = join(trees, "wt", "feat-e2e");
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/terminales?node=repo:wt");
+    await page.goto("/terminals?node=repo:wt");
 
-    // "Nuevo worktree" waits behind the repo row's "⋯".
+    // "New worktree" waits behind the repo row's "⋯".
     const repo = await rowMore(page, "repo:wt", "wt");
-    await repo.getByRole("button", { name: "Nuevo worktree" }).click();
-    const form = repo.getByRole("form", { name: "Nuevo worktree de wt" });
+    await repo.getByRole("button", { name: "New worktree" }).click();
+    const form = repo.getByRole("form", { name: "New worktree of wt" });
     await expect(form.getByRole("combobox", { name: "Base" })).toHaveValue(
       "refs/remotes/origin/main",
     );
-    await form.getByRole("combobox", { name: "Rama" }).fill("feat/e2e");
+    await form.getByRole("combobox", { name: "Branch" }).fill("feat/e2e");
     await shoot(page, "new");
-    await form.getByRole("button", { name: "Crear worktree" }).click();
+    await form.getByRole("button", { name: "Create worktree" }).click();
 
     // The app marks the new node in the tree; git has the worktree where the profile says, on
     // a new branch with no upstream.
     const node = "wt:wt:feat/e2e";
     await expect(treeRow(page, node)).toHaveAttribute("aria-current", "true");
     const pane = await rowMore(page, node, "wt/feat/e2e");
-    await expect(pane.getByRole("button", { name: "Quitar worktree" })).toBeVisible();
+    await expect(pane.getByRole("button", { name: "Remove worktree" })).toBeVisible();
     expect(git(work, "worktree", "list", "--porcelain")).toContain(`worktree ${path}\n`);
     expect(git(path, "branch", "--show-current")).toBe("feat/e2e");
     expect(() => git(work, "config", "--get", "branch.feat/e2e.remote")).toThrow();
 
     // A shell inside: the folder cannot go while it runs.
     await (await rowPlus(page, node, "wt/feat/e2e", "Shell")).click();
-    await expect(treeRow(page, node).getByTitle("1 en marcha dentro")).toBeVisible();
+    await expect(treeRow(page, node).getByTitle("1 running inside")).toBeVisible();
     const { terminals } = (await (await api("/api/terminals", "GET")).json()) as {
       terminals: { id: string; location: string }[];
     };
@@ -107,11 +107,11 @@ test.describe("native worktrees", () => {
     try {
       // The launch closed "⋯"; open it again for the remove.
       const strip = await rowMore(page, node, "wt/feat/e2e");
-      await strip.getByRole("button", { name: "Quitar worktree" }).click();
-      const remove = strip.getByRole("button", { name: "Quitar", exact: true });
+      await strip.getByRole("button", { name: "Remove worktree" }).click();
+      const remove = strip.getByRole("button", { name: "Remove", exact: true });
       await remove.click();
       await expect(strip.getByRole("alert")).toHaveText(
-        "No se ha quitado: Hay una terminal en marcha en este checkout; páralas antes de tocarlo.",
+        "Could not remove it: A terminal is running in this checkout; stop them before touching it.",
       );
       await api(`/api/terminals/${id}/stop`);
       await expect
@@ -134,10 +134,10 @@ test.describe("native worktrees", () => {
       writeFileSync(join(path, ".env"), "SECRET=1\n");
       await remove.click();
       await expect(strip.getByRole("alert")).toHaveText(
-        "No se ha quitado: Tiene ficheros ignorados que se borrarían con él: .env.",
+        "Could not remove it: It has ignored files that would be deleted with it: .env.",
       );
       await shoot(page, "remove-ignored");
-      await strip.getByRole("button", { name: "Quitar igualmente" }).click();
+      await strip.getByRole("button", { name: "Remove anyway" }).click();
 
       // Back on the repo, marked; the folder is gone and the branch stays.
       await expect(treeRow(page, "repo:wt")).toHaveAttribute("aria-current", "true");

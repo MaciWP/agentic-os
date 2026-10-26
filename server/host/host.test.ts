@@ -157,7 +157,7 @@ describe("PTY host files and helpers", () => {
     const first = new TerminalManager(config, db, shellEnv);
     const agent = await first.create({ harness: "claude", location: "app", model: "m-1" });
     const shell = await first.create({ harness: "shell", location: "app" });
-    first.rename(agent.id, "mi agente");
+    first.rename(agent.id, "my agent");
     const sid = "0ffb346e-5654-4c95-88a7-565b4cd05913";
     db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = ?").run(sid, agent.id);
     await first.stopAll(200);
@@ -171,7 +171,7 @@ describe("PTY host files and helpers", () => {
     await next.resumeLost(lost);
     const back = next.get(agent.id);
     expect(back?.state).toBe("running");
-    expect(back?.name).toBe("mi agente");
+    expect(back?.name).toBe("my agent");
     expect(next.list()).toHaveLength(1);
     expect(row(agent.id)).toEqual({ state: "running", resumes: 1, error: null });
     expect(row(shell.id)?.state).toBe("lost");
@@ -407,7 +407,7 @@ describe("PTY host app", () => {
     c.close();
   });
 
-  describe("«Reiniciar»", () => {
+  describe("Restart", () => {
     const sid = "0ffb346e-5654-4c95-88a7-565b4cd05913";
     // A fake claude that appends its argv to a file and waits.
     const setup = () => {
@@ -427,14 +427,14 @@ describe("PTY host app", () => {
     test("a running agent comes back with its id, name and --resume", async () => {
       const { dir, db, manager, argv } = setup();
       const agent = await manager.create({ harness: "claude", location: "app", model: "m-1" });
-      manager.rename(agent.id, "mi agente");
+      manager.rename(agent.id, "my agent");
       db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = ?").run(sid, agent.id);
       await until(() => argv().length === 1);
       const result = await manager.restart(agent.id);
       expect(result && "terminal" in result && result.terminal.id).toBe(agent.id);
       const back = manager.get(agent.id);
       expect(back?.state).toBe("running");
-      expect(back?.name).toBe("mi agente");
+      expect(back?.name).toBe("my agent");
       expect(manager.list()).toHaveLength(1);
       await until(() => argv().length === 2);
       expect(argv()[1]).toBe(`--dangerously-skip-permissions --resume ${sid} --model m-1`);
@@ -635,7 +635,7 @@ describe("PTY host app", () => {
     await until(() => shutdowns === 1);
   }, 30_000);
 
-  // «Reiniciar todo»: Windows has no SIGTERM, so the server asks the host itself.
+  // "Restart everything": Windows has no SIGTERM, so the server asks the host itself.
   test("a forced shutdown stops a busy host, and only with the token", async () => {
     const info = await manager.create({ harness: "shell", location: "app" });
     expect((await call("/shutdown?force=1", {}, "POST")).status).toBe(401);

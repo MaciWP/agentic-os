@@ -8,9 +8,9 @@ import { machineUrl } from "../../machine.ts";
 
 const imageUrl = (id: string) => machineUrl(`/api/images/${encodeURIComponent(id)}`);
 const SOURCE: Record<ImageItem["source"], string> = {
-  pasted: "Pegada",
-  captured: "Capturada",
-  folder: "Carpeta",
+  pasted: "Pasted",
+  captured: "Captured",
+  folder: "Folder",
 };
 const MINI =
   "grid size-6 place-items-center rounded bg-black/70 text-white/85 ring-1 ring-white/15 hover:text-white";
@@ -69,11 +69,11 @@ export function ImageThumb({
         </span>
         {armed && (
           <span className="absolute inset-0 grid place-items-center bg-bad/75 px-1 text-center font-medium text-[11px] text-white">
-            Pulsa otra vez para borrar
+            Press again to delete
           </span>
         )}
       </button>
-      {/* The mouse's way to what P and Supr do from the keys. */}
+      {/* The mouse's way to what P and Delete do from the keys. */}
       <span
         aria-hidden
         className="absolute top-1 left-1 hidden gap-1 group-focus-within:flex group-hover:flex"
@@ -82,7 +82,7 @@ export function ImageThumb({
           type="button"
           tabIndex={-1}
           className={MINI}
-          title="Ampliar (P)"
+          title="Enlarge (P)"
           onClick={onPreview}
         >
           <Icon name="search" size={11} />
@@ -92,7 +92,7 @@ export function ImageThumb({
             type="button"
             tabIndex={-1}
             className={`${MINI} hover:bg-bad`}
-            title="Borrar del historial (Supr)"
+            title="Delete from the history (Delete)"
             onClick={onErase}
           >
             <Icon name="trash" size={11} />
@@ -104,7 +104,7 @@ export function ImageThumb({
 }
 
 // One image large, in place of the grid: what it is, and the grid's actions for it alone.
-// ← → go through the images shown, Espacio marks, Enter pastes, Supr deletes, Esc or P go back.
+// ← → go through the images shown, Space marks, Enter pastes, Delete deletes, Esc or P go back.
 export function ImagePreview({
   item,
   n,
@@ -156,7 +156,7 @@ export function ImagePreview({
   return (
     <fieldset
       ref={self}
-      aria-label={`Vista previa: ${item.name}`}
+      aria-label={`Preview: ${item.name}`}
       tabIndex={-1}
       onKeyDown={onKeyDown}
       className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 outline-none"
@@ -179,13 +179,13 @@ export function ImagePreview({
         )}
         {armed && (
           <span className="absolute inset-x-0 bottom-0 bg-bad/85 py-1 text-center font-medium text-[11px] text-white">
-            Pulsa otra vez Borrar para quitarla del historial
+            Press Delete again to remove it from the history
           </span>
         )}
         <button
           type="button"
           className={`${MINI} absolute top-1/2 left-2 size-7 -translate-y-1/2 disabled:opacity-30`}
-          aria-label="Anterior"
+          aria-label="Previous"
           disabled={at <= 1}
           onClick={() => onStep(-1)}
         >
@@ -196,7 +196,7 @@ export function ImagePreview({
         <button
           type="button"
           className={`${MINI} absolute top-1/2 right-2 size-7 -translate-y-1/2 disabled:opacity-30`}
-          aria-label="Siguiente"
+          aria-label="Next"
           disabled={at >= count}
           onClick={() => onStep(1)}
         >
@@ -209,7 +209,7 @@ export function ImagePreview({
             {item.name}
           </p>
           <p className="text-[11px] text-white/55">
-            {[SOURCE[item.source], when, size, byteSize(item.bytes), `${at} de ${count}`]
+            {[SOURCE[item.source], when, size, byteSize(item.bytes), `${at} of ${count}`]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -219,7 +219,7 @@ export function ImagePreview({
           className="rounded px-2 py-1 text-[11px] text-white/80 ring-1 ring-white/15 hover:bg-white/10"
           onClick={onBack}
         >
-          Volver
+          Back
         </button>
         <button
           type="button"
@@ -227,7 +227,7 @@ export function ImagePreview({
           className="rounded px-2 py-1 text-[11px] text-white/80 ring-1 ring-white/15 hover:bg-white/10"
           onClick={onToggle}
         >
-          {n > 0 ? "Desmarcar" : "Marcar"}
+          {n > 0 ? "Unmark" : "Mark"}
         </button>
         {item.source === "pasted" && (
           <button
@@ -237,7 +237,7 @@ export function ImagePreview({
             }`}
             onClick={onErase}
           >
-            Borrar
+            Delete
           </button>
         )}
       </div>

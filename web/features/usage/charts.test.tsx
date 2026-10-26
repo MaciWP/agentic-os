@@ -9,11 +9,11 @@ const text = (value: number) =>
     .replace(/\u00a0/g, " ");
 
 test("a change reads as a percentage, ten times or more as a factor", () => {
-  expect(text(0.34)).toBe("▲ 34 %");
-  expect(text(-0.5)).toBe("▼ 50 %");
+  expect(text(0.34)).toBe("▲ 34%");
+  expect(text(-0.5)).toBe("▼ 50%");
   expect(text(0.001)).toBe("=");
   expect(text(336.4)).toBe("▲ ×337");
-  expect(renderToStaticMarkup(<DeltaText d={{ kind: "new" }} />)).toContain("nuevo");
+  expect(renderToStaticMarkup(<DeltaText d={{ kind: "new" }} />)).toContain("new");
 });
 
 test("a spark breaks at a null instead of dropping to zero", () => {

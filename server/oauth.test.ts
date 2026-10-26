@@ -74,6 +74,6 @@ test("a code exchange without a refresh token asks for reconnection", async () =
 });
 
 test("state carries the PKCE verifier to the callback", () => {
-  const s = createState("/hoy", Date.now(), "v0");
-  expect(consumeState(s, s)).toEqual({ ok: true, returnTo: "/hoy", verifier: "v0" });
+  const s = createState("/today", Date.now(), "v0");
+  expect(consumeState(s, s)).toEqual({ ok: true, returnTo: "/today", verifier: "v0" });
 });

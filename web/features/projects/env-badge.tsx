@@ -2,12 +2,12 @@ import type { EnvState } from "./queries.ts";
 
 const ENV_STATE: Record<Exclude<EnvState, "unknown">, { label: string; chip: string }> = {
   busy: {
-    label: "trabajando…",
+    label: "working…",
     chip: "bg-primary/15 text-primary motion-safe:animate-attention",
   },
-  up: { label: "levantado", chip: "bg-ok/15 text-ok" },
-  partial: { label: "a medias", chip: "bg-warn/15 text-warn" },
-  down: { label: "parado", chip: "bg-ink-2/15 text-ink-2" },
+  up: { label: "running", chip: "bg-ok/15 text-ok" },
+  partial: { label: "partial", chip: "bg-warn/15 text-warn" },
+  down: { label: "stopped", chip: "bg-ink-2/15 text-ink-2" },
 };
 
 // Whether its servers run, as a chip in the state's colour; the provider's own line per repo

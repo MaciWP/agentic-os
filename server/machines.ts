@@ -45,7 +45,7 @@ type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 export type MachineOptions = {
   get?: Fetch;
-  // The hub's own code, for «Actualizar»: its version and the bundle a worker unpacks.
+  // The hub's own code, for "Update": its version and the bundle a worker unpacks.
   code?: { version: () => Promise<string>; bundle: () => Promise<Uint8Array> };
   // Each worker's pairing token, kept in the Keychain.
   tokens?: {
@@ -86,17 +86,17 @@ export function offlineReason(
   peer: PeerState | null = null,
 ): string {
   if (status === 502)
-    return "Tailscale Serve responde, pero su servidor no: si acaba de arrancar, espera inicio de sesión (el worker arranca al entrar); si no, pulsa «Agentic OS» en ella";
+    return "Tailscale Serve answers, but its server does not: if it just started, wait for sign-in (the worker starts at login); if not, press “Agentic OS” on it";
   if (status !== null) return `HTTP ${status}`;
   if (peer && !peer.online) {
     const seen = peer.lastSeen
-      ? ` (vista por última vez el ${new Date(peer.lastSeen).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })})`
+      ? ` (last seen ${new Date(peer.lastSeen).toLocaleString("en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })})`
       : "";
-    return `apagada o fuera de Tailscale${seen}: enciéndela; el worker arranca al iniciar sesión`;
+    return `off or out of Tailscale${seen}: turn it on; the worker starts at sign-in`;
   }
   if (peer?.online)
-    return "Tailscale la ve encendida, pero no publica su ruta Serve: vuelve sola en un minuto; si no, pulsa «Agentic OS» en ella";
-  return `sin respuesta (${detail}): la máquina está apagada o no publica Tailscale Serve; arranca el worker en ella`;
+    return "Tailscale sees it on, but it does not publish its Serve route: it comes back by itself in a minute; if not, press “Agentic OS” on it";
+  return `no answer (${detail}): the machine is off or does not publish Tailscale Serve; start the worker on it`;
 }
 
 async function probe(
@@ -162,7 +162,7 @@ export function breaker(now: () => number = Date.now): Breaker {
       }
       c.header("retry-after", String(Math.ceil(left / 1000)));
       return c.json(
-        { error: "machine_offline", detail: `${machine.label} no responde: ${d.reason}` },
+        { error: "machine_offline", detail: `${machine.label} is not responding: ${d.reason}` },
         503,
       );
     },
@@ -187,14 +187,14 @@ async function proxy(
 ): Promise<Response> {
   const prefix = `/api/machines/${machine.id}`;
   const url = upstreamUrl(machine, c.req.path.slice(prefix.length), new URL(c.req.url).search);
-  if (!url) return c.json({ error: "bad_request", detail: "ruta fuera de la API" }, 400);
+  if (!url) return c.json({ error: "bad_request", detail: "path outside the API" }, 400);
   let held = health.hold(c, machine);
   // The try asks the worker's health first, which answers within HEALTH_MS: a machine on but
   // silent held the request, and a browser connection, for all of READ_MS at every try.
   if (held === "try") {
     const status = await probe(machine, get, undefined);
     if (!status.online) {
-      health.failed(machine, status.error ?? "sin respuesta");
+      health.failed(machine, status.error ?? "no answer");
       held = health.hold(c, machine);
     }
   }
@@ -245,8 +245,8 @@ async function proxy(
       {
         error: late ? "machine_timeout" : "machine_unreachable",
         detail: late
-          ? `${machine.label} no ha respondido a tiempo.`
-          : `${machine.label} no responde: ${errorMessage(err)}`,
+          ? `${machine.label} did not answer in time.`
+          : `${machine.label} is not responding: ${errorMessage(err)}`,
       },
       late ? 504 : 502,
     );
@@ -285,7 +285,7 @@ async function sendUpdate(
     return c.json(
       {
         error: "machine_unreachable",
-        detail: `${machine.label} no responde: ${errorMessage(err)}`,
+        detail: `${machine.label} is not responding: ${errorMessage(err)}`,
       },
       502,
     );
@@ -320,7 +320,7 @@ export function machineRoutes(
           return c.json(
             {
               error: "unpaired",
-              detail: `${machine.label} no está emparejado: ejecuta \`bun scripts/pair.ts\` en él y pega aquí su token.`,
+              detail: `${machine.label} is not paired: run \`bun scripts/pair.ts\` on it and paste its token here.`,
             },
             409,
           );
@@ -330,7 +330,7 @@ export function machineRoutes(
         const machine = find(c.req.param("machine"));
         if (!machine) return c.json({ error: "unknown_machine" }, 404);
         const body = TokenBody.safeParse(await c.req.json().catch(() => null));
-        if (!body.success) return c.json({ error: "bad_request", detail: "token no válido" }, 400);
+        if (!body.success) return c.json({ error: "bad_request", detail: "invalid token" }, 400);
         if (!tokens) return c.json({ error: "unavailable" }, 409);
         await tokens.set(machine.id, body.data.token);
         return c.json({ paired: machine.id });

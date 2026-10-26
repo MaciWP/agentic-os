@@ -14,7 +14,7 @@ import { type Lang, langName, langOf, loadGrammar } from "./languages.ts";
 // 2026-10-09). JavaScriptCore (Safari, and Bun in tests) runs the `v` flag of ES2024+ wrong in
 // 1 call of 3–6 at random (`42; // why` all as a number); on ES2018 it was right 60 times of
 // 60. V8 is right on its default target, while on ES2018 a YAML comment with any non-ASCII
-// character (`# año`) takes the string colour.
+// character (`# year`) takes the string colour.
 
 // Past these a file stays plain: its spans would be too many for the page to draw quickly.
 export const HIGHLIGHT_LINES = 5000;
@@ -103,7 +103,7 @@ export async function tokenize(text: string, lang: Lang): Promise<Token[][]> {
 // A file's grammar, its name and its tokens, from its path and text.
 export async function paint(path: string, text: string): Promise<Painted> {
   const lang = langOf(path, text.slice(0, HEAD));
-  if (!lang) return { lang: null, name: "Texto", tokens: null };
+  if (!lang) return { lang: null, name: "Text", tokens: null };
   const name = langName(lang);
   const big = text.length > HIGHLIGHT_BYTES || text.split("\n").length > HIGHLIGHT_LINES;
   return { lang, name, tokens: big ? null : await tokenize(text, lang) };

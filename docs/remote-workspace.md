@@ -30,11 +30,11 @@ Pending migrations take a checked SQLite snapshot automatically.
 
 ## Restarting from any device
 
-The system panel's **Reiniciar…** offers two restarts, both through
+The system panel's **Restart…** offers two restarts, both through
 `POST /api/system/restart` (`{"scope": "server" | "all"}`), allowed on remote ingress:
 
-- **Reiniciar el servidor** loads new server code. Terminals keep running in the PTY host.
-- **Reiniciar todo** first rebuilds the page into `dist/` (`scripts/refresh.ts`, about 3 s; a
+- **Restart the server** loads new server code. Terminals keep running in the PTY host.
+- **Restart everything** first rebuilds the page into `dist/` (`scripts/refresh.ts`, about 3 s; a
   failed build keeps the old page and the restart goes on), so nothing of the old code is left
   running once the page reloads. Then it also stops the PTY host. The server asks it over its loopback API
   (`POST /shutdown?force=1` with the host's token; Windows has no SIGTERM): the host stops its
@@ -69,7 +69,7 @@ launcher while the server is down.
    It refuses an existing Serve configuration rather than replacing its routes.
 3. Review the proposed config. Only the exact `remote.login` may enter; host and
    origin must match `remote.origin`. Install that config after the offline backup.
-   Then use **Reiniciar el servidor**: the remote listener opens with the new config.
+   Then use **Restart the server**: the remote listener opens with the new config.
 4. Keep the server running with the one launcher, `scripts/start-agentic-os.command`,
    linked as `~/Applications/start-agentic-os.command` and listed in Login Items. It runs
    from Terminal.app because macOS blocks background agents (launchd) from reading
@@ -112,27 +112,27 @@ own. A change to `remote.enabled` takes a supervisor restart. macOS lock and dis
 A closed lid, battery power, reboot/FileVault and OS management policies can prevent
 remote availability. Verify the actual hardware conditions below.
 
-Mesa names, membership and work blocks are shared in SQLite (`workspace_state.body` is
-`{mesas, blocks}`; a bare Mesas array from before blocks still reads, with none). A browser
+Deck names, membership and work blocks are shared in SQLite (`workspace_state.body` is
+`{decks, blocks}`; a bare Decks array from before blocks still reads, with none). A browser
 sends each change as one intent (add, remove, move, create, close, rename, assign,
 block-create, block-update, block-remove, block-move) with a request UUID, and the
-server applies it to its current Mesas: two devices never refuse each other for a
-stale revision, and no command sets a Mesa's members wholesale. Only a real clash
-is refused: a terminal already in another Mesa, a full Mesa, or a block another device
-removed. A removed block's Mesas stay, without a block. A failed response
+server applies it to its current Decks: two devices never refuse each other for a
+stale revision, and no command sets a Deck's members wholesale. Only a real clash
+is refused: a terminal already in another Deck, a full Deck, or a block another device
+removed. A removed block's Decks stay, without a block. A failed response
 is retried with the same UUID: a command without an answer stays in this tab's
-memory until it is retried or discarded for the server's Mesas, and a reload drops
-it. A refusal applies the server's state and says why. Layouts remain local; the active mesa is held per tab.
-The first local browser imports its old mesas only into an empty server. The old
+memory until it is retried or discarded for the server's Decks, and a reload drops
+it. A refusal applies the server's state and says why. Layouts remain local; the active deck is held per tab.
+The first local browser imports its old decks only into an empty server. The old
 workspace is retained as `aos.mesas.before-sync`. A remote browser cannot initialize
-an empty workspace over the local user's saved mesas.
+an empty workspace over the local user's saved decks.
 
-Below 768px, the workspace displays one panel with mesa/panel selectors and touch
+Below 768px, the workspace displays one panel with deck/panel selectors and touch
 keys. Agent messages use a native textarea, preserve drafts and reuse a request UUID
 on retry. Registration is not proof of delivery: inspect Messages for delivered,
 answered, failed or uncertain status. Keyboard input is disabled until an attached
 snapshot arrives and is never queued for reconnection. Reconnects do not take control
-from another device; use **Traer aquí** explicitly.
+from another device; use **Bring here** explicitly.
 
 Copy and paste use the client device's clipboard. In a shell, Codex or Grok, drag to
 select and press Ctrl+C (with nothing selected it stays ^C); the window writes the
@@ -143,9 +143,9 @@ clipboard) and also sends OSC 52, which the terminal window writes to its device
 (`web/features/terminals/terminal-socket.ts`). OSC 52 reads are never answered, and a
 reconnect's snapshot never copies again.
 
-Upload or paste images from the client device. **Capturar** on a remote device shoots
+Upload or paste images from the client device. **Capture** on a remote device shoots
 that device's own screen through the browser's screen picker (none on Android). The
-folder picker and **Añadir repo** list the Mac's folders remotely. The Mac's own screen
+folder picker and **Add repo** list the Mac's folders remotely. The Mac's own screen
 capture, opening a folder on the Mac, OAuth setup and the Workboard hook stay
 local-desktop operations and are refused on remote ingress.
 
@@ -157,7 +157,7 @@ without Enter, into the terminal focused last in any browser tab, and the helper
 for 2 s in a floating notice. A tab switched to the PC clears that target, so the capture stays in the history.
 Each rebuild of the helper is a new identity for macOS and asks for the permission again. Each API route declares its reach
 in `server/remote-routes.ts`; a route missing there is refused remotely and fails
-`remote-routes.test.ts`. Mesa layouts are kept per browser origin: a new URL starts
+`remote-routes.test.ts`. Deck layouts are kept per browser origin: a new URL starts
 with empty layouts. A remote session controls the Mac's agents with their usual
 permissions. PR review prompts request non-modifying behavior; only the separate
 consultation adapters provide their documented restricted execution policy.
@@ -180,11 +180,11 @@ browser tab picks the machine it works on (the Mac | PC switch); see ADR 0013 fo
   ```
 
   Or use its shortcuts: `scripts\worker.ps1 install -Hub <the Mac's Tailscale name>` (once,
-  after `powershell -ExecutionPolicy Bypass -File`) puts «Agentic OS», «Parar Agentic OS» and
-  «Enviar logs de Agentic OS» on the desktop and in the Start menu, with `bin\agentic-os.ico`.
-  «Agentic OS» starts the supervisor with no window, restores the Tailscale Serve route
+  after `powershell -ExecutionPolicy Bypass -File`) puts "Agentic OS", "Stop Agentic OS" and
+  "Send Agentic OS logs" on the desktop and in the Start menu, with `bin\agentic-os.ico`.
+  "Agentic OS" starts the supervisor with no window, restores the Tailscale Serve route
   (`scripts/remote-setup.ts ensure`) and opens the browser; a server or supervisor left without
-  the other is stopped first. «Parar» ends both; the PTY host and its terminals stay. One click
+  the other is stopped first. "Stop" ends both; the PTY host and its terminals stay. One click
   at a time (a mutex), and health is read on `127.0.0.1`: Windows tries `::1` first for
   `localhost`, where the server does not listen. `install` also puts `start -NoBrowser` in the
   Startup folder, so the worker and its Serve route come back at logon with no admin rights
@@ -206,14 +206,14 @@ browser tab picks the machine it works on (the Mac | PC switch); see ADR 0013 fo
   backoff drives the retry.
 - **Logs**: `data\launcher.log` (each launcher step), `data\server.log` and `data\pty-host.log`.
   With the worker up, the hub reads them at `/api/machines/<id>/system/logs?lines=200` (plain
-  text; `GET /api/system/logs` on any machine). With it down, a failed start or «Enviar logs»
+  text; `GET /api/system/logs` on any machine). With it down, a failed start or "Send Agentic OS logs"
   sends them to the Mac by Taildrop (`~/Downloads/agentic-os-pc-*.log`). The server finds its
   supervisor by `AOS_SUPERVISOR_PID`, which the supervisor sets: Windows has no reliable parent
   pid.
 - **Pair it once**: `bun scripts/pair.ts` on the PC (with `AGENTIC_OS_DATA` set; it refuses
-  without it) prints a token and keeps only its hash in `data/pairing.json`. Paste the token in «Actualizar PC», from either browser; the hub keeps it in the
+  without it) prints a token and keeps only its hash in `data/pairing.json`. Paste the token in "Update PC", from either browser; the hub keeps it in the
   Keychain (`machines.tokens`).
-- **Update it from the hub**: the switch shows «Actualizar PC» while the worker runs other code
+- **Update it from the hub**: the switch shows "Update PC" while the worker runs other code
   than the Mac. The hub packs `server/`, `shared/`, `scripts/`, `migrations/`, `dist/`, `bin/` and
   the package files (no tests) and posts them to the worker's `POST /api/system/update` with the
   token. The worker unpacks them under `data/update/`, checks the new code would start, copies
@@ -234,7 +234,7 @@ browser tab picks the machine it works on (the Mac | PC switch); see ADR 0013 fo
   nothing loads code by listing a folder except `migrations/`, whose files are never deleted.
   The supervisor reads these files, so a supervisor started before this code needs one
   `worker.ps1 start` to load it.
-- **Restart**: «Reiniciar el servidor» and «Reiniciar todo» both work on a worker tab.
+- **Restart**: "Restart the server" and "Restart everything" both work on a worker tab.
 - **Pairing file**: on Windows `scripts/pair.ts` limits `pairing.json` to the current user with
   `icacls` (the mode bits do nothing there).
 - **`aos` on another machine**: `aos list --machine win` (or `AOS_MACHINE=win`) runs `list`,
@@ -255,14 +255,14 @@ A Claude terminal can run on the PC's GPU instead of Anthropic's (ADR 0016). The
 `data/config.json` has `ai.engine` (llama-server, the model, its MTP drafter and the patched
 chat template, all absolute paths); the hub's has `ai.machine: "win"`.
 
-- **Launch**: «Claude local» in the Mesa's «Lanzar aquí», on the Mac or the PC tab. From an
+- **Launch**: "Local Claude" in the Deck's "Open in the marked row", on the Mac or the PC tab. From an
   agent: `aos create --harness claude --model local --location <id> --prompt-file -`, then
   wait and read as in "Delegating work to it" below; `--machine win` for a repo on the PC.
-- **Engine**: starts with the first request (about 9 s) or «Encender» in the system panel's «IA
-  local», and stops after its idle minutes. «Modo juego» stops it and refuses starts; turn it
-  on before a game. One request at a time: a second terminal waits its turn, shown as «en
-  curso» in the panel.
-- **When it fails**: the terminal shows `IA local: <reason>`. The engine's own lines are in
+- **Engine**: starts with the first request (about 9 s) or "Turn on" in the system panel's "Local
+  AI", and stops after its idle minutes. "Game mode" stops it and refuses starts; turn it
+  on before a game. One request at a time: a second terminal waits its turn, shown as "in
+  progress" in the panel.
+- **When it fails**: the terminal shows `Local AI: <reason>`. The engine's own lines are in
   the PC's `data\ai-engine.log`, also at `/api/machines/win/system/logs`.
 
 ### Delegating work to it
@@ -345,7 +345,7 @@ Software tests do not replace these deployment checks:
 
 - Correct owner reaches the HTTPS URL; another tailnet identity and unauthenticated
   traffic are refused. Confirm the app is not reachable through Funnel or LAN ports.
-- PC and Android see the same mesa names/membership, while their layouts differ.
+- PC and Android see the same deck names/membership, while their layouts differ.
 - Android keyboard, IME, multiline text, image upload and terminal touch keys work.
 - Background and resume the browser; switch Wi-Fi/mobile data. Input is not replayed
   and an occupied terminal still requires an explicit takeover.

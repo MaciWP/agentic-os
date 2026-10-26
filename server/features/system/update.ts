@@ -95,7 +95,7 @@ export async function packBundle(root: string, work: string): Promise<Uint8Array
     env: { COPYFILE_DISABLE: "1" },
     timeoutMs: 60_000,
   });
-  if (out.code !== 0) throw new Error(`tar ha fallado: ${out.stderr.trim() || out.code}`);
+  if (out.code !== 0) throw new Error(`tar failed: ${out.stderr.trim() || out.code}`);
   return Bun.file(archive).bytes();
 }
 
@@ -118,7 +118,7 @@ export async function newPairing(dataDir: string): Promise<string> {
     );
     if (acl.code !== 0) {
       rmSync(file, { force: true });
-      throw Error(`icacls no ha podido proteger ${PAIRING}: ${acl.stderr.trim() || acl.code}`);
+      throw Error(`icacls could not protect ${PAIRING}: ${acl.stderr.trim() || acl.code}`);
     }
   }
   return token;
@@ -212,9 +212,9 @@ let applying = false;
 // folder except migrations, which are never deleted. Prune against the bundle's list if a
 // stale file ever gets loaded.
 export async function applyBundle(bundle: Uint8Array, version: string, d: ApplyDeps) {
-  if (applying) return "ya hay una actualización en marcha";
+  if (applying) return "an update is already running";
   if (onTrial(readTrial(d.dataDir), Date.now()))
-    return "la actualización anterior aún está a prueba: espera un par de minutos";
+    return "the previous update is still on probation: wait a couple of minutes";
   applying = true;
   try {
     const work = join(d.dataDir, "update");
@@ -224,13 +224,12 @@ export async function applyBundle(bundle: Uint8Array, version: string, d: ApplyD
     const archive = join(work, "bundle.tgz");
     writeFileSync(archive, bundle);
     const untar = await run([TAR, "-xzf", archive, "-C", staged], { env: {}, timeoutMs: 60_000 });
-    if (untar.code !== 0)
-      return `no se ha podido descomprimir: ${untar.stderr.trim() || untar.code}`;
+    if (untar.code !== 0) return `could not unpack: ${untar.stderr.trim() || untar.code}`;
     const problem = await d.preflight(staged);
-    if (problem) return `el código nuevo no arrancaría: ${problem}`;
+    if (problem) return `the new code would not start: ${problem}`;
     const packages = LOCKS.some((f) => !same(join(staged, f), join(d.appRoot, f)));
     if (packages && !d.managed)
-      return "cambian las dependencias (package.json o bun.lock) y el supervisor del worker es anterior a la instalación automática: ejecuta `worker.ps1 start` una vez en el PC y vuelve a actualizar";
+      return "dependencies change (package.json or bun.lock) and the worker's supervisor predates automatic install: run `worker.ps1 start` once on the PC and update again";
     const prev = join(d.dataDir, PREV);
     rmSync(prev, { recursive: true, force: true });
     mkdirSync(prev, { recursive: true });

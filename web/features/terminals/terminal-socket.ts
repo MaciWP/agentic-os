@@ -65,10 +65,10 @@ const theme = () => ({
 });
 
 const CLOSE_REASON: Record<number, string> = {
-  4003: "La ventana no daba abasto con la salida.",
-  4004: "La salida desbordó el búfer; la pantalla se ha reiniciado.",
-  4401: "La sesión no se ha podido autenticar.",
-  4404: "La terminal ya no existe.",
+  4003: "The window could not keep up with the output.",
+  4004: "The output overflowed the buffer; the screen was reset.",
+  4401: "The session could not be authenticated.",
+  4404: "The terminal no longer exists.",
 };
 
 // The server restarting (1001, 1006) or the PTY host being replaced (4503): the terminal
@@ -173,7 +173,7 @@ export function useTerminal(
     // screen and resize the program under it. One fit follows the write.
     let restoring = false;
     const copy = (text: string) =>
-      copyText(text).catch((err) => onNotice(`No se ha copiado: ${errorText(err)}.`));
+      copyText(text).catch((err) => onNotice(`Could not copy: ${errorText(err)}.`));
     // A program's copy (OSC 52). Never while a snapshot is written: a reconnect does not copy
     // again.
     const copied = term.parser.registerOscHandler(52, (data) => {
@@ -265,7 +265,7 @@ export function useTerminal(
       }
       // False without preventDefault: xterm leaves the key and the browser pastes.
       if (clip === "paste") return false;
-      // «Siguiente» is the app's: xterm leaves it, and the window's listener takes it.
+      // "Next" is the app's: xterm leaves it, and the window's listener takes it.
       if (isNextKey(event, mac)) return false;
       // Cmd/Ctrl+Shift+V opens the image history instead of pasting the clipboard's text.
       if (
@@ -397,7 +397,7 @@ export function useTerminal(
             authed = false;
             term.options.disableStdin = true;
             if (RETRY_CODES.has(event.code)) {
-              retry("Se ha cortado la conexión.");
+              retry("The connection was cut.");
               return;
             }
             setStatus((s) =>
@@ -407,7 +407,7 @@ export function useTerminal(
                   ? { kind: "missing" }
                   : {
                       kind: "closed",
-                      reason: CLOSE_REASON[event.code] ?? "Se ha cortado la conexión.",
+                      reason: CLOSE_REASON[event.code] ?? "The connection was cut.",
                     },
             );
           };
@@ -466,7 +466,7 @@ export function useTerminal(
     };
   }, [id, attempt, autoFocus]);
 
-  // Attaches again: `take` displaces the view holding the terminal (an explicit «Traer aquí»).
+  // Attaches again: `take` displaces the view holding the terminal (an explicit "Bring here").
   const reattach = (take: boolean) => setAttempt((a) => ({ n: a.n + 1, take }));
   return { sendInput, refit, status, exit, reattach, drafts };
 }

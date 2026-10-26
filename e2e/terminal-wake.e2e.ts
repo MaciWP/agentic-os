@@ -67,7 +67,7 @@ test("coming back to the page keeps a healthy terminal's socket and scroll", asy
     await page.waitForTimeout(PROBE_MS + 1_000);
     expect(sockets.opened()).toBe(opened);
     expect(await firstRow(page)).toBe(before);
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
   } finally {
     await removeTerminals(page.request, [id]);
   }
@@ -85,7 +85,7 @@ test("coming back to a socket that no longer answers reconnects it", async ({ pa
     sockets.kill();
     await hideAndShow(page);
     await expect.poll(() => sockets.opened(), { timeout: PROBE_MS + 10_000 }).toBe(opened + 1);
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
     // The new socket carries keys again.
     await typeIn(page.locator("body"), "echo after_$((6*7))", id);
     await expect(page.locator(".xterm-rows")).toContainText("after_42");

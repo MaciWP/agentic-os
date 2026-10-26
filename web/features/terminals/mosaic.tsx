@@ -1,29 +1,35 @@
 import type { CSSProperties } from "react";
-import { ProjectTag } from "../projects/project-tag.tsx";
 import { arrowFocus } from "./arrow-focus.ts";
+import { byBlock } from "./deck-blocks.ts";
+import {
+  DeckMeta,
+  DeckStatus,
+  type DeckSummary,
+  deckAge,
+  PlanBar,
+  planText,
+  WAIT_TINT,
+} from "./deck-view.tsx";
+import type { Workspace } from "./decks.ts";
 import { HarnessLogo } from "./logos.tsx";
-import { byBlock } from "./mesa-blocks.ts";
-import { MesaStatus, type MesaSummary, mesaAge } from "./mesa-view.tsx";
-import type { Workspace } from "./mesas.ts";
 import { waitColor } from "./panel.tsx";
 import { kindLabel } from "./queries.ts";
 
 // A cell's frame: quiet at rest, its wait's colour (`--kc`) while it waits on the user, the
-// accent around the open Mesa.
+// accent around the open Deck.
 const CELL_REST = "border-[color-mix(in_oklab,var(--line)_70%,transparent)] bg-[var(--panel)]";
-const CELL_WAITS =
-  "border-[color-mix(in_oklab,var(--kc)_55%,transparent)] bg-[color-mix(in_oklab,var(--kc)_8%,var(--panel))]";
+const CELL_WAITS = WAIT_TINT;
 
-// Every Mesa as a 62 px cell, a row per block. The cells keep the list's order, so a Mesa
+// Every Deck as a 62 px cell, a row per block. The cells keep the list's order, so a Deck
 // stays where it was; its colour says when it waits. Enter or a click opens it.
 export function Mosaic({
   summaries,
   workspace,
   onOpen,
 }: {
-  summaries: MesaSummary[];
+  summaries: DeckSummary[];
   workspace: Workspace;
-  onOpen: (mesa: string) => void;
+  onOpen: (deck: string) => void;
 }) {
   const bands = byBlock(summaries, workspace);
   return (
@@ -46,8 +52,8 @@ export function Mosaic({
             </h2>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2">
               {b.items.map((v) => (
-                <li key={v.mesa.id} className="min-w-0">
-                  <Cell v={v} open={v.mesa.id === workspace.activeId} onOpen={onOpen} />
+                <li key={v.deck.id} className="min-w-0">
+                  <Cell v={v} open={v.deck.id === workspace.activeId} onOpen={onOpen} />
                 </li>
               ))}
             </ul>
@@ -63,21 +69,21 @@ function Cell({
   open,
   onOpen,
 }: {
-  v: MesaSummary;
+  v: DeckSummary;
   open: boolean;
-  onOpen: (mesa: string) => void;
+  onOpen: (deck: string) => void;
 }) {
-  const age = mesaAge(v);
+  const age = deckAge(v);
   return (
     <button
       type="button"
       data-cell
-      data-mesa-cell={v.mesa.id}
+      data-deck-cell={v.deck.id}
       data-wait={v.loud ?? undefined}
       aria-current={open || undefined}
-      title={`${v.hover}${v.where ? `\n${v.where}` : ""}`}
+      title={[v.hover, v.where, planText(v.plan)].filter(Boolean).join("\n")}
       style={v.loud ? ({ "--kc": waitColor(v.loud) } as CSSProperties) : undefined}
-      onClick={() => onOpen(v.mesa.id)}
+      onClick={() => onOpen(v.deck.id)}
       className={`flex h-[62px] w-full min-w-0 flex-col justify-center gap-1 rounded-[9px] border px-2.5 text-left text-[12px] hover:bg-[var(--hover)] aria-[current]:ring-1 aria-[current]:ring-[var(--accent)] ${v.loud ? CELL_WAITS : CELL_REST}`}
     >
       <span className="flex w-full min-w-0 items-center gap-1.5">
@@ -97,12 +103,12 @@ function Cell({
             {v.text}
           </span>
         )}
-        <MesaStatus v={v} />
+        <DeckStatus v={v} />
       </span>
       <span className="flex w-full min-w-0 items-center gap-1.5 pl-[18px] text-[11px] text-ink-2">
-        {v.project && <ProjectTag name={v.project} />}
-        <span className="shrink-0">{v.mesa.ids.length ? age : "Sin terminales"}</span>
+        {v.deck.ids.length ? <DeckMeta v={v} age={age} /> : "No terminals"}
       </span>
+      <PlanBar plan={v.plan} className="ml-[18px] w-[calc(100%-18px)]" />
     </button>
   );
 }

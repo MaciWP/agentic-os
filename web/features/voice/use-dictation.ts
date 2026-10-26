@@ -9,7 +9,7 @@ import { createPendingStore, type PendingStore } from "./pending.ts";
 
 export type DictationPhase = "idle" | "recording" | "transcribing";
 
-// Shorter than this holds no word; "sí" alone takes about 0.3 s.
+// Shorter than this holds no word; "yes" alone takes about 0.3 s.
 const MIN_SECONDS = 0.15;
 // Shorter cancels are taps and ⌃⌘ shortcuts, not dictations.
 const REPORTED_CANCEL_SECONDS = 0.5;
@@ -46,10 +46,10 @@ const base64 = (pcm: Int16Array) => {
 
 export function voiceErrorText(err: unknown): string {
   if (err instanceof ApiError && err.code === "voice_not_configured")
-    return "el dictado no está configurado: añade voice.model en config.json";
-  if (err instanceof ApiError && err.code === "too_large") return "el dictado es demasiado largo";
+    return "dictation is not configured: add voice.model to config.json";
+  if (err instanceof ApiError && err.code === "too_large") return "the dictation is too long";
   if (err instanceof ApiError && (err.code === "not_running" || err.code === "not_found"))
-    return "el terminal ya no está en marcha";
+    return "the terminal is no longer running";
   return errorText(err);
 }
 
@@ -118,7 +118,7 @@ export function useDictation(
       callbacks.current.onError(message);
     };
     if (seconds < MIN_SECONDS) return fail("too_short", tooShort());
-    if (!pcm) return fail("silent", "no se ha oído nada; revisa el micrófono");
+    if (!pcm) return fail("silent", "nothing was heard; check the microphone");
     const released = performance.now();
     const done = store.transcribe(terminal, pcm);
     setPhase("idle");
@@ -208,4 +208,4 @@ export type Dictation = ReturnType<typeof useDictation>;
 
 // Too short to transcribe: what to do instead, with the keys this keyboard has.
 export const tooShort = (mac = isMacClient()) =>
-  `la grabación ha sido demasiado corta; ${mac ? "mantén ⌃⌘ mientras hablas" : "habla un poco más antes de parar"}`;
+  `the recording was too short; ${mac ? "hold ⌃⌘ while you speak" : "speak a little longer before stopping"}`;

@@ -57,7 +57,7 @@ export function transcriptRoutes({
           proposals: await review.decide(c.req.param("id"), c.req.param("item"), state, text),
         });
       })
-      // «Reintentar»: a new agent run, for a recording whose first one failed or was closed.
+      // "Retry": a new agent run, for a recording whose first one failed or was closed.
       .post("/:id/review", async (c) => {
         await review.start(transcripts.get(c.req.param("id")), { again: true });
         return c.json({ ok: true });

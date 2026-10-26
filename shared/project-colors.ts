@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// The colour of a project's tag (a repo's group, else the repo: mesa-blocks.ts projectOf), as
+// The colour of a project's tag (a repo's group, else the repo: deck-blocks.ts projectOf), as
 // `--prj-<colour>` in web/tokens.css. Kept apart from the block dots so the two never read as
 // the same thing.
 export const PROJECT_COLORS = [

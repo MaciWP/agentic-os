@@ -320,7 +320,7 @@ describe("projects route", () => {
     expect(envA?.hosts).toEqual(["env-a.example.invalid", "x-env-a.example.invalid"]);
     expect(envA?.repos[1]).toMatchObject({ repo: "beta", docker: null, servers: "stopped" });
     expect(body.envs.proxy).toMatchObject({ up: true });
-    // What "Nuevo entorno" offers to check out.
+    // What "New environment" offers to check out.
     expect(body.envs.repos).toEqual(["alpha", "beta"]);
     expect(body.repos.map((r) => [r.id, r.location])).toEqual([
       ["alpha", "repo:alpha"],

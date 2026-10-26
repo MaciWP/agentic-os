@@ -7,7 +7,7 @@ import { api, mutate, unwrap } from "../../api.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import { useEnvJobs } from "../projects/env-jobs.ts";
 import { JobOutput } from "../projects/job-output.tsx";
-import { mesaSearch } from "../terminals/mesas.ts";
+import { deckSearch } from "../terminals/decks.ts";
 
 export type { Kickoff };
 
@@ -21,39 +21,39 @@ export function useKickoffs() {
 }
 
 const STEP: Record<KickoffStep, string> = {
-  context: "reuniendo el contexto",
-  env: "preparando el entorno",
-  branch: "comprobando las ramas de las PRs",
-  services: "levantando los servicios",
-  agent: "lanzando Claude",
-  jira: "moviendo el ticket en Jira",
+  context: "gathering the context",
+  env: "preparing the environment",
+  branch: "checking the PR branches",
+  services: "starting the services",
+  agent: "launching Claude",
+  jira: "moving the ticket in Jira",
 };
 
 // What the ticket's kickoff is doing or how it ended, in one line.
 export function kickoffText(k: Kickoff): string {
   if (k.state === "running") return `${STEP[k.step]}…`;
-  if (k.state === "failed") return `Falló ${STEP[k.step]}: ${k.error}`;
-  if (!k.reused) return "Claude está en marcha.";
-  if (k.mode === "start") return "Claude ya trabajaba en este ticket.";
+  if (k.state === "failed") return `Failed while ${STEP[k.step]}: ${k.error}`;
+  if (!k.reused) return "Claude is running.";
+  if (k.mode === "start") return "Claude was already working on this ticket.";
   return k.sent
-    ? "Le he pasado a Claude lo nuevo de las PRs."
-    : "Nada nuevo en las PRs desde la última ronda.";
+    ? "I passed Claude what is new in the PRs."
+    : "Nothing new in the PRs since the last round.";
 }
 
 const WHAT = {
   start: {
-    label: "Empezar",
-    help: "Crea o reutiliza el entorno en feature/{key}, levanta los servicios y abre Claude en modo plan con todo el contexto. Si el ticket está por hacer, lo pasa a en curso, y si no tiene a nadie, te lo asigna.",
+    label: "Start ticket",
+    help: "Creates or reuses the environment on feature/{key}, starts the services and opens Claude in plan mode with all the context. If the ticket is to do, it moves it to in progress, and if nobody has it, it assigns it to you.",
   },
   review: {
-    label: "Revisar a fondo",
-    help: "Crea o reutiliza un entorno en las ramas de las PRs, levanta los servicios y abre Claude con las skills de revisión. Deja una review pendiente en GitHub: la envías tú. Si su Claude sigue abierto, solo le pasa lo nuevo de las PRs.",
+    label: "Review ticket",
+    help: "Creates or reuses an environment on the PR branches, starts the services and opens Claude with the review skills. Leaves a pending review on GitHub: you send it. If its Claude is still open, it only passes it what is new in the PRs.",
   },
 } as const;
 
-// «Empezar» (the user's ticket) or «Revisar a fondo» (a teammate's PRs): one click, the chain
+// "Start ticket" (the user's ticket) or "Review ticket" (a teammate's PRs): one click, the chain
 // runs on the server and its steps show here. When it ends while this panel is still open, the
-// Mesa shows Claude; elsewhere the user keeps browsing. `pulls` are the PRs offered for review,
+// Deck shows Claude; elsewhere the user keeps browsing. `pulls` are the PRs offered for review,
 // all of them checked.
 export function KickoffButton({
   ticketKey,
@@ -84,7 +84,7 @@ export function KickoffButton({
   const clicked = start.data?.kickoff.startedAt;
   useEffect(() => {
     if (k && clicked && k.startedAt === clicked && k.state === "ok" && k.terminal)
-      void navigate({ to: "/terminales", search: mesaSearch({ t: k.terminal }) });
+      void navigate({ to: "/terminals", search: deckSearch({ t: k.terminal }) });
   }, [k, clicked, navigate]);
   const running = k?.state === "running";
   const job = k?.job ? jobs.data?.jobs.find((j) => j.id === k.job) : undefined;
@@ -94,7 +94,7 @@ export function KickoffButton({
     <div className="flex flex-col gap-2 text-[12px]">
       {pulls.length > 1 && (
         <fieldset className="flex flex-col gap-1">
-          <legend className="text-ink-2">PRs que revisa</legend>
+          <legend className="text-ink-2">PRs it reviews</legend>
           {pulls.map((p) => (
             <label key={id(p)} className="flex items-center gap-1.5 font-mono">
               <input
@@ -122,7 +122,7 @@ export function KickoffButton({
       <p className="text-[11px] text-ink-2">{WHAT[mode].help.replace("{key}", ticketKey)}</p>
       {start.error && <InlineError>{errorText(start.error)}</InlineError>}
       {kickoffs.error && (
-        <InlineError>No se pudo leer el arranque: {errorText(kickoffs.error)}</InlineError>
+        <InlineError>Could not read the kickoff: {errorText(kickoffs.error)}</InlineError>
       )}
       {k && (
         <p
@@ -131,8 +131,8 @@ export function KickoffButton({
         >
           {kickoffText(k)}{" "}
           {k.terminal && (
-            <Link to="/terminales" search={mesaSearch({ t: k.terminal })} className="underline">
-              Abrir en la Mesa
+            <Link to="/terminals" search={deckSearch({ t: k.terminal })} className="underline">
+              Open in the Deck
             </Link>
           )}
         </p>

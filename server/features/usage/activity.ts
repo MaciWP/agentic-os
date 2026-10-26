@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-// What each agent did lately, for the strip on its card in Agentes: model calls in the last
+// What each agent did lately, for the strip on its card in Agents: model calls in the last
 // two hours, five minutes to a bar. An app terminal is keyed by its id, any other session by
 // "harness:session". A running app terminal with a session gets its bars even when it made no
 // call, so an empty strip means quiet, never unknown.

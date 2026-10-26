@@ -21,7 +21,7 @@ import { contentVersion } from "../../recovery.ts";
 import { cleanEnv } from "../terminals/env.ts";
 import { TerminalManager } from "../terminals/pty.ts";
 import { AttachTokens } from "../terminals/ws-guard.ts";
-import { seedMiner } from "./miner-prompt.ts";
+import { minerBody, seedMiner } from "./miner-prompt.ts";
 import { describeDoc, memorySources, type SourceRoots, walkSource } from "./sources.ts";
 import { type Doc, type DocSummary, type Hit, MARK_END, MARK_START, MemoryStore } from "./store.ts";
 
@@ -419,7 +419,7 @@ describe("work bar", () => {
       join(prompts, "tests.md"),
       "---\ndescription: Runs them all\nbar: true\nlabel: Tests\norder: 2\n---\nRun the tests",
     );
-    put(join(prompts, "review.md"), "---\nbar: true\norder: 1\n---\n# Revisión\nReview it");
+    put(join(prompts, "review.md"), "---\nbar: true\norder: 1\n---\n# Review\nReview it");
     put(join(prompts, "context.md"), "---\nbar: true\n---\n# Contexto\nCheck the context");
     put(join(prompts, "draft.md"), "---\nbar: false\n---\nNot on the bar");
     put(join(prompts, "plain.md"), "No frontmatter");
@@ -427,7 +427,7 @@ describe("work bar", () => {
     expect(await s.bar()).toEqual([
       {
         id: "prompts:review.md",
-        title: "Revisión",
+        title: "Review",
         label: undefined,
         order: 1,
         description: undefined,
@@ -454,11 +454,13 @@ describe("work bar", () => {
     const s = new MemoryStore(openDb(":memory:"), memorySources(r), r.dataDir);
     await seedMiner(s, "/app", r.dataDir);
     const [button] = await s.bar();
-    expect(button).toMatchObject({ id: "prompts:Minar rituales.md", title: "Minar rituales" });
-    const doc = await s.get("prompts:Minar rituales.md");
+    expect(button).toMatchObject({ id: "prompts:Mine rituals.md", title: "Mine rituals" });
+    const doc = await s.get("prompts:Mine rituals.md");
     expect(doc.body).toContain('bun "/app/scripts/mine-rituals.ts"');
     expect(doc.body).toContain(join(r.dataDir, "prompts"));
     expect(variablesIn(doc.body)).toEqual([]);
+    expect(doc.body).toContain("<short English name");
+    expect(minerBody("/app", r.dataDir, "es")).toContain("<short Spanish name");
     await s.update(doc.id, "---\nbar: false\n---\nMine", doc.mtime);
     await seedMiner(s, "/app", r.dataDir);
     expect((await s.get(doc.id)).body).toBe("---\nbar: false\n---\nMine");

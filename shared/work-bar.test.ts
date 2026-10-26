@@ -75,16 +75,16 @@ describe("promptRefusal", () => {
 });
 
 describe("withField and withBody", () => {
-  const doc = "---\nname: Repaso\nlabel: Repaso\nbar: true\n---\nHaz otro repaso";
+  const doc = "---\nname: Review\nlabel: Review\nbar: true\n---\nHaz otro repaso";
   test("sets, replaces and removes one field, keeping the others and the body", () => {
     const set = withField(doc, "label", "Otro\nrepaso");
-    expect(set).toBe("---\nname: Repaso\nbar: true\nlabel: Otro repaso\n---\nHaz otro repaso");
+    expect(set).toBe("---\nname: Review\nbar: true\nlabel: Otro repaso\n---\nHaz otro repaso");
     expect(barOf(set)).toMatchObject({ bar: true, label: "Otro repaso" });
-    expect(withField(doc, "label", " ")).toBe("---\nname: Repaso\nbar: true\n---\nHaz otro repaso");
+    expect(withField(doc, "label", " ")).toBe("---\nname: Review\nbar: true\n---\nHaz otro repaso");
     expect(withField("Body", "description", "")).toBe("Body");
   });
   test("replaces the body under the same frontmatter", () => {
-    expect(withBody(doc, "Nuevo")).toBe("---\nname: Repaso\nlabel: Repaso\nbar: true\n---\nNuevo");
-    expect(withBody("Viejo", "Nuevo")).toBe("Nuevo");
+    expect(withBody(doc, "New")).toBe("---\nname: Review\nlabel: Review\nbar: true\n---\nNew");
+    expect(withBody("Old", "New")).toBe("New");
   });
 });

@@ -17,9 +17,9 @@ export function SearchBox({
     <input
       ref={ref}
       type="search"
-      aria-label="Buscar en notas y memoria"
+      aria-label="Search notes and memory"
       className="btn h-8 w-full shrink-0"
-      placeholder="Buscar en notas y memoria  /"
+      placeholder="Search notes and memory  /"
       value={q}
       onChange={(e) => onSearch(e.target.value)}
       onKeyDown={(e) => {
@@ -39,7 +39,7 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
   >(null);
   const invalidate = useInvalidateMemory();
   const target = captureTarget(text, tk.projects, (k) => tk.of(k)?.summary, Date.now());
-  const where = target.key ? `la nota de ${target.key}` : "el diario de hoy";
+  const where = target.key ? `the note of ${target.key}` : "today’s journal";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -50,9 +50,9 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
       const doc = await appendToNote(target.name, target.title, entryLine(Date.now(), text));
       await invalidate();
       setText("");
-      setResult({ kind: "ok", text: `Guardado en ${where}.`, id: doc.id });
+      setResult({ kind: "ok", text: `Saved in ${where}.`, id: doc.id });
     } catch (err) {
-      setResult({ kind: "error", text: `No se guardó: ${errorText(err)}` });
+      setResult({ kind: "error", text: `Not saved: ${errorText(err)}` });
     } finally {
       setPending(false);
     }
@@ -61,12 +61,12 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
   return (
     <form onSubmit={submit} className="flex flex-col gap-1">
       <input
-        aria-label="Apunte rápido"
+        aria-label="Quick note"
         className="h-9 w-full rounded-md border border-line bg-panel px-3 text-[13px] placeholder:text-ink-2 focus-visible:border-ink-2 focus-visible:outline-none"
         placeholder={
           tk.projects.size > 0
-            ? `Apunta algo… con ${[...tk.projects][0]}-123 va a la nota del ticket`
-            : "Apunta algo… va al diario de hoy"
+            ? `Write something… with ${[...tk.projects][0]}-123 it goes to the ticket note`
+            : "Write something… it goes to today’s journal"
         }
         value={text}
         maxLength={500}
@@ -81,14 +81,14 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
       />
       {text.trim() && !result && (
         <p className="px-1 text-[11px] text-ink-2">
-          {pending ? "Guardando…" : <>Intro para guardarlo en {where}</>}
+          {pending ? "Saving…" : <>Enter to save it in {where}</>}
         </p>
       )}
       {result?.kind === "ok" && (
         <p role="status" className="flex items-center gap-2 px-1 text-[11px] text-ok">
           {result.text}
           <button type="button" className="btn-ghost text-[11px]" onClick={() => onOpen(result.id)}>
-            Abrir
+            Open
           </button>
         </p>
       )}

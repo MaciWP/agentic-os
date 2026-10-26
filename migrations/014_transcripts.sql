@@ -3,7 +3,7 @@
 -- picks the work up where it stopped.
 
 -- status: recording → transcribing → diarizing → ready, or failed. `speakers` is the number the
--- user said were talking (NULL: guess); `speaker_names` maps «Speaker 1» to a name; `diarization`
+-- user said were talking (NULL: guess); `speaker_names` maps "Speaker 1" to a name; `diarization`
 -- holds the system track's speaker turns once known.
 CREATE TABLE recordings (
   id TEXT PRIMARY KEY,

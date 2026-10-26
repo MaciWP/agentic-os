@@ -1,3 +1,4 @@
+import { LOCALE } from "../../locale.ts";
 import {
   ALL,
   type Bucket,
@@ -50,6 +51,6 @@ export function ledgerOf(
 export const dateText = (
   ms: number,
   opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
-) => new Date(ms).toLocaleDateString("es-ES", opts);
+) => new Date(ms).toLocaleDateString(LOCALE, opts);
 export const startOf = (day: string) => new Date(`${day}T00:00:00`).getTime();
 export const DAY_MS = 86_400_000;

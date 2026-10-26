@@ -34,13 +34,13 @@ const USAGE = `usage:
                                                                        [--flush] [--json]
 Consultation JSON: {requestId,location,prompt,participants:[{harness,model,effort?}],timeoutMs?}.
 Notes search prints one line per note (id, title, what it is about); read prints the note.
-Prepare freezes the batch; the user approves it in Agentes → Consultas. No automatic retries.
+Prepare freezes the batch; the user approves it in Agents → Consultations. No automatic retries.
 Mail: work is Outlook, personal is Gmail. profile prints where the user files mail; inbox prints
 the inbox with each mail's id; decisions prints what the user kept and unticked before;
 outside prints 100 mails out of the inbox under no label, and the token of the next page.
 Proposal JSON: {items:[{id,op:"move"|"trash"|"archive",folder?,newFolder?,reason}]};
 archive and newFolder are Gmail only.
-The server checks it and keeps it for the user, who reviews and applies it in Inicio.
+The server checks it and keeps it for the user, who reviews and applies it in Home.
 Transcript: show prints a recording's text, one line per utterance; propose sends
 {summary,items:[{kind:"decision"|"action"|"memory",text,owner?,dueOn?,at?}]} for the user to
 accept or discard in the recording's tile.
@@ -286,13 +286,13 @@ async function dispatch(
     }
     case "mail": {
       // The mail categorizer: read where the user files mail and what the inbox holds, then
-      // propose. Nothing here changes mail: only the user applies, from Inicio.
+      // propose. Nothing here changes mail: only the user applies, from Home.
       const account = extra[0];
       if (extra.length !== 1 || (account !== "work" && account !== "personal"))
         throw new Usage("mail profile|inbox|outside|decisions|propose <work|personal>");
       const work = account === "work";
       // A cold read of every Outlook folder, or the Gmail profile within its quota, takes minutes.
-      // The inbox is read fresh: the server's kept copy may be from before Inicio was closed,
+      // The inbox is read fresh: the server's kept copy may be from before Home was closed,
       // and the proposal is checked against the copy this read leaves.
       const read = async (path: string) => {
         const data = (await api("GET", path, undefined, 150_000)) as { disabled?: boolean };
@@ -396,7 +396,7 @@ async function dispatch(
         print({
           proposal: proposal.id,
           items: proposal.items.length,
-          next: "The user reviews and applies it in Inicio; nothing has moved.",
+          next: "The user reviews and applies it in Home; nothing has moved.",
         });
         return 0;
       }

@@ -7,7 +7,7 @@ import { gitErrorText } from "../git/queries.ts";
 import { useShowNode } from "../terminals/node-link.tsx";
 import { useAddRepo, useProjects, useRemoveRepo } from "./queries.ts";
 
-// "Añadir repo" at the foot of «Otros proyectos»: the app's folder picker, and the folder chosen joins the tree as a repo. The picker allows only a git root not on
+// "Add repo" at the foot of "Other projects": the app's folder picker, and the folder chosen joins the tree as a repo. The picker allows only a git root not on
 // the list yet; the server still refuses in words what cannot be one (inside another repo).
 const noop = () => {};
 
@@ -18,14 +18,14 @@ export function AddRepo() {
       <button
         type="button"
         className="btn-ghost gap-1 text-[12px]"
-        title="Elige una carpeta con un repo de git"
+        title="Pick a folder with a git repo"
         onClick={() => setOpen(true)}
       >
         <Icon name="plus" size={13} />
-        Añadir repo
+        Add repo
       </button>
       {open && (
-        <Modal title="Añadir repo" onClose={() => setOpen(false)}>
+        <Modal title="Add repo" onClose={() => setOpen(false)}>
           <AddRepoPicker onDone={() => setOpen(false)} />
         </Modal>
       )}
@@ -40,10 +40,10 @@ function AddRepoPicker({ onDone }: { onDone: () => void }) {
     (useProjects().data?.repos ?? []).flatMap((r) => (r.main ? [r.main.path] : [])),
   );
   const check = (l: Listing) =>
-    !l.git ? "Elige la raíz de un repo de git." : added.has(l.path) ? "Ya está en la lista." : null;
+    !l.git ? "Pick the root of a git repo." : added.has(l.path) ? "Already on the list." : null;
   const mark = (e: FolderEntry) =>
     added.has(e.path) ? (
-      <span className="pill">ya añadido</span>
+      <span className="pill">already added</span>
     ) : e.git ? (
       <span className="pill">git</span>
     ) : null;
@@ -57,7 +57,7 @@ function AddRepoPicker({ onDone }: { onDone: () => void }) {
     <FolderPicker
       check={check}
       mark={mark}
-      action="Añadir este repo"
+      action="Add this repo"
       busy={add.isPending}
       error={add.error}
       onPick={pick}
@@ -75,10 +75,10 @@ export function RemoveRepo({ id }: { id: string }) {
         type="button"
         className="btn"
         disabled={remove.isPending}
-        title="Lo quita del árbol; la carpeta queda como está"
+        title="Removes it from the tree; the folder stays as it is"
         onClick={() => remove.mutate(id)}
       >
-        Quitar de la lista
+        Remove from list
       </button>
       {remove.error && (
         <InlineError as="span" className="text-[11px]">

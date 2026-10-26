@@ -3,7 +3,7 @@ import { weekOf } from "../../../shared/days.ts";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
 import { type TicketUsage, totalTokens, type UsageLine, type UsageReport } from "./queries.ts";
 
-// Consumo read by ticket: what each ticket cost against the days before the range, where it
+// Usage read by ticket: what each ticket cost against the days before the range, where it
 // went and when. Every figure is in money when the report has prices and in tokens when it has
 // none, so nothing reads as zero or NaN for lack of a price.
 

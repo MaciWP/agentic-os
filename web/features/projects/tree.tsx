@@ -25,13 +25,13 @@ import { isHarness, Node, pickedNode, type Tool, ToolBar } from "./tree-node.tsx
 import type { Repo, Tree } from "./tree-types.ts";
 import { UpdateLines } from "./update-lines.tsx";
 
-// What the Mesa points at: a node marked and unfolded in the tree, and maybe one of its
+// What the Deck points at: a node marked and unfolded in the tree, and maybe one of its
 // terminals.
 export type Selection = { node?: string; t?: string };
 
 // Envs, repos with their worktrees, and the app's own folder, then the tickets and PRs that
-// go into their terminals: the lower part of the Mesa's rail. A click marks a row and the bar
-// on top opens its tools there, as tiles in the Mesa; `selected` is the node a link points at,
+// go into their terminals: the lower part of the Deck's rail. A click marks a row and the bar
+// on top opens its tools there, as tiles in the Deck; `selected` is the node a link points at,
 // which marks it too.
 export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   const projects = useProjects();
@@ -59,9 +59,9 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   const picked = found?.canLaunch ? { id: markedId, label: found.label } : null;
   const refused = (t: Tool) =>
     t === "git" && found?.kind === "env"
-      ? "Sin git: el entorno no es un checkout"
+      ? "No git: the environment is not a checkout"
       : t === "local" && ai?.state.gameMode
-        ? "Modo juego activo en el PC"
+        ? "Game mode is on on the PC"
         : null;
   const launch = (t: Tool) => {
     if (!picked) return;
@@ -76,7 +76,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   };
   const head = (
     <div className="sticky top-0 z-10 flex items-center gap-1 border-line border-b bg-panel px-2 py-1">
-      <h2 className="px-1 font-semibold text-[12px]">Proyectos</h2>
+      <h2 className="px-1 font-semibold text-[12px]">Projects</h2>
       <span className="ml-auto min-w-0">
         <ToolBar
           picked={picked}
@@ -100,30 +100,30 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
       {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
       {envJobs.isError && (
         <InlineError className="text-[12px]">
-          No se pueden leer las acciones de los entornos: {envJobs.error.message}
+          Could not read the environment actions: {envJobs.error.message}
         </InlineError>
       )}
       {terminals.isError &&
         (terminals.data ? (
           <StaleNotice error={terminals.error} onRetry={() => terminals.refetch()}>
-            La lista de terminales puede estar desfasada
+            The terminal list may be out of date
           </StaleNotice>
         ) : (
           <InlineError className="text-[12px]">
-            No se pueden listar las terminales: {terminals.error.message}
+            Could not list the terminals: {terminals.error.message}
           </InlineError>
         ))}
       {/* Without it every checkout would read as clean and in step with its upstream. */}
       {git.isError &&
         (git.data ? (
           <StaleNotice error={git.error} onRetry={() => git.refetch()}>
-            Sin estado de git nuevo; los contadores pueden estar desfasados
+            No fresh git status; the counters may be out of date
           </StaleNotice>
         ) : (
           <InlineError className="text-[12px]">
-            Sin estado de git, los contadores de cambios no se muestran: {git.error.message}{" "}
+            No git status, the change counters are not shown: {git.error.message}{" "}
             <button type="button" className="underline" onClick={() => git.refetch()}>
-              Reintentar
+              Retry
             </button>
           </InlineError>
         ))}
@@ -131,7 +131,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   );
 
   // The env list is slow on a cold server. Its terminals stay in sight meanwhile: in their
-  // Mesas, or under «Fuera de las Mesas».
+  // Decks, or under "Outside the Decks".
   if (projects.isPending || projects.isError)
     return (
       <>
@@ -173,21 +173,21 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   const holdsAt = (r: Repo) =>
     r.location === at || r.worktrees.some((w) => (w.location ?? w.path) === at);
   // Repos by the section their config names; the rest, with the app's own folder while it is
-  // no repo, in «Otros proyectos». The terminals of no node sit under the app's own node.
+  // no repo, in "Other projects". The terminals of no node sit under the app's own node.
   const groups = [...new Set(p.repos.flatMap((r) => (r.group ? [r.group] : [])))];
   const others = p.repos.filter((r) => !r.group);
   const appFolder = p.app.location === "app";
-  // "Actualizar repos" acts on every repo; it sits on the first section that lists repos.
+  // "Update repos" acts on every repo; it sits on the first section that lists repos.
   const updateOn = groups[0] ?? null;
   const updateAction = p.repos.length > 0 && (
     <button
       type="button"
       className="btn-ghost"
       disabled={update.isPending}
-      title="Busca cambios en cada repo y avanza los que están limpios y por detrás"
+      title="Fetches every repo and fast-forwards the clean ones that are behind"
       onClick={() => update.mutate()}
     >
-      {update.isPending ? "Actualizando repos…" : "Actualizar repos"}
+      {update.isPending ? "Updating repos…" : "Update repos"}
     </button>
   );
   const updateLines = <UpdateLines items={update.data?.items} error={update.error} />;
@@ -197,7 +197,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   const envGroup = envGroups.size === 1 ? ([...envGroups][0] ?? null) : null;
   const envs = (
     <Block
-      title="Entornos"
+      title="Environments"
       plain
       collapsible
       nested={envGroup !== null}
@@ -207,12 +207,12 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
         <span className="flex items-center gap-0.5">
           {/* Creating an env and the check-up work even when the list fails. */}
           {p.envs.configured && <EnvsActions envs={p.envs} />}
-          {/* An icon here: with «Nuevo» and «Diagnóstico» the word does not fit a 300px rail. */}
+          {/* An icon here: with "New" and "Diagnostics" the word does not fit a 300px rail. */}
           <button
             type="button"
             className="btn-ghost"
-            aria-label={projects.isFetching ? "Actualizando…" : "Actualizar"}
-            title={projects.isFetching ? "Actualizando…" : "Actualizar"}
+            aria-label={projects.isFetching ? "Updating…" : "Update"}
+            title={projects.isFetching ? "Updating…" : "Update"}
             disabled={projects.isFetching}
             onClick={() => projects.refresh()}
           >
@@ -224,7 +224,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
       }
     >
       {!p.envs.configured ? (
-        <DisabledState provider="El proveedor de entornos" />
+        <DisabledState provider="The environment provider" />
       ) : p.envs.error ? (
         <ErrorState
           error={new Error(p.envs.error)}
@@ -233,7 +233,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
         />
       ) : p.envs.items.length === 0 ? (
         <p className="px-4 pb-3 text-[12px] text-ink-2">
-          Ningún entorno todavía; se crean con «Nuevo» o desde un ticket.
+          No environments yet; create them with “New” or from a ticket.
         </p>
       ) : (
         <ul className="px-2 pb-2">
@@ -272,7 +272,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
           >
             {envs}
             <Block
-              title="Repositorios"
+              title="Repositories"
               plain
               collapsible
               nested
@@ -299,7 +299,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
         );
       })}
       <Block
-        title="Otros proyectos"
+        title="Other projects"
         plain
         count={others.length + (appFolder ? 1 : 0)}
         collapsible

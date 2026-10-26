@@ -1,7 +1,7 @@
 // The tab's icon: the app's mark, with the number of things waiting on the user in an amber
 // badge, so a tab among many still says it. Drawn as SVG; there is no icon file to ship.
 
-// «Órbita» on the brand gradient, as `.brand-mark` in tokens.css draws it (in hex: a data URL
+// "Orbit" on the brand gradient, as `.brand-mark` in tokens.css draws it (in hex: a data URL
 // sees no CSS variables, so the tab keeps the brand colours, not the block accent).
 const MARK =
   '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a87fd"/><stop offset="1" stop-color="#b740b1"/></linearGradient>' +

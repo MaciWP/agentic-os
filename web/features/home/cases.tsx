@@ -8,8 +8,8 @@ import type { InboxData } from "./data.ts";
 import { type InboxItem, interrupts, type NeedItem } from "./inbox.ts";
 import { ago, type Shown, SOURCE_WORD, show, TONE_DOT, TONE_TEXT } from "./parts.tsx";
 
-// Inicio's items in one shape, a case: where it stands, how it shows, how long it has waited,
-// and the sources that could not be read. Every view of Inicio draws these.
+// Home's items in one shape, a case: where it stands, how it shows, how long it has waited,
+// and the sources that could not be read. Every view of Home draws these.
 
 // Where a case stands, from what interrupts most to what has not started.
 export type Level = "failed" | "asks" | "review" | "idle" | "running" | "todo";
@@ -50,23 +50,23 @@ export function casesOf(data: InboxData): Case[] {
 // The one headline count every direction shows: questions, failures, review requests.
 export const interruptCount = (data: InboxData) => data.inbox.needs.filter(interrupts).length;
 
-// "12 min", "2 h 5 min": the wait as a duration, never "hace…", so a column of waits compares.
+// "12 min", "2 h 5 min": the wait as a duration, never "ago…", so a column of waits compares.
 export const waitText = (c: Case) => (c.waitMs === null ? "—" : duration(c.waitMs));
 
 // The word for what the user does next, by what the case is.
 export function verb(c: Case): string {
-  if (c.item.kind === "pr") return c.item.pr.kind === "review" ? "Revisar" : "Abrir";
+  if (c.item.kind === "pr") return c.item.pr.kind === "review" ? "Review" : "Open";
   switch (c.level) {
     case "failed":
-      return "Ver error";
+      return "See error";
     case "asks":
-      return "Responder";
+      return "Reply";
     case "idle":
-      return "Retomar";
+      return "Resume";
     case "todo":
-      return "Empezar";
+      return "Start";
     default:
-      return "Ver";
+      return "See";
   }
 }
 
@@ -82,35 +82,35 @@ export function SourceProblems({ data, className }: { data: InboxData; className
         {shown.map((s) =>
           s.state === "error" ? (
             <Alert key={s.id} variant="destructive">
-              <AlertTitle>No se han podido leer {SOURCE_WORD[s.id]}</AlertTitle>
+              <AlertTitle>Could not read {SOURCE_WORD[s.id]}</AlertTitle>
               <AlertDescription>{errorText(s.error)}</AlertDescription>
               <AlertAction>
                 <Button size="sm" variant="outline" onClick={s.retry}>
                   <RefreshCwIcon data-icon="inline-start" />
-                  Reintentar
+                  Retry
                 </Button>
               </AlertAction>
             </Alert>
           ) : s.state === "partial" ? (
             <Alert key={s.id}>
-              <AlertTitle>{s.label} llegó incompleto</AlertTitle>
+              <AlertTitle>{s.label} arrived incomplete</AlertTitle>
               <AlertDescription>{s.problems.join(" · ")}</AlertDescription>
             </Alert>
           ) : s.state === "off" ? (
             <Alert key={s.id}>
-              <AlertTitle>{s.label} está desactivado en este perfil</AlertTitle>
+              <AlertTitle>{s.label} is turned off in this profile</AlertTitle>
             </Alert>
           ) : (
             <Alert key={s.id}>
-              <AlertTitle>Cargando {SOURCE_WORD[s.id]}…</AlertTitle>
+              <AlertTitle>Loading {SOURCE_WORD[s.id]}…</AlertTitle>
             </Alert>
           ),
         )}
         {codexBlind && (
           <Alert>
-            <AlertTitle>Codex no avisa cuando pide permiso</AlertTitle>
+            <AlertTitle>Codex does not warn when it asks permission</AlertTitle>
             <AlertDescription>
-              Si un Codex lleva rato en marcha, míralo en la Mesa.
+              If a Codex has been running for a while, check it in the Deck.
             </AlertDescription>
           </Alert>
         )}
@@ -148,8 +148,8 @@ export function State({ c, className }: { c: Case; className?: string }) {
 export function ageText(c: Case, now: number): string {
   const { item } = c;
   if (item.kind === "agent" && c.level === "running")
-    return `lleva ${duration(now - Date.parse(item.t.startedAt))}`;
+    return `running ${duration(now - Date.parse(item.t.startedAt))}`;
   if (item.kind === "agent" || item.kind === "outside")
-    return c.waitMs === null ? "—" : `espera ${waitText(c)}`;
+    return c.waitMs === null ? "—" : `waiting ${waitText(c)}`;
   return ago(c.s.when, now);
 }

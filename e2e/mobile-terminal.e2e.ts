@@ -48,13 +48,13 @@ test("a phone types into a shell from the dock, and a touch glide types nothing 
   const id = (await created.json()).terminal.id as string;
   try {
     // A link to a terminal (an alert's) opens its page on a phone.
-    await page.goto(`/terminales?t=${id}`);
+    await page.goto(`/terminals?t=${id}`);
     await expect(page).toHaveURL(new RegExp(`/terminal/${id}$`));
     const view = page.locator("body");
     await waitReady(view, id);
     await expect(view.locator(".xterm-helper-textarea")).toHaveAttribute("inputmode", "none");
-    const bar = page.getByRole("textbox", { name: "Escribir en la terminal" });
-    const send = page.getByRole("button", { name: "Enviar", exact: true });
+    const bar = page.getByRole("textbox", { name: "Type in the terminal" });
+    const send = page.getByRole("button", { name: "Send", exact: true });
     await bar.fill("echo dock-$((40+2))");
     await send.click();
     await expect.poll(() => screenText(page, id)).toContain("dock-42");
@@ -97,16 +97,16 @@ test("the letter size changes on this device and stays after a reload", async ({
     await waitReady(view, id);
     const size = () => view.locator(".xterm-rows").evaluate((el) => getComputedStyle(el).fontSize);
     await expect.poll(size).toBe("13px");
-    // In «⋯», which stays open while the size changes.
-    await page.getByRole("button", { name: "Más acciones" }).click();
-    await page.getByRole("button", { name: "Letra más grande" }).click();
-    await page.getByRole("button", { name: "Letra más grande" }).click();
+    // In "⋯", which stays open while the size changes.
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Larger text" }).click();
+    await page.getByRole("button", { name: "Larger text" }).click();
     await expect.poll(size).toBe("15px");
     await page.reload();
     await waitReady(view, id);
     await expect.poll(size).toBe("15px");
-    await page.getByRole("button", { name: "Más acciones" }).click();
-    await page.getByRole("button", { name: "Letra más pequeña" }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Smaller text" }).click();
     await expect.poll(size).toBe("14px");
   } finally {
     await request.post(`/api/terminals/${id}/stop`, { headers });
@@ -159,7 +159,7 @@ test("a phone reads an agent's conversation as Markdown and answers its question
   });
   try {
     const pc = await desktop.newPage();
-    await pc.goto(`/terminales?t=${id}`);
+    await pc.goto(`/terminals?t=${id}`);
     await waitReady(pc.locator(`section[data-terminal-id="${id}"]`), id);
     await request.post(`/api/terminals/${id}/send`, {
       headers,
@@ -173,12 +173,12 @@ test("a phone reads an agent's conversation as Markdown and answers its question
       route.fulfill({
         json: {
           messages: [
-            { role: "user", text: "¿Puedes revisar el login?", at: "2026-10-08T09:00:00.000Z" },
+            { role: "user", text: "Can you review the login?", at: "2026-10-08T09:00:00.000Z" },
             {
               role: "assistant",
               text: [
-                `Falla en la línea 23: ${"una respuesta larga que se lee entera en el móvil ".repeat(6)}`,
-                "- el token caduca\n- nadie lo renueva",
+                `Fails on line 23: ${"a long answer that reads in full on the phone ".repeat(6)}`,
+                "- the token expires\n- nobody renews it",
                 "```ts\nconst expired = token.exp < now;\n```",
               ].join("\n\n"),
               at: "2026-10-08T09:00:05.000Z",
@@ -188,8 +188,8 @@ test("a phone reads an agent's conversation as Markdown and answers its question
       }),
     );
     // The list puts the one that asks first; a tap opens its page.
-    await page.goto("/terminales");
-    const list = page.getByRole("list", { name: "Terminales en marcha" });
+    await page.goto("/terminals");
+    const list = page.getByRole("list", { name: "Running terminals" });
     await expect(list.getByRole("link").first()).toHaveAttribute("href", `/terminal/${id}`);
     await noClippedControls(page);
     await page.screenshot({ path: test.info().outputPath("list.png") });
@@ -197,20 +197,20 @@ test("a phone reads an agent's conversation as Markdown and answers its question
     await expect(page).toHaveURL(new RegExp(`/terminal/${id}$`));
 
     const reader = page.locator("[data-conversation]");
-    await expect(reader.getByRole("article", { name: "Tú" })).toContainText("revisar el login");
+    await expect(reader.getByRole("article", { name: "You" })).toContainText("review the login");
     const answer = reader.getByRole("article", { name: "Claude" });
-    await expect(answer.locator("li")).toHaveText(["el token caduca", "nadie lo renueva"]);
+    await expect(answer.locator("li")).toHaveText(["the token expires", "nobody renews it"]);
     await expect(answer.locator("pre code")).toContainText("const expired = token.exp < now;");
     // Reading needs nothing from the desktop: no offer to take the terminal, no key row, and
     // the state lives in the header.
-    await expect(page.getByText("Abierta en otra ventana.")).toHaveCount(0);
-    await expect(page.getByRole("group", { name: "Teclas de terminal" })).toHaveCount(0);
-    await expect(page.getByText("Claude pide permiso en la terminal.")).toHaveCount(0);
+    await expect(page.getByText("Open in another window.")).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Terminal keys" })).toHaveCount(0);
+    await expect(page.getByText("Claude asks permission in the terminal.")).toHaveCount(0);
     const box = await answer.boundingBox();
     expect(box && box.x + box.width).toBeLessThanOrEqual(412);
 
     // The question as the terminal draws it, and the keys that answer it.
-    const ask = page.getByRole("region", { name: "El agente pregunta" });
+    const ask = page.getByRole("region", { name: "The agent is asking" });
     await expect(ask).toContainText("keys-2");
     await page.screenshot({ path: test.info().outputPath("reader.png") });
     await ask.getByRole("button", { name: "↓", exact: true }).click();
@@ -219,40 +219,40 @@ test("a phone reads an agent's conversation as Markdown and answers its question
     await ask.getByRole("button", { name: "Enter", exact: true }).click();
 
     // The composer types into the terminal the desktop holds, at the desktop's size.
-    const bar = page.getByRole("textbox", { name: "Escribir en la terminal" });
-    // Out of `cat -v` (the reading view has no Ctrl+C key; «Ver terminal» has).
+    const bar = page.getByRole("textbox", { name: "Type in the terminal" });
+    // Out of `cat -v` (the reading view has no Ctrl+C key; "View terminal" has).
     await request.post(`/api/terminals/${id}/send`, { headers, data: { interrupt: true } });
     await bar.fill("echo composer-$((2+3))");
-    await page.getByRole("button", { name: "Enviar", exact: true }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect.poll(() => screenText(page, id)).toContain("composer-5");
     await expect(bar).toHaveValue("");
     await noClippedControls(page);
 
-    // «⋯» names every other action; «Ver terminal» shows the screen with its keys.
-    await page.getByRole("button", { name: "Más acciones" }).click();
+    // "⋯" names every other action; "View terminal" shows the screen with its keys.
+    await page.getByRole("button", { name: "More actions" }).click();
     const menu = page.getByRole("menu");
-    for (const name of ["Ver terminal", "Mensaje al agente", "Renombrar", "Parar"])
+    for (const name of ["View terminal", "Message to the agent", "Rename", "Stop"])
       await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("menu.png") });
-    await menu.getByRole("menuitem", { name: "Ver terminal" }).click();
+    await menu.getByRole("menuitem", { name: "View terminal" }).click();
     await expect(menu).toHaveCount(0);
     await expect(reader).toHaveCount(0);
-    await expect(page.getByText("Abierta en otra ventana.")).toBeVisible();
-    const keys = page.getByRole("group", { name: "Teclas de terminal" });
+    await expect(page.getByText("Open in another window.")).toBeVisible();
+    const keys = page.getByRole("group", { name: "Terminal keys" });
     await bar.fill("stty size");
-    await page.getByRole("button", { name: "Enviar", exact: true }).click();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await bar.blur();
     await expect.poll(async () => (await sizes(page, id)).length).toBe(2);
     expect(await sizes(page, id)).toEqual([size, size]);
     await keys.getByRole("button", { name: "Ctrl+C", exact: true }).click();
-    await page.getByRole("button", { name: "Más acciones" }).click();
-    await page.getByRole("menuitem", { name: "Leer" }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Read" }).click();
     await expect(reader).toBeVisible();
 
-    await page.getByRole("link", { name: "Volver a las terminales" }).click();
-    await expect(page).toHaveURL(/\/terminales$/);
+    await page.getByRole("link", { name: "Back to the terminals" }).click();
+    await expect(page).toHaveURL(/\/terminals$/);
     await expect(
-      pc.locator(`section[data-terminal-id="${id}"]`).getByText("Abierta en otra ventana."),
+      pc.locator(`section[data-terminal-id="${id}"]`).getByText("Open in another window."),
     ).toHaveCount(0);
   } finally {
     // Stopping the terminal makes the page read the list again while the test closes it: the
@@ -306,19 +306,19 @@ test("a phone dictates into the composer, never into the terminal, and the text 
   try {
     await page.goto(`/terminal/${id}`);
     await waitReady(page.locator("body"), id);
-    const bar = page.getByRole("textbox", { name: "Escribir en la terminal" });
-    await bar.fill("ya escrito");
-    await page.getByRole("button", { name: "Dictar" }).click();
-    await expect(page.getByRole("button", { name: "Parar el dictado" })).toBeVisible();
+    const bar = page.getByRole("textbox", { name: "Type in the terminal" });
+    await bar.fill("already typed");
+    await page.getByRole("button", { name: "Dictate" }).click();
+    await expect(page.getByRole("button", { name: "Stop dictation" })).toBeVisible();
     await page.waitForTimeout(600);
-    await page.getByRole("button", { name: "Parar el dictado" }).click();
-    await expect(page.getByRole("button", { name: "Descartar el dictado" })).toBeVisible();
+    await page.getByRole("button", { name: "Stop dictation" }).click();
+    await expect(page.getByRole("button", { name: "Discard dictation" })).toBeVisible();
     // Left before the text comes back, and back again.
-    await page.getByRole("link", { name: "Volver a las terminales" }).click();
-    await expect(page).toHaveURL(/\/terminales$/);
+    await page.getByRole("link", { name: "Back to the terminals" }).click();
+    await expect(page).toHaveURL(/\/terminals$/);
     answer();
     await page.locator(`a[href="/terminal/${id}"]`).click();
-    await expect(bar).toHaveValue("ya escrito hola ");
+    await expect(bar).toHaveValue("already typed hola ");
     expect(sends).toEqual([]);
     expect(await screenText(page, id)).not.toContain("hola");
     await page.screenshot({ path: test.info().outputPath("dictated.png") });
@@ -339,8 +339,8 @@ test("opening the phone's keyboard keeps the rows of the terminal the phone hold
   try {
     await page.goto(`/terminal/${id}`);
     await waitReady(page.locator("body"), id);
-    const bar = page.getByRole("textbox", { name: "Escribir en la terminal" });
-    const send = page.getByRole("button", { name: "Enviar", exact: true });
+    const bar = page.getByRole("textbox", { name: "Type in the terminal" });
+    const send = page.getByRole("button", { name: "Send", exact: true });
     await bar.fill("stty size");
     await send.click();
     await expect.poll(async () => (await sizes(page, id)).length).toBe(1);

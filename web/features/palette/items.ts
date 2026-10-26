@@ -3,8 +3,8 @@ import { findNode, type Projects, places } from "../projects/queries.ts";
 import { STATE, shortPath } from "../terminals/panel.tsx";
 import { kindLabel, type TerminalInfo, terminalLabel } from "../terminals/queries.ts";
 
-// What picking an item does. Tickets and PRs can also go into a Mesa tile (the palette's
-// second step); a command acts on the open Mesa; everything else navigates.
+// What picking an item does. Tickets and PRs can also go into a Deck tile (the palette's
+// second step); a command acts on the open Deck; everything else navigates.
 export type PaletteAction =
   | { go: "page"; to: Page }
   | { go: "command"; key: string }
@@ -14,19 +14,19 @@ export type PaletteAction =
   | { go: "pr"; repo: string; number: number; url: string };
 
 export type PaletteGroup =
-  | "Páginas"
-  | "Terminales"
-  | "Proyectos"
+  | "Pages"
+  | "Terminals"
+  | "Projects"
   | "Tickets"
   | "Pull requests"
-  | "Mesa abierta";
+  | "Open deck";
 export const GROUPS: PaletteGroup[] = [
-  "Páginas",
-  "Terminales",
-  "Proyectos",
+  "Pages",
+  "Terminals",
+  "Projects",
   "Tickets",
   "Pull requests",
-  "Mesa abierta",
+  "Open deck",
 ];
 
 export type PaletteItem = {
@@ -39,12 +39,12 @@ export type PaletteItem = {
 
 // The main menu's pages, which the palette lists too.
 export const PAGES = [
-  { to: "/", label: "Inicio", icon: "home" },
-  { to: "/terminales", label: "Mesa", icon: "mesa" },
-  { to: "/agentes", label: "Agentes", icon: "agents" },
-  { to: "/consumo", label: "Consumo", icon: "usage" },
+  { to: "/", label: "Home", icon: "home" },
+  { to: "/terminals", label: "Deck", icon: "deck" },
+  { to: "/agents", label: "Agents", icon: "agents" },
+  { to: "/usage", label: "Usage", icon: "usage" },
   { to: "/tickets", label: "Tickets", icon: "ticket" },
-  { to: "/docs", label: "Notas y memoria", icon: "book" },
+  { to: "/docs", label: "Notes and memory", icon: "book" },
 ] as const satisfies readonly { to: string; label: string; icon: IconName }[];
 type Page = (typeof PAGES)[number]["to"];
 
@@ -64,7 +64,7 @@ export function buildItems(data: {
   projects?: Projects;
   tickets?: { key: string; summary: string }[];
   prs?: { repo: string; number: number; title: string; url: string }[];
-  // What the open Mesa can do, while the Mesa page is open.
+  // What the open Deck can do, while the Deck page is open.
   commands?: { key: string; label: string; hint?: string }[];
 }): PaletteItem[] {
   const where = data.projects ? places(data.terminals, data.projects) : new Map();
@@ -72,7 +72,7 @@ export function buildItems(data: {
     ...PAGES.map(
       (p): PaletteItem => ({
         key: `page:${p.to}`,
-        group: "Páginas",
+        group: "Pages",
         label: p.label,
         action: { go: "page", to: p.to },
       }),
@@ -80,7 +80,7 @@ export function buildItems(data: {
     ...data.terminals.map(
       (t): PaletteItem => ({
         key: `t:${t.id}`,
-        group: "Terminales",
+        group: "Terminals",
         label: terminalLabel(t),
         // A named terminal still answers to its harness ("shell" finds a renamed shell).
         hint: [
@@ -98,7 +98,7 @@ export function buildItems(data: {
       ? nodeLocations(data.projects).map(
           (node): PaletteItem => ({
             key: `n:${node}`,
-            group: "Proyectos",
+            group: "Projects",
             label: (data.projects && findNode(data.projects, node)?.label) ?? node,
             action: { go: "node", node },
           }),
@@ -123,7 +123,7 @@ export function buildItems(data: {
     ...(data.commands ?? []).map(
       (c): PaletteItem => ({
         key: `c:${c.key}`,
-        group: "Mesa abierta",
+        group: "Open deck",
         label: c.label,
         hint: c.hint,
         action: { go: "command", key: c.key },
@@ -132,7 +132,7 @@ export function buildItems(data: {
   ];
 }
 
-// Lower case without accents: "categoria" finds "Categoría".
+// Lower case without accents: "cafe" finds "Café".
 export const fold = (s: string) =>
   s
     .normalize("NFD")

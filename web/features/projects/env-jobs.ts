@@ -40,7 +40,7 @@ export function useEnvStatus() {
   });
 }
 
-// Read only when the user asks to remove the env, and again on each "Volver a revisar". Not
+// Read only when the user asks to remove the env, and again on each "Check again". Not
 // under "envjobs": a job starting elsewhere must not re-run a 17 s dry run, nor change the
 // losses the user is reviewing.
 export function useRemovePreview(name: string, enabled: boolean) {

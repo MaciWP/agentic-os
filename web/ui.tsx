@@ -6,13 +6,13 @@ import { Icon } from "./icons.tsx";
 import { storageKey } from "./storage.ts";
 
 const PROVIDER_ERROR: Record<string, string> = {
-  jira: "Jira ha devuelto un error",
-  envs: "El proveedor de entornos ha fallado",
+  jira: "Jira returned an error",
+  envs: "The environments provider failed",
 };
 
 const providerTitle = (error: unknown) =>
   error instanceof ApiError && error.code === "provider_error"
-    ? (PROVIDER_ERROR[error.provider ?? ""] ?? "Un servicio externo ha devuelto un error")
+    ? (PROVIDER_ERROR[error.provider ?? ""] ?? "An external service returned an error")
     : null;
 
 // An inline error line that, like ErrorState, says which provider failed.
@@ -41,11 +41,11 @@ export function ErrorState({
     heading ??
     (reconnect
       ? google
-        ? "Google necesita conectarse"
-        : "Jira necesita reconectarse"
+        ? "Google needs to be connected"
+        : "Jira needs to be reconnected"
       : ((provider && PROVIDER_ERROR[provider]) ??
         providerTitle(error) ??
-        "No se han podido cargar los datos"));
+        "Could not load the data"));
   const detail = error instanceof Error ? error.message : String(error);
   return (
     <div role="alert" className="m-4 rounded-md border border-bad/40 bg-bad/5 px-4 py-3">
@@ -53,18 +53,18 @@ export function ErrorState({
       <p className="mt-1 break-words font-mono text-[12px] text-ink-2">{detail}</p>
       {error instanceof ApiError && error.requestId && (
         <p className="mt-1 select-all font-mono text-[11px] text-ink-2">
-          ID de la petición: {error.requestId}
+          Request ID: {error.requestId}
         </p>
       )}
       <div className="mt-3 flex gap-2">
         {reconnect && (
           <Reconnect provider={google ? "google" : "atlassian"} className="btn btn-primary">
-            {google ? "Conectar Google" : "Reconectar Jira"}
+            {google ? "Connect Google" : "Reconnect Jira"}
           </Reconnect>
         )}
         {onRetry && (
           <button type="button" className="btn" onClick={onRetry}>
-            Reintentar
+            Retry
           </button>
         )}
       </div>
@@ -87,7 +87,7 @@ export function Reconnect({
   const access = useAccess();
   if (access.isPending) return null;
   if (access.data?.desktop === false)
-    return <span className="text-[12px] text-ink-2">Reconéctalo desde el Mac</span>;
+    return <span className="text-[12px] text-ink-2">Reconnect it from the Mac</span>;
   return (
     <a href={`/auth/${provider}/start`} className={className}>
       {children}
@@ -117,7 +117,7 @@ export function InlineError({
 export function StaleNotice({
   error,
   onRetry,
-  children = "No se ha podido actualizar; lo que ves puede estar desfasado",
+  children = "Could not refresh; what you see may be out of date",
   className = "",
 }: {
   error: unknown;
@@ -135,7 +135,7 @@ export function StaleNotice({
         <>
           {" "}
           <button type="button" className="underline" onClick={onRetry}>
-            Reintentar
+            Retry
           </button>
         </>
       )}
@@ -149,13 +149,13 @@ export const isOff = <T extends object>(data: T | Off): data is Off => "disabled
 
 export function DisabledState({ provider }: { provider: string }) {
   return (
-    <p className="px-4 py-3 text-[12px] text-ink-2">{provider} está desactivado en este perfil.</p>
+    <p className="px-4 py-3 text-[12px] text-ink-2">{provider} is turned off in this profile.</p>
   );
 }
 
 export function SkeletonRows({ count = 6 }: { count?: number }) {
   return (
-    <div role="status" aria-busy="true" aria-label="Cargando" className="space-y-px p-2">
+    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-px p-2">
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
         <div key={i} className="h-9 rounded bg-line/60 motion-safe:animate-pulse" />
@@ -164,7 +164,7 @@ export function SkeletonRows({ count = 6 }: { count?: number }) {
   );
 }
 
-// One titled block inside a dashboard column; "pronto" marks a panel whose data lands later.
+// One titled block inside a dashboard column; "soon" marks a panel whose data lands later.
 // Which sections and tree nodes are open, kept on this browser under one key. Storage may be
 // off or hold anything; then each starts at its default.
 const openKey = storageKey("aos.tree.open", {
@@ -217,7 +217,7 @@ export function Fold({
       className="grid size-5 shrink-0 place-items-center rounded text-ink-2 hover:bg-[var(--hover)] hover:text-ink"
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={`${open ? "Plegar" : "Desplegar"} ${label}`}
+      aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
       onClick={onToggle}
     >
       <span className={`grid transition-transform ${open ? "rotate-90" : ""}`}>
@@ -281,7 +281,7 @@ export function Block({
         {count !== undefined && (
           <span className="text-[11px] text-ink-2 tabular-nums">{count}</span>
         )}
-        {soon && <span className="pill">pronto</span>}
+        {soon && <span className="pill">soon</span>}
         {action && <span className="ml-auto">{action}</span>}
       </div>
       {collapsible ? (
@@ -366,8 +366,8 @@ export function Modal({
         <button
           type="button"
           className="btn-ghost ml-auto"
-          aria-label="Cerrar"
-          title="Cerrar (Esc)"
+          aria-label="Close"
+          title="Close (Esc)"
           onClick={() => dialog.current?.close()}
         >
           <Icon name="close" size={14} />

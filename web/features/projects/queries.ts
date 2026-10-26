@@ -6,7 +6,7 @@ import { useGitWrite } from "../git/queries.ts";
 import { nodeKey, type TerminalInfo } from "../terminals/queries.ts";
 
 // The env provider's list takes seconds: the server keeps it until an env command ends or
-// "Actualizar" asks for a fresh one. Git's worktree lists are read on every request.
+// "Update" asks for a fresh one. Git's worktree lists are read on every request.
 const projects = serverCachedQuery("projects", async (query) =>
   unwrap(await api.api.projects.$get({ query })),
 );
@@ -43,7 +43,7 @@ export const useRemoveWorktree = () =>
     ),
   );
 
-// "Añadir repo": a folder chosen in the app's picker joins the config as a repo.
+// "Add repo": a folder chosen in the app's picker joins the config as a repo.
 export const useAddRepo = () =>
   useGitWrite((v: { path: string }) =>
     mutate<{ id: string; location: string }>("/api/projects/repos", "POST", v),
@@ -55,7 +55,7 @@ export const useRemoveRepo = () =>
     mutate<{ ok: true }>(`/api/projects/repos/${encodeURIComponent(id)}`, "DELETE"),
   );
 
-// The node that holds the env provider's own commands: Nuevo entorno and the ones that act on
+// The node that holds the env provider's own commands: New environment and the ones that act on
 // every env. Its id is the envs root's location, where those commands run.
 // Whether an env works on a ticket: on its branch, or named after it as a create names it.
 export const worksOn = (env: { name: string; branch: string | null }, key: string) =>
@@ -70,7 +70,7 @@ export const ticketEnv = (p: Projects, key: string) =>
 // deleted, a provider failing) goes to the loose ones, never out of sight: the app's own node
 // holds them, the app's folder or, once Agentic OS is a repo, its main checkout.
 export function groupTerminals(terminals: TerminalInfo[], p: Projects) {
-  // «+ Claude» starts in the free folder: its terminals are placed, not loose.
+  // "+ Claude" starts in the free folder: its terminals are placed, not loose.
   const nodes = new Set<string>(["scratch"]);
   for (const e of p.envs.items) {
     nodes.add(`env:${e.name}`);
@@ -104,7 +104,7 @@ export function places(terminals: TerminalInfo[], p: Projects) {
 
 // A repo's main checkout, named as its row: the repo, then the branch.
 export const mainLabel = (r: Pick<Projects["repos"][number], "id" | "main">) =>
-  `${r.id}/${r.main?.branch ?? "principal"}`;
+  `${r.id}/${r.main?.branch ?? "main"}`;
 
 export type NodeKind = "env" | "checkout" | "repo" | "worktree" | "app" | "scratch";
 
@@ -124,7 +124,7 @@ export function findNode(
   // Once Agentic OS is a repo, the "app" location is that repo's main checkout.
   if (location === "app" && p.app.location !== "app") return findNode(p, p.app.location);
   if (location === "app") return { label: p.app.label, kind: "app", canLaunch: true };
-  if (location === "scratch") return { label: "Carpeta libre", kind: "scratch", canLaunch: true };
+  if (location === "scratch") return { label: "Free folder", kind: "scratch", canLaunch: true };
   for (const e of p.envs.items) {
     if (`env:${e.name}` === location) return { label: e.name, kind: "env", canLaunch: !e.problem };
     for (const c of e.checkouts)
@@ -143,6 +143,22 @@ export function findNode(
           repo: r.id,
           removable: w.removable,
         };
+  }
+  return null;
+}
+
+// The branch checked out where a location points: a repo's main checkout, a worktree, an env
+// or one of its checkouts. Null for the app, the free folder or a node the tree no longer has.
+export function branchAt(p: Projects, location: string): string | null {
+  for (const e of p.envs.items) {
+    if (`env:${e.name}` === location) return e.branch;
+    const c = e.checkouts.find((x) => x.location === location);
+    if (c) return c.branch;
+  }
+  for (const r of p.repos) {
+    if (r.location === location) return r.main?.branch ?? null;
+    const w = r.worktrees.find((x) => x.location === location);
+    if (w) return w.branch;
   }
   return null;
 }

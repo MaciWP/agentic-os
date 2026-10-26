@@ -153,7 +153,7 @@ describe("kept notes", () => {
 });
 
 test("the payload is what the server's schema takes: quotes without their marks", () => {
-  const list = [note({ lines: ["-old", "+new"], text: "Mantén" }), note({ sent: 1 })];
+  const list = [note({ lines: ["-old", "+new"], text: "Keep" }), note({ sent: 1 })];
   const body = payload(pendingOf(list));
   expect(body).toEqual([
     {
@@ -163,7 +163,7 @@ test("the payload is what the server's schema takes: quotes without their marks"
       end: 41,
       quote: ["old", "new"],
       kind: "change",
-      text: "Mantén",
+      text: "Keep",
     },
   ]);
   for (const n of body) expect(DiffNote.safeParse(n).success).toBe(true);

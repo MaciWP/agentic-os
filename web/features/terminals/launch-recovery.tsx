@@ -17,10 +17,10 @@ export function LaunchRecovery() {
   if (!items.length) return null;
   return (
     <details className="shrink-0 border-b border-line bg-panel px-3 py-2 text-[12px]">
-      <summary>Hay lanzamientos pendientes de confirmar ({items.length})</summary>
+      <summary>Launches pending confirmation ({items.length})</summary>
       <p>
-        Comprueba si la terminal existe antes de preparar otro intento. Repetir el botón original
-        conserva la misma petición.
+        Check whether the terminal exists before preparing another attempt. Repeating the original
+        button keeps the same request.
       </p>
       {items.map((item) => (
         <div key={item.id} className="flex flex-wrap items-center gap-2 py-1">
@@ -34,28 +34,28 @@ export function LaunchRecovery() {
                 .then((result) =>
                   setChecked((s) => ({ ...s, [item.id]: result as LaunchStatus | null })),
                 )
-                .catch(() => setError("No se ha podido comprobar el lanzamiento."));
+                .catch(() => setError("Could not check the launch."));
             }}
           >
-            Comprobar estado
+            Check status
           </button>
           {item.id in checked && (
             <>
               <span>
                 {checked[item.id]?.state === "pending"
-                  ? "En curso"
+                  ? "In progress"
                   : checked[item.id]?.state === "finished"
-                    ? "Terminal registrada"
+                    ? "Terminal registered"
                     : checked[item.id]?.state === "rejected"
-                      ? `Rechazado sin iniciar nada: ${checked[item.id]?.error}`
-                      : "Sin resultado confirmado: revisa el listado de terminales"}
+                      ? `Rejected without starting anything: ${checked[item.id]?.error}`
+                      : "No confirmed result: check the terminals list"}
               </span>
               {checked[item.id]?.terminal && (
                 <a
-                  href={`/terminales?t=${encodeURIComponent(checked[item.id]?.terminal?.id ?? "")}`}
+                  href={`/terminals?t=${encodeURIComponent(checked[item.id]?.terminal?.id ?? "")}`}
                   className="text-primary"
                 >
-                  Abrir terminal
+                  Open terminal
                 </a>
               )}
               {checked[item.id]?.state !== "pending" && (
@@ -67,7 +67,7 @@ export function LaunchRecovery() {
                     setItems(read());
                   }}
                 >
-                  Preparar nuevo intento
+                  Prepare a new attempt
                 </button>
               )}
             </>

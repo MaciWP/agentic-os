@@ -28,10 +28,10 @@ const oneLine = (text: string, max: number) => {
 // An agent's message as one line of plain text: bold and code marks dropped.
 const said = (text: string) => oneLine(text.replace(/\*\*|`/g, ""), MESSAGE_CHARS);
 
-// The house style (Poneglyph) ends a turn that waits on the user's decision with a line
-// "**Espera tu decisión:** …"; a turn that only finished has none. Neither harness records
-// the difference, so the text is the signal.
-const DECISION = /^[\s*_>-]*espera tu decisión\b/imu;
+// A turn that waits on the user's decision ends with a line "**Waiting on your decision:** …"
+// ("**Espera tu decisión:** …" in the Spanish house style); a turn that only finished has none.
+// Neither harness records the difference, so the text is the signal.
+const DECISION = /^[\s*_>-]*(?:waiting on your decision|espera tu decisión)\b/imu;
 export const asksDecision = (text: string) => DECISION.test(text);
 
 const ClaudeText = z.looseObject({

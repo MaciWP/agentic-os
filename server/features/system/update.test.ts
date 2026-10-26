@@ -86,9 +86,9 @@ test("code that would not start leaves the app as it was", async () => {
   const bundle = await packBundle(t.hub, join(dir, "refused", "pack"));
   const broken = await applyBundle(bundle, "0123456789abcdef", {
     ...deps(t),
-    preflight: async () => "el código no compila: x",
+    preflight: async () => "the code does not compile: x",
   });
-  expect(broken).toContain("no compila");
+  expect(broken).toContain("does not compile");
   expect(readFileSync(join(t.app, "server", "index.ts"), "utf8")).toContain("v = 1");
   expect(installPending(t.data)).toBe(false);
 });
@@ -180,7 +180,7 @@ test("a corrupt bundle is refused before anything is touched", async () => {
     "0123456789abcdef",
     deps(t),
   );
-  expect(refused).toContain("descomprimir");
+  expect(refused).toContain("unpack");
   expect(readFileSync(join(t.app, "server", "index.ts"), "utf8")).toContain("v = 1");
   expect(existsSync(join(t.data, "update-trial.json"))).toBe(false);
 });
@@ -190,7 +190,7 @@ test("an update that outlives the trial, or stops cleanly, is kept", async () =>
   const bundle = await packBundle(t.hub, join(dir, "kept", "pack"));
   await applyBundle(bundle, "0123456789abcdef", deps(t));
   // The next update waits until this one has proved itself.
-  expect(await applyBundle(bundle, "0123456789abcdef", deps(t))).toContain("espera");
+  expect(await applyBundle(bundle, "0123456789abcdef", deps(t))).toContain("wait");
   const s = starts(t);
   await beforeStart(s.d);
   s.later(TRIAL_MS + 1);
@@ -240,7 +240,7 @@ test("two updates at once: the second is refused", async () => {
     applyBundle(bundle, "0123456789abcdef", deps(t)),
     applyBundle(bundle, "0123456789abcdef", deps(t)),
   ]);
-  expect([a, b]).toEqual([null, "ya hay una actualización en marcha"]);
+  expect([a, b]).toEqual([null, "an update is already running"]);
 });
 
 test("the version follows any bundled file and ignores tests", () => {
@@ -295,11 +295,11 @@ test("the update route wants the token before it reads the bundle, and a supervi
     });
   expect((await post(restart)).status).toBe(401);
   expect((await post(restart, "Bearer wrong")).status).toBe(401);
-  const lone = { unsupervised: async () => "sin supervisor" } as unknown as Restarter;
+  const lone = { unsupervised: async () => "no supervisor" } as unknown as Restarter;
   const refused = await post(lone, `Bearer ${token}`);
   expect([refused.status, ((await refused.json()) as { detail: string }).detail]).toEqual([
     409,
-    "sin supervisor",
+    "no supervisor",
   ]);
   expect(applied).toEqual([]);
   expect((await post(restart, `Bearer ${token}`)).status).toBe(202);

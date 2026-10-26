@@ -65,7 +65,7 @@ function useKeys(
   };
 }
 
-// A checkout's git as a Mesa tile, beside its terminals: a header like theirs (the tile's
+// A checkout's git as a Deck tile, beside its terminals: a header like theirs (the tile's
 // number, "Git", the checkout), then the source-control column and the picked file's diff
 // side by side; a narrow tile shows one at a time. Agents edit without telling the app, so
 // it reads the status and the diff again every few seconds while the page is visible.
@@ -85,7 +85,7 @@ export function GitView({
   const projects = useProjects();
   const act = useGitAction(location ?? "");
   const [picked, setPicked] = useState<Pick | null>(null);
-  // A narrow tile shows the diff once a file is picked; "Ficheros" goes back to the list.
+  // A narrow tile shows the diff once a file is picked; "Files" goes back to the list.
   const [reading, setReading] = useState(false);
   const [mode, setMode] = useState<DiffMode>(storedMode);
   const label = (location && projects.data && findNode(projects.data, location)?.label) || location;
@@ -118,14 +118,12 @@ export function GitView({
         title={location ?? ""}
         drag={drag}
       >
-        <span className="hidden text-white/45 @[40rem]:inline">
-          j/k fichero · n/p hunk · s preparar
-        </span>
+        <span className="hidden text-white/45 @[40rem]:inline">j/k file · n/p hunk · s stage</span>
         <button
           type="button"
           className={`${TERM_ICON} disabled:opacity-40`}
-          aria-label="Actualizar"
-          title="Leer el estado de git otra vez"
+          aria-label="Refresh"
+          title="Read the git status again"
           disabled={!location || status.isFetching}
           onClick={() => void status.refetch()}
         >
@@ -135,7 +133,8 @@ export function GitView({
       </TileHeader>
       {!location ? (
         <p className="px-4 py-3 text-[12px] text-ink-2">
-          Esta tile no dice de qué checkout es: quítala y ábrela otra vez desde un proyecto.
+          This tile does not say which checkout it is for: remove it and open it again from a
+          project.
         </p>
       ) : status.isPending ? (
         <SkeletonRows count={4} />
@@ -143,7 +142,7 @@ export function GitView({
         <ErrorState error={status.error} onRetry={() => status.refetch()} />
       ) : !s ? (
         <p className="px-4 py-3 text-[12px] text-ink-2">
-          No es un repo de git: aquí no hay estado que mostrar.
+          Not a git repo: there is no status to show.
         </p>
       ) : (
         <>
@@ -157,7 +156,7 @@ export function GitView({
           )}
           <div className="flex min-h-0 flex-1 @[44rem]:grid @[44rem]:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]">
             <aside
-              aria-label={`Control de versiones de ${label}`}
+              aria-label={`Source control of ${label}`}
               className={`min-h-0 min-w-0 flex-1 border-line bg-panel @[44rem]:block @[44rem]:border-r ${
                 reading ? "hidden" : "block"
               }`}
@@ -177,7 +176,7 @@ export function GitView({
                 <span className="inline-flex rotate-180">
                   <Icon name="chevron" size={12} />
                 </span>
-                Ficheros
+                Files
               </button>
               {act.error && (
                 <InlineError className="border-b border-line px-3 py-2 text-[12px]">
@@ -196,7 +195,7 @@ export function GitView({
                 />
               ) : (
                 <p className="px-4 py-3 text-[12px] text-ink-2">
-                  Sin cambios: el árbol de trabajo está limpio.
+                  No changes: the working tree is clean.
                 </p>
               )}
             </main>

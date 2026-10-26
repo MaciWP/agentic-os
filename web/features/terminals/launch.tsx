@@ -47,7 +47,7 @@ export const LAUNCH_PRESETS: LaunchPreset[] = [
       id: `${harness}::${effort}`,
       harness,
       effort,
-      label: `Su modelo · ${effort}`,
+      label: `Its model · ${effort}`,
     })),
   ),
 ];
@@ -86,7 +86,7 @@ export function LaunchAgent({ ticketKey }: { ticketKey: string }) {
   return (
     <section aria-labelledby="launch-title" className="mt-5 rounded-lg border border-line p-4">
       <h2 id="launch-title" className="font-semibold">
-        Lanzar agente
+        Launch agent
       </h2>
       {envs.isPending ? (
         <SkeletonRows count={2} />
@@ -139,12 +139,11 @@ function LaunchForm({
     <div className="mt-3 space-y-3">
       {!envs.configured && (
         <p className="text-[12px] text-ink-2">
-          No hay proveedor de entornos configurado; el agente solo puede arrancar en los directorios
-          de la app.
+          No environment provider is configured; the agent can only start in the app's directories.
         </p>
       )}
       <label className="block text-[12px] text-ink-2">
-        Dónde
+        Where
         <select
           className="btn mt-1 w-full"
           value={location}
@@ -152,7 +151,7 @@ function LaunchForm({
         >
           {envs.configured && (
             <>
-              <option value={NEW_ENV}>Crear entorno nuevo…</option>
+              <option value={NEW_ENV}>Create new environment…</option>
               {envs.envs.map((e) => (
                 <optgroup key={e.name} label={e.problem ? `${e.name}: ${e.problem}` : e.name}>
                   {e.locations.map((l) => (
@@ -164,7 +163,7 @@ function LaunchForm({
               ))}
             </>
           )}
-          <optgroup label="Otros">
+          <optgroup label="Others">
             {others.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}
@@ -177,7 +176,7 @@ function LaunchForm({
       {creating ? (
         <>
           <label className="block text-[12px] text-ink-2">
-            Nombre del entorno
+            Environment name
             <input
               className="btn mt-1 w-full font-mono"
               value={name}
@@ -186,7 +185,7 @@ function LaunchForm({
             />
           </label>
           <fieldset className="text-[12px]">
-            <legend className="text-ink-2">Repos (rama {ticketBranch(ticketKey)})</legend>
+            <legend className="text-ink-2">Repos (branch {ticketBranch(ticketKey)})</legend>
             <div className="mt-1 flex flex-wrap gap-3">
               {envs.repos.map((r) => (
                 <label key={r} className="flex items-center gap-1.5">
@@ -210,25 +209,25 @@ function LaunchForm({
             disabled={pending || repos.length === 0 || name.length === 0}
             onClick={() => launch(null)}
           >
-            Crear entorno
+            Create environment
           </button>
           <p className="text-[11px] text-ink-2">
-            La creación corre en una terminal visible; si el proveedor pregunta algo, contestas
-            allí. Al terminar, la misma ventana te deja lanzar el agente; solo arranca si el entorno
-            aparece en la lista del proveedor.
+            Creation runs in a visible terminal; if the provider asks something, you answer there.
+            When it ends, the same window lets you launch the agent; it only starts if the
+            environment appears in the provider's list.
           </p>
         </>
       ) : (
         <>
           <SavedPromptPicker choice={saved} />
           <label className="block text-[12px] text-ink-2">
-            Modelo y esfuerzo
+            Model and effort
             <select
               className="btn mt-1 w-full"
               value={presetId}
               onChange={(e) => setPreset(e.target.value)}
             >
-              <option value="">Los de cada CLI</option>
+              <option value="">Each CLI's own</option>
               {(["claude", "codex", "grok"] as const).map((h) => (
                 <optgroup key={h} label={HARNESS_LABEL[h]}>
                   {LAUNCH_PRESETS.filter((p) => p.harness === h).map((p) => (
@@ -255,12 +254,12 @@ function LaunchForm({
           </div>
           {preset && (
             <p className="text-[11px] text-ink-2">
-              Con un modelo elegido solo se lanza {HARNESS_LABEL[preset.harness]}.
+              With a model chosen, only {HARNESS_LABEL[preset.harness]} can launch.
             </p>
           )}
           <p className="text-[11px] text-ink-2">
-            Claude, Codex y Grok arrancan en modo sin confirmaciones de permisos: pueden modificar
-            ficheros y ejecutar comandos directamente. El directorio no limita su acceso al equipo.
+            Claude, Codex and Grok start in a mode without permission prompts: they can modify files
+            and run commands directly. The directory does not limit their access to the machine.
           </p>
         </>
       )}
@@ -284,7 +283,7 @@ export function useSavedPromptChoice() {
 export function SavedPromptPicker({ choice }: { choice: ReturnType<typeof useSavedPromptChoice> }) {
   return (
     <label className="block text-[12px] text-ink-2">
-      Prompt guardado
+      Saved prompt
       <select
         className="btn mt-1 w-full"
         value={choice.value}
@@ -292,7 +291,7 @@ export function SavedPromptPicker({ choice }: { choice: ReturnType<typeof useSav
         onChange={(e) => choice.set(e.target.value)}
       >
         <option value="">
-          {choice.failed ? "No se pudieron leer los prompts" : "Ninguno (el prompt por defecto)"}
+          {choice.failed ? "Could not read the prompts" : "None (the default prompt)"}
         </option>
         {choice.docs.map((d) => (
           <option key={d.id} value={d.id}>

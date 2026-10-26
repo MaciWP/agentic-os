@@ -5,7 +5,7 @@ Extends [ADR 0014](0014-code-view.md), which was read only.
 
 ## Context
 
-The user reviews code in the Mesa's code tile and wants to fix what they see there, without
+The user reviews code in the Deck's code tile and wants to fix what they see there, without
 leaving for an editor: always editable, saved without a button, nothing complicated. Agents
 write the same files at the same time, so a save must never silently undo an agent's edit.
 
@@ -32,8 +32,8 @@ write the same files at the same time, so a save must never silently undo an age
    non-ASCII comment) and a Django template painted as the viewer paints them, brackets aside.
 3. **Autosave** (`web/features/code/autosave.ts`): 800 ms after the last key, on leaving the
    editor, on opening another file and on ⌘S. One save at a time; keys typed meanwhile go in
-   the next. The header says «Sin guardar», «Guardando…», «Guardado», «Cambiado en disco» or
-   «No se ha guardado» (with the reason on hover).
+   the next. The header says "Unsaved", "Saving…", "Saved", "Changed on disk" or
+   "Not saved" (with the reason on hover).
 4. **A save lands only on the version the editor opened.** `PUT /api/code/file` takes
    `{ location, path, text, base }`, `base` being the file's ETag (ADR 0014); another version
    on disk is a 409 `stale`. `server/features/code/write.ts` serializes writes per file, writes
@@ -46,8 +46,8 @@ write the same files at the same time, so a save must never silently undo an age
    it passes `local-guard` like every write.
 5. **The disk keeps moving.** The 5-second poll goes on. A new version with nothing unsaved
    comes in as one undoable edit of just the lines that changed, so the cursor stays. A new
-   version under unsaved text, or a 409, stops autosave and shows «Este fichero ha cambiado en
-   disco» with «Usar la versión del disco» and «Guardar la mía encima»; the second saves over
+   version under unsaved text, or a 409, stops autosave and shows "This file changed on
+   disk" with "Use the disk version" and "Save mine over it"; the second saves over
    the version on disk now, still checked against it. A poll already on its way when a save
    lands is cancelled, so it cannot bring the old text back as if an agent had written it.
 6. **Unsaved text survives closing the file.** Text that could not be saved when the editor
@@ -58,7 +58,7 @@ write the same files at the same time, so a save must never silently undo an age
    change bytes nobody touched) and anything in `.git` open with Monaco's read-only message.
 8. **Keys.** Back is ⌃- (VS Code's), since ⌥← moves a word in an editor. ⌘K stays the app's
    palette, so Monaco's ⌘K chords do not run. ⌘V pastes text into the editor: the app's image
-   paste leaves `.monaco-editor` alone. «Formatear» on a one-line JSON indents the file as one
+   paste leaves `.monaco-editor` alone. "Format" on a one-line JSON indents the file as one
    undoable edit that saves.
 
 ## Rejected

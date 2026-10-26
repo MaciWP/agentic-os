@@ -8,8 +8,8 @@ export type MailAccount = z.infer<typeof MailAccount>;
 
 // The saved prompt each column launches; the server seeds them once and the user can edit them.
 export const SORT_PROMPT: Record<MailAccount, string> = {
-  work: "Categorizar Trabajo",
-  personal: "Categorizar Personal",
+  work: "Sort Work",
+  personal: "Sort Personal",
 };
 export const sortPromptId = (account: MailAccount) => `prompts:${SORT_PROMPT[account]}.md`;
 

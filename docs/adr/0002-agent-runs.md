@@ -31,19 +31,19 @@ lease stops the process group.
 
 ## Amendment (2026-10-16): the mail categorizer proposes, the user's click applies
 
-«Categorizar» in Inicio starts a Claude terminal (`bypass`, the scratch folder) on a saved
+"Categorize" in Home starts a Claude terminal (`bypass`, the scratch folder) on a saved
 prompt (`server/features/mail/prompt.ts`). The agent reads through `aos mail profile|inbox` and
 sends a proposal with `aos mail propose`. The server checks every mail against its own read of
 the inbox and every folder against the account's own folders, and keeps the proposal. It never
 applies anything on the agent's word.
 
 - The gate is a native dialog. Applying, for Outlook and for Gmail alike, first shows the batch
-  in AgenticMac's `NSAlert` («Mover 34 · Papelera 5») on the Mac's screen. Without the click,
+  in AgenticMac's `NSAlert` ("Move 34 · Trash 5") on the Mac's screen. Without the click,
   nothing moves. That is why `POST /api/mail/proposals/:id/apply` is a `desktop` route.
 - `x-aos-agent-id` is attribution, not authentication. The apply route refuses a call that sends
   it, but an agent shell can call the route without it. What stops that call is the dialog: a
   click the agent cannot make.
-- Moves and trash only. Outlook moves to the account's folders or to Elementos eliminados.
+- Moves and trash only. Outlook moves to the account's folders or to Deleted Items.
   Gmail calls `threads.modify` (add the label, remove `INBOX`) and `threads.trash`. Nothing is
   sent or deleted for good.
 - Gmail's `gmail.modify` scope also allows sending (`users.messages.send` accepts it). The
@@ -66,7 +66,7 @@ Verification (`server/features/mail/mail.test.ts`):
 When a recording's transcript is ready, the server starts a Claude terminal (`bypass`, the
 scratch folder) on the prompt in `server/features/transcripts/review.ts`, with no click: the user
 asked for it to run unattended and with full permissions, after being told the risk. The
-terminal is visible: it sits in the Mesa «Reuniones» of the «Sistema» block. The agent reads
+terminal is visible: it sits in the Deck "Meetings" of the "System" block. The agent reads
 through `aos transcript show` and sends decisions, actions and things to remember with
 `aos transcript propose`; the server checks the shape and keeps them in the recording's folder.
 
@@ -79,7 +79,7 @@ through `aos transcript show` and sends decisions, actions and things to remembe
   no dialog behind it as with mail. An agent shell that drops the header can accept its own
   proposals. What that reaches is bounded: a task in the list or a line in a note, both visible
   and undone by hand.
-- One run per recording (`agent.json` marks it); «Revisar otra vez» in the tile starts another.
+- One run per recording (`agent.json` marks it); "Review again" in the tile starts another.
 
 Verification (`server/features/transcripts/review.test.ts`, `routes.test.ts`): the agent starts
 once and only on a ready transcript; an accepted action is a task and a decision a note line; a

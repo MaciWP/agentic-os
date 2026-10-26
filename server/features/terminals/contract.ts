@@ -56,25 +56,29 @@ export type AgentInfo = {
   question?: string;
 };
 
+// How far an agent's published plan is (workboard/store.ts): its tasks done and in all.
+export type PlanProgress = { done: number; total: number };
+
 export type TerminalKind = TerminalRecord["harness"];
 
-// What «Reiniciar» answers: the terminal again, or why nothing was stopped.
+// What "Restart" answers: the terminal again, or why nothing was stopped.
 export type RestartResult = { terminal: TerminalInfo } | { refused: "not_running" | "no_session" };
 
 export const RESTART_REFUSAL_TEXT = {
-  not_running: "esta terminal no está en marcha",
-  no_session: "esta terminal todavía no tiene sesión que retomar",
+  not_running: "this terminal is not running",
+  no_session: "this terminal has no session to resume yet",
 } as const satisfies Record<Extract<RestartResult, { refused: string }>["refused"], string>;
 
 // A terminal as the host reports it, plus what only the server adds: an agent's session and
 // state as its harness records them (agents/state.ts); null for a shell, an env command or
 // before it is known. `objective`: what it works on (objectives/store.ts); its `ticket` is then
 // the effective one, not the launch ticket. `model`: a Claude terminal's launch model
-// (terminals/models.ts); `local` is the PC's engine.
+// (terminals/models.ts); `local` is the PC's engine. `plan`: its agent's workboard plan.
 export type TerminalInfo = TerminalRecord & {
   agent?: AgentInfo | null;
   objective?: Objective | null;
   model?: string | null;
+  plan?: PlanProgress | null;
 };
 
 // What an engine needs from an attached window. The WebSocket routes adapt to it.

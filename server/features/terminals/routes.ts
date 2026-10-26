@@ -119,7 +119,7 @@ export function terminalRoutes(
     return ticketPrompt(issue, comments, saved);
   }
   // An item's content and its discussion, with no instruction: what an agent gets from
-  // "Llevar a…" and what «Copiar contexto» copies.
+  // "Move to…" and what "Copy context" copies.
   async function ticketContextText(key: string) {
     const [issue, comments] = await ticketData(key);
     return ticketContext(issue, comments);
@@ -142,11 +142,11 @@ export function terminalRoutes(
         c.json({
           terminals: await terminals.list(),
           locations: listLocations(config),
-          // Whether "Abrir carpeta" can run: the profile names an editor.
+          // Whether "Open folder" can run: the profile names an editor.
           openFolder: Boolean(config.terminals.editor),
         }),
       )
-      // «Copiar contexto»: the text "Llevar a…" gives an agent, for the user to paste anywhere.
+      // "Copy context": the text "Move to…" gives an agent, for the user to paste anywhere.
       .get("/context", async (c) => {
         const query = ContextQuery.safeParse(c.req.query());
         if (!query.success)
@@ -188,7 +188,7 @@ export function terminalRoutes(
             return c.json(
               {
                 error: "launch_uncertain",
-                detail: "Comprueba las terminales antes de iniciar otra petición.",
+                detail: "Check the terminals before starting another request.",
                 requestId: body.data.requestId,
               },
               409,
@@ -228,7 +228,7 @@ export function terminalRoutes(
       .post("/:id/attach", async (c) => {
         const id = c.req.param("id");
         if (!(await terminals.get(id))) {
-          // Lost when the PTY host restarted, and «Reanudar» can bring it back.
+          // Lost when the PTY host restarted, and "Resume" can bring it back.
           const lost = lostRow(db, id);
           return c.json({ error: lost && canResume(lost) ? "lost" : "not_found" }, 404);
         }

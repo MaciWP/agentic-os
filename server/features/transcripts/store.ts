@@ -126,7 +126,7 @@ export class TranscriptStore {
 
   // The calendar meeting a recording made at `at` belongs to: one not all day, started at most
   // 10 minutes later and not yet over, the nearest start first. A recording with none is linked
-  // when a later sync brings it (Inicio is what reads the calendars).
+  // when a later sync brings it (Home is what reads the calendars).
   linkMeetings() {
     this.db.run(
       `UPDATE recordings SET meeting_id = (

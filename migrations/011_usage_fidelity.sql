@@ -1,4 +1,4 @@
--- What Consumo needs to prove its numbers and to read a quota week.
+-- What Usage needs to prove its numbers and to read a quota week.
 -- IF NOT EXISTS: the server and the PTY host may both apply it on their first start.
 
 -- The cost Claude Code itself counted for a session: the last "cost-state" line of its

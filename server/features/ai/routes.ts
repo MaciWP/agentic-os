@@ -7,7 +7,7 @@ const GameModeBody = z.strictObject({ on: z.boolean() });
 
 const NOT_HERE = {
   error: "ai_not_configured",
-  detail: "esta máquina no ejecuta la IA local (ai.engine en config.json)",
+  detail: "this machine does not run local AI (ai.engine in config.json)",
 } as const;
 
 function failed(c: Context, err: unknown) {

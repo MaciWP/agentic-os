@@ -48,7 +48,7 @@ describe("image history routes", () => {
       return true;
     },
   } as unknown as Terminals;
-  // What the next "Capturar" gets; a held promise keeps one open.
+  // What the next "Capture" gets; a held promise keeps one open.
   let capture: () => Promise<Captured> = async () => ({ kind: "cancelled" });
   // ⌃⌘4's helper, never launched: its `open` waits until the test ends.
   let granted = false;
@@ -287,7 +287,7 @@ describe("image history routes", () => {
       const { status, body } = await shoot(`${UUID}.png`);
       expect(status).toBe(200);
       expect(body.item).toMatchObject({ source: "captured" });
-      expect(body.text).toBe("Captura pegada en Claude · agentic-os");
+      expect(body.text).toBe("Screenshot pasted into Claude · agentic-os");
       expect(writes).toEqual([{ id: "cl", data: join(captures, body.item.name), paste: true }]);
       expect(readdirSync(hotkey.dir)).toEqual([]);
       expect((await (await get("/api/images")).json()).hotkey.state).toBe("ready");
@@ -302,7 +302,7 @@ describe("image history routes", () => {
         await target(terminal);
         leave(`${UUID}.png`, Buffer.from([...png, n]));
         const { body } = await shoot(`${UUID}.png`);
-        expect(body.text).toBe("Guardada en el historial: no hay terminal activa");
+        expect(body.text).toBe("Saved to history: no active terminal");
         const ids = (await (await get("/api/images")).json()).items.map(
           (i: { id: string }) => i.id,
         );

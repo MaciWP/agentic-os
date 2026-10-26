@@ -88,7 +88,7 @@ function block(n: AdfNode): string {
       return table(n);
     case "mediaSingle":
     case "mediaGroup":
-      return "_[adjunto]_";
+      return "_[attachment]_";
     default:
       return n.content ? blocks(n.content) : inline([n]);
   }

@@ -73,7 +73,7 @@ export async function fetchRemote(at: Where) {
 // One write at a time per checkout: a click and the timer never race on git's locks.
 const busy = new Set<string>();
 export async function exclusive<T>(cwd: string, run: () => Promise<T>): Promise<T> {
-  if (busy.has(cwd)) throw new GitRefusal("busy", "Ya se está actualizando este checkout.");
+  if (busy.has(cwd)) throw new GitRefusal("busy", "This checkout is already being updated.");
   busy.add(cwd);
   try {
     return await run();
@@ -90,7 +90,7 @@ export async function noTerminalInside(terminals: Pick<Terminals, "list">, dir: 
     if (isInside(dir, cwd)) {
       throw new GitRefusal(
         "terminal_inside",
-        "Hay una terminal en marcha en este checkout; páralas antes de tocarlo.",
+        "A terminal is running in this checkout; stop them before touching it.",
       );
     }
   }
@@ -147,9 +147,9 @@ export async function syncSubmodules(at: Where): Promise<SubmoduleSync | null> {
         })
       ).out.trim(),
     );
-    if (changed) kept.push({ path, why: "tiene cambios sin commitear" });
+    if (changed) kept.push({ path, why: "has uncommitted changes" });
     else if (local > 0) {
-      kept.push({ path, why: `tiene ${local} ${local === 1 ? "commit" : "commits"} sin subir` });
+      kept.push({ path, why: `has ${local} unpushed ${local === 1 ? "commit" : "commits"}` });
     } else moved.push(path);
   }
   if (moved.length === 0) return { moved, kept, error: null };
@@ -176,14 +176,14 @@ export async function fastForward(
   await noTerminalInside(terminals, at.cwd);
   await fetchRemote(at);
   const s = await readStatus(at);
-  if (!s.branch) throw new GitRefusal("detached", "HEAD separado: no hay rama que avanzar.");
+  if (!s.branch) throw new GitRefusal("detached", "Detached HEAD: there is no branch to advance.");
   if (!s.upstream) {
-    throw new GitRefusal("no_upstream", `La rama ${s.branch} no sigue ninguna rama remota.`);
+    throw new GitRefusal("no_upstream", `Branch ${s.branch} does not track any remote branch.`);
   }
   if (s.behind && s.ahead) {
     throw new GitRefusal(
       "diverged",
-      `${s.branch} tiene ${s.ahead} commits que ${s.upstream} no tiene: no avanza sin merge.`,
+      `${s.branch} has ${s.ahead} commits that ${s.upstream} does not have: it does not advance without a merge.`,
     );
   }
   await noTerminalInside(terminals, at.cwd);
@@ -206,7 +206,7 @@ export async function fastForward(
       ) {
         throw new GitRefusal(
           "dirty",
-          `Tus cambios sin commitear se pisarían: ${overwritten(words)}.`,
+          `Your uncommitted changes would be overwritten: ${overwritten(words)}.`,
         );
       }
       throw err;
@@ -229,7 +229,7 @@ const overwritten = (message: string) =>
     .split("\n")
     .filter((l) => l.startsWith("\t"))
     .map((l) => l.trim())
-    .join(", ") || "git no dice cuáles";
+    .join(", ") || "git does not say which";
 
 export type RepoUpdate = {
   location: string;
@@ -241,7 +241,7 @@ export type RepoUpdate = {
   submodules: SubmoduleSync | null;
 };
 
-// "Actualizar repos": every main checkout of the profile, each on its own. A refusal or a
+// "Update repos": every main checkout of the profile, each on its own. A refusal or a
 // failed fetch on one is its line in the answer and never stops the others. Env checkouts
 // are the env CLI's to update; loose worktrees are left as they are.
 export async function updateRepos(
@@ -263,7 +263,7 @@ export async function updateRepos(
       try {
         const at = { bin, cwd: resolveLocation(config, line.location).cwd, env };
         if (!(await isRepoRoot(at))) {
-          throw new GitRefusal("not_a_repo", "La carpeta no es la raíz de un repo de git.");
+          throw new GitRefusal("not_a_repo", "The folder is not the root of a git repo.");
         }
         const done = await exclusive(at.cwd, () => fastForward(at, terminals));
         return {

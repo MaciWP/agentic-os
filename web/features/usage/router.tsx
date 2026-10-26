@@ -1,5 +1,6 @@
 import type { RouterReport, RouterWeek } from "../../../server/features/usage/router.ts";
 import { plural } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { BarList, pct, share, widthOf } from "./charts.tsx";
 import { Panel, Section, Stat, StatStrip, Table } from "./kit.tsx";
 import { TARGETS } from "./targets.ts";
@@ -10,7 +11,7 @@ import { TARGETS } from "./targets.ts";
 
 const of = (part: number, whole: number) => (whole > 0 ? pct(share(part, whole)) : "—");
 const weekText = (day: string) =>
-  new Date(`${day}T00:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+  new Date(`${day}T00:00:00`).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 
 // Weeks from the first one the router ran, up to the period's.
 export const trendOf = (r: RouterReport) => {
@@ -24,12 +25,12 @@ export function Router({ r }: { r: RouterReport | null }) {
   return (
     <Section
       id="usage-router"
-      title="Router de skills"
-      hint="¿sus sugerencias sirven? Lee cada prompt, sugiere skills y corrige el dictado"
+      title="Skill router"
+      hint="do its suggestions help? It reads each prompt, suggests skills and fixes the dictation"
     >
       {r === null || (r.runs === 0 && r.errors.length === 0) ? (
         <p className="max-w-[90ch] text-[12px] text-ink-2">
-          El router no ha leído ningún prompt en este periodo.
+          The router has not read any prompt in this period.
         </p>
       ) : (
         <RouterBody r={r} />
@@ -42,76 +43,76 @@ function RouterBody({ r }: { r: RouterReport }) {
   const weeks = trendOf(r);
   return (
     <>
-      <StatStrip label="El router en este periodo" cols={3}>
+      <StatStrip label="The router in this period" cols={3}>
         <Stat
-          label="Acierto · ¿sus sugerencias se usan?"
+          label="Hit rate · are its suggestions used?"
           value={of(r.accepted, r.suggested)}
           goal={{ value: share0(r.accepted, r.suggested), target: TARGETS.accepted }}
-          why="si baja, revisar la rúbrica o el catálogo de skills"
+          why="if it drops, review the rubric or the skill catalog"
           sub={
             <>
               <span>
-                {r.accepted} de {r.suggested} sugerencias se cargaron antes del siguiente prompt
+                {r.accepted} of {r.suggested} suggestions were loaded before the next prompt
               </span>
-              {r.early > 0 && <span>{r.early} ya las había cargado el modelo por su cuenta</span>}
+              {r.early > 0 && <span>{r.early} the model had already loaded on its own</span>}
             </>
           }
         />
         <Stat
-          label="Se le escapan · ¿qué no sugiere?"
+          label="Missed · what does it not suggest?"
           value={of(r.missed, r.loads)}
           goal={{ value: share0(r.missed, r.loads), target: TARGETS.missed }}
-          why="qué skills añadir al catálogo o a su memoria"
+          why="which skills to add to the catalog or to its memory"
           sub={
             <span>
-              {r.missed} de {r.loads} skills cargadas en un turno que leyó, sin sugerirlas
+              {r.missed} of {r.loads} skills loaded in a turn it read, without suggesting them
             </span>
           }
         />
         <Stat
-          label="Llega a tiempo · ¿la nota llega con el turno vivo?"
+          label="Arrives on time · does the note arrive while the turn is live?"
           value={of(r.delivered, r.notes)}
           goal={{ value: share0(r.delivered, r.notes), target: TARGETS.delivered }}
-          why="una nota que llega tarde no la lee nadie"
+          why="a note that arrives late is read by no one"
           sub={
             <span>
-              {r.delivered} de {r.notes} notas llegaron con el turno vivo: las del hook, con una
-              herramienta detrás; las de Log Pose, al responder antes de empezar
+              {r.delivered} of {r.notes} notes arrived while the turn was live: the hook's, with a
+              tool call after them; Log Pose's, by answering before the turn starts
             </span>
           }
         />
       </StatStrip>
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
         <Panel
-          title="Sugerida → cargada"
-          question="¿qué skills sugiere mal?"
-          why="qué skill reescribir o quitar del catálogo del router"
+          title="Suggested → loaded"
+          question="which skills does it suggest wrongly?"
+          why="which skill to rewrite or remove from the router catalog"
           rows={r.bySkill.length}
           chart={(n) => <SkillRatio rows={r.bySkill.slice(0, n)} />}
           table={(n) => (
             <Table
-              label="Sugerida → cargada"
+              label="Suggested → loaded"
               rows={r.bySkill.slice(0, n)}
               rowKey={(s) => s.name}
-              empty="Ninguna sugerencia en este periodo."
+              empty="No suggestions in this period."
               cols={[
                 { head: "Skill", cell: (s) => <span className="font-mono">{s.name}</span> },
-                { head: "Sugerida", num: true, cell: (s) => s.suggested },
-                { head: "Cargada", num: true, cell: (s) => s.accepted },
-                { head: "Acierto", num: true, cell: (s) => of(s.accepted, s.suggested) },
+                { head: "Suggested", num: true, cell: (s) => s.suggested },
+                { head: "Loaded", num: true, cell: (s) => s.accepted },
+                { head: "Hit rate", num: true, cell: (s) => of(s.accepted, s.suggested) },
               ]}
             />
           )}
         />
         <Panel
-          title="Se le escapan"
-          question="¿qué cargó la sesión sin que la sugiriera?"
-          why="qué skill añadir al catálogo del router o a su memoria"
+          title="Missed"
+          question="what did the session load without it suggesting it?"
+          why="which skill to add to the router catalog or to its memory"
           rows={r.missedTop.length}
           chart={(n) => (
             <BarList
-              label="Se le escapan"
-              empty="Nada: cada skill cargada estaba sugerida."
+              label="Missed"
+              empty="None: every loaded skill was suggested."
               bars={r.missedTop.slice(0, n).map((m) => ({
                 key: m.name,
                 label: <span className="font-mono">{m.name}</span>,
@@ -123,35 +124,36 @@ function RouterBody({ r }: { r: RouterReport }) {
           )}
         />
         <Panel
-          title="Semana a semana"
-          question="¿mejora? Acierto y notas a tiempo, de lunes a domingo"
-          why="ver si un cambio del router o de Log Pose mejoró o empeoró las cifras"
+          title="Week by week"
+          question="is it improving? Hit rate and notes on time, Monday to Sunday"
+          why="see whether a router or Log Pose change improved or worsened the figures"
           rows={weeks.length}
           chart={() => <Trend weeks={weeks} />}
           table={() => (
             <Table
-              label="Semana a semana"
+              label="Week by week"
               rows={weeks}
               rowKey={(w) => w.week}
-              empty="Sin semanas con el router."
+              empty="No weeks with the router."
               cols={[
-                { head: "Semana", cell: (w) => weekText(w.week) },
+                { head: "Week", cell: (w) => weekText(w.week) },
                 { head: "Prompts", num: true, cell: (w) => w.runs },
-                { head: "Con Log Pose", num: true, cell: (w) => w.mod },
-                { head: "Acierto", num: true, cell: (w) => of(w.accepted, w.suggested) },
-                { head: "A tiempo", num: true, cell: (w) => of(w.delivered, w.notes) },
+                { head: "With Log Pose", num: true, cell: (w) => w.mod },
+                { head: "Hit rate", num: true, cell: (w) => of(w.accepted, w.suggested) },
+                { head: "On time", num: true, cell: (w) => of(w.delivered, w.notes) },
               ]}
             />
           )}
         />
       </div>
       <p className="max-w-[90ch] text-[12px] text-ink-2">
-        Una sugerencia cuenta si la sesión la carga en los 30 minutos siguientes, antes del próximo
+        A suggestion counts if the session loads it within the next 30 minutes, before the next
         prompt.{" "}
         {r.agentRuns > 0 &&
-          `${plural(r.agentRuns, "vez", "veces")} lo lanzó el modelo como subagente: ese gasto va en Subagentes. `}
-        {r.unjoined > 0 && `${r.unjoined} prompts sin sesión identificable, fuera del acierto. `}
-        Si el router falla o tarda, está en Salud.
+          `${plural(r.agentRuns, "time", "times")} the model launched it as a subagent: that spend goes under Subagents. `}
+        {r.unjoined > 0 &&
+          `${r.unjoined} prompts with no identifiable session, left out of the hit rate. `}
+        If the router fails or is slow, see Health.
       </p>
     </>
   );
@@ -160,10 +162,10 @@ function RouterBody({ r }: { r: RouterReport }) {
 // Each skill's bar as long as its suggestions, filled by the share that was loaded.
 function SkillRatio({ rows }: { rows: RouterReport["bySkill"] }) {
   if (rows.length === 0)
-    return <p className="px-4 py-3 text-[12px] text-ink-2">Ninguna sugerencia en este periodo.</p>;
+    return <p className="px-4 py-3 text-[12px] text-ink-2">No suggestions in this period.</p>;
   const max = Math.max(...rows.map((s) => s.suggested));
   return (
-    <ul aria-label="Sugerida → cargada" className="flex flex-col py-1 text-[12px]">
+    <ul aria-label="Suggested → loaded" className="flex flex-col py-1 text-[12px]">
       {rows.map((s) => (
         <li key={s.name} className="flex items-center gap-2 px-4 py-1">
           <span className="w-[38%] min-w-0 shrink-0 truncate font-mono" title={s.name}>
@@ -173,7 +175,7 @@ function SkillRatio({ rows }: { rows: RouterReport["bySkill"] }) {
             <span
               className="flex h-full overflow-hidden rounded-r-[4px] bg-[var(--hover)]"
               style={{ width: widthOf(share(s.suggested, max)) }}
-              title={`${s.accepted} de ${s.suggested} cargadas`}
+              title={`${s.accepted} of ${s.suggested} loaded`}
             >
               <span
                 className="h-full bg-[var(--cat-1)]"
@@ -182,7 +184,7 @@ function SkillRatio({ rows }: { rows: RouterReport["bySkill"] }) {
             </span>
           </span>
           <span className="min-w-24 shrink-0 text-right font-mono whitespace-nowrap tabular-nums">
-            {s.accepted} de {s.suggested} · {of(s.accepted, s.suggested)}
+            {s.accepted} of {s.suggested} · {of(s.accepted, s.suggested)}
           </span>
         </li>
       ))}
@@ -192,14 +194,14 @@ function SkillRatio({ rows }: { rows: RouterReport["bySkill"] }) {
 
 const SERIES = [
   {
-    key: "acierto",
-    name: "Acierto",
+    key: "hits",
+    name: "Hit rate",
     color: "var(--cat-1)",
     of: (w: RouterWeek) => [w.accepted, w.suggested] as const,
   },
   {
-    key: "tiempo",
-    name: "A tiempo",
+    key: "onTime",
+    name: "On time",
     color: "var(--cat-2)",
     of: (w: RouterWeek) => [w.delivered, w.notes] as const,
   },
@@ -209,7 +211,7 @@ const SERIES = [
 // prompts: the hook or Log Pose.
 function Trend({ weeks }: { weeks: RouterWeek[] }) {
   if (weeks.length === 0)
-    return <p className="px-4 py-3 text-[12px] text-ink-2">Sin semanas con el router.</p>;
+    return <p className="px-4 py-3 text-[12px] text-ink-2">No weeks with the router.</p>;
   return (
     <div className="flex flex-col gap-2 px-4 py-3 text-[11px] text-ink-2">
       <p className="flex gap-4">
@@ -221,13 +223,10 @@ function Trend({ weeks }: { weeks: RouterWeek[] }) {
         ))}
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="h-1 w-3 rounded-[1px] bg-[var(--cat-3)]" />
-          Con Log Pose
+          With Log Pose
         </span>
       </p>
-      <ol
-        aria-label="Semana a semana"
-        className="flex h-[120px] items-end gap-3 border-b border-line"
-      >
+      <ol aria-label="Week by week" className="flex h-[120px] items-end gap-3 border-b border-line">
         {weeks.map((w) => (
           <li
             key={w.week}
@@ -240,19 +239,19 @@ function Trend({ weeks }: { weeks: RouterWeek[] }) {
                   key={s.key}
                   className="w-3 rounded-t-[4px]"
                   style={{ height: widthOf(share(part, whole)), background: s.color }}
-                  title={`${weekText(w.week)} · ${s.name}: ${of(part, whole)} (${part} de ${whole})`}
+                  title={`${weekText(w.week)} · ${s.name}: ${of(part, whole)} (${part} of ${whole})`}
                 />
               );
             })}
           </li>
         ))}
       </ol>
-      <ol aria-label="Motor de cada semana" className="flex gap-3">
+      <ol aria-label="Engine of each week" className="flex gap-3">
         {weeks.map((w) => (
           <li
             key={w.week}
             className="h-1 min-w-0 flex-1 overflow-hidden rounded-[1px] bg-line"
-            title={`${weekText(w.week)} · ${w.mod ?? 0} de ${w.runs} prompts con Log Pose`}
+            title={`${weekText(w.week)} · ${w.mod ?? 0} of ${w.runs} prompts with Log Pose`}
           >
             <span
               className="block h-full bg-[var(--cat-3)]"

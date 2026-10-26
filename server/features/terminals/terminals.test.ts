@@ -635,7 +635,7 @@ describe("terminal WebSocket", () => {
   const token = async (id: string) =>
     ((await (await post(`/api/terminals/${id}/attach`)).json()) as { token: string }).token;
 
-  test("a lost agent says so on attach and «Reanudar» brings it back once", async () => {
+  test("a lost agent says so on attach and 'Resume' brings it back once", async () => {
     const insert = db.query(
       `INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, resumes)
        VALUES (?, ?, 'app', '/x', 'lost', '2026-10-07T07:54:05Z', ?)`,
@@ -664,7 +664,7 @@ describe("terminal WebSocket", () => {
     expect(await error(await post("/api/terminals/lost-codex/resume"))).toEqual([404, "not_found"]);
   });
 
-  test("«Reiniciar» is 404 for an unknown terminal and 409 when there is no session", async () => {
+  test("Restart is 404 for an unknown terminal and 409 when there is no session", async () => {
     expect((await post("/api/terminals/nope/restart")).status).toBe(404);
     const { terminal } = (await (
       await post("/api/terminals", { harness: "shell", location: "app" })
@@ -872,6 +872,18 @@ describe("terminal WebSocket", () => {
     expect(results.filter((r) => r.status === "fulfilled").length).toBe(MAX_RUNNING);
     expect(results.filter((r) => r.status === "rejected").length).toBe(1);
     await capped.stopAll(200);
+  });
+
+  test("an agent CLI that is not installed fails its launch with where to set it", async () => {
+    const config = ConfigSchema.parse({
+      terminals: { shell: "/bin/sh", bins: { grok: "/nonexistent/grok" } },
+    });
+    const bare = new TerminalManager(config, openDb(":memory:"), () =>
+      Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+    );
+    await expect(bare.create({ harness: "grok", location: "app" })).rejects.toThrow(
+      "grok is not installed at /nonexistent/grok: set terminals.bins.grok",
+    );
   });
 
   test("unknown harnesses and locations are rejected before anything runs", async () => {

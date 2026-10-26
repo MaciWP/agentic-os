@@ -23,7 +23,7 @@ describe("rowText", () => {
 
   test("the hover names the harness, the state and the last prompt", () => {
     const t = terminal({ agent: { sessionId: "s", state: "working", title: "Fix", prompt: "go" } });
-    expect(terminalHover(t, "trabajando")).toBe("Claude\ntrabajando\nÚltimo prompt: go");
+    expect(terminalHover(t, "working")).toBe("Claude\nworking\nLast prompt: go");
   });
 });
 
@@ -35,7 +35,7 @@ describe("TerminalMarks", () => {
 
   test("the phase comes first, the harness as its logo with its name only in the title", async () => {
     const html = await marks(agent({ title: "Fix tabs" }), false);
-    expect(html.indexOf('title="trabajando"')).toBeLessThan(html.indexOf('title="Claude"'));
+    expect(html.indexOf('title="working"')).toBeLessThan(html.indexOf('title="Claude"'));
     expect(html).toContain('data-phase="working"');
     // It turns on the shared timer (web/motion.ts), never on an endless CSS loop.
     expect(html).toContain('data-spin=""');
@@ -46,14 +46,14 @@ describe("TerminalMarks", () => {
 
   test("each phase has its own colour and words", () => {
     const cases: [TerminalInfo, string, string][] = [
-      [agent({}), "working", "trabajando"],
-      [agent({ state: "needs_you", asks: "question" }), "asks", "te pregunta"],
-      [agent({ state: "needs_you", asks: "permission" }), "asks", "pide permiso"],
-      [agent({ state: "needs_you" }), "turn", "turno terminado"],
-      [terminal({ harness: "shell" }), "running", "en marcha"],
-      [terminal({ state: "exited", exitCode: 0 }), "exited", "terminada"],
-      [terminal({ state: "exited", exitCode: 2 }), "failed", "terminada con código 2"],
-      [terminal({ state: "lost" }), "failed", "perdida"],
+      [agent({}), "working", "working"],
+      [agent({ state: "needs_you", asks: "question" }), "asks", "asking you"],
+      [agent({ state: "needs_you", asks: "permission" }), "asks", "asks permission"],
+      [agent({ state: "needs_you" }), "turn", "turn finished"],
+      [terminal({ harness: "shell" }), "running", "running"],
+      [terminal({ state: "exited", exitCode: 0 }), "exited", "finished"],
+      [terminal({ state: "exited", exitCode: 2 }), "failed", "finished with code 2"],
+      [terminal({ state: "lost" }), "failed", "lost"],
     ];
     for (const [t, key, label] of cases) expect(phaseOf(t)).toMatchObject({ key, label });
     expect(new Set(cases.map(([t]) => phaseOf(t).color)).size).toBe(6);
@@ -65,7 +65,7 @@ describe("TerminalMarks", () => {
     expect(html).toContain("motion-safe:animate-attention");
     expect(html).not.toContain("animate-pulse");
     expect(await marks(agent({ state: "needs_you" }), false)).not.toContain("animate-attention");
-    expect(terminalState(terminal({ state: "exited" }), true)).toBe("terminada · te necesita");
+    expect(terminalState(terminal({ state: "exited" }), true)).toBe("finished · needs you");
   });
 });
 

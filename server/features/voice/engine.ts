@@ -4,6 +4,7 @@
 // opened: requests go through the child's stdin and stdout.
 import { join } from "node:path";
 import { z } from "zod";
+import { LANGUAGES } from "../../../shared/language.ts";
 import { log } from "../../log.ts";
 import type { Timer } from "../system/keep-awake.ts";
 
@@ -32,6 +33,8 @@ const WORKER = join(import.meta.dir, "worker.ts");
 export const WorkerOptions = z.strictObject({
   terms: z.array(z.string().min(1)).default([]),
   boost: z.number().positive().default(5),
+  // The language Canary transcribes; the other models detect it.
+  language: z.enum(LANGUAGES).default("en"),
 });
 export type WorkerOptions = z.input<typeof WorkerOptions>;
 

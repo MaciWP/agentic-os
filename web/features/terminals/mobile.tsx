@@ -84,7 +84,7 @@ export function useKeyPress(id: string, live: boolean, send: (data: string) => v
       .then(() => mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", { keys: [key] }))
       .then(
         () => {},
-        (error) => setKeyNotice(`No se ha enviado la tecla: ${errorText(error)}.`),
+        (error) => setKeyNotice(`Could not send the key: ${errorText(error)}.`),
       );
   }
   return { press, keyNotice };
@@ -92,8 +92,8 @@ export function useKeyPress(id: string, live: boolean, send: (data: string) => v
 
 // Below the terminal on a phone or a touch screen: the keys a phone keyboard lacks, in one row
 // that scrolls sideways, and a bar that types straight into the program. An agent can also get
-// a coordination message instead («Mensaje»), and one with a transcript is read as text
-// («Leer» / «Terminal»). Everything works while the terminal runs, held here or not: the bar
+// a coordination message instead ("Message"), and one with a transcript is read as text
+// ("Read" / "Terminal"). Everything works while the terminal runs, held here or not: the bar
 // and the keys go through /send unless this window holds the terminal (`live`).
 export function TouchDock({
   id,
@@ -132,17 +132,14 @@ export function TouchDock({
       data-touch-dock
       className="hidden shrink-0 border-t border-white/10 pointer-coarse:block max-md:block"
     >
-      <fieldset
-        aria-label="Teclas de terminal"
-        className="flex min-w-0 gap-1 overflow-x-auto px-2 py-1"
-      >
+      <fieldset aria-label="Terminal keys" className="flex min-w-0 gap-1 overflow-x-auto px-2 py-1">
         {view && onView && (
           <button
             type="button"
             className="btn min-h-11 shrink-0 font-medium"
             onClick={() => onView(view === "read" ? "terminal" : "read")}
           >
-            {view === "read" ? "Terminal" : "Leer"}
+            {view === "read" ? "Terminal" : "Read"}
           </button>
         )}
         {KEYS.map(([label, key]) => (
@@ -159,7 +156,7 @@ export function TouchDock({
         ))}
         <button
           type="button"
-          aria-label="Letra más pequeña"
+          aria-label="Smaller text"
           disabled={font <= FONT.min}
           className="btn min-h-11 min-w-11 shrink-0"
           onPointerDown={keepFocus}
@@ -169,7 +166,7 @@ export function TouchDock({
         </button>
         <button
           type="button"
-          aria-label="Letra más grande"
+          aria-label="Larger text"
           disabled={font >= FONT.max}
           className="btn min-h-11 min-w-11 shrink-0"
           onPointerDown={keepFocus}
@@ -179,7 +176,7 @@ export function TouchDock({
         </button>
         {expand && (
           <a className="btn min-h-11 shrink-0" href={expand}>
-            Pantalla completa
+            Full screen
           </a>
         )}
       </fieldset>
@@ -189,16 +186,16 @@ export function TouchDock({
         </p>
       )}
       {mode === "message" && agent ? (
-        <AgentComposer id={id} enabled={enabled} extra={switchTo("type", "Escribir")} />
+        <AgentComposer id={id} enabled={enabled} extra={switchTo("type", "Type")} />
       ) : (
-        <TypeBar id={id} enabled={enabled} extra={agent ? switchTo("message", "Mensaje") : null} />
+        <TypeBar id={id} enabled={enabled} extra={agent ? switchTo("message", "Message") : null} />
       )}
     </div>
   );
 }
 
 // Sent as the dictation is: pasted, then Enter, so a multi-word line reaches the program whole.
-// Enviar with nothing written is a bare Enter, which confirms what the program asks.
+// Send with nothing written is a bare Enter, which confirms what the program asks.
 function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: ReactNode }) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
@@ -215,7 +212,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
       );
       setText("");
     } catch (error) {
-      setNotice(`No se ha enviado: ${errorText(error)}.`);
+      setNotice(`Could not send: ${errorText(error)}.`);
     } finally {
       setPending(false);
     }
@@ -230,7 +227,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
     >
       <div className="flex gap-2">
         <input
-          aria-label="Escribir en la terminal"
+          aria-label="Type in the terminal"
           value={text}
           onChange={(e) => setText(e.target.value)}
           enterKeyHint="send"
@@ -239,7 +236,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
           autoComplete="off"
           spellCheck={false}
           className="min-h-11 min-w-0 flex-1 rounded border border-white/20 bg-term-bar px-2 text-base"
-          placeholder="Escribe y pulsa Enviar…"
+          placeholder="Type and press Send…"
         />
         <button
           type="submit"
@@ -247,7 +244,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
           className="btn min-h-11 shrink-0"
           onPointerDown={keepFocus}
         >
-          Enviar
+          Send
         </button>
         {extra}
       </div>
@@ -277,7 +274,7 @@ export function AgentComposer({
   const [notice, setNotice] = useState("");
   function edit(text: string) {
     setDraft(text);
-    if (!drafts.set(id, text)) setNotice("El navegador no puede conservar el borrador.");
+    if (!drafts.set(id, text)) setNotice("The browser cannot keep the draft.");
   }
   async function send() {
     if (pending || !enabled || !draft.trim()) return;
@@ -295,7 +292,7 @@ export function AgentComposer({
         }),
       );
       setNotice(
-        `Mensaje registrado: ${STATE[message.status] ?? message.status}. Consulta su entrega en Mensajes.`,
+        `Message recorded: ${STATE[message.status] ?? message.status}. Check its delivery in Messages.`,
       );
       setRequest(null);
       edit("");
@@ -319,13 +316,13 @@ export function AgentComposer({
       }}
     >
       <textarea
-        aria-label="Mensaje al agente"
+        aria-label="Message to the agent"
         rows={2}
         value={draft}
         readOnly={!!requestId}
         onChange={(e) => edit(e.target.value)}
         className="w-full rounded border border-white/20 bg-term-bar p-2 text-base"
-        placeholder="Escribe al agente…"
+        placeholder="Write to the agent…"
       />
       <div className="flex items-center gap-2">
         <button
@@ -333,13 +330,13 @@ export function AgentComposer({
           disabled={!enabled || pending || !draft.trim()}
           className="btn min-h-11"
         >
-          {requestId ? "Comprobar / reintentar envío" : "Enviar mensaje"}
+          {requestId ? "Check / retry sending" : "Send message"}
         </button>
         <a
           className="text-[12px] text-primary"
-          href={`/agentes?s=mensajes&a=${encodeURIComponent(id)}`}
+          href={`/agents?s=messages&a=${encodeURIComponent(id)}`}
         >
-          Ver mensajes
+          View messages
         </a>
         {extra}
       </div>

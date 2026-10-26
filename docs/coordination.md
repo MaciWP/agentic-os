@@ -1,6 +1,6 @@
 # Coordination with aos
 
-Open **Agentes → Consultas / Mensajes / Reservas**. Existing Activity and Lanes views
+Open **Agents → Consultations / Messages / Reservations**. Existing Activity and Lanes views
 remain available. A terminal's coordination link opens its messages and reservations.
 New managed terminals have `aos` on PATH. From this checkout use `bin/aos`; older
 sessions can use `bun scripts/aos.ts --agent <managed-terminal-id> …`.
@@ -48,15 +48,15 @@ aos events --after <revision> --timeout-ms 30000
 ```
 
 Preparation captures the working tree but starts no model. Review the models,
-limits, captured revision and excluded links in **Agentes → Consultas**; then use
-**Aprobar y lanzar**. Successful answers remain visible when another participant
+limits, captured revision and excluded links in **Agents → Consultations**; then use
+**Approve and launch**. Successful answers remain visible when another participant
 fails. An idle terminal is never used as proof that a consultation has completed.
 
 `aos consult followup <id> --input-file followup.json` prepares one additional
 attempt. The body is either `{ "kind": "retry", "attempt": "<failed-attempt-id>" }`
 or `{ "kind": "synthesis", "participant": { "harness": "claude", "model": "<explicit-model>" } }`.
 Both need a new UI approval. A requesting agent may also read the original answers
-and synthesize them itself. **Borrar consulta** asks for confirmation and removes
+and synthesize them itself. **Delete consultation** asks for confirmation and removes
 saved local results and code; cancellation alone retains them.
 
 `aos context --input-file refs.json` reads ticket/PR context without a launch and

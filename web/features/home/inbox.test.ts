@@ -16,8 +16,8 @@ describe("buildInbox", () => {
     });
     expect(ids(inbox.needs)).toEqual(["lost", "waits"]);
     expect(ids(inbox.running)).toEqual(["works"]);
-    expect(inbox.needs[0]).toMatchObject({ urgency: "failed", label: "perdida" });
-    expect(inbox.needs[1]).toMatchObject({ urgency: "idle", label: "en espera" });
+    expect(inbox.needs[0]).toMatchObject({ urgency: "failed", label: "lost" });
+    expect(inbox.needs[1]).toMatchObject({ urgency: "idle", label: "waiting" });
     // A finished turn still waits, but only the lost terminal interrupts.
     expect(ids(inbox.needs.filter(interrupts))).toEqual(["lost"]);
   });
@@ -67,8 +67,8 @@ describe("buildInbox", () => {
     });
     expect(ids(inbox.needs)).toEqual(["asks", "claude:o", "acme/api#7", "done-turn"]);
     expect(inbox.needs.map((i) => i.urgency)).toEqual(["asks", "asks", "review", "idle"]);
-    expect(inbox.needs[0]).toMatchObject({ label: "esperándote" });
-    expect(inbox.needs[3]).toMatchObject({ label: "en espera" });
+    expect(inbox.needs[0]).toMatchObject({ label: "waiting on you" });
+    expect(inbox.needs[3]).toMatchObject({ label: "waiting" });
   });
 
   test("an idle shell or env command asks nothing; a busy one runs; a failed one needs you", () => {
@@ -91,7 +91,7 @@ describe("buildInbox", () => {
       ],
     });
     expect(ids(inbox.running)).toEqual(["grok"]);
-    expect(inbox.running[0]).toMatchObject({ label: "sin dato de actividad" });
+    expect(inbox.running[0]).toMatchObject({ label: "no activity data" });
     expect(inbox.needs).toEqual([]);
   });
 
@@ -101,15 +101,15 @@ describe("buildInbox", () => {
         outside: [
           outside("w", { status: "waiting" }),
           outside("b", { status: "busy" }),
-          outside("old", { status: "idle", state: "reciente" }),
+          outside("old", { status: "idle", state: "recent" }),
           outside("x", { harness: "codex" }),
         ],
       }),
     });
     expect(ids(inbox.needs)).toEqual(["claude:w"]);
-    expect(inbox.needs[0]).toMatchObject({ label: "esperándote" });
+    expect(inbox.needs[0]).toMatchObject({ label: "waiting on you" });
     expect(ids(inbox.running)).toEqual(["claude:b", "codex:x"]);
-    expect(inbox.running[1]).toMatchObject({ label: "activa" });
+    expect(inbox.running[1]).toMatchObject({ label: "active" });
   });
 
   test("a review asked of the user needs them, their own PR runs, the rest stay out", () => {
@@ -155,7 +155,7 @@ describe("coverage", () => {
     expect(c.todo.gaps).toEqual([{ id: "tickets", status: "off" }]);
   });
 
-  test("a running Codex keeps Te necesita from claiming it is complete", () => {
+  test("a running Codex keeps Needs you from claiming it is complete", () => {
     const c = coverage(ok, [
       terminal({ id: "c", harness: "codex" }),
       terminal({ id: "x", harness: "codex", state: "exited" }),

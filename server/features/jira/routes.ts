@@ -44,10 +44,10 @@ export function jiraAuthRoutes({ config, db }: Deps, tickets: Pick<TicketLoader,
       const origin = loginOrigin(config);
       if (origin)
         return page(
-          "Jira se conecta desde otro servidor",
-          `Atlassian solo devuelve el login a ${config.jira?.callbackUrl}.\nEste servidor escucha en el puerto ${config.port}, así que el login no podría volver aquí.\nConecta Jira desde ${origin}.`,
+          "Jira connects from another server",
+          `Atlassian only returns the login to ${config.jira?.callbackUrl}.\nThis server listens on port ${config.port}, so the login could not come back here.\nConnect Jira from ${origin}.`,
           409,
-          { href: `${origin}/`, label: `Abrir ${origin}` },
+          { href: `${origin}/`, label: `Open ${origin}` },
         );
       const state = createState(`http://${c.req.header("host")}/`);
       setCookie(c, COOKIE, state, {
@@ -62,15 +62,15 @@ export function jiraAuthRoutes({ config, db }: Deps, tickets: Pick<TicketLoader,
       const error = c.req.query("error");
       if (error)
         return page(
-          "Atlassian rechazó la autorización",
+          "Atlassian refused the authorization",
           `${error}\n${c.req.query("error_description") ?? ""}`,
         );
       const verdict = consumeState(c.req.query("state"), getCookie(c, COOKIE));
       deleteCookie(c, COOKIE, { path: "/auth/atlassian" });
-      if (!verdict.ok) return page("Estado OAuth inválido", verdict.reason);
+      if (!verdict.ok) return page("Invalid OAuth state", verdict.reason);
       const code = c.req.query("code");
-      if (!code) return page("Falta el código de autorización", "code missing");
-      if (!config.jira) return page("Falta configuración", "data/config.json has no jira.site");
+      if (!code) return page("Authorization code missing", "code missing");
+      if (!config.jira) return page("Configuration missing", "data/config.json has no jira.site");
 
       // A browser lands here: a failure is a page in the user's tab, never a JSON body.
       try {
@@ -79,7 +79,7 @@ export function jiraAuthRoutes({ config, db }: Deps, tickets: Pick<TicketLoader,
         const resource = pickJiraResource(resources, config.jira.site);
         if (!resource) {
           const seen = resources.map((r) => `${r.url} [${r.scopes.join(", ")}]`).join("\n");
-          return page(`Sin acceso Jira a ${config.jira.site}`, seen || "(no resources)", 409);
+          return page(`No Jira access to ${config.jira.site}`, seen || "(no resources)", 409);
         }
         const me = await fetchMyself(tokens.accessToken, resource.id);
         saveConnection(db, {
@@ -92,7 +92,7 @@ export function jiraAuthRoutes({ config, db }: Deps, tickets: Pick<TicketLoader,
         tickets.invalidate();
       } catch (err) {
         if (!(err instanceof ProviderError)) throw err;
-        return page("Jira no respondió", err.message, 502);
+        return page("Jira did not answer", err.message, 502);
       }
       return c.redirect(verdict.returnTo);
     });
@@ -163,7 +163,7 @@ export function pageBoards(jira: NonNullable<Deps["config"]["jira"]>) {
   }));
   return all.length > 0
     ? all
-    : [{ id: "open", name: "Abiertos", columns: null, jql: teamOpenIssuesJql(jira.project) }];
+    : [{ id: "open", name: "Open", columns: null, jql: teamOpenIssuesJql(jira.project) }];
 }
 
 // One board's tickets, the board itself, the others to switch to, and who the user is.
@@ -227,7 +227,7 @@ export function ticketRoutes(
   const { jira } = deps;
   return (
     new Hono()
-      // `?fresh=1`: the user asked for the list now ("Actualizar"), so skip the kept one.
+      // `?fresh=1`: the user asked for the list now ("Update"), so skip the kept one.
       .get("/", async (c) => c.json(await tickets.get({ fresh: c.req.query("fresh") === "1" })))
       .get("/team", async (c) => c.json(await team.get({ fresh: c.req.query("fresh") === "1" })))
       // `?id=`: one board of data/config.json; without it, the first.

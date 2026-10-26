@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import {
-  addMesa,
+  addDeck,
+  deckMenu,
   getWorkspace,
-  mesaMenu,
   noClippedControls,
   origin,
   removeTerminals,
@@ -11,7 +11,7 @@ import {
 } from "./helpers.ts";
 
 const headers = { origin, "content-type": "application/json" };
-test("two devices share mesa membership, retain their views, and require explicit terminal takeover", async ({
+test("two devices share deck membership, retain their views, and require explicit terminal takeover", async ({
   browser,
   request,
 }) => {
@@ -28,7 +28,7 @@ test("two devices share mesa membership, retain their views, and require explici
   });
   const left = await desktop.newPage();
   const right = await mobile.newPage();
-  const mesaId = crypto.randomUUID();
+  const deckId = crypto.randomUUID();
   try {
     for (let i = 0; i < 2; i++) {
       const result = await request.post("/api/terminals", {
@@ -38,30 +38,30 @@ test("two devices share mesa membership, retain their views, and require explici
       expect(result.ok()).toBe(true);
       terminalIds.push((await result.json()).terminal.id);
     }
-    const name = `Shared ${mesaId.slice(0, 6)}`;
-    await addMesa(request, { id: mesaId, name, ids: terminalIds });
-    await left.goto(`/terminales?mesa=${mesaId}`);
+    const name = `Shared ${deckId.slice(0, 6)}`;
+    await addDeck(request, { id: deckId, name, ids: terminalIds });
+    await left.goto(`/terminals?deck=${deckId}`);
     await expect(left.locator("[data-terminal-id]")).toHaveCount(2);
     await waitReady(left.locator("[data-terminal-id]").first());
-    await right.goto(`/terminales?mesa=${mesaId}`);
-    await expect(right.getByRole("combobox", { name: "Mesa activa" })).toHaveValue(mesaId);
+    await right.goto(`/terminals?deck=${deckId}`);
+    await expect(right.getByRole("combobox", { name: "Active deck" })).toHaveValue(deckId);
     await expect(right.locator("[data-terminal-id]")).toHaveCount(1);
-    await expect(right.getByRole("button", { name: "Traer aquí", exact: true })).toBeVisible();
-    await right.getByRole("button", { name: "Traer aquí", exact: true }).click();
+    await expect(right.getByRole("button", { name: "Bring here", exact: true })).toBeVisible();
+    await right.getByRole("button", { name: "Bring here", exact: true }).click();
     await expect(right.getByRole("button", { name: "Ctrl+C", exact: true })).toBeEnabled();
-    await expect(left.getByRole("button", { name: "Traer aquí", exact: true })).toBeVisible();
+    await expect(left.getByRole("button", { name: "Bring here", exact: true })).toBeVisible();
     await noClippedControls(right);
-    await right.getByRole("combobox", { name: "Panel visible" }).selectOption(terminalIds[1] ?? "");
+    await right.getByRole("combobox", { name: "Visible panel" }).selectOption(terminalIds[1] ?? "");
     await expect(right.locator(`[data-terminal-id="${terminalIds[1]}"]`)).toBeVisible();
     await expect(left.locator("[data-terminal-id]")).toHaveCount(2);
     // A rename from a third client reaches both devices.
-    await workspaceIntent(request, { kind: "rename", mesa: mesaId, name: `${name} updated` });
+    await workspaceIntent(request, { kind: "rename", deck: deckId, name: `${name} updated` });
     await expect(left.getByRole("tab", { name: `${name} updated`, exact: true })).toBeVisible();
     await expect(
-      right.getByRole("combobox", { name: "Mesa activa" }).locator("option:checked"),
+      right.getByRole("combobox", { name: "Active deck" }).locator("option:checked"),
     ).toHaveText(`${name} updated`);
     await right.screenshot({
-      path: "data/evidence/architecture-implementation/mobile-mesa.png",
+      path: "data/evidence/architecture-implementation/mobile-deck.png",
       fullPage: true,
     });
   } finally {
@@ -71,13 +71,13 @@ test("two devices share mesa membership, retain their views, and require explici
   }
 });
 
-test("a committed mesa command with a lost response retries the same ID", async ({
+test("a committed deck command with a lost response retries the same ID", async ({
   page,
   request,
 }) => {
-  const mesaId = crypto.randomUUID();
-  await addMesa(request, { id: mesaId, name: "Lost response", ids: [] });
-  await page.goto(`/terminales?mesa=${mesaId}`);
+  const deckId = crypto.randomUUID();
+  await addDeck(request, { id: deckId, name: "Lost response", ids: [] });
+  await page.goto(`/terminals?deck=${deckId}`);
   await expect(page.getByRole("tab", { name: "Lost response", exact: true })).toBeVisible();
   const requests: string[] = [];
   await page.route("**/api/workspace/commands", async (route) => {
@@ -86,12 +86,12 @@ test("a committed mesa command with a lost response retries the same ID", async 
     if (requests.length === 1) await route.abort("failed");
     else await route.fulfill({ response });
   });
-  await (await mesaMenu(page)).getByRole("menuitem", { name: /^Renombrar/ }).click();
-  await page.getByRole("textbox", { name: "Nombre de la Mesa" }).fill("Recovered response");
-  await page.getByRole("button", { name: "Guardar", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("No se ha confirmado el cambio");
+  await (await deckMenu(page)).getByRole("menuitem", { name: /^Rename/ }).click();
+  await page.getByRole("textbox", { name: "Deck name" }).fill("Recovered response");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("The change was not confirmed");
   const committed = await getWorkspace(request);
-  await page.getByRole("alert").getByRole("button", { name: "Reintentar", exact: true }).click();
+  await page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(requests).toHaveLength(2);
   expect(requests[0]).toBe(requests[1]);
@@ -143,22 +143,22 @@ test("mobile agent draft survives a lost response and reload without launching a
       });
   });
   try {
-    await page.goto(`/terminales?t=${id}`);
+    await page.goto(`/terminals?t=${id}`);
     await expect(page.getByRole("button", { name: "Ctrl+C", exact: true })).toBeEnabled();
     // The dock types into the terminal; a coordination message is its other mode.
-    await page.getByRole("button", { name: "Mensaje", exact: true }).click();
+    await page.getByRole("button", { name: "Message", exact: true }).click();
     await page
-      .getByRole("textbox", { name: "Mensaje al agente" })
-      .fill("Borrador móvil con varias líneas\nSegunda línea");
-    await page.getByRole("button", { name: "Enviar mensaje", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Comprobar / reintentar envío" })).toBeEnabled();
+      .getByRole("textbox", { name: "Message to the agent" })
+      .fill("Mobile draft with several lines\nSecond line");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Check / retry sending" })).toBeEnabled();
     await page.reload();
-    await page.getByRole("button", { name: "Mensaje", exact: true }).click();
-    const draft = page.getByRole("textbox", { name: "Mensaje al agente" });
-    await expect(draft).toHaveValue("Borrador móvil con varias líneas\nSegunda línea");
+    await page.getByRole("button", { name: "Message", exact: true }).click();
+    const draft = page.getByRole("textbox", { name: "Message to the agent" });
+    await expect(draft).toHaveValue("Mobile draft with several lines\nSecond line");
     await expect(draft).toHaveAttribute("readonly", "");
-    await expect(page.getByRole("button", { name: "Comprobar / reintentar envío" })).toBeEnabled();
-    await page.getByRole("button", { name: "Comprobar / reintentar envío" }).click();
+    await expect(page.getByRole("button", { name: "Check / retry sending" })).toBeEnabled();
+    await page.getByRole("button", { name: "Check / retry sending" }).click();
     await expect(draft).toHaveValue("");
     expect(posts).toHaveLength(2);
     expect(posts[1]).toEqual(posts[0]);

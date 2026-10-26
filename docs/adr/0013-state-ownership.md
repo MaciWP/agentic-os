@@ -44,7 +44,7 @@ and workspace stores take each write as one `BEGIN IMMEDIATE` transaction.
 | `memory_fts` | Full-text index over `memory_docs` (FTS5, same rowid) | `server/features/memory/store.ts` | server |
 | `agent_sources`, `agent_places`, `agent_usage`, `agent_events` | Transcript read offsets, places, model calls, harness events | `server/features/usage/ingest.ts` | server |
 | `coordination_records`, `coordination_reservations`, `coordination_revision`, `coordination_audit` | Messages, consultations, file reservations, their revision and audit | `server/features/coordination/store.ts` | server and host (see below) |
-| `workspace_state`, `workspace_requests` | Mesa membership and work blocks shared across devices, and its request ledger | `server/features/workspace/store.ts` | server |
+| `workspace_state`, `workspace_requests` | Deck membership and work blocks shared across devices, and its request ledger | `server/features/workspace/store.ts` | server |
 | `objectives`, `terminal_objectives`, `session_objectives` | Tickets and goals worked on, each terminal's choice, the objective each agent session ran under | `server/features/objectives/store.ts` | server |
 
 `server/backup.ts` copies the database before a migration (`server/db.ts` (`migrate`)) and, from the
@@ -68,7 +68,7 @@ writes the live tables otherwise.
 | `data/pty-host.log` | Host output | Opened by the server when it spawns the host (`server/host/launch.ts` (`connectHost`)) |
 | `data/server.log` | Server and supervisor output | `scripts/start-agentic-os.command` (shell redirect) |
 | `data/supervisor.pid` | Supervisor pid | `scripts/supervise.ts` (`supervise`) |
-| `data/workboard-sessions.json` | Workboard sessions and answers | `server/features/workboard/store.ts` (`WorkboardStore`) |
+| `data/workboard-sessions.json` | Workboard sessions and answers; each terminal's `plan` (done/total) in the terminal list is derived from it, kept in memory and refreshed on every write | `server/features/workboard/store.ts` (`WorkboardStore.plan`), decorated onto the list in `server/deps.ts` |
 | `data/inbox-gmail.json`, `data/inbox-outlook.json` | Last inbox read (Gmail with its history ids, Outlook with its stamp), answered at once after a restart (0600) | `server/json-file.ts` (`fileCopy`) from `server/features/google/client.ts` and `server/features/mac/outlook.ts` |
 | `data/notes/`, `data/memory/`, `data/prompts/` | The app's Markdown docs (the truth for `memory_docs`) | `server/features/memory/store.ts`; the user and agents may also edit the files |
 | `data/recovery/<uuid>/` | A copy of a file before a destructive action, kept 30 days | `server/recovery.ts` (`saveRecovery`) |
@@ -137,26 +137,26 @@ per-browser cache of the user's choices: losing it loses a preference, never dat
 | `aos.git.diff` | local | Unified or split diff | `web/features/git/diff-view.tsx` |
 | `aos.diff-notes:<location>` | local | Notes on a checkout's diff, sent or not; sent ones drop after 7 days, 200 at most | `web/features/git/notes.ts` |
 | `aos.code.file:<location>` | local | The file a checkout's code tile showed last, and its line | `web/features/code/open.ts` |
-| `aos.mesas` | local | This browser's Mesas: layout, focus, tab order, members as last synced | `web/features/terminals/mesas.ts` |
+| `aos.mesas` | local | This browser's Decks: layout, focus, tab order, members as last synced | `web/features/terminals/decks.ts` |
 | `aos.mesas.before-sync` | local | One copy of `aos.mesas` taken before the first server sync | `web/features/terminals/workspace-sync.tsx` |
-| `aos.grid`, `aos.grid.layout` | local | Pre-Mesa grid, read once into `aos.mesas`; never written | none (read by `mesas.ts`, `grid-state.ts`) |
-| `aos.mesa.active` | session | Active Mesa of this tab | `web/features/terminals/mesas.ts` |
+| `aos.grid`, `aos.grid.layout` | local | Pre-Deck grid, read once into `aos.mesas`; never written | none (read by `decks.ts`, `grid-state.ts`) |
+| `aos.mesa.active` | session | Active Deck of this tab | `web/features/terminals/decks.ts` |
 | `aos.machine` | session | Machine this tab works on; a worker's tab keeps every other key under `aos.@<machine>.` | `web/machine.ts` |
 | `aos.chunk-reload` | session | When this tab last reloaded itself after a rebuild removed a chunk | `web/main.tsx` |
-| `aos.rail.source` | local | The tab under the Mesas in the rail: projects, tickets or PRs | `web/features/projects/rail-sources.tsx` |
-| `aos.mesa.view` | local | The Mesa page's last view: terminals, mosaic or canvas | `web/features/terminals/overview.tsx` |
+| `aos.rail.source` | local | The tab under the Decks in the rail: projects, tickets or PRs | `web/features/projects/rail-sources.tsx` |
+| `aos.mesa.view` | local | The Deck page's last view: terminals, mosaic or canvas | `web/features/terminals/overview.tsx` |
 | `aos.projects.picked` | local | Row of the projects tree marked for the bar over it to launch in | `web/features/projects/tree-node.tsx` |
-| `aos.rail-width:<rail>` | local | Rail width (was `rail-width:<rail>`) | `web/features/terminals/mesa-rail.tsx` |
+| `aos.rail-width:<rail>` | local | Rail width (was `rail-width:<rail>`) | `web/features/terminals/deck-rail.tsx` |
 | `aos.launch:<key>` | session | Request id of a launch in flight, so a retry joins it | `web/features/terminals/queries.ts` (removed by it; listed by `launch-recovery.tsx`) |
 | `aos.terminal.draft:<id>` | local | Text in the phone composer of a terminal, kept across reloads | `web/features/terminals/composer.tsx` |
 | `aos.message.draft:<id>`, `aos.message.request:<id>` | local | Unsent message to a terminal and its request id (was `…draft:<id>:request`) | `web/features/terminals/mobile.tsx` |
-| `aos.terminals.waiting` | session | Terminals that wait for the user unseen, so a reload or «Reiniciar todo» keeps them | `web/features/terminals/attention.tsx` |
+| `aos.terminals.waiting` | session | Terminals that wait for the user unseen, so a reload or "Restart everything" keeps them | `web/features/terminals/attention.tsx` |
 | `aos.chime.volume` | local | Volume of the alert chimes, 0 to 1 | `web/chime.ts` |
-| `aos.bring-mode` | local | «Traer» mode (was `bring-mode`) | `web/features/terminals/bring.ts` |
+| `aos.bring-mode` | local | "Bring here" mode (was `bring-mode`) | `web/features/terminals/bring.ts` |
 | `aos.terminal-touch-view` | local | Touch view: reader or terminal (was `terminal-touch-view`) | `web/features/terminals/mobile.tsx` |
 | `aos.terminal-font-size` | local | Touch font size (was `terminal-font-size`) | `web/features/terminals/mobile.tsx` |
 | `aos.terminal-renderer` | local | Renderer choice (Auto/GPU/CPU) (was `terminal-renderer`) | `web/features/terminals/renderer.ts` |
-| `aos.inicio.mail.gmail`, `aos.inicio.mail.outlook` | local | Last inbox Inicio read, drawn at once on a reopen and read again behind it | `web/features/today/queries.ts` |
+| `aos.inicio.mail.gmail`, `aos.inicio.mail.outlook` | local | Last inbox Home read, drawn at once on a reopen and read again behind it | `web/features/today/queries.ts` |
 
 ## TanStack Query cache
 
@@ -178,7 +178,7 @@ view reads (`MODULE_CACHES`).
 
 | State | Owner (only writer) |
 |---|---|
-| Alerts (chime, system notification, «Siguiente») | `web/features/alerts/alerts.ts` (`raise`, `dismiss`, `dismissTerminals`) |
+| Alerts (chime, system notification, "Next") | `web/features/alerts/alerts.ts` (`raise`, `dismiss`, `dismissTerminals`) |
 | Audio context, last chime and volume | `web/chime.ts` |
 | Spinner step, its timer and the times the page became visible | `web/motion.ts` (`spinRef`, `useRise`) |
 | Unsaved note text while its editor is closed | `web/features/memory/editor.tsx` (`hasDraft`) |
@@ -193,10 +193,10 @@ view reads (`MODULE_CACHES`).
 | Dictation in progress, audio graph | `web/features/voice/capture.ts` |
 | Dictations on their way to text | `web/features/voice/use-dictation.ts` (`createPendingStore`) |
 | Terminals waiting for the user | `web/features/terminals/attention.tsx` |
-| Mesas workspace snapshot | `web/features/terminals/mesas.ts` |
+| Decks workspace snapshot | `web/features/terminals/decks.ts` |
 | Renderer choice and WebGL addons | `web/features/terminals/renderer.ts` |
 | Workspace sync state and the commands not yet confirmed | `web/features/terminals/workspace-sync.tsx` (`workspaceSync`) |
-| The Lienzo's camera while the page lives, so «Volver» finds it where it was | `web/features/terminals/canvas.tsx` (`camera`) |
+| The Canvas camera while the page lives, so "Back" finds it where it was | `web/features/terminals/canvas.tsx` (`camera`) |
 
 ## Consequences
 

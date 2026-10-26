@@ -91,71 +91,71 @@ describe("teammates among the tickets", () => {
       expect(html.split(`href="/tickets/${key}`).length - 1).toBe(1);
     for (const key of ["ABC-6", "ABC-7", "ABC-8", "ABC-9", "ABC-10", "ABC-11", "ABC-12"])
       expect(html).not.toContain(`href="/tickets/${key}`);
-    expect(html.match(/>Revisar</g)).toHaveLength(3);
+    expect(html.match(/>Review</g)).toHaveLength(3);
     expect(html).toContain("Ana Ruiz");
   });
 
   test("teammates appear even with no personal tickets", async () => {
     const html = await show([row("ABC-3", "Pull Request")], []);
     expect(html).toContain("ABC-3");
-    expect(html).not.toContain("No hay tickets");
+    expect(html).not.toContain("No open tickets");
   });
 
   test("loading or failed team reads keep mine visible and never claim the list is empty", async () => {
     const loading = await show();
     expect(loading).toContain("ABC-1");
-    expect(loading).toContain("Cargando tickets del equipo");
+    expect(loading).toContain("Loading team tickets");
     const failed = await show(undefined, mine, true);
     expect(failed).toContain("ABC-1");
     expect(failed).toContain("Jira 503");
-    expect(failed).toContain("Reintentar");
+    expect(failed).toContain("Retry");
     for (const html of [await show(undefined, []), await show(undefined, [], true)])
-      expect(html).not.toContain("No hay tickets");
+      expect(html).not.toContain("No open tickets");
   });
 
   test("an empty result is shown only after both reads succeed", async () => {
-    expect(await show([row("ABC-6", "QUÉ")], [])).toContain("No hay tickets");
-    expect(await show([], [], false, true)).not.toContain("No hay tickets");
+    expect(await show([row("ABC-6", "QUÉ")], [])).toContain("No open tickets");
+    expect(await show([], [], false, true)).not.toContain("No open tickets");
   });
 });
 
 describe("TicketsList", () => {
   test("a ticket with an env shows its state; one without offers the create", async () => {
     const html = await render(["ABC-1", "ABC-9"]);
-    expect(html).toMatch(/env-a<\/span><span[^>]*bg-ok\/15[^>]*>.*?levantado/);
-    expect(html).not.toContain('aria-label="Levantar el entorno de ABC-1"');
-    expect(html).toContain('aria-label="Crear el entorno de ABC-9"');
-    expect(html).toContain('title="Crea abc-9 con backend, frontend en la rama feature/ABC-9"');
-    expect(html).not.toContain('aria-label="Crear el entorno de ABC-1"');
+    expect(html).toMatch(/env-a<\/span><span[^>]*bg-ok\/15[^>]*>.*?running/);
+    expect(html).not.toContain('aria-label="Start the environment of ABC-1"');
+    expect(html).toContain('aria-label="Create the environment of ABC-9"');
+    expect(html).toContain('title="Creates abc-9 with backend, frontend on branch feature/ABC-9"');
+    expect(html).not.toContain('aria-label="Create the environment of ABC-1"');
   });
 
-  test("a stopped env offers Levantar", async () => {
+  test("a stopped env offers Start", async () => {
     const env = envA();
     const stopped = projects({
       items: [{ ...env, repos: env.repos.map((r) => ({ ...r, servers: "stopped" })) }],
     });
     const html = await render(["ABC-1"], [], stopped);
-    expect(html).toContain('aria-label="Levantar el entorno de ABC-1"');
+    expect(html).toContain('aria-label="Start the environment of ABC-1"');
   });
 
   test("a create still running reads as busy, with no second create", async () => {
     const creating = terminal({ harness: "env", action: "create", env: "abc-9", location: "envs" });
     const html = await render(["ABC-9"], [creating]);
-    expect(html).toContain("trabajando…");
-    expect(html).not.toContain('aria-label="Crear el entorno de ABC-9"');
+    expect(html).toContain("working…");
+    expect(html).not.toContain('aria-label="Create the environment of ABC-9"');
   });
 
   test("a failed env provider says so and offers no create", async () => {
     const failed = projects({ items: [], error: "envctl timed out" });
     const html = await render(["ABC-1"], [], failed);
-    expect(html).not.toContain("Crear entorno");
-    expect(html).toContain("No se pudieron leer los entornos");
+    expect(html).not.toContain("Create environment");
+    expect(html).toContain("Could not read the environments");
     expect(html).toContain("envctl timed out");
   });
 
   test("no env provider, no env actions", async () => {
     const html = await render(["ABC-9"], [], projects({ configured: false, items: [] }));
-    expect(html).not.toContain("Crear entorno");
+    expect(html).not.toContain("Create environment");
   });
 });
 
@@ -186,10 +186,10 @@ describe("dragging a row", () => {
 describe("what a row brings", () => {
   test("content alone by default, with the switch; each row copies its context", async () => {
     const html = await render(["ABC-1"]);
-    expect(html).toContain('aria-label="Qué lleva una fila a un agente"');
-    expect(html).toMatch(/aria-pressed="true"[^>]*>Solo contenido/);
-    expect(html).toMatch(/aria-pressed="false"[^>]*>Con tarea/);
-    expect(html).toContain("sin ninguna orden");
-    expect(html).toContain('aria-label="Copiar contexto de ABC-1"');
+    expect(html).toContain('aria-label="What a row brings to an agent"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Content only/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>With task/);
+    expect(html).toContain("with no instruction");
+    expect(html).toContain('aria-label="Copy context of ABC-1"');
   });
 });

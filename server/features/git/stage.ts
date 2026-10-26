@@ -22,7 +22,7 @@ async function write(at: Where, args: string[], opts: Partial<GitRun> = {}) {
     if (err instanceof GitError && LOCKED.test(err.message)) {
       throw new GitRefusal(
         "locked",
-        "Otro proceso de git está usando este checkout (¿un agente?). Vuelve a intentarlo.",
+        "Another git process is using this checkout (an agent?). Try again.",
       );
     }
     throw err;
@@ -35,7 +35,7 @@ function listed(s: GitStatus, paths: string[], keep: (f: GitFile) => boolean): G
   const want = new Set(paths);
   const files = s.files.filter((f) => want.has(f.path) && keep(f));
   if (files.length === 0) {
-    throw new GitRefusal("not_found", "Ninguno de esos ficheros sigue así: actualiza la vista.");
+    throw new GitRefusal("not_found", "None of those files is still like that: refresh the view.");
   }
   return files;
 }
@@ -44,7 +44,7 @@ const noConflict = (files: GitFile[]) => {
   if (files.some((f) => f.kind === "conflict")) {
     throw new GitRefusal(
       "conflict",
-      "Un fichero en conflicto no se prepara así: márcalo como resuelto, uno a uno.",
+      "A conflicted file is not staged this way: mark it as resolved, one by one.",
     );
   }
 };
@@ -55,7 +55,7 @@ export async function stagePaths(at: Where, paths: string[]) {
   const files = listed(await readStatus(at), paths, (f) => isUnstaged(f));
   noConflict(files);
   if (files.some((f) => f.path.endsWith("/"))) {
-    throw new GitRefusal("nested", "Un directorio o repo anidado se añade desde una terminal.");
+    throw new GitRefusal("nested", "A nested directory or repo is added from a terminal.");
   }
   await write(at, ["add", "-A", "--", ...files.map((f) => f.path)]);
 }
@@ -79,7 +79,7 @@ export async function markResolved(at: Where, path: string) {
   const [file] = listed(await readStatus(at), [path], (f) => f.kind === "conflict");
   const text = await readFile(join(at.cwd, (file as GitFile).path), "utf8").catch(() => "");
   if (/^(<{7}|>{7})( |$)/m.test(text)) {
-    throw new GitRefusal("markers", `${path} aún tiene marcas de conflicto (<<<<<<< o >>>>>>>).`);
+    throw new GitRefusal("markers", `${path} still has conflict markers (<<<<<<< or >>>>>>>).`);
   }
   await write(at, ["add", "--", (file as GitFile).path]);
 }
@@ -91,8 +91,7 @@ export async function discardIndex(at: Where) {
     env: at.env,
     maxBytes: 8 * 1024 * 1024,
   });
-  if (result.truncated)
-    throw new GitRefusal("stale", "El índice supera el límite de lectura segura.");
+  if (result.truncated) throw new GitRefusal("stale", "The index is over the safe read limit.");
   const entries = new Map<string, string>();
   for (const record of result.out.split("\0")) {
     if (!record) continue;
@@ -128,18 +127,15 @@ export async function discardPaths(
   const s = await readStatus(at);
   const want = new Set(paths);
   if (s.files.some((f) => want.has(f.path) && (f.kind === "untracked" || f.kind === "conflict")))
-    throw new GitRefusal("conflict", "Solo se descartan ficheros versionados sin conflictos.");
+    throw new GitRefusal("conflict", "Only tracked files without conflicts can be discarded.");
   const files = listed(s, paths, isUnstaged);
   if (files.length !== want.size)
-    throw new GitRefusal("stale", "La lista ha cambiado: actualiza la vista.");
+    throw new GitRefusal("stale", "The list has changed: refresh the view.");
   const snapshots = [];
   for (const file of files) {
     const snapshot = await discardSnapshot(at, file.path);
     if (expected[file.path] !== snapshot.version)
-      throw new GitRefusal(
-        "stale",
-        `${file.path} ha cambiado: actualiza la vista antes de descartar.`,
-      );
+      throw new GitRefusal("stale", `${file.path} changed: refresh the view before discarding.`);
     snapshots.push({ path: file.path, ...snapshot });
   }
   const recovery: string[] = [];
@@ -149,7 +145,7 @@ export async function discardPaths(
   // Check again after backup I/O; exclusive() serializes app writes, not external editors.
   for (const s of snapshots)
     if ((await discardSnapshot(at, s.path)).version !== s.version)
-      throw new GitRefusal("stale", `${s.path} ha cambiado durante la copia; no se ha descartado.`);
+      throw new GitRefusal("stale", `${s.path} changed during the copy; it was not discarded.`);
   await write(at, ["restore", "--worktree", "--", ...files.map((f) => f.path)]);
   return recovery;
 }
@@ -203,14 +199,11 @@ export async function applyHunk(
   const diff = await readDiff(at, file as GitFile, staged);
   const parts = splitHunks(diff.diff);
   if (!hunksOf(file as GitFile, diff).hunkable) {
-    throw new GitRefusal("not_hunkable", "Este fichero se prepara entero, no por partes.");
+    throw new GitRefusal("not_hunkable", "This file is staged whole, not in parts.");
   }
   const hunk = parts.hunks[index];
   if (!hunk || hunk.digest !== digest) {
-    throw new GitRefusal(
-      "stale",
-      "El fichero ha cambiado desde que se mostró: actualiza la vista.",
-    );
+    throw new GitRefusal("stale", "The file changed since it was shown: refresh the view.");
   }
   // whitespace=nowarn: the repo's apply.whitespace=fix must not rewrite what is staged.
   await write(at, ["apply", "--cached", "--whitespace=nowarn", ...(staged ? ["-R"] : []), "-"], {
@@ -226,7 +219,7 @@ export async function commitStaged(at: Where, message: string): Promise<CommitRe
   const s = await readStatus(at);
   noConflict(s.files);
   if (!s.files.some(isStaged)) {
-    throw new GitRefusal("nothing_staged", "No hay nada preparado para el commit.");
+    throw new GitRefusal("nothing_staged", "Nothing is staged for the commit.");
   }
   try {
     await write(at, ["commit", "--cleanup=strip", "-F", "-"], {
@@ -239,10 +232,10 @@ export async function commitStaged(at: Where, message: string): Promise<CommitRe
     if (/tell me who you are|unable to auto-detect email/i.test(words)) {
       throw new GitRefusal(
         "no_identity",
-        "git no sabe quién eres: configura user.name y user.email en este repo o en el global.",
+        "git does not know who you are: set user.name and user.email in this repo or globally.",
       );
     }
-    throw new GitRefusal("commit_failed", `El commit no se ha hecho: ${words}`);
+    throw new GitRefusal("commit_failed", `The commit was not made: ${words}`);
   }
   const log = (
     await runGit(at.bin, at.cwd, ["log", "-1", "--format=%H%x00%s"], { env: at.env })
@@ -267,20 +260,20 @@ const gitOut = async (at: Where, args: string[], ok = [0]): Promise<GitResult> =
 // starts following it. Never a force push: a rejected push says to bring the remote first.
 export async function pushBranch(at: Where): Promise<PushResult> {
   const s = await readStatus(at);
-  if (!s.branch) throw new GitRefusal("detached", "HEAD separado: no hay rama que subir.");
+  if (!s.branch) throw new GitRefusal("detached", "Detached HEAD: there is no branch to push.");
   const config = async (key: string) =>
     (await gitOut(at, ["config", "--get", `branch.${s.branch}.${key}`], [0, 1])).out.trim();
   let remote = s.upstream ? await config("remote") : "";
   const merge = s.upstream ? await config("merge") : "";
   if (remote === ".") {
-    throw new GitRefusal("no_remote", `${s.branch} sigue una rama local, no un remoto.`);
+    throw new GitRefusal("no_remote", `${s.branch} tracks a local branch, not a remote.`);
   }
   if (!remote) {
     const remotes = (await gitOut(at, ["remote"])).out.split("\n").filter(Boolean);
     remote =
       remotes.length === 1 ? (remotes[0] as string) : remotes.includes("origin") ? "origin" : "";
   }
-  if (!remote) throw new GitRefusal("no_remote", "Este repo no tiene un remoto al que subir.");
+  if (!remote) throw new GitRefusal("no_remote", "This repo has no remote to push to.");
   const target = merge && s.upstream ? merge : `refs/heads/${s.branch}`;
   try {
     await write(at, ["push", ...(s.upstream ? [] : ["-u"]), remote, `HEAD:${target}`], {
@@ -291,7 +284,7 @@ export async function pushBranch(at: Where): Promise<PushResult> {
     if (err instanceof GitError && NOT_FAST_FORWARD.test(err.message)) {
       throw new GitRefusal(
         "behind",
-        `El remoto tiene commits que ${s.branch} no tiene: avanza o mezcla primero; no se fuerza.`,
+        `The remote has commits that ${s.branch} does not have: fast-forward or merge first; it is not forced.`,
       );
     }
     throw err;

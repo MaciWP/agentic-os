@@ -54,7 +54,7 @@ export const silentFrame = (frame: Float32Array) => frame.every((s) => s === 0);
 export const QUIET = 0.01;
 
 // The audio graph outlives a dictation: building it again each time delayed the first sound,
-// and a quick "sí, hazlo" lost its "sí". Suspended between dictations, it uses nothing.
+// and a quick "yes, do it" lost its "yes". Suspended between dictations, it uses nothing.
 const graph = createStore<Promise<AudioContext> | null>(null);
 // Also called ahead, when a terminal opens: a context made without a key press only starts
 // suspended, which is how it waits anyway.
@@ -150,12 +150,12 @@ async function openMic(processing: boolean): Promise<Mic> {
     if (built.status === "fulfilled") ctx = built.value;
     if (mic.status === "rejected") throw mic.reason;
     if (built.status === "rejected") throw built.reason;
-    if (!stream || !ctx) throw new CaptureError("no se ha podido abrir el micrófono");
+    if (!stream || !ctx) throw new CaptureError("could not open the microphone");
     const graphAt = Math.max(deviceAt, performance.now());
     await ctx.resume();
     // A context the page may not start yet records nothing: say so instead of an empty take.
     if (ctx.state !== "running")
-      throw new CaptureError("el audio del navegador no ha arrancado; haz clic en la terminal");
+      throw new CaptureError("browser audio has not started; click the terminal");
     const node = new AudioWorkletNode(ctx, "aos-capture");
     const source = ctx.createMediaStreamSource(stream);
     source.connect(node);
@@ -177,12 +177,12 @@ export async function startRecording(
   settings: CaptureSettings,
   onLive: () => void = () => {},
 ): Promise<Recording> {
-  if (active.get()) throw new CaptureError("ya hay un dictado en marcha");
+  if (active.get()) throw new CaptureError("a dictation is already running");
   // Browsers give the microphone only to https pages (and localhost): over plain http from
   // another device there is none.
   if (!navigator.mediaDevices?.getUserMedia)
     throw new CaptureError(
-      "este navegador no da el micrófono a esta dirección; abre la app por su dirección https",
+      "this browser does not give the microphone to this address; open the app through its https address",
     );
   active.set(true);
   const asked = performance.now();
@@ -256,8 +256,8 @@ export async function startRecording(
 function micErrorText(err: unknown): string {
   const name = err instanceof DOMException ? err.name : "";
   if (name === "NotAllowedError")
-    return "el navegador no tiene permiso para el micrófono (o macOS se lo niega)";
-  if (name === "NotFoundError") return "no hay ningún micrófono conectado";
-  if (name === "NotReadableError") return "otra aplicación tiene el micrófono ocupado";
-  return `no se ha podido abrir el micrófono: ${err instanceof Error ? err.message : String(err)}`;
+    return "the browser has no permission for the microphone (or macOS denies it)";
+  if (name === "NotFoundError") return "no microphone is connected";
+  if (name === "NotReadableError") return "another application is using the microphone";
+  return `could not open the microphone: ${err instanceof Error ? err.message : String(err)}`;
 }

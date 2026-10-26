@@ -358,10 +358,10 @@ describe("the Gmail side", () => {
     ]);
     expect(calls.confirm).toEqual([
       [
-        { messageId: "t1", op: "move", folder: "Viajes (carpeta nueva)" },
-        { messageId: "t2", op: "move", folder: "Viajes (carpeta nueva)" },
-        { messageId: "t3", op: "move", folder: "Archivar (quitar de la bandeja)" },
-        { messageId: "t4", op: "move", folder: "Roto (carpeta nueva)" },
+        { messageId: "t1", op: "move", folder: "Viajes (new folder)" },
+        { messageId: "t2", op: "move", folder: "Viajes (new folder)" },
+        { messageId: "t3", op: "move", folder: "Archive (remove from inbox)" },
+        { messageId: "t4", op: "move", folder: "Roto (new folder)" },
       ],
     ]);
     expect(calls.created).toEqual(["Viajes", "Roto"]);
@@ -470,8 +470,8 @@ describe("the categorizer prompts", () => {
     };
     return { docs, memory: memory as never };
   }
-  const WORK = "prompts:Categorizar Trabajo.md";
-  const PERSONAL = "prompts:Categorizar Personal.md";
+  const WORK = "prompts:Sort Work.md";
+  const PERSONAL = "prompts:Sort Personal.md";
 
   test("are seeded once each, with the absolute aos path", async () => {
     const { docs, memory } = folder();
@@ -485,6 +485,15 @@ describe("the categorizer prompts", () => {
     expect(work).toContain('Do not propose "trash"');
     expect(work).toMatch(/\nseeded: [0-9a-f]{16}\n---\n/);
     expect(sortPromptBody("personal", "/app")).toContain("correspondents");
+  });
+
+  test("ask the agent to write in the configured language, and a new language rewrites them", async () => {
+    expect(sortPromptBody("personal", "/app")).toContain("reason in English");
+    expect(sortPromptBody("work", "/app", "es")).toContain("Then tell the user, in Spanish,");
+    const { docs, memory } = folder();
+    await seedSortPrompts(memory, "/app");
+    await seedSortPrompts(memory, "/app", "es");
+    expect(docs.get(PERSONAL)?.body).toContain("one short Spanish name");
   });
 
   test("follow this code while the user has not edited them, and never overwrite an edit", async () => {

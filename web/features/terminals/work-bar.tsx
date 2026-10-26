@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type BarButton,
   FRONTMATTER,
@@ -9,6 +9,7 @@ import {
   withBody,
   withField,
 } from "../../../shared/work-bar.ts";
+import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover.tsx";
 import { Icon } from "../../icons.tsx";
 import { errorText, Modal } from "../../ui.tsx";
 import { field } from "../coordination/queries.ts";
@@ -28,18 +29,18 @@ function RitualEditor({ button, onClose }: { button: BarButton; onClose: () => v
   const doc = useMemoryDoc(button.id);
   const loaded = doc.data?.doc;
   return (
-    <Modal title={`Ritual «${button.label ?? button.title}»`} onClose={onClose}>
+    <Modal title={`Ritual “${button.label ?? button.title}”`} onClose={onClose}>
       {doc.isError ? (
         <p className="p-4 text-[13px] text-bad">
-          No se pudo leer el prompt.{" "}
+          Could not read the prompt.{" "}
           <button type="button" className="btn" onClick={() => doc.refetch()}>
-            Reintentar
+            Retry
           </button>
         </p>
       ) : loaded ? (
         <RitualForm key={loaded.mtime} doc={loaded} onClose={onClose} />
       ) : (
-        <p className="p-4 text-[13px] text-ink-2">Cargando…</p>
+        <p className="p-4 text-[13px] text-ink-2">Loading…</p>
       )}
     </Modal>
   );
@@ -98,7 +99,7 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
       }}
     >
       <label className="flex flex-col gap-1">
-        <span className="text-[12px] text-ink-2">Nombre del botón</span>
+        <span className="text-[12px] text-ink-2">Button name</span>
         <input
           className={field}
           value={label}
@@ -108,16 +109,16 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-[12px] text-ink-2">Qué hace</span>
+        <span className="text-[12px] text-ink-2">What it does</span>
         <input
           className={field}
           value={description}
-          placeholder="Una línea para el tooltip"
+          placeholder="One line for the tooltip"
           onChange={(e) => setDescription(e.target.value)}
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-[12px] text-ink-2">Lo que se envía al agente</span>
+        <span className="text-[12px] text-ink-2">What is sent to the agent</span>
         <textarea
           ref={text}
           data-autofocus
@@ -128,13 +129,13 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
         />
       </label>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[12px] text-ink-2">Añadir dato de la terminal:</span>
+        <span className="text-[12px] text-ink-2">Add terminal data:</span>
         {PROMPT_VARIABLES.map((v) => (
           <button
             key={v}
             type="button"
             className={`pill h-6 px-2 font-mono text-[11px] ${used.includes(v) ? "border-primary text-primary" : "text-ink-2"}`}
-            title={`Inserta {{${v}}}: al soltarlo se cambia por ${VARIABLE_TEXT[v]}`}
+            title={`Inserts {{${v}}}: when sent it is replaced by ${VARIABLE_TEXT[v]}`}
             onClick={() => insert(v)}
           >
             {`{{${v}}}`}
@@ -144,13 +145,13 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
       {error && <p className="text-[12px] text-bad">{error}</p>}
       <div className="flex items-center gap-2">
         <Link to="/docs" search={{ id: doc.id }} className="btn-ghost text-[12px]">
-          Abrir en Prompts
+          Open in Prompts
         </Link>
         <button type="button" className="btn ml-auto" onClick={onClose}>
-          Cancelar
+          Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={!changed || pending}>
-          {pending ? "Guardando…" : "Guardar"}
+          {pending ? "Saving…" : "Save"}
         </button>
       </div>
     </form>
@@ -158,71 +159,145 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
 }
 
 const VARIABLE_TEXT: Record<(typeof PROMPT_VARIABLES)[number], string> = {
-  ticket: "el ticket de la terminal",
-  objective: "su objetivo",
-  branch: "la rama de su carpeta",
-  cwd: "su carpeta",
-  location: "su ubicación",
+  ticket: "the terminal's ticket",
+  objective: "its goal",
+  branch: "its folder's branch",
+  cwd: "its folder",
+  location: "its location",
 };
 
-// The work bar: the user's rituals, saved prompts marked «En la barra», in their own row over
-// the Mesa. Each is dragged onto an agent's tile and sent there with its ticket, objective and
-// branch filled in. Drag only, so it is not on a phone.
+// One ritual as a borderless chip. Dragged onto an agent's tile it is sent there with its
+// ticket, objective and branch filled in; a double click, or Enter or Space (detail 0), shows
+// what it sends. One click does nothing, so grabbing it to drag never opens it.
+function RitualChip({
+  button: b,
+  onOpen,
+  onDragEnd,
+}: {
+  button: BarButton;
+  onOpen: (b: BarButton) => void;
+  onDragEnd?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      draggable
+      onDragStart={startBring({ prompt: b.id })}
+      onDragEnd={onDragEnd}
+      onClick={(e) => {
+        if (e.detail === 0 || e.detail === 2) onOpen(b);
+      }}
+      aria-label={`Ritual ${b.label ?? b.title}: double click or Enter to view and edit what it sends`}
+      title={`${b.description ?? b.title}. Double click to view and edit what it sends; drag it to a free agent to send it.`}
+      className="group/chip inline-flex h-7 cursor-grab items-center gap-1 rounded-md pr-2 pl-1 text-[12px] text-ink-2 whitespace-nowrap hover:bg-[var(--hover)] hover:text-ink focus-visible:outline-2 focus-visible:outline-primary active:cursor-grabbing"
+    >
+      <span
+        aria-hidden
+        className="drag-grip opacity-0 group-hover/chip:opacity-60 group-focus-visible/chip:opacity-60"
+      />
+      {b.label ?? b.title}
+    </button>
+  );
+}
+
+// The work bar: the user's rituals, saved prompts marked "On the bar", inside the Deck's page
+// bar after the view switch. As many chips as fit in one line; the rest wait under "⋯", in a
+// popover where they drag the same way. Drag only, so it is not on a phone.
 export function WorkBar() {
   const q = useWorkBar();
   const [open, setOpen] = useState<BarButton | null>(null);
+  const [more, setMore] = useState(false);
+  const list = useRef<HTMLUListElement | null>(null);
+  const [shown, setShown] = useState(Number.POSITIVE_INFINITY);
   const buttons = q.data?.buttons;
+  // The list wraps inside a one-line box: the chips that fell to a second line are hidden and
+  // go to "⋯". Measured after every render (a renamed chip changes its width) and when the
+  // bar changes size; the same count does not render again.
+  const measure = useCallback(() => {
+    const items = [...(list.current?.children ?? [])] as HTMLElement[];
+    const top = items[0]?.offsetTop ?? 0;
+    const fit = items.findIndex((li) => li.offsetTop > top);
+    setShown(fit === -1 ? items.length : fit);
+  }, []);
+  useLayoutEffect(measure);
+  const observe = useCallback(
+    (ul: HTMLUListElement | null) => {
+      list.current = ul;
+      if (!ul) return;
+      const ro = new ResizeObserver(measure);
+      ro.observe(ul);
+      return () => ro.disconnect();
+    },
+    [measure],
+  );
   if (!q.isError && !buttons) return null;
+  const hidden = buttons?.slice(shown) ?? [];
   return (
-    <div className="hidden shrink-0 items-center gap-2 border-b border-line bg-panel px-3 py-1.5 md:flex">
-      <span className="shrink-0 font-semibold text-[11px] text-ink-2 uppercase tracking-wide">
-        Rituales
-      </span>
+    <div className="hidden min-w-0 flex-1 items-center gap-1 border-l border-line pl-2 md:flex">
       {q.isError ? (
         <span className="flex items-center gap-2 text-[12px] text-bad">
-          La barra no carga
+          Rituals do not load
           <button type="button" className="btn" onClick={() => q.refetch()}>
-            Reintentar
+            Retry
           </button>
         </span>
       ) : buttons?.length ? (
-        <ul
-          aria-label="Barra de trabajo"
-          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
-        >
-          {buttons.map((b) => (
-            <li key={b.id} className="shrink-0">
-              <button
-                type="button"
-                draggable
-                onDragStart={startBring({ prompt: b.id })}
-                // A double click, or Enter or Space (detail 0), shows what it sends; one click
-                // does nothing, so grabbing it to drag never opens it.
-                onClick={(e) => {
-                  if (e.detail === 0 || e.detail === 2) setOpen(b);
-                }}
-                aria-label={`Ritual ${b.label ?? b.title}: doble clic o Intro para ver y editar lo que envía`}
-                title={`${b.description ?? b.title}. Doble clic para ver y editar lo que envía; arrástralo a un agente libre para enviárselo.`}
-                className="pill h-6 cursor-grab gap-1.5 bg-bg px-2.5 text-[12px] text-ink hover:bg-[var(--hover)] focus-visible:outline-2 focus-visible:outline-primary active:cursor-grabbing"
-              >
-                <span aria-hidden className="drag-grip" />
-                {b.label ?? b.title}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul
+            ref={observe}
+            aria-label="Work bar"
+            className="flex h-7 min-w-0 flex-1 flex-wrap items-center gap-0.5 overflow-hidden"
+          >
+            {buttons.map((b, i) => (
+              // A chip on the hidden second line is out of the tab order and the tree.
+              <li key={b.id} className="shrink-0" inert={i >= shown}>
+                <RitualChip button={b} onOpen={setOpen} />
+              </li>
+            ))}
+          </ul>
+          {hidden.length > 0 && (
+            <Popover open={more} onOpenChange={setMore}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="btn-ghost h-7 shrink-0 px-2 text-[12px] text-ink-2"
+                  aria-label={`${hidden.length} more rituals`}
+                  title={`${hidden.length} more rituals`}
+                >
+                  ⋯
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-auto max-w-80 p-1">
+                <ul aria-label="More rituals" className="flex flex-wrap gap-0.5">
+                  {hidden.map((b) => (
+                    <li key={b.id}>
+                      <RitualChip
+                        button={b}
+                        onOpen={(x) => {
+                          setMore(false);
+                          setOpen(x);
+                        }}
+                        onDragEnd={() => setMore(false)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </PopoverContent>
+            </Popover>
+          )}
+        </>
       ) : (
-        <span className="flex-1 text-[12px] text-ink-2">
-          Sin rituales: marca un prompt «En la barra»
+        <span className="flex-1 truncate text-[12px] text-ink-2">
+          No rituals: mark a prompt “On the bar”
         </span>
       )}
       <Link
         to="/docs"
-        title="Crea o edita rituales en Prompts y márcalos «En la barra»"
-        className="btn-ghost ml-auto shrink-0 gap-1 text-[12px]"
+        aria-label="New ritual"
+        title="Create or edit rituals in Prompts and mark them “On the bar”"
+        className="btn-ghost size-7 shrink-0 justify-center p-0"
       >
-        <Icon name="plus" size={12} />
-        Ritual
+        <Icon name="plus" size={14} />
       </Link>
       {open && <RitualEditor button={open} onClose={() => setOpen(null)} />}
     </div>

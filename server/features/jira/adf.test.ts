@@ -29,7 +29,7 @@ const doc = {
       ],
     },
     { type: "paragraph", content: [text("Trailing note")] },
-    { type: "heading", attrs: { level: 3 }, content: [text("Notas")] },
+    { type: "heading", attrs: { level: 3 }, content: [text("Notes")] },
     {
       type: "bulletList",
       content: [
@@ -108,5 +108,12 @@ describe("extractAcceptanceCriteria", () => {
 
   test("returns nothing when the ticket has no AC section", () => {
     expect(extractAcceptanceCriteria("### Contexto\n\n- just a list")).toEqual([]);
+  });
+});
+
+describe("extractAcceptanceCriteria headings", () => {
+  test("finds the list under an English heading", () => {
+    const md = "### Acceptance Criteria\n- [ ] It saves\n- [x] It loads\n### Notes\n- other";
+    expect(extractAcceptanceCriteria(md)).toEqual(["It saves", "It loads"]);
   });
 });

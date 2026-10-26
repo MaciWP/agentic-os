@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addMesa, origin, READY_MS, removeTerminals, resetWorkspace } from "./helpers.ts";
+import { addDeck, origin, READY_MS, removeTerminals, resetWorkspace } from "./helpers.ts";
 
 // The terminal on the GPU renderer, the app's default with a hardware GPU. Headless Chromium
 // emulates WebGL on the CPU unless these flags give it the Mac's GPU (Metal); the other tests
@@ -28,7 +28,7 @@ test("draws the terminal on a canvas and keeps it after output", async ({ page }
       .text;
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("en marcha")).toBeVisible();
+    await expect(page.getByText("running")).toBeVisible();
     const screen = page.locator(".xterm-screen");
     await expect(screen.locator("canvas").first()).toBeVisible();
     await expect(page.locator(".xterm-rows")).toHaveCount(0);
@@ -47,7 +47,7 @@ test("draws the terminal on a canvas and keeps it after output", async ({ page }
   }
 });
 
-test("the system panel moves the Mesa's terminals to the CPU and back, without a reload", async ({
+test("the system panel moves the Deck's terminals to the CPU and back, without a reload", async ({
   page,
   request,
 }) => {
@@ -60,17 +60,17 @@ test("the system panel moves the Mesa's terminals to the CPU and back, without a
   const { terminal } = (await res.json()) as { terminal: { id: string } };
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${terminal.id}`);
-    const screen = page.locator("section[aria-label^='Shell en '] .xterm-screen");
+    await page.goto(`/terminals?ids=${terminal.id}`);
+    const screen = page.locator("section[aria-label^='Shell in '] .xterm-screen");
     await expect(screen.locator("canvas").first()).toBeVisible({ timeout: READY_MS });
-    await page.getByRole("button", { name: "Consumo del sistema" }).click();
+    await page.getByRole("button", { name: "System usage" }).click();
     const panel = page.getByRole("dialog");
-    await expect(panel).toContainText("Ahora: GPU en 1 de 1 terminal.");
+    await expect(panel).toContainText("Now: GPU on 1 of 1 terminal.");
     await panel.getByRole("button", { name: "CPU", exact: true }).click();
     await expect(screen.locator(".xterm-rows")).toHaveCount(1);
     await expect(screen.locator("canvas")).toHaveCount(0);
-    await expect(panel).toContainText("Ahora: CPU en 1 terminal.");
-    await panel.getByRole("button", { name: "Automático" }).click();
+    await expect(panel).toContainText("Now: CPU on 1 terminal.");
+    await panel.getByRole("button", { name: "Automatic" }).click();
     await expect(screen.locator("canvas").first()).toBeVisible();
     await expect(screen.locator(".xterm-rows")).toHaveCount(0);
   } finally {
@@ -78,7 +78,7 @@ test("the system panel moves the Mesa's terminals to the CPU and back, without a
   }
 });
 
-test("a Mesa switch lets the closed terminal's GPU context go", async ({ page, request }) => {
+test("a Deck switch lets the closed terminal's GPU context go", async ({ page, request }) => {
   await resetWorkspace(request);
   const open = async () => {
     const res = await request.post("/api/terminals", {
@@ -90,8 +90,8 @@ test("a Mesa switch lets the closed terminal's GPU context go", async ({ page, r
   };
   const a = await open();
   const b = await open();
-  await addMesa(request, { id: "gpu-a", name: "GPU A", ids: [a] });
-  await addMesa(request, { id: "gpu-b", name: "GPU B", ids: [b] });
+  await addDeck(request, { id: "gpu-a", name: "GPU A", ids: [a] });
+  await addDeck(request, { id: "gpu-b", name: "GPU B", ids: [b] });
   // Every WebGL2 context the page makes, kept to ask which are still alive. A browser gives a
   // page 16; one left to the garbage collector at each switch drops the oldest past that.
   await page.addInitScript(() => {
@@ -110,7 +110,7 @@ test("a Mesa switch lets the closed terminal's GPU context go", async ({ page, r
   const drawn = (id: string) => page.locator(`[data-terminal-id="${id}"] .xterm-screen canvas`);
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/terminales?mesa=gpu-a");
+    await page.goto("/terminals?deck=gpu-a");
     await expect(drawn(a).first()).toBeVisible({ timeout: READY_MS });
     for (let i = 1; i <= 6; i++) {
       const [name, id] = i % 2 ? ["GPU B", b] : ["GPU A", a];

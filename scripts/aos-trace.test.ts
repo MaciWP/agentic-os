@@ -118,7 +118,7 @@ test("errors: grouped by route and cause, with a trace to open; read with the se
   const { code, text, asked } = await runTrace(folder(), "errors");
   expect(code).toBe(0);
   expect(text).toBe(
-    `1× GET /api/projects · GET /api/projects: git status timed out · last ${new Date(NOW - 60_000).toLocaleTimeString("es-ES", { hour12: false })} · trace ${T}`,
+    `1× GET /api/projects · GET /api/projects: git status timed out · last ${new Date(NOW - 60_000).toLocaleTimeString("en-GB", { hour12: false })} · trace ${T}`,
   );
   expect(asked).toEqual([]);
 });

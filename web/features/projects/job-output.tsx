@@ -24,7 +24,7 @@ const elapsed = (from: string, to: string | null) => {
 
 // What a job is doing or how it ended, and everything the provider wrote, newest at the
 // bottom and kept in view while it runs. `fill` gives the output all the room its parent has
-// (a Mesa tile) instead of a short box.
+// (a Deck tile) instead of a short box.
 export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill?: boolean }) {
   const job = useEnvJob(summary.id);
   const shown = job.data?.job ?? { ...summary, output: "", truncated: false };
@@ -37,22 +37,22 @@ export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill
   const what = `${ENV_ACTION_LABEL[shown.action]}${shown.env ? ` ${shown.env}` : ""}`;
   return (
     <section
-      aria-label={`Resultado: ${what}`}
+      aria-label={`Result: ${what}`}
       className={`text-[12px] ${fill ? "flex min-h-0 flex-1 flex-col gap-1 p-3" : "space-y-1"}`}
     >
       <p className="flex flex-wrap items-center gap-x-2">
         <span className="font-medium">{what}</span>
         {running ? (
-          <span className="text-primary">en curso · {elapsed(shown.startedAt, null)}</span>
+          <span className="text-primary">running · {elapsed(shown.startedAt, null)}</span>
         ) : shown.state === "ok" ? (
-          <span className="text-ok">terminado · {elapsed(shown.startedAt, shown.endedAt)}</span>
+          <span className="text-ok">finished · {elapsed(shown.startedAt, shown.endedAt)}</span>
         ) : (
-          <span className="text-bad">falló: {shown.error ?? "sin motivo"}</span>
+          <span className="text-bad">failed: {shown.error ?? "no reason"}</span>
         )}
       </p>
-      {job.error && <Failure error={`No se pudo leer la salida: ${job.error.message}`} />}
+      {job.error && <Failure error={`Could not read the output: ${job.error.message}`} />}
       {shown.truncated && (
-        <p className="text-ink-2">La salida es larga: se muestran sus últimos 256 KB.</p>
+        <p className="text-ink-2">The output is long: showing its last 256 KB.</p>
       )}
       {shown.output ? (
         <pre
@@ -62,7 +62,7 @@ export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill
           {shown.output}
         </pre>
       ) : (
-        running && <p className="text-ink-2">Esperando la primera línea del proveedor…</p>
+        running && <p className="text-ink-2">Waiting for the provider’s first line…</p>
       )}
     </section>
   );

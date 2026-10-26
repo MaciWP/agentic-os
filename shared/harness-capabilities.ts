@@ -84,7 +84,7 @@ export const PERMISSIONS: Record<Agent, Record<PermissionMode, readonly string[]
   grok: { bypass: ["--always-approve", "--no-plan"], plan: null, consult: null },
 };
 
-// The ticket kickoff's modes: «Empezar» plans first, «Revisar a fondo» works at once.
+// The ticket kickoff's modes: "Start ticket" plans first, "Review ticket" works at once.
 export const KICKOFF_PERMISSION = { start: "plan", review: "bypass" } as const satisfies Record<
   string,
   PermissionMode

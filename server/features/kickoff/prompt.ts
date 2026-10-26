@@ -9,11 +9,11 @@ import type { KickoffMode } from "./context.ts";
 
 const AOS = join(APP_ROOT, "bin", "aos");
 
-// The recipes are saved prompts the user edits in Notas → Prompts; these are the first
+// The recipes are saved prompts the user edits in Notes → Prompts; these are the first
 // versions, written once when missing and never over the user's edits.
 export const RECIPES: Record<KickoffMode, { name: string; body: string }> = {
   start: {
-    name: "Empezar ticket",
+    name: "Start ticket",
     body: `Work this ticket from start to finish with the /dev-workflow skill (load it with the Skill tool).
 
 KNOW, in depth, before planning:
@@ -32,7 +32,7 @@ Quality bar, in the plan and in the code:
 After approval, implement until it is done and run the repo's checks. Then, at the end, measure the coverage of the lines you changed: add the tests missing for changed logic, measure again and write the report to the coverage file named above (each changed file with its covered and uncovered lines, the command you ran and the totals). Before you stop, close what you started: dev servers, background commands and browser tabs. Report what you verified, with that coverage, and stop. Do not commit, push or write to Jira or GitHub.`,
   },
   review: {
-    name: "Revisar ticket",
+    name: "Review ticket",
     body: `Review the pull requests in the context file for maximum quality: no bug, regression or needless code gets in.
 
 Load and use these skills with the Skill tool, every time, in this order: /lessons-learned, /pr-review, /code-review (and /review-pr when it is available). Write the comments with /pr-comments and its /natural-writing pass.

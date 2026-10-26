@@ -122,7 +122,7 @@ describe("inCallOf", () => {
       false,
     );
   });
-  test("an answer of another shape is an error, never «no call»", () => {
+  test("an answer of another shape is an error, never 'no call'", () => {
     expect(() => inCallOf({ processes: "none" }, "com.microsoft.teams2")).toThrow();
   });
 });

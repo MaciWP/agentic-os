@@ -49,8 +49,8 @@ function Num({
     <button
       type="button"
       tabIndex={-1}
-      aria-label={`Nota en la línea ${n}`}
-      title="Nota en esta línea · Mayús+clic: rango"
+      aria-label={`Note on line ${n}`}
+      title="Note on this line · Shift+click: range"
       className={`${GUTTER} ${bg} cursor-pointer hover:bg-warn/20 hover:text-warn ${notes.noted(i) ? "shadow-[inset_2px_0_0_var(--warn)]" : ""}`}
       onClick={(e) => notes.onLine(i, e.shiftKey)}
     >
@@ -92,7 +92,7 @@ function HunkRow({ line, bar, span }: { line: DiffLine; bar: HunkBar; span: stri
             onClick={() => bar.onHunk(line.hunk as number)}
           >
             <Icon name={bar.staged ? "minus" : "plus"} size={12} />
-            {bar.staged ? "Quitar hunk" : "Preparar hunk"}
+            {bar.staged ? "Unstage hunk" : "Stage hunk"}
           </button>
         )}
       </div>
@@ -231,18 +231,14 @@ export function DiffView({
     },
   };
   const slash = pick.path.lastIndexOf("/", pick.path.length - 2);
-  const side = pick.staged
-    ? "preparado"
-    : file?.kind === "conflict"
-      ? "en conflicto"
-      : "sin preparar";
+  const side = pick.staged ? "staged" : file?.kind === "conflict" ? "conflicted" : "unstaged";
   const pickMode = (m: DiffMode) => {
     modeKey.set(m);
     onMode(m);
   };
 
   return (
-    <section aria-label={`Diff de ${pick.path}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label={`Diff of ${pick.path}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
         <span
           className="min-w-0 truncate font-mono"
@@ -256,7 +252,7 @@ export function DiffView({
           <button
             type="button"
             className="nav-item h-6 gap-1 px-2 text-[12px]"
-            title="Ver el fichero entero en la tile de código, en su primer cambio"
+            title="Show the whole file in the code tile, at its first change"
             onClick={() => {
               const first =
                 lines.find((l) => l.kind === "add") ?? lines.find((l) => l.new !== null);
@@ -265,17 +261,17 @@ export function DiffView({
             }}
           >
             <Icon name="code" size={12} />
-            Abrir en Código
+            Open in Code
           </button>
         )}
         <span className="font-mono tabular-nums">
           <span className="text-ok">+{add}</span> <span className="text-bad">−{del}</span>
         </span>
-        <fieldset aria-label="Vista del diff" className="ml-auto flex gap-0.5">
+        <fieldset aria-label="Diff view" className="ml-auto flex gap-0.5">
           {(
             [
-              ["unified", "Unificado"],
-              ["split", "Lado a lado"],
+              ["unified", "Unified"],
+              ["split", "Side by side"],
             ] as const
           ).map(([m, label]) => (
             <button
@@ -301,18 +297,18 @@ export function DiffView({
       )}
       {truncated && (
         <p className="border-b border-line px-3 py-2 text-[12px] text-warn">
-          Diff recortado a 512 KB; el resto no se muestra y no se puede preparar por hunks.
+          Diff cut at 512 KB; the rest is not shown and cannot be staged by hunk.
         </p>
       )}
       <div data-diff-scroll className="@container min-h-0 flex-1 overflow-auto">
         {notes.top}
-        {note === "directorio" ? (
+        {note === "directory" ? (
           <p className="px-4 py-3 text-[12px] text-ink-2">
-            Es un directorio o un repo anidado: no tiene diff de texto.
+            It is a directory or a nested repo: it has no text diff.
           </p>
         ) : lines.length === 0 ? (
           <p className="px-4 py-3 text-[12px] text-ink-2">
-            Sin diferencias de texto en este lado (un cambio de modo, o ya no hay cambios).
+            No text differences on this side (a mode change, or there are no changes any more).
           </p>
         ) : mode === "split" ? (
           <Split lines={lines} bar={bar} notes={notes.layer} />

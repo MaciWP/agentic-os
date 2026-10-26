@@ -11,13 +11,13 @@ import { noClippedControls } from "./helpers.ts";
 
 const KEY = "CLIP-90210";
 const LONG =
-  "Revisar la exportación de inventario de racks cuando el centro de datos tiene salas con nombres largos y muchas filas";
+  "Review the rack inventory export when the data center has rooms with long names and many rows";
 const longTicket = {
   ...ticket(KEY, "indeterminate", new Date().toISOString()),
   summary: LONG,
   status: {
     id: "90210",
-    name: "Pendiente de revisión por el equipo de plataforma",
+    name: "Waiting on review by the platform team",
     category: "indeterminate",
   },
 };
@@ -35,8 +35,8 @@ const longNote = {
 const alone = (path: string) => {
   const list = { jql: "clip", tickets: [longTicket], me: null };
   if (!path.endsWith("/board")) return list;
-  const column = { name: "Revisión de plataforma", statuses: [longTicket.status.id] };
-  const board = { id: "clip", name: "Tablero con un nombre bastante largo", columns: [column] };
+  const column = { name: "Platform review", statuses: [longTicket.status.id] };
+  const board = { id: "clip", name: "Board with a fairly long name", columns: [column] };
   return { ...list, board, boards: [{ id: board.id, name: board.name }] };
 };
 
@@ -91,17 +91,17 @@ const untitledCuts = (page: Page) =>
   });
 
 const PAGES: { path: string; name: string; ready?: string[] }[] = [
-  { path: "/", name: "Inicio" },
+  { path: "/", name: "Home" },
   { path: "/tickets", name: "Tickets" },
-  { path: "/agentes", name: "Agentes" },
+  { path: "/agents", name: "Agents" },
   // Its figures and Poneglyph's health come after the skeleton: measured once both show.
   {
-    path: "/consumo",
-    name: "Consumo",
-    ready: ["Gasto en este periodo"],
+    path: "/usage",
+    name: "Usage",
+    ready: ["Spend in this period"],
   },
-  { path: "/docs", name: "Notas" },
-  { path: `/docs?id=${encodeURIComponent(longNote.id)}`, name: "Una nota abierta" },
+  { path: "/docs", name: "Notes" },
+  { path: `/docs?id=${encodeURIComponent(longNote.id)}`, name: "An open note" },
 ];
 
 for (const width of [412, 800, 1024, 1280])
@@ -111,7 +111,7 @@ for (const width of [412, 800, 1024, 1280])
       await page.setViewportSize({ width, height: 900 });
       await page.goto(p.path);
       await expect(page.locator("h1:visible").first()).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByRole("status", { name: "Cargando" })).toHaveCount(0, {
+      await expect(page.getByRole("status", { name: "Loading" })).toHaveCount(0, {
         timeout: 30_000,
       });
       for (const region of p.ready ?? [])
@@ -120,14 +120,14 @@ for (const width of [412, 800, 1024, 1280])
       await noClippedControls(page);
     });
 
-// On the phone Notas shows the list or the note, never both: nothing opens by itself, a picked
+// On the phone Notes shows the list or the note, never both: nothing opens by itself, a picked
 // note comes with the way back, and going back stays on the list.
-test("Notas at 412: the list, then a note, then back to the list", async ({ page }) => {
+test("Notes at 412: the list, then a note, then back to the list", async ({ page }) => {
   await withLongText(page);
   await page.setViewportSize({ width: 412, height: 900 });
   await page.goto("/docs");
-  const list = page.getByRole("region", { name: "Lista de notas" });
-  const note = page.getByRole("article", { name: "Nota" });
+  const list = page.getByRole("region", { name: "Note list" });
+  const note = page.getByRole("article", { name: "Note" });
   await expect(list.getByText(longNote.title, { exact: true }).first()).toBeVisible({
     timeout: 30_000,
   });
@@ -135,7 +135,7 @@ test("Notas at 412: the list, then a note, then back to the list", async ({ page
   await list.getByText(longNote.title, { exact: true }).first().click();
   await expect(note.getByRole("heading", { name: longNote.title })).toBeVisible();
   await expect(list).toBeHidden();
-  await note.getByRole("button", { name: "← Notas" }).click();
+  await note.getByRole("button", { name: "← Notes" }).click();
   await expect(list).toBeVisible();
   await expect(page).not.toHaveURL(/id=/);
   await expect(note).toBeHidden();

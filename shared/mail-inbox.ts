@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// The two inboxes Inicio shows, as the server answers them. One schema each checks what the
+// The two inboxes Home shows, as the server answers them. One schema each checks what the
 // helper prints, the copy the server keeps on disk and the copy a browser keeps.
 
 // Gmail (server/features/google/client.ts): the newest inbox threads.

@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { clockTime } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { sessionLabel } from "../sessions/panel.tsx";
 import { HarnessChip } from "../terminals/harness.tsx";
 import { shortPath } from "../terminals/panel.tsx";
@@ -18,7 +19,7 @@ import {
 } from "./parts.tsx";
 import type { Bucket } from "./queries.ts";
 
-// Carriles: one lane per terminal on the same clock. The bar runs from its start to its end (or
+// Lanes: one lane per terminal on the same clock. The bar runs from its start to its end (or
 // now), solid while it wrote and pale since it went quiet, so a stuck agent shows as a long pale
 // tail and a crash as a red cap. The sessions outside the app follow, thinner, on that clock.
 
@@ -79,12 +80,12 @@ export function Lanes({ v }: { v: AgentsView }) {
                 className={cn("absolute top-0", i === 0 ? "-translate-x-full" : "-translate-x-1/2")}
                 style={{ left: x(t) }}
               >
-                {i === 0 ? "ahora" : clockTime(t)}
+                {i === 0 ? "now" : clockTime(t)}
               </span>
             ))}
           </div>
         </div>
-        <ul aria-label="Agentes en la app" className="contents">
+        <ul aria-label="Agents in the app" className="contents">
           {v.rows.map((r) => {
             const { start, end, last } = spanOf(r, now);
             const solid = Math.max(last ?? start, start) - start;
@@ -143,16 +144,16 @@ export function Lanes({ v }: { v: AgentsView }) {
           })}
         </ul>
       </div>
-      <section aria-label="Fuera de la app" className="flex flex-col gap-2">
+      <section aria-label="Outside the app" className="flex flex-col gap-2">
         <h2 className="flex items-baseline gap-2 text-[13px] font-semibold">
-          Fuera de la app
+          Outside the app
           {v.snapshot.data && (
             <span className="font-normal text-ink-2 tabular-nums">{v.outside.length}</span>
           )}
         </h2>
         <OutsideState v={v}>
           {(list) => (
-            <ul aria-label="Sesiones fuera de la app" className={COLS}>
+            <ul aria-label="Sessions outside the app" className={COLS}>
               {[...list]
                 .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
                 .slice(0, OUTSIDE_FIRST)
@@ -195,7 +196,7 @@ export function Lanes({ v }: { v: AgentsView }) {
         </OutsideState>
         {v.outside.length > OUTSIDE_FIRST && (
           <p className="text-[12px] text-ink-2">
-            Las {OUTSIDE_FIRST} más recientes de {v.outside.length.toLocaleString("es-ES")}.
+            The {OUTSIDE_FIRST} most recent of {v.outside.length.toLocaleString(LOCALE)}.
           </p>
         )}
         <p className="text-[11px] text-ink-2">{outsideNote(v.snapshot.data?.missing ?? [])}</p>

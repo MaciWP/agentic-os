@@ -4,7 +4,7 @@ Status: implemented and locally verified; production rollout pending (2026-10-07
 
 ## Decision
 
-Extend the existing local HTTP API and `aos`, keeping coordination in the Agentes
+Extend the existing local HTTP API and `aos`, keeping coordination in the Agents
 screen. SQLite stores messages, reservations, consultations and release history.
 The PTY host owns consultation execution and publishes changes through the existing
 control socket and SSE topic. Interactive terminal launches retain their existing

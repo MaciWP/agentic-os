@@ -9,7 +9,7 @@ const items = buildItems({
     terminal({ id: "t2", harness: "claude", ticket: "ABC-101", state: "exited" }),
   ],
   projects: projects(),
-  tickets: [{ key: "ABC-101", summary: "Categoría de activos" }],
+  tickets: [{ key: "ABC-101", summary: "Café assets" }],
   prs: [{ repo: "api", number: 7, title: "Fix login", url: "https://example.test/pr/7" }],
 });
 const labels = (q: string) => matchItems(items, q).map((it) => it.label);
@@ -18,9 +18,9 @@ describe("palette items", () => {
   test("every page, terminal, tree node, ticket and PR, in the groups' order", () => {
     expect(items.map((it) => it.key)).toEqual([
       "page:/",
-      "page:/terminales",
-      "page:/agentes",
-      "page:/consumo",
+      "page:/terminals",
+      "page:/agents",
+      "page:/usage",
       "page:/tickets",
       "page:/docs",
       "t:t1",
@@ -36,20 +36,20 @@ describe("palette items", () => {
     ]);
   });
 
-  test("the open Mesa's commands come last and answer to what they act on", () => {
-    const withMesa = buildItems({
+  test("the open Deck's commands come last and answer to what they act on", () => {
+    const withDeck = buildItems({
       terminals: [],
       commands: [
-        { key: "rename", label: "Renombrar la Mesa", hint: "Revisión" },
-        { key: "close", label: "Cerrar la Mesa", hint: "Revisión" },
+        { key: "rename", label: "Rename the deck", hint: "Review" },
+        { key: "close", label: "Close the deck", hint: "Review" },
       ],
     });
-    expect(withMesa.at(-1)).toMatchObject({
+    expect(withDeck.at(-1)).toMatchObject({
       key: "c:close",
-      group: "Mesa abierta",
+      group: "Open deck",
       action: { go: "command", key: "close" },
     });
-    expect(matchItems(withMesa, "renombrar revision").map((it) => it.key)).toEqual(["c:rename"]);
+    expect(matchItems(withDeck, "rename review").map((it) => it.key)).toEqual(["c:rename"]);
   });
 
   test("once Agentic OS is a repo, its node shows once", () => {
@@ -63,28 +63,28 @@ describe("palette items", () => {
 
   test("a terminal says where it runs, its ticket and its state; a node keeps the tree's label", () => {
     const byKey = new Map(items.map((it) => [it.key, it]));
-    expect(byKey.get("t:t1")?.hint).toBe("alpha/main · en marcha");
-    expect(byKey.get("t:t2")?.hint).toBe("Agentic OS · ABC-101 · terminada");
+    expect(byKey.get("t:t1")?.hint).toBe("alpha/main · running");
+    expect(byKey.get("t:t2")?.hint).toBe("Agentic OS · ABC-101 · finished");
     expect(byKey.get("n:env:env-a/p-backend")?.label).toBe("env-a/p-backend");
     expect(byKey.get("n:wt:alpha:fix")?.label).toBe("alpha/fix");
   });
 
   test("every word must match, in any order, without accents or case", () => {
-    expect(labels("categoria")).toEqual(["ABC-101 Categoría de activos"]);
-    expect(labels("ACTIVOS abc")).toEqual(["ABC-101 Categoría de activos"]);
-    expect(labels("abc-101")).toEqual(["Claude", "ABC-101 Categoría de activos"]);
+    expect(labels("cafe")).toEqual(["ABC-101 Café assets"]);
+    expect(labels("ASSETS abc")).toEqual(["ABC-101 Café assets"]);
+    expect(labels("abc-101")).toEqual(["Claude", "ABC-101 Café assets"]);
     expect(labels("alpha fix")).toEqual(["alpha/fix"]);
-    expect(labels("nada parecido")).toEqual([]);
+    expect(labels("nothing alike")).toEqual([]);
   });
 
   test("a named terminal is found by its name and still by its kind", () => {
     const named = buildItems({
-      terminals: [terminal({ id: "t4", harness: "shell", name: "Pruebas API", cwd: "/x/beta" })],
+      terminals: [terminal({ id: "t4", harness: "shell", name: "API tests", cwd: "/x/beta" })],
     });
     const found = (q: string) => matchItems(named, q).map((it) => it.key);
-    expect(named.find((it) => it.key === "t:t4")?.label).toBe("Pruebas API");
-    expect(named.find((it) => it.key === "t:t4")?.hint).toBe("Shell · x/beta · en marcha");
-    expect(found("pruebas api")).toEqual(["t:t4"]);
+    expect(named.find((it) => it.key === "t:t4")?.label).toBe("API tests");
+    expect(named.find((it) => it.key === "t:t4")?.hint).toBe("Shell · x/beta · running");
+    expect(found("api tests")).toEqual(["t:t4"]);
     expect(found("shell")).toEqual(["t:t4"]);
   });
 
@@ -92,7 +92,7 @@ describe("palette items", () => {
     expect(matchItems(items, "").length).toBe(items.length);
     expect(matchItems(items, "", 2).map((it) => it.key)).toEqual([
       "page:/",
-      "page:/terminales",
+      "page:/terminals",
       "t:t1",
       "t:t2",
       "n:env:env-a",
@@ -104,7 +104,7 @@ describe("palette items", () => {
 
   test("without projects the terminals still say their folder", () => {
     const bare = buildItems({ terminals: [terminal({ id: "t3", cwd: "/x/src/beta" })] });
-    expect(bare.find((it) => it.key === "t:t3")?.hint).toBe("src/beta · en marcha");
-    expect(bare.some((it) => it.group === "Proyectos")).toBe(false);
+    expect(bare.find((it) => it.key === "t:t3")?.hint).toBe("src/beta · running");
+    expect(bare.some((it) => it.group === "Projects")).toBe(false);
   });
 });

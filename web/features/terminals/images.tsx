@@ -52,10 +52,10 @@ export type Pasting =
   | { done: number; marks: string[] }
   | null;
 const DONE_MS = 4000;
-const NOT_IMAGES = "Solo se pegan imágenes PNG, JPEG, GIF o WebP";
+const NOT_IMAGES = "Only PNG, JPEG, GIF or WebP images are pasted";
 
-const SELECT = "Arrastra una zona · Espacio: ventana · Esc: cancelar";
-const PICK = "Elige la pantalla o la ventana que quieres capturar";
+const SELECT = "Drag an area · Space: window · Esc: cancel";
+const PICK = "Choose the screen or window you want to capture";
 
 // Cmd+V or a drop of images on a terminal: kept in the history and typed at once, as Claude
 // Code's own paste does. A capture goes the same way once the selection is made. One at a
@@ -81,7 +81,7 @@ export function useImagePaste(id: string, report: (problem: string | null) => vo
   const paste = useCallback(
     (files: File[], others = 0) => {
       const skipped = others
-        ? `${NOT_IMAGES}${files.length ? "; el resto se ha pegado" : ""}.`
+        ? `${NOT_IMAGES}${files.length ? "; the rest were pasted" : ""}.`
         : null;
       if (files.length === 0) return report(skipped);
       queue.current = queue.current.then(async () => {
@@ -92,13 +92,13 @@ export function useImagePaste(id: string, report: (problem: string | null) => vo
           typed(await pasteInto(id, files), skipped);
         } catch (err) {
           setPasting(null);
-          report(`No se ha pegado la imagen: ${errorText(err)}.`);
+          report(`Could not paste the image: ${errorText(err)}.`);
         }
       });
     },
     [id, report, typed],
   );
-  // Capturar or its keys: a selection on screen, kept as a capture and typed here. A cancel
+  // Capture or its keys: a selection on screen, kept as a capture and typed here. A cancel
   // leaves nothing.
   const capture = useCallback(() => {
     queue.current = queue.current.then(async () => {
@@ -109,14 +109,14 @@ export function useImagePaste(id: string, report: (problem: string | null) => vo
         const shot = await captureHere(desktop);
         if (!("item" in shot)) {
           setPasting(null);
-          if ("clipboard" in shot) report("Recorta la zona y pulsa Ctrl+V en la terminal.");
+          if ("clipboard" in shot) report("Crop the area and press Ctrl+V in the terminal.");
           return;
         }
         setPasting({ busy: 1 });
         typed(await typeKept(id, [shot.item.id]));
       } catch (err) {
         setPasting(null);
-        report(`No se ha capturado: ${bringErrorText(err)}.`);
+        report(`Could not capture: ${bringErrorText(err)}.`);
       }
     });
   }, [id, desktop, report, typed]);
@@ -142,20 +142,20 @@ export function PasteStatus({
           <span className="truncate">{pasting.capturing}</span>
         ) : "busy" in pasting ? (
           <span className="truncate">
-            {pasting.busy === 1 ? "Pegando la imagen…" : `Pegando ${pasting.busy} imágenes…`}
+            {pasting.busy === 1 ? "Pasting the image…" : `Pasting ${pasting.busy} images…`}
           </span>
         ) : (
           <>
             <Icon name="check" size={12} />
             <span className="truncate">
-              {pasting.done === 1 ? "Imagen pegada" : `${pasting.done} imágenes pegadas`}
+              {pasting.done === 1 ? "Image pasted" : `${pasting.done} images pasted`}
             </span>
             <button
               type="button"
               className="shrink-0 text-white/70 underline hover:text-white"
               onClick={() => onHistory(pasting.marks)}
             >
-              Ver en el historial
+              View in the history
             </button>
           </>
         )}
@@ -175,14 +175,14 @@ export function ImagePicker({
   notice = null,
   children,
 }: {
-  // The terminal Pegar and Enter paste into; null for the app's, which only drags.
+  // The terminal that Paste and Enter paste into; null for the app's, which only drags.
   id: string | null;
   blocked: string | null;
   picker: Picker;
   onChange: (picker: Picker) => void;
   // The terminal takes the focus back; without it, the button does.
   onClosed?: () => void;
-  // A terminal's Capturar: the history closes and the capture is typed into the terminal.
+  // A terminal's Capture: the history closes and the capture is typed into the terminal.
   onCapture?: () => void;
   trigger?: string;
   // Why the last Cmd+V image was not kept, from the owner.
@@ -200,11 +200,11 @@ export function ImagePicker({
       <button
         type="button"
         className={trigger}
-        aria-label="Imágenes recientes"
+        aria-label="Recent images"
         title={
           id
-            ? `Imágenes recientes (${shortcut("V", { shift: true })}): marca las que quieras o arrástralas a una terminal`
-            : `Imágenes recientes (${shortcut("V", { shift: true })}): arrástralas a una terminal`
+            ? `Recent images (${shortcut("V", { shift: true })}): mark the ones you want or drag them to a terminal`
+            : `Recent images (${shortcut("V", { shift: true })}): drag them to a terminal`
         }
       >
         <Icon name="images" size={14} />
@@ -233,7 +233,7 @@ export function ImagePicker({
       <PopoverContent
         ref={content}
         align="end"
-        aria-label="Imágenes recientes"
+        aria-label="Recent images"
         data-picker={id ? "terminal" : "app"}
         className="w-[min(34rem,calc(100vw-1rem))] gap-2 bg-term-header p-2 text-[12px] text-term-ink ring-white/15"
         // Focus goes to the grid, never to the terminal: Enter there pastes, not submits.
@@ -287,7 +287,7 @@ function ownTarget(target: EventTarget | null) {
 
 // The history for the rest of the app, in its header: Cmd+Shift+V opens it, and Cmd+V with
 // images keeps them and marks them there. Thumbnails reach a terminal by dragging. Below 1440 px
-// the header has no room for its button (Consumo's bar fills it), so only the keys open it
+// the header has no room for its button (Usage's bar fills it), so only the keys open it
 // there.
 export function AppImages({ children }: { children: ReactNode }) {
   const [picker, setPicker] = useState<Picker>(CLOSED);
@@ -314,7 +314,7 @@ export function AppImages({ children }: { children: ReactNode }) {
           setNotice(null);
           setNotice(await keepPasted(images, client, setPicker));
         })
-        .catch((err) => setNotice(`No se ha guardado la imagen: ${errorText(err)}.`));
+        .catch((err) => setNotice(`Could not save the image: ${errorText(err)}.`));
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("paste", onPaste);

@@ -8,9 +8,9 @@ import { SavedPromptPicker, useSavedPromptChoice } from "../terminals/launch.tsx
 import { createTerminal, HARNESS_LABEL, type Harness, useLaunch } from "../terminals/queries.ts";
 
 export const PR_GROUPS: { kind: PrKind; label: string }[] = [
-  { kind: "review", label: "Te piden revisión" },
-  { kind: "mine", label: "Tuyas" },
-  { kind: "open", label: "Otras abiertas" },
+  { kind: "review", label: "Review requested" },
+  { kind: "mine", label: "Yours" },
+  { kind: "open", label: "Other open" },
 ];
 const REVIEWERS: Exclude<Harness, "shell">[] = ["claude", "codex", "grok"];
 
@@ -24,7 +24,7 @@ export function usePullRequests() {
   return { ...q, refetch: () => prsQuery.refresh(client) };
 }
 
-// "Revisar" with the launcher in a popover, for a PR shown outside this block (Inicio's lanes).
+// "Review" with the launcher in a popover, for a PR shown outside this block (Home's lanes).
 // The launch state lives here, not in the popover, so closing it mid-launch cannot start a
 // second terminal on reopen.
 export function ReviewButton({
@@ -39,8 +39,8 @@ export function ReviewButton({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={className} aria-label={`Revisar ${pr.repo}#${pr.number}`}>
-          Revisar
+        <button type="button" className={className} aria-label={`Review ${pr.repo}#${pr.number}`}>
+          Review
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
@@ -85,9 +85,9 @@ function ReviewLauncher({
         ))}
       </div>
       <p className="text-[11px] text-ink-2">
-        Arranca en el checkout del repo con los permisos habituales del agente, incluido el bypass.
-        El prompt pide revisar la PR sin modificar ni publicar, pero no impone un aislamiento de
-        solo lectura. Para una revisión restringida, usa Consultas en Agentes.
+        Starts in the repo checkout with the agent’s usual permissions, including bypass. The prompt
+        asks to review the PR without changing or publishing anything, but it does not enforce
+        read-only isolation. For a restricted review, use Consultations in Agents.
       </p>
       {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
     </div>

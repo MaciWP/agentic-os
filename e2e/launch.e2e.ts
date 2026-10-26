@@ -33,18 +33,18 @@ test("a ticket with an env defaults to it; another location offers to create one
   const key = await ticketWithEnv(page);
   test.skip(!key, "no ticket of mine has an env right now");
   await page.goto(`/tickets/${key}`);
-  await page.getByText("Lanzar otro agente a mano").click();
-  const panel = page.getByRole("region", { name: "Lanzar agente" });
-  const where = panel.getByLabel("Dónde");
+  await page.getByText("Launch another agent by hand").click();
+  const panel = page.getByRole("region", { name: "Launch agent" });
+  const where = panel.getByLabel("Where");
   await expect(where).toHaveValue(`env:${key?.toLowerCase()}`);
   for (const h of ["Shell", "Claude", "Codex", "Grok"]) {
     await expect(panel.getByRole("button", { name: h, exact: true })).toBeVisible();
   }
 
   await where.selectOption("new");
-  await expect(panel.getByLabel("Nombre del entorno")).toHaveValue(key?.toLowerCase() ?? "");
-  await expect(panel.getByRole("group", { name: `Repos (rama feature/${key})` })).toBeVisible();
-  const create = panel.getByRole("button", { name: "Crear entorno" });
+  await expect(panel.getByLabel("Environment name")).toHaveValue(key?.toLowerCase() ?? "");
+  await expect(panel.getByRole("group", { name: `Repos (branch feature/${key})` })).toBeVisible();
+  const create = panel.getByRole("button", { name: "Create environment" });
   await expect(create).toBeEnabled();
   for (const box of await panel.getByRole("checkbox").all()) await box.uncheck();
   await expect(create).toBeDisabled();
@@ -61,13 +61,13 @@ for (const scheme of ["dark"] as const) {
       const key = await ticketWithEnv(page);
       test.skip(!key, "no ticket of mine has an env right now");
       await page.goto(`/tickets/${key}`);
-      await page.getByText("Lanzar otro agente a mano").click();
-      const panel = page.getByRole("region", { name: "Lanzar agente" });
+      await page.getByText("Launch another agent by hand").click();
+      const panel = page.getByRole("region", { name: "Launch agent" });
       await expect(panel.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
       await noClippedControls(page);
       await panel.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${EVIDENCE}/launch-${width}-${scheme}.png` });
-      await panel.getByLabel("Dónde").selectOption("new");
+      await panel.getByLabel("Where").selectOption("new");
       await noClippedControls(page);
       await context.close();
     });
@@ -82,7 +82,7 @@ test("a picked model launches only its CLI and sends the model and effort", asyn
     route.fulfill({
       json: {
         key,
-        summary: "Selector de modelo",
+        summary: "Model picker",
         status: { id: "3", name: "In Progress", category: "indeterminate" },
         issuetype: "Task",
         assignee: null,
@@ -112,14 +112,14 @@ test("a picked model launches only its CLI and sends the model and effort", asyn
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`/tickets/${key}`);
-  await page.getByText("Lanzar otro agente a mano").click();
-  const panel = page.getByRole("region", { name: "Lanzar agente" });
-  const pick = panel.getByLabel("Modelo y esfuerzo");
+  await page.getByText("Launch another agent by hand").click();
+  const panel = page.getByRole("region", { name: "Launch agent" });
+  const pick = panel.getByLabel("Model and effort");
   await expect(pick).toHaveValue("");
   await pick.selectOption({ label: "Sonnet · medium" });
   for (const h of ["Shell", "Codex", "Grok"])
     await expect(panel.getByRole("button", { name: h, exact: true })).toBeDisabled();
-  await expect(panel.getByText("Con un modelo elegido solo se lanza Claude.")).toBeVisible();
+  await expect(panel.getByText("With a model chosen, only Claude can launch.")).toBeVisible();
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/launch-model-1280-dark.png` });
 

@@ -4,43 +4,43 @@ import { CARD, canvasLayout, detailAt, fit, reveal, ZOOM, zoomAt } from "./canva
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-test("each block is a band under the last; its Mesas sit side by side and wrap", () => {
-  const mesas = (n: number, prefix: string) =>
+test("each block is a band under the last; its Decks sit side by side and wrap", () => {
+  const decks = (n: number, prefix: string) =>
     Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, cards: ["a", "b"] }));
   const l = canvasLayout([
-    { key: "work", mesas: mesas(5, "w") },
-    { key: "empty", mesas: [] },
-    { key: "", mesas: [{ id: "loose", cards: [] }] },
+    { key: "work", decks: decks(5, "w") },
+    { key: "empty", decks: [] },
+    { key: "", decks: [{ id: "loose", cards: [] }] },
   ]);
   expect(l.bands.map((b) => b.key)).toEqual(["work", ""]);
   const [work, loose] = l.bands;
   if (!work || !loose) throw new Error("no bands");
   expect(loose.y).toBeGreaterThan(work.y + work.h);
-  // Five two-card Mesas do not fit one row: the last ones wrap under the first.
+  // Five two-card Decks do not fit one row: the last ones wrap under the first.
   const rows = new Set(l.frames.filter((f) => f.id.startsWith("w")).map((f) => f.y));
   expect(rows.size).toBe(2);
   for (const f of l.frames)
     for (const g of l.frames) if (f !== g) expect(overlaps(f, g)).toBe(false);
-  // A Mesa without terminals keeps one card's room.
+  // A Deck without terminals keeps one card's room.
   const empty = l.frames.find((f) => f.id === "loose");
   expect(empty?.w).toBeGreaterThan(CARD.w);
   expect(l.w).toBe(Math.max(...l.bands.map((b) => b.w)));
 });
 
-test("a Mesa's cards stay inside its frame, two columns at most", () => {
-  const l = canvasLayout([{ key: "b", mesas: [{ id: "m", cards: ["1", "2", "3", "4", "5"] }] }]);
+test("a Deck's cards stay inside its frame, two columns at most", () => {
+  const l = canvasLayout([{ key: "b", decks: [{ id: "m", cards: ["1", "2", "3", "4", "5"] }] }]);
   const frame = l.frames[0];
   if (!frame) throw new Error("no frame");
   expect(new Set(l.cards.map((c) => c.x)).size).toBe(2);
   expect(new Set(l.cards.map((c) => c.y)).size).toBe(3);
   for (const c of l.cards) {
-    expect(c.mesa).toBe("m");
+    expect(c.deck).toBe("m");
     expect(c.x >= frame.x && c.x + c.w <= frame.x + frame.w).toBe(true);
     expect(c.y >= frame.y && c.y + c.h <= frame.y + frame.h).toBe(true);
   }
 });
 
-test("fit shows everything, never past 1:1, and an empty Lienzo keeps the default", () => {
+test("fit shows everything, never past 1:1, and an empty Canvas keeps the default", () => {
   const big = fit({ w: 4000, h: 1000 }, { w: 1000, h: 600 });
   expect(big.z).toBeCloseTo((1000 - 64) / 4000);
   expect(big.x).toBeCloseTo((1000 - 4000 * big.z) / 2);
@@ -53,7 +53,7 @@ test("zooming keeps the point under the pointer, within the limits", () => {
   const c = { x: 100, y: 50, z: 1 };
   const next = zoomAt(c, 2, 400, 300);
   expect(next.z).toBe(ZOOM.max);
-  // The Lienzo's point under (400, 300) is the same before and after.
+  // The Canvas's point under (400, 300) is the same before and after.
   expect((400 - next.x) / next.z).toBeCloseTo((400 - c.x) / c.z);
   expect((300 - next.y) / next.z).toBeCloseTo((300 - c.y) / c.z);
   expect(zoomAt(c, 0.01, 0, 0).z).toBe(ZOOM.min);

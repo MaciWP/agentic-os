@@ -47,15 +47,15 @@ describe("GitView", () => {
       );
     const status = ["projects", "git", "status", "repo:alpha"];
     const kept = await view(status, one());
-    expect(kept).toContain("lo que ves puede estar desfasado: git gone");
+    expect(kept).toContain("what you see may be out of date: git gone");
     expect(kept).toContain("TWO");
-    expect(kept).not.toContain("No se han podido cargar los datos");
+    expect(kept).not.toContain("Could not load the data");
     const diff = ["projects", "git", "diff", "repo:alpha", "src/a.txt", false];
     const stale = await view(diff, diffOf(DIFF));
-    expect(stale).toContain("lo que ves puede estar desfasado: git gone");
+    expect(stale).toContain("what you see may be out of date: git gone");
     expect(stale).toContain("TWO");
     // Never read: nothing to keep.
-    expect(await view(diff)).toContain("No se han podido cargar los datos");
+    expect(await view(diff)).toContain("Could not load the data");
   });
 
   test("a header like a terminal's, the column beside the first file's diff", async () => {
@@ -68,11 +68,11 @@ describe("GitView", () => {
     });
     expect(html).toContain('data-harness="git"');
     expect(html).toContain(">repo:alpha<");
-    expect(html).toContain('aria-label="Actualizar"');
-    expect(html).toContain('aria-label="Control de versiones de repo:alpha"');
-    expect(html).toContain('aria-label="Diff de src/a.txt"');
+    expect(html).toContain('aria-label="Refresh"');
+    expect(html).toContain('aria-label="Source control of repo:alpha"');
+    expect(html).toContain('aria-label="Diff of src/a.txt"');
     expect(html).toContain('<span class="text-ok">+1</span>');
-    expect(html).toContain(">Preparar hunk<");
+    expect(html).toContain(">Stage hunk<");
     // The changed word is marked inside its line.
     expect(html).toMatch(/bg-ok\/35[^>]*>TWO</);
     expect(html).toMatch(/bg-bad\/35[^>]*>two</);
@@ -88,15 +88,15 @@ describe("GitView", () => {
     });
     expect(html).toMatch(/<aside[^>]*class="[^"]*@\[44rem\]:block[^"]*\bblock\b/);
     expect(html).toMatch(/<main[^>]*class="[^"]*@\[44rem\]:flex[^"]*\bhidden\b/);
-    expect(html).toMatch(/@\[44rem\]:hidden[^>]*>.*Ficheros</s);
+    expect(html).toMatch(/@\[44rem\]:hidden[^>]*>.*Files</s);
   });
 
   test("a truncated diff offers no hunk; not a repo; no location", async () => {
     const cut = await tile({ diff: DIFF, truncated: true, note: null, hunkable: false, hunks: [] });
-    expect(cut).toContain("Diff recortado a 512 KB");
-    expect(cut).not.toContain("Preparar hunk");
-    expect(await tile(null, { repo: false })).toContain("No es un repo de git");
-    expect(await renderWith(<GitView location={null} />)).toContain("no dice de qué checkout es");
+    expect(cut).toContain("Diff cut at 512 KB");
+    expect(cut).not.toContain("Stage hunk");
+    expect(await tile(null, { repo: false })).toContain("Not a git repo");
+    expect(await renderWith(<GitView location={null} />)).toContain("does not say which checkout");
   });
 
   test("kept notes show under their lines, as a badge on the file and in the send bar", async () => {
@@ -109,7 +109,7 @@ describe("GitView", () => {
       start: 2,
       end: 2,
       kind: "keep",
-      text: "Déjalo así",
+      text: "Leave it as it is",
       created: 0,
       sent: null,
       ...over,
@@ -139,21 +139,21 @@ describe("GitView", () => {
         terminal({ id: "c2", harness: "codex", location: "repo:beta" }),
       ]);
       expect(html).toContain('data-note="n1"');
-      expect(html).toContain("no tocar");
-      expect(html).toContain("Déjalo así");
-      expect(html).toContain('aria-label="Notas sobre líneas que ya no están"');
-      expect(html).toMatch(/data-note="n2"[\s\S]*tocada/);
-      expect(html).toContain('aria-label="src/a.txt, modificado, 1 nota sin enviar"');
+      expect(html).toContain("keep as is");
+      expect(html).toContain("Leave it as it is");
+      expect(html).toContain('aria-label="Notes on lines that are no longer there"');
+      expect(html).toMatch(/data-note="n2"[\s\S]*touched/);
+      expect(html).toContain('aria-label="src/a.txt, modified, 1 note not sent"');
       // Only the agent in this checkout is offered; a shell and another checkout's agent are not.
       expect(html).toContain('<option value="c1" selected="">Claude</option>');
       expect(html).not.toContain('value="s1"');
       expect(html).not.toContain('value="c2"');
-      expect(html).toContain(">Enviar 1<");
-      expect(html).toContain("Limpiar enviadas");
+      expect(html).toContain(">Send 1<");
+      expect(html).toContain("Clear sent");
 
       const none = await view([terminal({ id: "s1", harness: "shell", location: "repo:alpha" })]);
-      expect(none).toContain("no hay ningún agente en marcha en este checkout");
-      expect(none).toMatch(/disabled=""[^>]*>Enviar 1</);
+      expect(none).toContain("no agent is running in this checkout");
+      expect(none).toMatch(/disabled=""[^>]*>Send 1</);
     } finally {
       disk.restore();
     }

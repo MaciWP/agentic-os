@@ -1,33 +1,35 @@
 import { type ReactNode, useState } from "react";
 import { copyText } from "../../clipboard.ts";
+import { LOCALE } from "../../locale.ts";
 import { ErrorState, InlineError, SkeletonRows } from "../../ui.tsx";
 import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
 import { type ProposalView, useProposals, useRecording, useRecordingActions } from "./queries.ts";
 
-// A recorded meeting as a Mesa tile: how the capture goes while the call lasts, then what the
+// A recorded meeting as a Deck tile: how the capture goes while the call lasts, then what the
 // review agent proposes (accepted or discarded here, one by one), the voices to name and the
-// text. The server puts it in the «Sistema» block when a recording starts.
+// text. The server puts it in the "System" block when a recording starts.
 
 const STATUS: Record<string, string> = {
-  recording: "Grabando",
-  transcribing: "Transcribiendo",
-  diarizing: "Separando voces",
-  ready: "Lista",
-  failed: "Fallida",
+  recording: "Recording",
+  transcribing: "Transcribing",
+  diarizing: "Separating voices",
+  ready: "Ready",
+  failed: "Failed",
 };
 const WARNING: Record<string, string> = {
-  mic_silent: "El micro apenas recibe voz: si hablas y sigue, revisa el micro de Teams.",
-  system_silent: "No llega audio de la llamada.",
+  mic_silent:
+    "The mic is barely picking up voice: if you are talking and it continues, check the Teams mic.",
+  system_silent: "No audio is coming from the call.",
 };
 const KIND: { kind: ProposalView["kind"]; title: string }[] = [
-  { kind: "action", title: "Acciones" },
-  { kind: "decision", title: "Acuerdos" },
-  { kind: "memory", title: "Para recordar" },
+  { kind: "action", title: "Actions" },
+  { kind: "decision", title: "Decisions" },
+  { kind: "memory", title: "To remember" },
 ];
 const WHERE: Record<ProposalView["kind"], string> = {
-  action: "tarea creada",
-  decision: "en la nota, Acuerdos",
-  memory: "en la nota, Para recordar",
+  action: "task created",
+  decision: "in the note, Decisions",
+  memory: "in the note, To remember",
 };
 
 const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
@@ -36,9 +38,9 @@ export const clock = (s: number) =>
     ? `${pad(s / 3600)}:${pad((s % 3600) / 60)}:${pad(s % 60)}`
     : `${pad(s / 60)}:${pad(s % 60)}`;
 export const who = (speaker: string) =>
-  speaker === "me" ? "Yo" : speaker === "others" ? "Otros" : speaker;
+  speaker === "me" ? "Me" : speaker === "others" ? "Others" : speaker;
 const when = (iso: string) =>
-  new Date(iso).toLocaleString("es-ES", {
+  new Date(iso).toLocaleString(LOCALE, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -62,11 +64,11 @@ export function RecView({
         <Recording id={recording} lead={lead} actions={actions} drag={drag} />
       ) : (
         <>
-          <TileHeader lead={lead} harness="rec" chip="Reunión" label="?" drag={drag}>
+          <TileHeader lead={lead} harness="rec" chip="Meeting" label="?" drag={drag}>
             {actions}
           </TileHeader>
           <p className="px-4 py-3 text-[12px] text-ink-2">
-            Esta tile no dice de qué grabación es: quítala de la Mesa.
+            This tile does not say which recording it is for: remove it from the Deck.
           </p>
         </>
       )}
@@ -92,8 +94,8 @@ function Recording({
     <TileHeader
       lead={lead}
       harness="rec"
-      chip="Reunión"
-      label={t ? `Llamada · ${when(t.createdAt)}` : "Llamada"}
+      chip="Meeting"
+      label={t ? `Call · ${when(t.createdAt)}` : "Call"}
       drag={drag}
     >
       {t && (
@@ -108,7 +110,7 @@ function Recording({
           disabled={act.stop.isPending}
           onClick={() => act.stop.mutate()}
         >
-          Parar
+          Stop
         </button>
       )}
       {actions}
@@ -135,13 +137,13 @@ function Recording({
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-[12px]">
         {act.stop.isError && <InlineError>{act.stop.error.message}</InlineError>}
         {t.status === "failed" ? (
-          <InlineError>{t.error ?? "La grabación falló."}</InlineError>
+          <InlineError>{t.error ?? "The recording failed."}</InlineError>
         ) : t.status !== "ready" ? (
           <p className="text-ink-2">
             {total > 0
-              ? `${done} de ${total} bloques de cinco minutos transcritos.`
-              : "El primer bloque se transcribe a los cinco minutos."}
-            {t.status === "diarizing" && " Separando las voces de la llamada."}
+              ? `${done} of ${total} five-minute blocks transcribed.`
+              : "The first block is transcribed after five minutes."}
+            {t.status === "diarizing" && " Separating the voices of the call."}
           </p>
         ) : null}
         {t.warnings.map((w) => (
@@ -170,29 +172,31 @@ function Review({ id }: { id: string }) {
       disabled={act.review.isPending}
       onClick={() => act.review.mutate()}
     >
-      Revisar otra vez
+      Review again
     </button>
   );
   if (q.isPending) return <SkeletonRows count={2} />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const p = q.data.proposals;
   return (
-    <section aria-label="Propuestas" className="mb-3">
+    <section aria-label="Proposals" className="mb-3">
       <div className="flex items-center gap-2">
-        <h3 className="flex-1 font-semibold text-ink">Propuestas</h3>
+        <h3 className="flex-1 font-semibold text-ink">Proposals</h3>
         {again}
       </div>
       {act.review.isError && <InlineError>{act.review.error.message}</InlineError>}
       {act.decide.isError && <InlineError>{act.decide.error.message}</InlineError>}
       {!p ? (
         <p className="text-ink-2">
-          Un agente lee la transcripción en la Mesa «Reuniones» del bloque Sistema. Sus propuestas
-          salen aquí; si lo cierras antes, «Revisar otra vez».
+          An agent reads the transcript in the Deck “Meetings” of the System block. Its proposals
+          show up here; if you close it before, “Review again”.
         </p>
       ) : (
         <>
           {p.summary && <p className="my-1 text-ink-2">{p.summary}</p>}
-          {p.items.length === 0 && <p className="text-ink-2">El agente no vio nada que guardar.</p>}
+          {p.items.length === 0 && (
+            <p className="text-ink-2">The agent saw nothing worth saving.</p>
+          )}
           {KIND.map(({ kind, title }) => {
             const items = p.items.filter((i) => i.kind === kind);
             if (items.length === 0) return null;
@@ -231,7 +235,7 @@ function Proposal({
   const decided = item.decision;
   const meta = [
     item.owner,
-    item.dueOn && `para el ${item.dueOn}`,
+    item.dueOn && `for ${item.dueOn}`,
     item.at != null && `min ${clock(item.at)}`,
   ].filter(Boolean);
   return (
@@ -245,7 +249,7 @@ function Proposal({
         </p>
       ) : (
         <textarea
-          aria-label="Texto de la propuesta"
+          aria-label="Proposal text"
           className="w-full rounded border border-line bg-panel p-1"
           rows={2}
           value={draft}
@@ -256,13 +260,13 @@ function Proposal({
         <span className="flex-1">{meta.join(" · ")}</span>
         {decided ? (
           <span>
-            {decided.state === "accepted" ? `Aceptada: ${WHERE[item.kind]}` : "Descartada"}
+            {decided.state === "accepted" ? `Accepted: ${WHERE[item.kind]}` : "Dismissed"}
           </span>
         ) : (
           <>
             {draft === null && (
               <button type="button" className="btn-ghost" onClick={() => setDraft(item.text)}>
-                Editar
+                Edit
               </button>
             )}
             <button
@@ -271,7 +275,7 @@ function Proposal({
               disabled={busy}
               onClick={() => onDecide("discarded")}
             >
-              Descartar
+              Dismiss
             </button>
             <button
               type="button"
@@ -279,7 +283,7 @@ function Proposal({
               disabled={busy || draft?.trim() === ""}
               onClick={() => onDecide("accepted", draft?.trim() || undefined)}
             >
-              Aceptar
+              Accept
             </button>
           </>
         )}
@@ -299,8 +303,8 @@ function Voices({
   onSave: (names: Record<string, string>) => void;
 }) {
   return (
-    <section aria-label="Voces" className="mb-3">
-      <h3 className="font-semibold text-ink">Voces</h3>
+    <section aria-label="Voices" className="mb-3">
+      <h3 className="font-semibold text-ink">Voices</h3>
       <div className="mt-1 flex flex-wrap gap-2">
         {labels
           .filter((l) => l !== "me")
@@ -310,7 +314,7 @@ function Voices({
               <input
                 className="w-32 rounded border border-line bg-panel px-1 text-ink"
                 defaultValue={names[label] ?? ""}
-                placeholder="Nombre"
+                placeholder="Name"
                 onBlur={(e) => {
                   const value = e.target.value.trim();
                   if (value !== (names[label] ?? "")) onSave({ ...names, [label]: value });
@@ -333,15 +337,15 @@ function Text({
   const [copied, setCopied] = useState(false);
   if (segments.length === 0) return null;
   return (
-    <section aria-label="Transcripción">
+    <section aria-label="Transcript">
       <div className="flex items-center gap-2">
-        <h3 className="flex-1 font-semibold text-ink">Transcripción</h3>
+        <h3 className="flex-1 font-semibold text-ink">Transcript</h3>
         <button
           type="button"
           className="btn-ghost text-[12px]"
           onClick={() => copyText(markdown).then(() => setCopied(true))}
         >
-          {copied ? "Copiada" : "Copiar"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
       <ol className="mt-1 flex flex-col gap-0.5">

@@ -1,4 +1,4 @@
--- Inicio's «Hoy» (server/features/objectives, server/features/meetings, the mail categorizer).
+-- Home's "Today" (server/features/objectives, server/features/meetings, the mail categorizer).
 
 -- A goal as a task of the day: when it is due, how urgent it is, where the user put it in the
 -- list, what it is about (a ticket key) and where it came from (a mail, a meeting note) so the
@@ -16,7 +16,7 @@ ALTER TABLE objectives ADD COLUMN source_key TEXT;
 CREATE UNIQUE INDEX objectives_source ON objectives (source, source_key);
 
 -- A meeting seen in a calendar, kept until the user closes it: yesterday's unclosed meeting
--- stays on «Hoy» after the calendar stops returning it. Google has no occurrence (each instance
+-- stays on "Today" after the calendar stops returning it. Google has no occurrence (each instance
 -- has its own id); Outlook repeats an id across a series, so the instance's start tells them
 -- apart. note_id names its Markdown note (server/features/memory).
 CREATE TABLE meetings (

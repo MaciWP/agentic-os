@@ -27,7 +27,7 @@ export type RestartDeps = {
   stopHost: (pid: number) => Promise<boolean>;
   sleep: (ms: number) => Promise<void>;
   // Builds the page from the current code into dist/, unless dist/ already is: whether it
-  // built, or why it could not. Only a full restart asks for it, so "Reiniciar todo" leaves
+  // built, or why it could not. Only a full restart asks for it, so "Restart everything" leaves
   // nothing of the old code running.
   rebuildWeb: () => Promise<{ built: boolean } | { failed: string }>;
   // Closes the listeners, releases the lock and exits 0.
@@ -52,12 +52,12 @@ export class Restarter {
   async unsupervised(): Promise<string | null> {
     return (await this.deps.supervised())
       ? null
-      : "el servidor no corre bajo el supervisor: nadie lo volvería a arrancar";
+      : "the server does not run under the supervisor: nobody would start it again";
   }
 
   // Null once the restart is under way; otherwise why it was refused, with nothing touched.
   async start(scope: RestartScope): Promise<string | null> {
-    if (this.pending) return "ya hay un reinicio en marcha";
+    if (this.pending) return "a restart is already running";
     this.pending = true;
     const unsupervised = await this.unsupervised();
     if (unsupervised) {
@@ -66,7 +66,7 @@ export class Restarter {
     }
     const reason = await this.deps
       .preflight()
-      .catch((err: Error) => `no se ha podido comprobar el arranque: ${err.message}`);
+      .catch((err: Error) => `could not check the startup: ${err.message}`);
     if (reason) {
       this.pending = false;
       return reason;
@@ -167,7 +167,7 @@ export async function startupProblem(appRoot: string, loadConfig: () => unknown)
   try {
     loadConfig();
   } catch (err) {
-    return `config.json no es válido: ${errorMessage(err)}`;
+    return `config.json is not valid: ${errorMessage(err)}`;
   }
   const built = await Bun.build({
     entrypoints: [join(appRoot, "server/index.ts"), join(appRoot, "server/host/main.ts")],
@@ -176,6 +176,6 @@ export async function startupProblem(appRoot: string, loadConfig: () => unknown)
     throw: false,
   });
   if (!built.success)
-    return `el código no compila: ${built.logs.map((l) => l.message).join("; ") || "sin detalle"}`;
+    return `the code does not compile: ${built.logs.map((l) => l.message).join("; ") || "no detail"}`;
   return null;
 }

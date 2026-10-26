@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { WorkspaceSnapshot } from "../shared/workspace.ts";
 import { pr as prRow } from "../web/features/home/test-fixtures.ts";
 import {
-  currentMesa,
+  currentDeck,
   mainName,
   noClippedControls,
   openTree,
@@ -16,11 +16,11 @@ import {
   waitReady,
 } from "./helpers.ts";
 
-// The Mesa: a ticket brought into a shell tile, by ⌘K "Llevar a…" and by dragging it, and a
+// The Deck: a ticket brought into a shell tile, by ⌘K "Move to…" and by dragging it, and a
 // project opened beside the tiles. The isolated server has no Jira, so the ticket list is
 // stubbed in the browser; the bring itself is the real route, and a shell only needs the key.
 // Only shells at repo:contract are launched, stopped and removed again.
-const EVIDENCE = "data/evidence/mesa";
+const EVIDENCE = "data/evidence/deck";
 const headers = { origin, "content-type": "application/json" };
 
 const ticket = (key: string, summary: string, status: string, assignee: string | null = "me") => ({
@@ -70,17 +70,17 @@ async function dragOnto(page: Page, from: Locator, to: Locator) {
   await page.mouse.up();
 }
 
-// The Tickets tab under the Mesas in the rail (the tests open on it).
+// The Tickets tab under the Decks in the rail (the tests open on it).
 const ticketsIn = (page: Page) =>
   page
-    .getByRole("region", { name: "Mesas y proyectos" })
+    .getByRole("region", { name: "Decks and projects" })
     .getByRole("region", { name: "Tickets", exact: true });
 
 // A ticket's or PR's thin row, the thing a hand drags onto a tile.
 const sourceRow = (within: Locator, key: string) =>
   within.locator("li[draggable]").filter({ hasText: key });
 
-test.describe("mesa", () => {
+test.describe("deck", () => {
   const ids: string[] = [];
 
   test.beforeAll(async ({ request }) => {
@@ -120,16 +120,16 @@ test.describe("mesa", () => {
             jql: "test query",
             ...(team ? { me: "me" } : {}),
             tickets: [
-              ticket("ABC-101", "Arreglar el login", "In Progress"),
-              ticket("ABC-102", "Exportar el informe", "To Do"),
+              ticket("ABC-101", "Fix the login", "In Progress"),
+              ticket("ABC-102", "Export the report", "To Do"),
               ...(team
                 ? [
-                    ticket("ABC-103", "Cambios para revisar", "Pull Request", "ana"),
-                    ticket("ABC-104", "Validar el producto", "In Product Review", "ana"),
-                    ticket("ABC-105", "Implementación en curso", "En curso", "ana"),
-                    ticket("ABC-106", "Pendiente del equipo", "To Do", "ana"),
-                    ticket("ABC-107", "Preparado para publicar", "Release Ready", "ana"),
-                    ticket("ABC-108", "Sin responsable", "Pull Request", null),
+                    ticket("ABC-103", "Changes to review", "Pull Request", "ana"),
+                    ticket("ABC-104", "Validate the product", "In Product Review", "ana"),
+                    ticket("ABC-105", "Implementation in progress", "En curso", "ana"),
+                    ticket("ABC-106", "Waiting on the team", "To Do", "ana"),
+                    ticket("ABC-107", "Ready to publish", "Release Ready", "ana"),
+                    ticket("ABC-108", "No owner", "Pull Request", null),
                   ]
                 : []),
             ],
@@ -144,18 +144,18 @@ test.describe("mesa", () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     // The isolated server keeps workspace membership between runs. This rail test owns
-    // one mesa; other suites' saved tabs must not determine its mobile layout.
+    // one deck; other suites' saved tabs must not determine its mobile layout.
     await page.route("**/api/workspace", (route) =>
       route.fulfill({
         json: {
           revision: 1,
-          mesas: [{ id: "ticket-review", name: "Revisión", ids }],
+          decks: [{ id: "ticket-review", name: "Review", ids }],
           blocks: [],
         } satisfies WorkspaceSnapshot,
       }),
     );
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tile = page.locator("section[aria-label^='Shell en ']").first();
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tile = page.locator("section[aria-label^='Shell in ']").first();
     await waitReady(tile);
     const tickets = ticketsIn(page);
     for (const key of ["ABC-101", "ABC-102", "ABC-103", "ABC-104", "ABC-105"])
@@ -163,7 +163,7 @@ test.describe("mesa", () => {
     for (const key of ["ABC-106", "ABC-107", "ABC-108"])
       await expect(tickets.getByRole("link").filter({ hasText: key })).toHaveCount(0);
     // A teammate's ticket in progress or review says so.
-    await expect(tickets.getByText("Revisar", { exact: true })).toHaveCount(3);
+    await expect(tickets.getByText("Review", { exact: true })).toHaveCount(3);
     // The rail scrolls inside itself; the page never scrolls.
     expect(
       await page.evaluate(
@@ -182,20 +182,20 @@ test.describe("mesa", () => {
     await expect(rows).toContainText(/ABC-103( https:\/\/\S+\/browse\/ABC-103)?ABC-104/);
     // Content alone by default: no task for a teammate's ticket either.
     expect(payloads).toEqual([{ ticket: "ABC-103" }, { ticket: "ABC-104" }]);
-    const withTask = tickets.getByRole("button", { name: "Con tarea" });
+    const withTask = tickets.getByRole("button", { name: "With task" });
     await withTask.click();
     await expect(withTask).toHaveAttribute("aria-pressed", "true");
     await dragOnto(page, sourceRow(tickets, "ABC-102"), tile);
     await expect(rows).toContainText(/ABC-104( https:\/\/\S+\/browse\/ABC-104)?ABC-102/);
     await dragOnto(page, sourceRow(tickets, "ABC-105"), tile);
     await expect(rows).toContainText(/ABC-102( https:\/\/\S+\/browse\/ABC-102)?ABC-105/);
-    // With the task: Trabajar for mine, Revisar for a teammate's.
+    // With the task: Work for mine, Review for a teammate's.
     expect(payloads.slice(2)).toEqual([
       { ticket: "ABC-102", task: "work" },
       { ticket: "ABC-105", task: "review" },
     ]);
     // The choice is kept in this browser; put it back for the next tests.
-    await tickets.getByRole("button", { name: "Solo contenido" }).click();
+    await tickets.getByRole("button", { name: "Content only" }).click();
     await page.waitForTimeout(800);
     await expect(rows).not.toContainText("not found");
     await shoot(page, "team-review");
@@ -215,9 +215,9 @@ test.describe("mesa", () => {
             json: { error: "provider_error", provider: "jira", detail: "Jira 503" },
           }),
     );
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
     const tickets = ticketsIn(page);
-    await expect(tickets.getByRole("alert")).toContainText("Sin tickets del equipo");
+    await expect(tickets.getByRole("alert")).toContainText("No team tickets");
     await expect(tickets.getByRole("link").filter({ hasText: "ABC-102" })).toBeVisible();
     recovered = true;
     const refresh = page.waitForRequest(
@@ -225,7 +225,7 @@ test.describe("mesa", () => {
         new URL(r.url()).pathname === "/api/tickets/team" &&
         new URL(r.url()).searchParams.get("fresh") === "1",
     );
-    await tickets.getByRole("button", { name: "Reintentar" }).click();
+    await tickets.getByRole("button", { name: "Retry" }).click();
     await refresh;
     await expect(tickets.getByRole("link").filter({ hasText: "ABC-103" })).toBeVisible();
     await expect(tickets.getByRole("alert")).toHaveCount(0);
@@ -236,7 +236,7 @@ test.describe("mesa", () => {
   }) => {
     test.setTimeout(60_000);
     const summary =
-      "Corregir los permisos al exportar informes con filtros avanzados y muchos resultados";
+      "Fix the permissions when exporting reports with advanced filters and many results";
     await page.route("**/api/tickets/team*", (route) =>
       route.fulfill({
         json: {
@@ -261,14 +261,14 @@ test.describe("mesa", () => {
       route.fulfill({
         json: {
           revision: 1,
-          mesas: [{ id: "rail-cards", name: "Revisión", ids }],
+          decks: [{ id: "rail-cards", name: "Review", ids }],
           blocks: [],
         } satisfies WorkspaceSnapshot,
       }),
     );
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const rail = page.getByRole("region", { name: "Mesas y proyectos" });
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const rail = page.getByRole("region", { name: "Decks and projects" });
     const tickets = ticketsIn(page);
     const prs = rail.getByRole("region", { name: "PRs", exact: true });
     for (const width of [1024, 1280, 1536]) {
@@ -293,10 +293,10 @@ test.describe("mesa", () => {
     await railTab(page, "Tickets").click();
     const row = sourceRow(tickets, "ABC-103");
     await expect(row.getByRole("link")).toHaveAttribute("href", /w=all/);
-    // «Copiar contexto» reads the real route: with no Jira on this server it says so.
+    // "Copy context" reads the real route: with no Jira on this server it says so.
     await row.hover();
-    await row.getByRole("button", { name: "Copiar contexto de ABC-103" }).click();
-    const context = page.getByRole("dialog", { name: "Contexto de ABC-103", exact: true });
+    await row.getByRole("button", { name: "Copy context of ABC-103" }).click();
+    const context = page.getByRole("dialog", { name: "Context of ABC-103", exact: true });
     await expect(context.getByRole("alert")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(context).toHaveCount(0);
@@ -304,11 +304,11 @@ test.describe("mesa", () => {
     await railTab(page, "PRs").click();
     const prRowEl = sourceRow(prs, "contract#73");
     await prRowEl.scrollIntoViewIfNeeded();
-    await expect(prRowEl.getByText("Borrador")).toBeVisible();
-    // The review pill sits in the link; the «Revisar» action beside it says the same word.
-    await expect(prRowEl.getByRole("link").getByText("Revisar", { exact: true })).toBeVisible();
+    await expect(prRowEl.getByText("Draft")).toBeVisible();
+    // The review pill sits in the link; the "Review" action beside it says the same word.
+    await expect(prRowEl.getByRole("link").getByText("Review", { exact: true })).toBeVisible();
     await expect(prRowEl.getByRole("link")).toHaveAttribute("target", "_blank");
-    const revise = prRowEl.getByRole("button", { name: "Revisar contract#73", exact: true });
+    const revise = prRowEl.getByRole("button", { name: "Review contract#73", exact: true });
     await revise.focus();
     await page.keyboard.press("Enter");
     await expect(
@@ -322,7 +322,7 @@ test.describe("mesa", () => {
       brought.push(route.request().postDataJSON());
       return route.fulfill({ json: { sent: true, bytes: 20 } });
     });
-    const tile = page.locator("section[aria-label^='Shell en ']").first();
+    const tile = page.locator("section[aria-label^='Shell in ']").first();
     await dragOnto(page, prRowEl, tile);
     await expect.poll(() => brought).toEqual([{ pr: { repo: "contract", number: 73 } }]);
     await page.setViewportSize({ width: 390, height: 800 });
@@ -333,8 +333,8 @@ test.describe("mesa", () => {
 
   test("⌘K and a drag type the key into the shell, without Enter", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
     await expect(tiles.nth(0).locator(".tile-num")).toHaveText("1");
     await waitReady(tiles.nth(0));
@@ -344,15 +344,15 @@ test.describe("mesa", () => {
     // From the search: the ticket, then the tile; the ended tile says why it cannot.
     await page.keyboard.press("Meta+K");
     await page.keyboard.type("abc-101");
-    await pick(page, page.getByRole("dialog", { name: "Buscar", exact: true }), "Tickets: ABC-101");
+    await pick(page, page.getByRole("dialog", { name: "Search", exact: true }), "Tickets: ABC-101");
     await page.keyboard.press("Enter");
-    const to = page.getByRole("dialog", { name: "Llevar ABC-101 a una terminal", exact: true });
+    const to = page.getByRole("dialog", { name: "Move ABC-101 to a terminal", exact: true });
     await expect(to.getByRole("option").nth(1)).toHaveAttribute("aria-disabled", "true");
-    await expect(to.getByRole("option").nth(1)).toContainText("la terminal no está en marcha");
-    await shoot(page, "llevar");
+    await expect(to.getByRole("option").nth(1)).toContainText("the terminal is not running");
+    await shoot(page, "move");
     await page.keyboard.press("Enter");
 
-    await expect(page.getByRole("status")).toContainText("ABC-101 → 1 · Shell en");
+    await expect(page.getByRole("status")).toContainText("ABC-101 → 1 · Shell in");
     const rows = tiles.nth(0).locator(".xterm-rows");
     await expect(rows).toContainText("ABC-101");
     // Not run: the shell would say it has no such command.
@@ -362,7 +362,7 @@ test.describe("mesa", () => {
     // Dragged onto the tile: the second key lands after the first (each followed by its link
     // when Jira is on), still not run.
     await dragOnto(page, sourceRow(tickets, "ABC-102"), tiles.nth(0));
-    await expect(page.getByRole("status")).toContainText("ABC-102 → 1 · Shell en");
+    await expect(page.getByRole("status")).toContainText("ABC-102 → 1 · Shell in");
     await expect(rows).toContainText(/ABC-101( https:\/\/\S+\/browse\/ABC-101)?ABC-102/);
     await page.waitForTimeout(800);
     await expect(rows).not.toContainText("not found");
@@ -374,8 +374,8 @@ test.describe("mesa", () => {
   });
 
   test("a drag onto an ended tile is refused and types nothing", async ({ page, request }) => {
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
     const tickets = ticketsIn(page);
     let brought = 0;
@@ -398,11 +398,11 @@ test.describe("mesa", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}&node=${encodeURIComponent("repo:contract")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}&node=${encodeURIComponent("repo:contract")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
-    const rail = page.getByRole("region", { name: "Mesas y proyectos" });
-    await expect(page.getByRole("complementary", { name: /^Proyecto / })).toHaveCount(0);
+    const rail = page.getByRole("region", { name: "Decks and projects" });
+    await expect(page.getByRole("complementary", { name: /^Project / })).toHaveCount(0);
     const node = rail.locator('[data-node="repo:contract"]');
     await expect(node).toHaveAttribute("aria-current", "true");
     const contract = (await projectsOf(page)).repos.find((r) => r.id === "contract");
@@ -421,72 +421,73 @@ test.describe("mesa", () => {
 
     // The row a link points at is marked, so the bar over the tree opens there; the repo's
     // heading cannot be marked, and its "⋯" opens under it.
-    await expect(node.getByRole("button", { name: `Marcar ${main}`, exact: true })).toHaveAttribute(
+    await expect(node.getByRole("button", { name: `Mark ${main}`, exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(
       rail
-        .getByRole("group", { name: "Abrir en la fila marcada" })
-        .getByRole("button", { name: `Claude en ${main}`, exact: true }),
+        .getByRole("group", { name: "Open in the marked row" })
+        .getByRole("button", { name: `Claude in ${main}`, exact: true }),
     ).toBeEnabled();
     const head = rail.locator('[data-node="repo-group:contract"]');
     // The heading marks its main checkout, the row already marked.
-    await expect(
-      head.getByRole("button", { name: `Marcar ${main} desde contract` }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await head.getByRole("button", { name: "Más acciones en contract" }).click();
-    await expect(rail.getByRole("group", { name: "Más acciones en contract" })).toContainText(
-      "Nuevo worktree",
+    await expect(head.getByRole("button", { name: `Mark ${main} from contract` })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await head.getByRole("button", { name: "More actions on contract" }).click();
+    await expect(rail.getByRole("group", { name: "More actions on contract" })).toContainText(
+      "New worktree",
     );
     await shoot(page, "node-marked");
 
     // The heading's chevron folds it even while a link points at a row inside; the mark stays.
     // Its name marks the main checkout instead.
-    await head.getByRole("button", { name: "Plegar contract", exact: true }).click();
+    await head.getByRole("button", { name: "Collapse contract", exact: true }).click();
     await expect(node).toHaveCount(0);
-    await expect.poll(async () => (await currentMesa(page))?.node).toBe("repo:contract");
+    await expect.poll(async () => (await currentDeck(page))?.node).toBe("repo:contract");
     await expect(tiles).toHaveCount(2);
   });
 
-  // Read only: the real profile's envs are left alone; «Ver salida» runs nothing.
-  test("an env's actions show under its row on hover, and «Ver salida» opens its output as a tile", async ({
+  // Read only: the real profile's envs are left alone; "View output" runs nothing.
+  test("an env's actions show under its row on hover, and “View output” opens its output as a tile", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/terminales");
+    await page.goto("/terminals");
     const rail = await openTree(page);
-    const envs = rail.getByRole("region", { name: "Entornos" });
+    const envs = rail.getByRole("region", { name: "Environments" });
     await expect(envs.locator("ul, p, [role=alert]").first()).toBeVisible({ timeout: 20_000 });
-    const marks = envs.locator('[data-node^="env:"]').getByRole("button", { name: /^Marcar / });
+    const marks = envs.locator('[data-node^="env:"]').getByRole("button", { name: /^Mark / });
     test.skip((await marks.count()) === 0, "the profile has no env");
-    const label = (await marks.first().getAttribute("aria-label"))?.replace("Marcar ", "");
+    const label = (await marks.first().getAttribute("aria-label"))?.replace("Mark ", "");
     if (!label) throw new Error("no env name");
     const row = envs.locator(`[data-node="env:${label}"]`);
-    const strip = rail.getByRole("group", { name: `Acciones de ${label}` });
+    const strip = rail.getByRole("group", { name: `Actions of ${label}` });
     // Out of sight until the pointer is on the row; then every action, inside the rail.
     await page.mouse.move(0, 0);
     await expect(strip).toBeHidden();
     await row.hover();
-    for (const name of [`Actualizar ${label}`, `Logs ${label}`, "Ver salida", "Borrar entorno…"])
+    for (const name of [`Update ${label}`, `Logs ${label}`, "View output", "Delete environment…"])
       await expect(strip.getByRole("button", { name, exact: true })).toBeVisible();
-    await expect(strip.getByRole("button", { name: /^(Levantar|Parar) / }).first()).toBeVisible();
+    await expect(strip.getByRole("button", { name: /^(Start|Stop) / }).first()).toBeVisible();
     const [box, end] = [await rail.boundingBox(), await strip.boundingBox()];
     if (!box || !end) throw new Error("no env strip");
     expect(Math.round(end.x + end.width)).toBeLessThanOrEqual(Math.round(box.x + box.width));
     await noClippedControls(page);
     await shoot(page, "env-actions");
 
-    await strip.getByRole("button", { name: "Ver salida" }).click();
+    await strip.getByRole("button", { name: "View output" }).click();
     await expect
-      .poll(async () => (await currentMesa(page))?.ids)
+      .poll(async () => (await currentDeck(page))?.ids)
       .toContain(`job:${encodeURIComponent(label)}`);
-    const tile = page.getByRole("region", { name: `Salida de ${label}` });
+    const tile = page.getByRole("region", { name: `Output of ${label}` });
     await expect(tile).toBeVisible();
-    await expect(tile).toContainText(/Resultado:|No hay ninguna acción de/);
-    await expect(tile.locator("[data-harness=env]")).toContainText("Entorno");
+    await expect(tile).toContainText(/Result:|There has been no action on/);
+    await expect(tile.locator("[data-harness=env]")).toContainText("Environment");
     await shoot(page, "env-output");
-    await tile.getByRole("button", { name: `Quitar Salida de ${label} de la cuadrícula` }).click();
+    await tile.getByRole("button", { name: `Remove Output of ${label} from the grid` }).click();
     await expect(tile).toHaveCount(0);
   });
 });

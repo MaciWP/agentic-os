@@ -16,10 +16,10 @@ if (!dir) {
   log("voice").error("usage: worker.ts <model folder> [options json]");
   process.exit(2);
 }
-const { terms, boost } = WorkerOptions.parse(JSON.parse(process.argv[3] ?? "{}"));
+const { terms, boost, language } = WorkerOptions.parse(JSON.parse(process.argv[3] ?? "{}"));
 // Three models fit, told apart by their files: Parakeet (a transducer, with a joiner), Canary
-// (an encoder and a decoder), whose language is fixed to Spanish instead of guessed, and
-// Qwen3-ASR (with a conv frontend), which reads the terms as context in its prompt.
+// (an encoder and a decoder), whose language is fixed to the configured one instead of guessed,
+// and Qwen3-ASR (with a conv frontend), which reads the terms as context in its prompt.
 const parakeet = existsSync(join(dir, "joiner.int8.onnx"));
 const qwen3 = existsSync(join(dir, "conv_frontend.onnx"));
 const encoder = join(dir, "encoder.int8.onnx");
@@ -48,7 +48,7 @@ const modelConfig = parakeet
         tokens: "",
       }
     : {
-        canary: { encoder, decoder, srcLang: "es", tgtLang: "es", usePnc: 1 },
+        canary: { encoder, decoder, srcLang: language, tgtLang: language, usePnc: 1 },
         tokens: join(dir, "tokens.txt"),
       };
 const recognizer = new OfflineRecognizer({

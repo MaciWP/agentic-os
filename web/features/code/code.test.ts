@@ -42,7 +42,7 @@ describe("quick open", () => {
   });
 
   test("a link in a file, as a path below the checkout", () => {
-    expect(resolveLink("docs/adr/0014.md", "0006-mesa.md")).toBe("docs/adr/0006-mesa.md");
+    expect(resolveLink("docs/adr/0014.md", "0006-deck.md")).toBe("docs/adr/0006-deck.md");
     expect(resolveLink("docs/adr/0014.md", "../voice.md#setup")).toBe("docs/voice.md");
     expect(resolveLink("docs/a.md", "./img/My%20Shot.png")).toBe("docs/img/My Shot.png");
     expect(resolveLink("docs/a.md", "/CLAUDE.md")).toBe("CLAUDE.md");
@@ -156,7 +156,7 @@ describe("highlight", () => {
   });
 
   test("plain text, and a file past the caps, have no tokens but say their grammar", async () => {
-    expect(await paint("README", "hello")).toEqual({ lang: null, name: "Texto", tokens: null });
+    expect(await paint("README", "hello")).toEqual({ lang: null, name: "Text", tokens: null });
     const big = await paint("a.ts", "x\n".repeat(6000));
     expect(big).toEqual({ lang: "typescript", name: "TypeScript", tokens: null });
   });

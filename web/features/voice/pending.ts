@@ -1,5 +1,5 @@
 // Dictations already released and on their way to text, one per terminal. They live here and
-// not in the terminal's view: a view left mid-transcription (another Mesa, Agentes, Consumo)
+// not in the terminal's view: a view left mid-transcription (another Deck, Agents, Usage)
 // is gone when the text comes back, so the text goes to the terminal through the server, and a
 // view of that terminal opened meanwhile shows the wait and can still drop it with Esc.
 

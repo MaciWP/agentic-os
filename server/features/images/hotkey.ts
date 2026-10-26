@@ -143,7 +143,7 @@ export class CaptureHotkey {
     if (this.status.state === "capturing") this.status = { state: "ready", detail: null };
   }
 
-  // "Conceder permiso": macOS's own request the first time, System Settings after that. A
+  // "Grant permission": macOS's own request the first time, System Settings after that. A
   // running helper keeps the answer it read at launch, so a grant starts a new one.
   async grant(): Promise<{ granted: boolean }> {
     const answer = z

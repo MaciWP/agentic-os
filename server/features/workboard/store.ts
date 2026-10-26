@@ -7,7 +7,9 @@ import {
   WorkResponse,
   type WorkSession,
 } from "../../../shared/workboard.ts";
+import { Listeners } from "../../listeners.ts";
 import { LEDGER_KEEP_MS } from "../../retention.ts";
+import type { PlanProgress, TerminalInfo } from "../terminals/contract.ts";
 
 // Every accepted answer, by request id: a retry replays it even after the agent closed or
 // republished the decision. Kept for the ledger window, like the other request ledgers.
@@ -34,7 +36,31 @@ const pruned = (file: File): File => {
 // This is local state, not a new database schema or a provider credential store.
 export class WorkboardStore {
   private tail: Promise<unknown> = Promise.resolve();
-  constructor(private readonly path: string) {}
+  // The sessions as last read or written, for the terminal list's plan; a publish tells the
+  // listeners, so the page reads the list again.
+  private sessions: StoredWorkSession[] = [];
+  private readonly listeners = new Listeners();
+  constructor(private readonly path: string) {
+    this.tail = this.read().then(
+      (file) => {
+        this.sessions = file.sessions;
+        this.listeners.notify();
+      },
+      () => undefined,
+    );
+  }
+  subscribe(listener: () => void): () => void {
+    return this.listeners.add(listener);
+  }
+  // A terminal's plan: done and total tasks of the session it published under its own id, the
+  // one its agent runs now. Null with no plan, or a plan of another session (after /clear).
+  plan(t: Pick<TerminalInfo, "id" | "agent">): PlanProgress | null {
+    const sessionId = t.agent?.sessionId;
+    if (!sessionId) return null;
+    const s = this.sessions.find((x) => x.actor === t.id && x.sessionId === sessionId);
+    if (!s?.tasks.length) return null;
+    return { done: s.tasks.filter((x) => x.state === "completed").length, total: s.tasks.length };
+  }
   private async read(): Promise<File> {
     try {
       const raw = JSON.parse(await readFile(this.path, "utf8"));
@@ -52,6 +78,8 @@ export class WorkboardStore {
       const tmp = `${this.path}.${crypto.randomUUID()}.tmp`;
       await writeFile(tmp, JSON.stringify(file), { mode: 0o600 });
       await rename(tmp, this.path);
+      this.sessions = file.sessions;
+      this.listeners.notify();
       return file.sessions;
     });
     this.tail = task.catch(() => undefined);

@@ -55,24 +55,24 @@ export function Models({ r, L, children }: { r: UsageReport; L: Ledger; children
   return (
     <Section
       id="usage-models"
-      title="Modelos"
-      hint="quién gasta en cada uno, qué costaría con otro y a qué nivel de effort"
+      title="Models"
+      hint="who spends on each one, what it would cost on another, and at what effort level"
     >
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
         <Panel
-          title="Quién usa cada modelo"
-          question="¿lo gasta la sesión, sus subagentes o el advisor?"
-          why="si los subagentes o el advisor pesan de más, el recorte está ahí"
+          title="Who uses each model"
+          question="Does the session, its subagents or the advisor spend it?"
+          why="if subagents or the advisor weigh too much, the cut is there"
           rows={uses.length}
           chart={(n) => <UseBars uses={uses.slice(0, n)} fmt={L.fmt} />}
           table={(n) => (
             <Table
-              label="Quién usa cada modelo"
+              label="Who uses each model"
               rows={uses.slice(0, n)}
               rowKey={(u) => u.model}
-              empty="Sin llamadas en este periodo."
+              empty="No calls in this period."
               cols={[
-                { head: "Modelo", cell: (u) => <span className="font-mono">{u.model}</span> },
+                { head: "Model", cell: (u) => <span className="font-mono">{u.model}</span> },
                 ...ROLES.map((role) => ({
                   head: ROLE_NAMES[role] ?? role,
                   num: true,
@@ -92,7 +92,7 @@ export function Models({ r, L, children }: { r: UsageReport; L: Ledger; children
 
 function UseBars({ uses, fmt }: { uses: ModelUse[]; fmt: (n: number) => string }) {
   if (uses.length === 0)
-    return <p className="px-4 py-3 text-[12px] text-ink-2">Sin llamadas en este periodo.</p>;
+    return <p className="px-4 py-3 text-[12px] text-ink-2">No calls in this period.</p>;
   const max = Math.max(...uses.map((u) => u.total));
   const whole = uses.reduce((n, u) => n + u.total, 0);
   return (
@@ -109,7 +109,7 @@ function UseBars({ uses, fmt }: { uses: ModelUse[]; fmt: (n: number) => string }
           </span>
         ))}
       </p>
-      <ul aria-label="Quién usa cada modelo" className="flex flex-col">
+      <ul aria-label="Who uses each model" className="flex flex-col">
         {uses.map((u) => (
           <li key={u.model} className="flex items-center gap-2 px-4 py-1">
             <span className="w-[38%] min-w-0 shrink-0 truncate font-mono" title={u.model}>
@@ -156,13 +156,13 @@ function WhatIf({ r, keys }: { r: UsageReport; keys: string[] }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Panel
-        title="¿Y si fuera otro modelo?"
-        question="estimación: los mismos tokens al precio de otro modelo"
-        why="cuánto ahorraría cambiar el modelo por defecto"
+        title="What if it were another model?"
+        question="estimate: the same tokens at another model’s price"
+        why="how much changing the default model would save"
         rows={rows.length}
         chart={(n) => (
           <ul
-            aria-label="¿Y si fuera otro modelo?"
+            aria-label="What if it were another model?"
             className="flex flex-col gap-1 py-2 text-[12px]"
           >
             {rows.slice(0, n).map((x) => (
@@ -174,12 +174,12 @@ function WhatIf({ r, keys }: { r: UsageReport; keys: string[] }) {
                   <span
                     className="block h-1.5 rounded-r-[4px]"
                     style={{ width: widthOf(share(x.actual, max)), background: "var(--cat-1)" }}
-                    title={`Real: ${money(x.actual)}`}
+                    title={`Actual: ${money(x.actual)}`}
                   />
                   <span
                     className="block h-1.5 rounded-r-[4px]"
                     style={{ width: widthOf(share(x.as, max)), background: "var(--ink-2)" }}
-                    title={`Con ${key}: ${money(x.as)}`}
+                    title={`With ${key}: ${money(x.as)}`}
                   />
                 </span>
                 <span className="min-w-24 shrink-0 text-right font-mono whitespace-nowrap tabular-nums">
@@ -192,7 +192,7 @@ function WhatIf({ r, keys }: { r: UsageReport; keys: string[] }) {
       />
       <p className="flex flex-wrap items-center gap-2 text-[12px] text-ink-2">
         <label className="flex items-center gap-2">
-          Con el precio de
+          At the price of
           <select className="btn" value={key} onChange={(e) => setKey(e.target.value)}>
             {keys.map((k) => (
               <option key={k} value={k}>
@@ -202,18 +202,19 @@ function WhatIf({ r, keys }: { r: UsageReport; keys: string[] }) {
           </select>
         </label>
         <span className="tabular-nums">
-          {money(actual)} reales → {money(as)} ({as >= actual ? "+" : "−"}
-          {pct(Math.abs(share(as - actual, actual)))}). Otro modelo no gastaría los mismos tokens.
+          {money(actual)} actual → {money(as)} ({as >= actual ? "+" : "−"}
+          {pct(Math.abs(share(as - actual, actual)))}). Another model would not spend the same
+          tokens.
         </span>
       </p>
       <p className="flex gap-4 text-[11px] text-ink-2">
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="size-2 rounded-[2px] bg-[var(--cat-1)]" />
-          real
+          actual
         </span>
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="size-2 rounded-[2px] bg-[var(--ink-2)]" />
-          con el otro precio
+          at the other price
         </span>
       </p>
     </div>

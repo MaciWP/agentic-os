@@ -61,7 +61,7 @@ export function systemRoutes(
         if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
         if (!restart)
           return c.json(
-            { error: "restart_refused", detail: "este servidor no puede reiniciarse" },
+            { error: "restart_refused", detail: "this server cannot be restarted" },
             409,
           );
         const refused = await restart.start(body.data.scope);
@@ -70,23 +70,26 @@ export function systemRoutes(
       })
       .post("/update", async (c) => {
         // It runs new code, so a Tailscale login is not enough: only the paired hub's token.
-        if (!update) return refuse(c, "este servidor no se actualiza desde el hub");
+        if (!update) return refuse(c, "this server is not updated from the hub");
         if (!paired(update.dataDir, c.req.header("authorization")))
           return c.json(
-            { error: "unpaired", detail: "falta el token de esta máquina o no es el emparejado" },
+            {
+              error: "unpaired",
+              detail: "this machine's token is missing or is not the paired one",
+            },
             401,
           );
         const body = UpdateBody.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-        const unsupervised = restart ? await restart.unsupervised() : "no tiene supervisor";
-        if (!restart || unsupervised) return refuse(c, unsupervised ?? "no tiene supervisor");
+        const unsupervised = restart ? await restart.unsupervised() : "has no supervisor";
+        if (!restart || unsupervised) return refuse(c, unsupervised ?? "has no supervisor");
         const { version } = body.data;
         const refused = await update.apply(Buffer.from(body.data.bundle, "base64"), version);
         if (refused) return refuse(c, refused);
         // New packages are installed between the stop and the start, with the PTY host gone.
         const scope = installPending(update.dataDir) ? "all" : "server";
         const late = await restart.start(scope);
-        if (late) return refuse(c, `código ${version} copiado, pero no se reinicia: ${late}`);
+        if (late) return refuse(c, `code ${version} copied, but it does not restart: ${late}`);
         return c.json({ restarting: scope, pid: process.pid, version }, 202);
       })
   );

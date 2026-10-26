@@ -64,12 +64,12 @@ export function memorySources({ home, dataDir, repos }: SourceRoots): Source[] {
     roots: async () => [tree(join(dataDir, id))],
   });
   return [
-    app("notes", "Notas"),
-    app("memory", "Memoria de la app"),
+    app("notes", "Notes"),
+    app("memory", "App memory"),
     app("prompts", "Prompts"),
     {
       id: "claude-memory",
-      label: "Claude Code · memoria",
+      label: "Claude Code · memory",
       writable: false,
       roots: async () => {
         const projects = join(home, ".claude", "projects");

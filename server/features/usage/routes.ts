@@ -23,7 +23,7 @@ const LOG_POSE_MODEL = "claude-sonnet-5-5";
 const BASELINE_MS = 28 * 86_400_000;
 // A read older than this runs again before a report, so the page shows the turn just ended.
 export const FRESH_MS = 60_000;
-// The activity strips in Agentes are polled, so their read can be staler only by half a minute.
+// The activity strips in Agents are polled, so their read can be staler only by half a minute.
 export const ACTIVITY_FRESH_MS = 30_000;
 
 const Day = z

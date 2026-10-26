@@ -1,6 +1,6 @@
 // perf-baseline: the performance figures of the running app, measured the same way each time.
 // Read-only: GET requests to the server (default the user's 4317; GET /api/usage reads new
-// transcript lines first, as the Consumo page does) and the login shell timed from an empty
+// transcript lines first, as the Usage page does) and the login shell timed from an empty
 // environment, as the PTY host starts it. The shell trace stays in memory and only file:line
 // and milliseconds are printed: ~/.zshrc may hold secrets.
 //   bun scripts/perf-baseline.ts [--base http://localhost:4317] [--runs 20] [--no-shell]

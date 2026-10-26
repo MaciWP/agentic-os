@@ -8,7 +8,7 @@ import { type TerminalInfo, useTerminals } from "./queries.ts";
 
 // The terminals waiting for the user: an agent that finished its turn or asks for something,
 // or any terminal that ended. Each raises an alert (web/features/alerts), the tile and its
-// tree row blink, and the tab's title and the Mesa link carry the count until the user looks.
+// tree row blink, and the tab's title and the Deck link carry the count until the user looks.
 // Looking ends a finished turn's or an exit's wait, never a question's: an agent that asks
 // waits until it gets its answer and works again.
 
@@ -51,14 +51,14 @@ export const unseenAsks = (waiting: ReadonlySet<string>, now: TerminalInfo[]) =>
   now.filter((t) => isAsking(t) && !waiting.has(t.id));
 
 // The ones a reload brings back, taken out of `pending` as they settle: an agent that
-// «Reiniciar todo» resumes reads as lost until its new process runs.
+// "Restart everything" resumes reads as lost until its new process runs.
 export function settled(pending: Set<string>, now: TerminalInfo[]): TerminalInfo[] {
   const out = now.filter((t) => pending.has(t.id) && t.state !== "lost");
   for (const t of out) pending.delete(t.id);
   return out;
 }
 
-// Kept in this browser and shared by its tabs, so a reload keeps what waits («Reiniciar todo»
+// Kept in this browser and shared by its tabs, so a reload keeps what waits ("Restart everything"
 // reloads the page, and the agents it resumes keep their ids) and a look in one tab counts in
 // all of them.
 const kept = storageKey("aos.terminals.waiting", {

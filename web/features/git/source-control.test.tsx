@@ -18,37 +18,37 @@ describe("SourceControl", () => {
     const html = await column(status(), { path: "src/a.txt", staged: false });
     expect(html).toContain(">main<");
     expect(html).toContain("→ origin/main");
-    expect(html).toContain("1 commit por delante, 2 commits por detrás");
-    const staged = between(html, 'aria-label="Preparados"', 'aria-label="Cambios"');
-    expect(staged).toContain('aria-label="both.txt, modificado"');
-    expect(staged).toContain('aria-label="new name.txt, renombrado"');
+    expect(html).toContain("1 commit ahead, 2 commits behind");
+    const staged = between(html, 'aria-label="Staged"', 'aria-label="Changes"');
+    expect(staged).toContain('aria-label="both.txt, modified"');
+    expect(staged).toContain('aria-label="new name.txt, renamed"');
     expect(staged).toContain("← old name.txt");
-    expect(staged).toContain('aria-label="Quitar both.txt de lo preparado"');
-    expect(staged).toContain('aria-label="Quitar todo en Preparados de lo preparado"');
+    expect(staged).toContain('aria-label="Unstage both.txt"');
+    expect(staged).toContain('aria-label="Unstage everything in Staged"');
     expect(staged).not.toContain("src/a.txt");
-    const unstaged = between(html, 'aria-label="Cambios"', 'aria-label="Sin seguimiento"');
+    const unstaged = between(html, 'aria-label="Changes"', 'aria-label="Untracked"');
     // The tree: a folder row, then the file by its name under it.
-    expect(unstaged).toMatch(/>src<.*aria-label="src\/a.txt, modificado"/s);
-    expect(unstaged).toContain('aria-label="Preparar src/a.txt"');
-    expect(unstaged).toContain('aria-label="Descartar cambios de src/a.txt"');
+    expect(unstaged).toMatch(/>src<.*aria-label="src\/a.txt, modified"/s);
+    expect(unstaged).toContain('aria-label="Stage src/a.txt"');
+    expect(unstaged).toContain('aria-label="Discard changes of src/a.txt"');
     expect(unstaged).not.toContain("fresh/x.txt");
-    expect(unstaged).toMatch(/aria-pressed="true"[^>]*aria-label="src\/a.txt, modificado"/);
+    expect(unstaged).toMatch(/aria-pressed="true"[^>]*aria-label="src\/a.txt, modified"/);
     // New files have their own group: staged or left there, never discarded from here.
-    const untracked = between(html, 'aria-label="Sin seguimiento"', 'aria-label="Commit"');
-    expect(untracked).toContain('aria-label="fresh/x.txt, nuevo"');
-    expect(untracked).toContain('aria-label="Preparar fresh/x.txt"');
-    expect(untracked).toContain('aria-label="Preparar todo en Sin seguimiento"');
-    expect(untracked).not.toContain("Descartar");
-    expect(untracked).not.toContain("de lo preparado");
+    const untracked = between(html, 'aria-label="Untracked"', 'aria-label="Commit"');
+    expect(untracked).toContain('aria-label="fresh/x.txt, new"');
+    expect(untracked).toContain('aria-label="Stage fresh/x.txt"');
+    expect(untracked).toContain('aria-label="Stage everything in Untracked"');
+    expect(untracked).not.toContain("Discard");
+    expect(untracked).not.toContain("Unstage");
   });
 
-  test("a staged new file is in Preparados, and only there", async () => {
+  test("a staged new file is in Staged, and only there", async () => {
     const html = await column(
       status({ files: [{ path: "fresh/x.txt", orig: null, x: "A", y: ".", kind: "changed" }] }),
     );
-    expect(html).toContain('aria-label="Quitar fresh/x.txt de lo preparado"');
-    expect(html).not.toContain('aria-label="Sin seguimiento"');
-    expect(html).not.toContain('aria-label="Cambios"');
+    expect(html).toContain('aria-label="Unstage fresh/x.txt"');
+    expect(html).not.toContain('aria-label="Untracked"');
+    expect(html).not.toContain('aria-label="Changes"');
   });
 
   test("conflicts come first and are marked resolved, not staged; commit waits for them", async () => {
@@ -58,43 +58,43 @@ describe("SourceControl", () => {
         files: [{ path: "both.ts", orig: null, x: "U", y: "U", kind: "conflict" }],
       }),
     );
-    const conflicts = between(html, 'aria-label="En conflicto"', 'aria-label="Commit"');
-    expect(conflicts).toContain('aria-label="both.ts, en conflicto"');
-    expect(conflicts).toContain('aria-label="Marcar both.ts como resuelto"');
-    expect(conflicts).not.toContain('aria-label="Preparar both.ts"');
-    expect(html).toContain("se muestran los primeros 1");
-    expect(html).toContain('title="Resuelve los conflictos antes del commit."');
+    const conflicts = between(html, 'aria-label="Conflicted"', 'aria-label="Commit"');
+    expect(conflicts).toContain('aria-label="both.ts, conflicted"');
+    expect(conflicts).toContain('aria-label="Mark both.ts as resolved"');
+    expect(conflicts).not.toContain('aria-label="Stage both.ts"');
+    expect(html).toContain("the first 1 are shown");
+    expect(html).toContain('title="Resolve the conflicts before the commit."');
   });
 
   test("the commit button counts what is staged and says why it is off", async () => {
     const some = await column(status());
     expect(some).toContain("Commit (2)");
-    expect(some).toContain('title="Escribe el mensaje del commit."');
+    expect(some).toContain('title="Write the commit message."');
     const none = await column(status({ files: [status().files[0] as GitStatus["files"][number]] }));
     expect(none).toContain("Commit (0)");
-    expect(none).toContain("Prepara ficheros para el commit.");
+    expect(none).toContain("Stage files for the commit.");
     const clean = await column(status({ files: [], ahead: 0, behind: 0 }));
-    expect(clean).toContain("el árbol de trabajo está limpio");
-    expect(clean).not.toContain("por delante");
+    expect(clean).toContain("the working tree is clean");
+    expect(clean).not.toContain("ahead");
   });
 
   test("fetch with an upstream; fast-forward when behind; push when ahead or unpublished", async () => {
     const both = await column(status());
-    expect(both).toContain(">Buscar cambios<");
-    expect(both).toContain(">Avanzar<");
-    expect(both).toContain(">Subir<");
+    expect(both).toContain(">Fetch<");
+    expect(both).toContain(">Advance<");
+    expect(both).toContain(">Push<");
     const even = await column(status({ behind: 0, ahead: 0 }));
-    expect(even).toContain(">Buscar cambios<");
-    expect(even).not.toContain(">Avanzar<");
-    expect(even).not.toContain(">Subir<");
+    expect(even).toContain(">Fetch<");
+    expect(even).not.toContain(">Advance<");
+    expect(even).not.toContain(">Push<");
     const alone = await column(status({ upstream: null, ahead: null, behind: null }));
-    expect(alone).not.toContain("Buscar cambios");
-    expect(alone).toContain(">Publicar rama<");
+    expect(alone).not.toContain("Fetch");
+    expect(alone).toContain(">Publish branch<");
     const detached = await column(status({ branch: null, upstream: null }));
-    expect(detached).toContain("HEAD separado");
-    expect(detached).not.toContain(">Avanzar<");
-    expect(detached).not.toContain("Publicar rama");
-    expect(detached).not.toContain("sin upstream");
+    expect(detached).toContain("detached HEAD");
+    expect(detached).not.toContain(">Advance<");
+    expect(detached).not.toContain("Publish branch");
+    expect(detached).not.toContain("no upstream");
   });
 });
 
@@ -123,26 +123,26 @@ describe("SyncNote", () => {
 
   test("says what the fetch, the fast-forward or the push did", () => {
     expect(note({ op: undefined, result: undefined, error: null })).toBe("");
-    expect(note({ op: "fetch", result: null, error: null })).toContain("Remoto consultado");
+    expect(note({ op: "fetch", result: null, error: null })).toContain("Remote checked");
     const moved = note({
       op: "pull",
       result: { ...pulled, result: "updated", commits: 2 },
       error: null,
     });
     expect(moved).toContain('role="status"');
-    expect(moved).toContain("main avanzada 2 commits: 1111111 → 2222222.");
+    expect(moved).toContain("main advanced 2 commits: 1111111 → 2222222.");
     const even = note({
       op: "pull",
       result: { ...pulled, result: "up_to_date", commits: 0 },
       error: null,
     });
-    expect(even).toContain("main ya estaba al día con su upstream.");
+    expect(even).toContain("main was already up to date with its upstream.");
     const pushed = { branch: "main", remote: "origin", upstreamSet: false, commits: 3 };
     expect(note({ op: "push", result: pushed, error: null })).toContain(
-      "main subida a origin: 3 commits.",
+      "main pushed to origin: 3 commits.",
     );
     expect(note({ op: "push", result: { ...pushed, upstreamSet: true }, error: null })).toContain(
-      "main publicada en origin; ahora la sigue.",
+      "main published to origin; it now follows it.",
     );
   });
 
@@ -150,15 +150,15 @@ describe("SyncNote", () => {
     const html = note({
       op: "pull",
       result: undefined,
-      error: new Error("Hay 1 fichero cambiado"),
+      error: new Error("There is 1 changed file"),
     });
     expect(html).toContain('role="alert"');
-    expect(html).toContain("No avanza: Hay 1 fichero cambiado");
+    expect(html).toContain("Not advanced: There is 1 changed file");
     expect(note({ op: "fetch", result: undefined, error: new Error("x") })).toContain(
-      "No se han podido buscar cambios: x",
+      "Could not fetch: x",
     );
     expect(note({ op: "push", result: undefined, error: new Error("y") })).toContain(
-      "No se ha subido: y",
+      "Not pushed: y",
     );
   });
 });

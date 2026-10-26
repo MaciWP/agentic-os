@@ -9,17 +9,17 @@ const names = (people: { displayName: string }[]) => people.map((p) => p.display
 
 // Why a PR takes no review request: it was asked of the user already, or the user wrote it.
 const PR_NOTE: Partial<Record<Pr["kind"], string>> = {
-  review: "ya te la han pedido",
-  mine: "es tuyo",
+  review: "already asked of you",
+  mine: "it is yours",
 };
 
 const STEP_TEXT: Record<StepState["state"], string> = {
-  running: "en curso…",
-  ok: "hecho",
-  failed: "falló",
+  running: "in progress…",
+  ok: "done",
+  failed: "failed",
 };
 
-// A teammate's ticket: who owns it, who reviews it, its PRs, and «Revisar yo». That adds the
+// A teammate's ticket: who owns it, who reviews it, its PRs, and "Review it myself". That adds the
 // user to the ticket's reviewers in Jira and asks for their review on each PR that names the
 // ticket; whoever reviews it already stays. Each write stands alone: one that fails is shown
 // with its reason and its own retry, and the ones that went through are kept.
@@ -60,21 +60,21 @@ export function Review({
   return (
     <div className="flex flex-col gap-2.5 text-[12px]">
       <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
-        <dt className="text-ink-2">Responsable</dt>
-        <dd className="truncate">{t.assignee?.displayName ?? "Sin asignar"}</dd>
-        <dt className="text-ink-2">Revisores</dt>
+        <dt className="text-ink-2">Assignee</dt>
+        <dd className="truncate">{t.assignee?.displayName ?? "Unassigned"}</dd>
+        <dt className="text-ink-2">Reviewers</dt>
         <dd className={cn("min-w-0", t.reviewers.length === 0 && "text-warn")}>
           {t.reviewers.length === 0
-            ? "Nadie todavía"
-            : [...(inJira ? ["Tú"] : []), ...others.map((r) => r.displayName)].join(", ")}
+            ? "Nobody yet"
+            : [...(inJira ? ["You"] : []), ...others.map((r) => r.displayName)].join(", ")}
         </dd>
         <dt className="text-ink-2">PR</dt>
         <dd className="flex min-w-0 flex-col gap-1">
-          {loading && <span className="text-ink-2">Cargando PRs…</span>}
-          {prGap === "off" && <span className="text-ink-2">GitHub no está configurado</span>}
-          {unread && <span className="text-warn">No se leyeron todos los PRs: {prGap}</span>}
+          {loading && <span className="text-ink-2">Loading PRs…</span>}
+          {prGap === "off" && <span className="text-ink-2">GitHub is not configured</span>}
+          {unread && <span className="text-warn">Not all PRs could be read: {prGap}</span>}
           {prGap === null && prs.length === 0 && (
-            <span className="text-ink-2">Ningún PR abierto nombra el ticket</span>
+            <span className="text-ink-2">No open PR names the ticket</span>
           )}
           {prs.map((p) => (
             <span key={`${p.repo}#${p.number}`} className="flex min-w-0 items-center gap-2">
@@ -87,7 +87,7 @@ export function Review({
               >
                 {p.repo}#{p.number} ↗
               </a>
-              {p.draft && <span className="pill shrink-0">borrador</span>}
+              {p.draft && <span className="pill shrink-0">draft</span>}
               {PR_NOTE[p.kind] && <span className="shrink-0 text-ink-2">{PR_NOTE[p.kind]}</span>}
             </span>
           ))}
@@ -95,7 +95,7 @@ export function Review({
       </dl>
 
       {steps.length === 0 && ran.length === 0 && (
-        <p className="text-ink-2">Ya revisas este ticket en Jira y en sus PRs.</p>
+        <p className="text-ink-2">You already review this ticket in Jira and in its PRs.</p>
       )}
       {pending.length > 0 && !asking && (
         <button
@@ -104,46 +104,46 @@ export function Review({
           disabled={loading || take.running}
           onClick={() => setAsking(true)}
         >
-          Revisar yo
+          Review it myself
         </button>
       )}
 
       {asking && (
         <fieldset className="flex flex-col gap-2 rounded-md border border-line p-3">
-          <legend className="px-1 font-medium">Pasas a revisar {t.key}</legend>
+          <legend className="px-1 font-medium">You take over reviewing {t.key}</legend>
           <ul className="flex list-disc flex-col gap-1 pl-4">
             {pending.map((s) =>
               s.id === "jira" ? (
                 <li key={s.id}>
-                  En Jira te añade a los revisores
-                  {others.length > 0 ? `; ${names(others)} siguen.` : "."}
+                  In Jira it adds you to the reviewers
+                  {others.length > 0 ? `; ${names(others)} stay.` : "."}
                 </li>
               ) : (
                 <li key={s.id}>
-                  En GitHub pide tu revisión en <span className="font-mono">{s.id}</span>; sus
-                  revisores siguen.
+                  On GitHub it requests your review on <span className="font-mono">{s.id}</span>;
+                  its reviewers stay.
                 </li>
               ),
             )}
             {unread && (
               <li className="text-warn">
-                Los PRs que no se leyeron no reciben tu petición; vuelve cuando GitHub responda.
+                PRs that could not be read do not get your request; come back when GitHub answers.
               </li>
             )}
           </ul>
           <span className="flex gap-2">
             <button type="button" className="btn btn-primary" onClick={confirm}>
-              Confirmar
+              Confirm
             </button>
             <button type="button" className="btn" onClick={() => setAsking(false)}>
-              Cancelar
+              Cancel
             </button>
           </span>
         </fieldset>
       )}
 
       {ran.length > 0 && (
-        <ul aria-label="Revisión" className="flex flex-col gap-1">
+        <ul aria-label="Review" className="flex flex-col gap-1">
           {ran.map((s) => {
             const st = take.steps[s.id];
             return (
@@ -168,7 +168,7 @@ export function Review({
                       disabled={take.running}
                       onClick={() => void take.run([s])}
                     >
-                      Reintentar
+                      Retry
                     </button>
                     <span className="basis-full text-bad">{st.error}</span>
                   </>
@@ -180,7 +180,7 @@ export function Review({
       )}
       {failed.length > 0 && !take.running && (
         <InlineError>
-          No se hizo todo: {failed.map((s) => s.label).join(" y ")}. Lo que sí se hizo se queda.
+          Not everything was done: {failed.map((s) => s.label).join(" and ")}. What was done stays.
         </InlineError>
       )}
     </div>

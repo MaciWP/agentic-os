@@ -52,15 +52,15 @@ function workspace(): Ledger {
   store.apply({
     requestId: crypto.randomUUID(),
     expectedRevision: 0,
-    action: { kind: "import", mesas: [{ id: "base", name: "Base", ids: [] }] },
+    action: { kind: "import", decks: [{ id: "base", name: "Base", ids: [] }] },
   });
   const base = writes;
   return {
     async submit(key, input) {
-      // Adding a tile is refused once its Mesa is gone: state the replay must not re-check.
+      // Adding a tile is refused once its Deck is gone: state the replay must not re-check.
       return store.apply({
         requestId: key,
-        action: { kind: "intent", intent: { kind: "add", mesa: "base", tile: `t-${input}` } },
+        action: { kind: "intent", intent: { kind: "add", deck: "base", tile: `t-${input}` } },
       });
     },
     executions: async () => writes - base,

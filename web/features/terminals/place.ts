@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
 import type { TerminalInfo } from "./queries.ts";
 
-// The Mesa a tree, a launch or a terminal link lands in. Outside it nothing is provided and they
-// go to the Mesa with the last grid; inside it they keep its tiles: a terminal becomes a tile
+// The Deck a tree, a launch or a terminal link lands in. Outside it nothing is provided and they
+// go to the Deck with the last grid; inside it they keep its tiles: a terminal becomes a tile
 // and a node is marked in the tree.
-export type Mesa = {
+export type Deck = {
   id?: string;
   move?: (terminal: string, target: string) => void;
   ids: string[];
@@ -15,5 +15,5 @@ export type Mesa = {
   openTile: (id: string) => void;
 };
 
-export const MesaContext = createContext<Mesa | null>(null);
-export const useMesa = () => useContext(MesaContext);
+export const DeckContext = createContext<Deck | null>(null);
+export const useDeck = () => useContext(DeckContext);

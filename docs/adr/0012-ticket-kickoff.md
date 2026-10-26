@@ -8,7 +8,7 @@ host restart (2026-10-07).
 One click on a ticket gets the work under way, so that the user's next step is to answer
 Claude's questions or approve its plan.
 
-- **«Empezar»** (the user's own ticket or one nobody has, panel section «Arranque»): an env named after the
+- **"Start ticket"** (the user's own ticket or one nobody has, panel section "Start"): an env named after the
   key in lowercase, on `feature/<KEY>` from the default branch, with every repo the env
   provider offers. The services are started, then Claude opens in the env in native plan
   mode, with bypass available once the plan is approved
@@ -18,8 +18,8 @@ Claude's questions or approve its plan.
   (adding the tests missing for changed logic), then stop. It does not commit or push. After Claude starts, the
   ticket is moved out of the default board's first column into its second when it sits in
   the first, and it is assigned to the user when nobody has it.
-- **«Revisar a fondo»** (a teammate's ticket with open PRs by others, in «Revisión»): an
-  env `rev-<key>` holding every repo the provider offers, as «Empezar» does: the PRs' repos
+- **"Review ticket"** (a teammate's ticket with open PRs by others, in "Review"): an
+  env `rev-<key>` holding every repo the provider offers, as "Start ticket" does: the PRs' repos
   on their PR's own branch (`repo@branch`), the rest on `feature/<KEY>`, which `--new` makes
   from the default branch where it is missing (a local branch that outlives the env). Since
   2026-10-08: an env with only the PRs' repos came out front-only or back-only, and the proxy
@@ -36,17 +36,17 @@ Claude's questions or approve its plan.
   **pending** GitHub review that the user submits: the coverage goes in the review's summary,
   and each uncovered changed line with logic gets a comment. It does not edit, commit, push or write to Jira.
   Both recipes end by closing what Claude started (dev servers, background commands, browser
-  tabs). «Revisar yo» stays a separate button.
+  tabs). "Review it myself" stays a separate button.
 - **A second review round** (the button clicked again while the review's Claude is open):
   the env is neither created nor started again, and no Claude is opened. The context file is
   read again, and the open Claude gets only what changed since the last round, pasted as one
   message: the new commit range per repo and the count of new PR comments. The last round's
-  time is the context file's previous write. Nothing new sends nothing («Nada nuevo en las
-  PRs»). A Claude mid-turn, or asking for a permission or a question, gets nothing, and the
+  time is the context file's previous write. Nothing new sends nothing ("Nothing new in the
+  PRs"). A Claude mid-turn, or asking for a permission or a question, gets nothing, and the
   panel says so. With no Claude open, the review starts as the first time.
 - **No questions on the way.** `envctl create` and `envctl start` run with `--yes`: other envs
   are never stopped and nothing is asked. There is no harness picker: Claude Code with its
-  own default model and effort. «Lanzar agente» stays, folded, for a manual launch.
+  own default model and effort. "Launch agent" stays, folded, for a manual launch.
 
 ## Chain
 
@@ -62,7 +62,7 @@ publishes each step on the `kickoff` event topic. `GET /api/kickoff` lists the r
    answer for stops a review; a start goes on and its context says the PRs were not read. The context file goes to
    `data/kickoff/<KEY>/<mode>.md`.
 4. **Env.** When the provider does not list it, `create` runs as an env job (ADR 0005), so
-   its output shows in the panel and in Entornos.
+   its output shows in the panel and in Environments.
 5. **Branch** (review only): each checkout's commit against its PR's commit, for the
    prompt. It never stops the chain.
 6. **Services.** When the provider's list does not say "up", `start` runs as a job; a list
@@ -75,15 +75,15 @@ One chain per ticket runs at a time. The runs live in the server's memory only (
 finished); a restart in the middle loses the run, not its terminals or env.
 
 When the chain ends while the panel that started it is still open, the page goes to the
-Mesa with Claude's terminal; otherwise the user keeps browsing, and the panel and the board
-card show the state («arrancando…», «arranque falló»).
+Deck with Claude's terminal; otherwise the user keeps browsing, and the panel and the board
+card show the state ("starting…", "start failed").
 
 ## Context file and prompt
 
 The prompt is one argv element: a fixed header (the validated key and its link, the env's
 name, directory, repos with their branches and app URL, the context file's path, and the
-coverage report's path next to it, `<mode>-coverage.md`), then the user's recipe. The recipes are saved prompts in Notas → Prompts, «Empezar ticket.md» and
-«Revisar ticket.md», written from the defaults in `server/features/kickoff/prompt.ts` when
+coverage report's path next to it, `<mode>-coverage.md`), then the user's recipe. The recipes are saved prompts in Notes → Prompts, "Start ticket.md" and
+"Review ticket.md", written from the defaults in `server/features/kickoff/prompt.ts` when
 missing and never overwritten.
 
 The context file holds, as data and never instructions, everything inside one
@@ -99,9 +99,9 @@ from Jira or GitHub can neither close the fence nor pass for one of its own head
 | Every URL found, grouped Confluence, Jira, Figma, GitHub, other | text of all the above |
 | PRs with branch, description and discussion | `github.pull`, `github.discussion` |
 | Earlier commits naming the key or its linked keys | `git log --all --grep` per repo |
-| Notes, prompts and memories | up to 5: notes naming a key (exact phrase), then the Notas search for the summary; path, title and description, so the agent opens what it needs |
+| Notes, prompts and memories | up to 5: notes naming a key (exact phrase), then the Notes search for the summary; path, title and description, so the agent opens what it needs |
 
-The Notas search lets any word match, but a hit must hold half the query's weight, each word
+The Notes search lets any word match, but a hit must hold half the query's weight, each word
 weighted by its rarity (BM25's idf; Elasticsearch calls it `minimum_should_match`). So a
 ticket about nothing in the notes gets no notes, not five that share one common word. Index
 files (`MEMORY.md`) and Grok's unreviewed `_inbox/` and `archive/` drafts are listed but not
@@ -120,7 +120,7 @@ scopes, so Claude reads them with the Atlassian and Figma MCP servers.
 ## Rejected
 
 - **A model and effort picker at the click**: the user wants Claude Code's defaults. The manual
-  «Lanzar agente» form has an optional one (empty by default, each CLI's own), for a Lead on a
+  "Launch agent" form has an optional one (empty by default, each CLI's own), for a Lead on a
   cheaper model when the work is mechanical; the kickoff click stays without it.
 - **The plan written into the ticket note**: Claude Code's own plan mode is the gate.
 - **Review drafts in a local note**: a pending GitHub review is where they are used.

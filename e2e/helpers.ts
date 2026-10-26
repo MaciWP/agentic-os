@@ -1,18 +1,18 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import type {
-  SharedMesa,
+  SharedDeck,
   WorkspaceCommand,
   WorkspaceIntent,
   WorkspaceSnapshot,
 } from "../shared/workspace.ts";
-import type { Workspace } from "../web/features/terminals/mesas.ts";
+import type { Workspace } from "../web/features/terminals/decks.ts";
 
-// The selected Mesa's persisted state replaces the former ids/max/node URL snapshot.
-export const currentMesa = (page: Page) =>
+// The selected Deck's persisted state replaces the former ids/max/node URL snapshot.
+export const currentDeck = (page: Page) =>
   page.evaluate(() => {
     const state = JSON.parse(localStorage.getItem("aos.mesas") ?? "null") as Workspace | null;
-    const id = new URL(location.href).searchParams.get("mesa") ?? state?.activeId;
-    return state?.mesas.find((m) => m.id === id) ?? null;
+    const id = new URL(location.href).searchParams.get("deck") ?? state?.activeId;
+    return state?.decks.find((m) => m.id === id) ?? null;
   });
 
 // The server under test. AOS_E2E_URL points the suite at an isolated instance (its own port
@@ -31,42 +31,42 @@ const command = (request: APIRequestContext, body: Omit<WorkspaceCommand, "reque
     data: { requestId: crypto.randomUUID(), ...body } satisfies WorkspaceCommand,
   });
 
-// One change, applied by the server to its current Mesas, as the browser sends it.
+// One change, applied by the server to its current Decks, as the browser sends it.
 export async function workspaceIntent(request: APIRequestContext, intent: WorkspaceIntent) {
   const res = await command(request, { action: { kind: "intent", intent } });
   expect(res.ok(), `${JSON.stringify(intent)}: ${res.status()} ${await res.text()}`).toBe(true);
 }
 
-// A new Mesa; the first one on a server that has none is an import.
-export async function addMesa(request: APIRequestContext, mesa: SharedMesa) {
+// A new Deck; the first one on a server that has none is an import.
+export async function addDeck(request: APIRequestContext, deck: SharedDeck) {
   const { revision } = await getWorkspace(request);
   if (revision === 0) {
     const res = await command(request, {
       expectedRevision: 0,
-      action: { kind: "import", mesas: [mesa], blocks: [] },
+      action: { kind: "import", decks: [deck], blocks: [] },
     });
-    expect(res.ok(), `create Mesa ${mesa.name}: ${res.status()}`).toBe(true);
+    expect(res.ok(), `create Deck ${deck.name}: ${res.status()}`).toBe(true);
     return;
   }
-  await workspaceIntent(request, { kind: "create", mesa: mesa.id, name: mesa.name });
-  for (const tile of mesa.ids) await workspaceIntent(request, { kind: "add", mesa: mesa.id, tile });
+  await workspaceIntent(request, { kind: "create", deck: deck.id, name: deck.name });
+  for (const tile of deck.ids) await workspaceIntent(request, { kind: "add", deck: deck.id, tile });
 }
 
-// The server's workspace back to one empty «Mesa 1», whatever an earlier test or run left: its
-// Mesas, their members and their order.
+// The server's workspace back to one empty "Deck 1", whatever an earlier test or run left: its
+// Decks, their members and their order.
 export async function resetWorkspace(request: APIRequestContext) {
-  const mesa = { id: "mesa-1", name: "Mesa 1", ids: [] };
-  if ((await getWorkspace(request)).revision === 0) return addMesa(request, mesa);
-  await workspaceIntent(request, { kind: "create", mesa: mesa.id, name: mesa.name });
-  await workspaceIntent(request, { kind: "rename", mesa: mesa.id, name: mesa.name });
-  const { mesas, blocks } = await getWorkspace(request);
+  const deck = { id: "deck-1", name: "Deck 1", ids: [] };
+  if ((await getWorkspace(request)).revision === 0) return addDeck(request, deck);
+  await workspaceIntent(request, { kind: "create", deck: deck.id, name: deck.name });
+  await workspaceIntent(request, { kind: "rename", deck: deck.id, name: deck.name });
+  const { decks, blocks } = await getWorkspace(request);
   for (const b of blocks ?? [])
     await workspaceIntent(request, { kind: "block-remove", block: b.id });
-  for (const m of mesas) {
-    if (m.id !== mesa.id) await workspaceIntent(request, { kind: "close", mesa: m.id });
+  for (const m of decks) {
+    if (m.id !== deck.id) await workspaceIntent(request, { kind: "close", deck: m.id });
     else
       for (const tile of m.ids)
-        await workspaceIntent(request, { kind: "remove", mesa: m.id, tile });
+        await workspaceIntent(request, { kind: "remove", deck: m.id, tile });
   }
 }
 
@@ -109,8 +109,8 @@ export async function typeIn(view: Locator, line: string, id?: string) {
 }
 
 // Terminals a test launched, stopped and removed: DELETE answers removed false until the
-// shell has exited. They leave the Mesas too: a Mesa keeps a removed terminal's tile ("Esta
-// terminal ya no existe"), and the next file's layout then starts with it.
+// shell has exited. They leave the Decks too: a Deck keeps a removed terminal's tile ("This
+// terminal no longer exists"), and the next file's layout then starts with it.
 export async function removeTerminals(request: APIRequestContext, ids: readonly string[]) {
   for (const id of ids) {
     await request.post(`/api/terminals/${id}/stop`, { headers });
@@ -129,13 +129,13 @@ export async function removeTerminals(request: APIRequestContext, ids: readonly 
   await expect
     .poll(
       async () => {
-        const left = (await getWorkspace(request)).mesas.flatMap((m) =>
-          m.ids.filter((id) => gone.has(id)).map((tile) => ({ mesa: m.id, tile })),
+        const left = (await getWorkspace(request)).decks.flatMap((m) =>
+          m.ids.filter((id) => gone.has(id)).map((tile) => ({ deck: m.id, tile })),
         );
         for (const at of left) await workspaceIntent(request, { kind: "remove", ...at });
         return left.length === 0;
       },
-      { timeout: 8000, message: `terminals ${ids.join(", ")}: still in a Mesa` },
+      { timeout: 8000, message: `terminals ${ids.join(", ")}: still in a Deck` },
     )
     .toBe(true);
 }
@@ -154,7 +154,7 @@ export async function skipWithoutJira(request: APIRequestContext) {
 
 // No horizontal page scroll, and no control cut off by the viewport, by a clipping
 // ancestor (a column with overflow hidden) or by its own text overflowing. Polled: right after
-// a resize the Mesa still has the old width's tiles for a frame before it lays them out again.
+// a resize the Deck still has the old width's tiles for a frame before it lays them out again.
 export async function noClippedControls(page: Page) {
   const overflow = () =>
     page.evaluate(
@@ -213,34 +213,33 @@ export async function noClippedControls(page: Page) {
   await expect.poll(clipped, { message: "clipped controls" }).toEqual([]);
 }
 
-// A tile header's secondary action: in sight from a 26rem header, in «Más acciones» below it.
+// A tile header's secondary action: in sight from a 26rem header, in "More actions" below it.
 export async function tileAction(tile: Locator, name: string) {
   const action = tile.getByRole("button", { name, exact: true });
-  if (!(await action.isVisible())) await tile.getByRole("button", { name: "Más acciones" }).click();
+  if (!(await action.isVisible())) await tile.getByRole("button", { name: "More actions" }).click();
   return action;
 }
 
-// The Mesa's rail: the Mesas over the projects tree, tickets and PRs, one tab at a time.
-export const railOf = (page: Page) => page.getByRole("region", { name: "Mesas y proyectos" });
+// The Deck's rail: the Decks over the projects tree, tickets and PRs, one tab at a time.
+export const railOf = (page: Page) => page.getByRole("region", { name: "Decks and projects" });
 
-// A tab under the Mesas in the rail; its section is the region named after it.
-export const railTab = (page: Page, name: "Proyectos" | "Tickets" | "PRs") =>
+// A tab under the Decks in the rail; its section is the region named after it.
+export const railTab = (page: Page, name: "Projects" | "Tickets" | "PRs") =>
   railOf(page)
-    .getByRole("group", { name: "Fuentes del carril" })
+    .getByRole("group", { name: "Rail sources" })
     .getByRole("button", { name: new RegExp(`^${name}`) });
 
-// The projects tree in the Mesa's rail, opened if the rail is closed and its tab shown.
+// The projects tree in the Deck's rail, opened if the rail is closed and its tab shown.
 export async function openTree(page: Page) {
-  await expect(page.getByRole("heading", { name: "Mesa", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Deck", exact: true })).toBeVisible();
   const rail = railOf(page);
-  if (!(await rail.isVisible()))
-    await page.getByRole("button", { name: "Mostrar el carril" }).click();
-  const projects = railTab(page, "Proyectos");
+  if (!(await rail.isVisible())) await page.getByRole("button", { name: "Show the rail" }).click();
+  const projects = railTab(page, "Projects");
   if ((await projects.getAttribute("aria-pressed")) !== "true") await projects.click();
   // Until /api/projects answers the tree has no repo headings; it reads git for every repo,
   // which under load takes more than an assertion's 5 s.
   await expect(
-    rail.getByRole("status", { name: "Cargando" }),
+    rail.getByRole("status", { name: "Loading" }),
     "the projects tree loads",
   ).toHaveCount(0, { timeout: 30_000 });
   return rail;
@@ -250,13 +249,13 @@ export async function openTree(page: Page) {
 export const railShows = (page: Page, tab: "projects" | "tickets" | "prs") =>
   page.addInitScript((t) => localStorage.setItem("aos.rail.source", t), tab);
 
-// The open Mesa's menu, from a right click on its card in the rail.
-export async function mesaMenu(page: Page) {
-  await page.locator('[data-mesa][data-state="active"]').click({ button: "right" });
+// The open Deck's menu, from a right click on its card in the rail.
+export async function deckMenu(page: Page) {
+  await page.locator('[data-deck][data-state="active"]').click({ button: "right" });
   return page.getByRole("menu");
 }
 
-// A node's row in the Mesa's projects tree, by its location.
+// A node's row in the Deck's projects tree, by its location.
 export const treeRow = (page: Page, node: string) => railOf(page).locator(`[data-node="${node}"]`);
 
 // The tree's data, as the server gives it.
@@ -268,13 +267,13 @@ export const projectsOf = async (page: Page) =>
   };
 
 // A repo's main row is named as the tree names it (`mainLabel`): the repo, then its branch.
-export const mainName = (r: Repo) => `${r.id}/${r.main?.branch ?? "principal"}`;
+export const mainName = (r: Repo) => `${r.id}/${r.main?.branch ?? "main"}`;
 
 // A repo's heading unfolded, so its main row and worktrees show (headings start folded).
 export async function unfoldRepo(page: Page, id: string) {
   const head = treeRow(page, `repo-group:${id}`);
   await expect(head).toBeVisible();
-  const unfold = head.getByRole("button", { name: `Desplegar ${id}`, exact: true });
+  const unfold = head.getByRole("button", { name: `Expand ${id}`, exact: true });
   if (await unfold.count()) await unfold.click();
 }
 
@@ -292,29 +291,29 @@ export async function appNode(page: Page) {
 }
 
 // What the bar over the tree can open; it names each by these words.
-export type Tool = "Shell" | "Claude" | "Codex" | "Grok" | "Git" | "Código";
+export type Tool = "Shell" | "Claude" | "Codex" | "Grok" | "Git" | "Code";
 
 // A tool for a row: the row marked by its name, then the bar's button for that tool there.
 export async function rowPlus(page: Page, node: string, label: string, tool: Tool) {
-  const mark = treeRow(page, node).getByRole("button", { name: `Marcar ${label}`, exact: true });
+  const mark = treeRow(page, node).getByRole("button", { name: `Mark ${label}`, exact: true });
   await mark.click();
   await expect(mark).toHaveAttribute("aria-pressed", "true");
   return railOf(page)
-    .getByRole("group", { name: "Abrir en la fila marcada" })
-    .getByRole("button", { name: `${tool} en ${label}`, exact: true });
+    .getByRole("group", { name: "Open in the marked row" })
+    .getByRole("button", { name: `${tool} in ${label}`, exact: true });
 }
 
 // A row's own commands: the line under it that the pointer on the row shows.
 export async function rowActions(page: Page, node: string, label: string) {
   await treeRow(page, node).hover();
-  const strip = railOf(page).getByRole("group", { name: `Acciones de ${label}`, exact: true });
+  const strip = railOf(page).getByRole("group", { name: `Actions of ${label}`, exact: true });
   await expect(strip).toBeVisible();
   return strip;
 }
 
 // What a row's "⋯" opens under it.
 export async function rowMore(page: Page, node: string, label: string) {
-  const name = `Más acciones en ${label}`;
+  const name = `More actions on ${label}`;
   await treeRow(page, node).getByRole("button", { name }).click();
   return railOf(page).getByRole("group", { name });
 }

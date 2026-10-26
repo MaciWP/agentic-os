@@ -16,10 +16,10 @@ import {
 } from "./grid-state.ts";
 import { TERM_ICON } from "./panel.tsx";
 
-// The parts of a Mesa's layout around its tiles: the borders between splits, the docks along
+// The parts of a Deck's layout around its tiles: the borders between splits, the docks along
 // its sides while a tile moves, the empty slots a preset leaves, and the presets themselves.
 
-// Below 30rem the Mesa stacks its tiles (tile.tsx NARROW_FLOW); these parts then hide.
+// Below 30rem the Deck stacks its tiles (tile.tsx NARROW_FLOW); these parts then hide.
 export const NARROW_HIDDEN = "@max-[30rem]:hidden";
 
 // The grid's padding and gap (p-3, gap-3), which the borders sit between.
@@ -46,7 +46,7 @@ export function Border({
   const shown = preview ?? sizes;
   const before = shown.slice(0, k + 1).reduce((a, b) => a + b, 0);
   const shift = times(gap.room, (shown[k] ?? 0) - (sizes[k] ?? 0));
-  // The split's room, measured on the Mesa only when the border is used.
+  // The split's room, measured on the Deck only when the border is used.
   const roomOf = (el: HTMLElement) => {
     const box = el.parentElement?.getBoundingClientRect();
     return box ? lenAt(gap.room, axis === "x" ? box.width : box.height) : 0;
@@ -74,7 +74,7 @@ export function Border({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(before * 100)}
-      title={`${label}: arrastra, o usa las flechas; doble clic o Inicio los iguala`}
+      title={`${label}: drag, or use the arrows; double click or Home evens them`}
       className={`group absolute z-20 flex touch-none items-center justify-center outline-none ${NARROW_HIDDEN} ${
         axis === "x" ? "cursor-col-resize" : "cursor-row-resize"
       }`}
@@ -121,7 +121,7 @@ export function Border({
   );
 }
 
-// A strip along one side of the Mesa while a tile is moved: dropped there, the tile runs along
+// A strip along one side of the Deck while a tile is moved: dropped there, the tile runs along
 // the whole side.
 const DOCK_AREA: Record<Side, string> = {
   left: "inset-y-0 left-0 w-6",
@@ -174,7 +174,7 @@ export function Slot({
   const [over, setOver] = useState(false);
   return (
     <section
-      aria-label="Hueco libre"
+      aria-label="Free slot"
       style={style}
       className={`${NARROW_HIDDEN} grid place-items-center rounded-lg border-2 border-dashed ${
         over ? "border-primary bg-primary/10" : "border-line"
@@ -199,7 +199,7 @@ export function Slot({
         <button
           type="button"
           className="btn gap-1.5"
-          title="Claude en la carpeta libre"
+          title="Claude in the free folder"
           onClick={onClaude}
         >
           <Icon name="plus" size={14} />
@@ -208,18 +208,18 @@ export function Slot({
         <button
           type="button"
           className="btn-ghost gap-1.5"
-          title={`Buscar una terminal abierta (${shortcut("K")})`}
+          title={`Find an open terminal (${shortcut("K")})`}
           onClick={onSearch}
         >
           <Icon name="search" size={14} />
-          Buscar terminal…
+          Find terminal…
         </button>
       </span>
       <button
         type="button"
         className={`${TERM_ICON} absolute top-1.5 right-1.5`}
-        aria-label="Cerrar el hueco"
-        title="Cerrar el hueco"
+        aria-label="Close the gap"
+        title="Close the gap"
         onClick={onClose}
       >
         <Icon name="close" size={14} />
@@ -229,7 +229,7 @@ export function Slot({
 }
 
 export const PRESETS: { id: Preset; label: string; icon: IconName }[] = [
-  { id: "columns", label: "Columnas", icon: "columns" },
-  { id: "grid", label: "Cuadrícula", icon: "grid" },
-  { id: "main", label: "Principal", icon: "main" },
+  { id: "columns", label: "Columns", icon: "columns" },
+  { id: "grid", label: "Grid", icon: "grid" },
+  { id: "main", label: "Main", icon: "main" },
 ];

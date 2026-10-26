@@ -2,6 +2,7 @@ import { cn } from "cn";
 import type { RouterReport } from "../../../server/features/usage/router.ts";
 import type { LogPoseView } from "../../../server/features/usage/types.ts";
 import { Icon } from "../../icons.tsx";
+import { LOCALE } from "../../locale.ts";
 import { pct, share, widthOf } from "./charts.tsx";
 import {
   AdvisorFit,
@@ -28,10 +29,10 @@ export const SMALL_SAMPLE = 30;
 const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const DIFFICULTIES = ["easy", "normal", "hard"];
 const DIFFICULTY_NAMES: Record<string, string> = {
-  easy: "fácil",
+  easy: "easy",
   normal: "normal",
-  hard: "difícil",
-  "": "continuación",
+  hard: "hard",
+  "": "continuation",
 };
 // One hue, ordered like the levels: the cheaper ones fade into the panel, the dearer ones lean
 // to the ink, so a higher level stands out more from the background in light and dark alike.
@@ -51,8 +52,13 @@ const levelRank = (e: string) => {
 const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 const failedOf = (r: RouterReport) =>
   ratio(r.outcomes.error + r.outcomes["bad-output"] + r.outcomes.timeout, r.runs);
-const USD = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4, minimumFractionDigits: 4 });
-const usd = (n: number) => `${USD.format(n)} $`;
+const USD = new Intl.NumberFormat(LOCALE, {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 4,
+  minimumFractionDigits: 4,
+});
+const usd = (n: number) => USD.format(n);
 
 export type CompareRow = {
   name: string;
@@ -84,56 +90,56 @@ export function compareOf(v: LogPoseView): CompareRow[] {
   const c = r.classify;
   return [
     {
-      name: "Latencia (mediana)",
-      why: "cuanto antes llega, más turnos la leen",
+      name: "Latency (median)",
+      why: "the sooner it arrives, the more turns read it",
       before: b.latency.p50,
       after: m.latency.p50,
       better: "down",
       kind: "ms",
     },
     {
-      name: "Llega a tiempo",
-      why: "el hook, si una herramienta corrió después de su nota; el mod, por construcción: frena el prompt hasta tener respuesta, y sus fallos van en «Sin respuesta o error»",
+      name: "Arrives on time",
+      why: "the hook, if a tool ran after its note; the mod, by construction: it holds the prompt until it has an answer, and its failures go under “No answer or error”",
       before: ratio(b.delivered, b.notes),
       after: ratio(r.onTime.delivered, r.onTime.notes),
       better: "up",
       kind: "share",
     },
     {
-      name: "Acierto de skills",
-      why: "sugerencias que se cargan",
+      name: "Skill hits",
+      why: "suggestions that get loaded",
       before: ratio(b.accepted, b.suggested),
       after: ratio(m.accepted, m.suggested),
       better: "up",
       kind: "share",
     },
     {
-      name: "Se le escapan",
-      why: "skills cargadas sin sugerir",
+      name: "Missed",
+      why: "skills loaded without being suggested",
       before: ratio(b.missed, b.loads),
       after: ratio(m.missed, m.loads),
       better: "down",
       kind: "share",
     },
     {
-      name: "Sin respuesta o error",
-      why: "prompts que se quedan sin ayuda",
+      name: "No answer or error",
+      why: "prompts left without help",
       before: failedOf(b),
       after: failedOf(m),
       better: "down",
       kind: "share",
     },
     {
-      name: "Llamadas en high o más",
-      why: "más barato, pero no mejor por sí solo",
+      name: "Calls at high or above",
+      why: "cheaper, but not better by itself",
       before: highShare(v.efforts.before),
       after: highShare(v.efforts.after),
       better: null,
       kind: "share",
     },
     {
-      name: "Coste por prompt",
-      why: "lo que cuesta la ayuda",
+      name: "Cost per prompt",
+      why: "what the help costs",
       before: b.cost.runs > 0 ? b.cost.usd / b.cost.runs : null,
       after: c.runs > 0 ? c.usd / c.runs : null,
       better: "down",
@@ -150,7 +156,7 @@ function Delta({ row }: { row: CompareRow }) {
   if (before === null || after === null) return <span className="text-ink-2">—</span>;
   const d = after - before;
   const same = kind === "share" ? Math.abs(d) < 0.005 : Math.abs(d) < (kind === "ms" ? 50 : 1e-5);
-  if (same) return <span className="text-ink-2">= igual</span>;
+  if (same) return <span className="text-ink-2">= same</span>;
   const good = row.better === null ? null : row.better === "up" ? d > 0 : d < 0;
   const sign = d > 0 ? "+" : "−";
   const size =
@@ -167,7 +173,7 @@ function Delta({ row }: { row: CompareRow }) {
       )}
     >
       {good !== null && <Icon name={good ? "done" : "bad"} size={12} />}
-      {good !== null && <span className="sr-only">{good ? "mejor" : "peor"}</span>}
+      {good !== null && <span className="sr-only">{good ? "better" : "worse"}</span>}
       {sign}
       {size}
     </span>
@@ -175,7 +181,7 @@ function Delta({ row }: { row: CompareRow }) {
 }
 
 const dayText = (iso: string) =>
-  new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+  new Date(iso).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 
 // `undefined` is a server older than this page, which sends no key: the same as no runs.
 export function LogPose({ v }: { v: LogPoseView | null | undefined }) {
@@ -183,11 +189,11 @@ export function LogPose({ v }: { v: LogPoseView | null | undefined }) {
     <Section
       id="usage-logpose"
       title="Log Pose"
-      hint="¿compensa el mod frente al hook? Elige el effort de cada turno y avisa del advisor"
+      hint="is the mod worth it against the hook? It picks each turn’s effort and warns about the advisor"
     >
       {v == null ? (
         <p className="max-w-[90ch] text-[12px] text-ink-2">
-          Log Pose no ha leído ningún prompt todavía: el router sigue con el hook.
+          Log Pose has not read any prompt yet: the router still runs on the hook.
         </p>
       ) : (
         <LogPoseBody v={v} />
@@ -211,98 +217,98 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
   return (
     <>
       {r.classified < SMALL_SAMPLE && (
-        <Note title="Muestra pequeña">
-          {r.classified} prompts clasificados en este periodo: con menos de {SMALL_SAMPLE}, un solo
-          prompt mueve los porcentajes varios puntos.
+        <Note title="Small sample">
+          {r.classified} classified prompts in this period: with fewer than {SMALL_SAMPLE}, a single
+          prompt moves the percentages by several points.
         </Note>
       )}
       {(r.errors.length > 0 || r.unreadable > 0) && (
-        <Note tone="bad" title="No se ha podido leer todo el registro de Log Pose">
-          {r.unreadable > 0 && `${r.unreadable} líneas ilegibles. `}
+        <Note tone="bad" title="Could not read the whole Log Pose log">
+          {r.unreadable > 0 && `${r.unreadable} unreadable lines. `}
           <span className="font-mono">{r.errors.join(" · ")}</span>
         </Note>
       )}
       <JudgeNote j={j} />
-      <StatStrip label="Log Pose en este periodo" cols={5}>
+      <StatStrip label="Log Pose in this period" cols={5}>
         <Stat
-          label="Opus corrige el nivel · ¿acierta la matriz?"
+          label="Opus corrects the level · is the matrix right?"
           value={
             ratio(r.overrides.length, r.classified) === null
               ? "—"
               : pct(share(r.overrides.length, r.classified))
           }
           goal={{ value: ratio(r.overrides.length, r.classified), target: TARGETS.overrides }}
-          why="si sube, la matriz de effort está mal"
+          why="if it rises, the effort matrix is wrong"
           sub={
             <span>
-              {r.overrides.length} cambios con su herramienta, de {r.classified} prompts
+              {r.overrides.length} changes with its tool, out of {r.classified} prompts
             </span>
           }
         />
         <Stat
-          label="Acierto del effort · ¿el juez pondría el mismo nivel?"
+          label="Effort hit rate · would the judge set the same level?"
           value={effort === 0 ? "—" : pct(share(j.effort.chosen.ok, effort))}
           goal={{ value: fitShare(j.effort.chosen), target: TARGETS.effortFit }}
-          why="si baja, revisar la matriz de effort"
+          why="if it drops, review the effort matrix"
           sub={
             <span>
               {effort === 0
-                ? "sin veredictos del juez en este periodo"
-                : `${j.effort.chosen.ok} de ${effort} turnos · le falta en ${j.effort.chosen.under} · le sobra en ${j.effort.chosen.over}`}
+                ? "no judge verdicts in this period"
+                : `${j.effort.chosen.ok} of ${effort} turns · falls short in ${j.effort.chosen.under} · overshoots in ${j.effort.chosen.over}`}
             </span>
           }
         />
         <Stat
-          label="Medidor cumplido · ¿el advisor se llama lo que pide?"
+          label="Gauge followed · is the advisor called as often as it asks?"
           value={gauged === 0 ? "—" : pct(share(followed, gauged))}
           goal={{ value: ratio(followed, gauged), target: TARGETS.gaugeFollowed }}
-          why="si baja, cambiar el texto del medidor"
+          why="if it drops, change the gauge text"
           sub={
             <span>
-              {followed} de {gauged} turnos con medidor llamaron al advisor las veces que pedía
+              {followed} of {gauged} turns with a gauge called the advisor as many times as it asked
             </span>
           }
         />
         <Stat
-          label="Medidor bien puesto · ¿el juez pediría lo mismo?"
+          label="Gauge well set · would the judge ask for the same?"
           value={fitTotal(j.gauge) === 0 ? "—" : pct(share(j.gauge.ok, fitTotal(j.gauge)))}
           goal={{ value: fitShare(j.gauge), target: TARGETS.gaugeFit }}
-          why="si baja, revisar la regla del medidor"
+          why="if it drops, review the gauge rule"
           sub={
             <span>
               {fitTotal(j.gauge) === 0
-                ? "sin veredictos del juez en este periodo"
-                : `${j.gauge.ok} de ${fitTotal(j.gauge)} turnos clasificados`}
+                ? "no judge verdicts in this period"
+                : `${j.gauge.ok} of ${fitTotal(j.gauge)} classified turns`}
             </span>
           }
         />
         <Stat
-          label="Dictado bien corregido · ¿el juez da por buenos los arreglos?"
+          label="Dictation well fixed · does the judge accept the fixes?"
           value={fixes === 0 ? "—" : pct(share(j.fixes.ok, fixes))}
           goal={{ value: ratio(j.fixes.ok, fixes), target: TARGETS.fixesRight }}
-          why="si baja, revisar el glosario"
+          why="if it drops, review the glossary"
           sub={
             <span>
               {fixes === 0
-                ? "sin arreglos juzgados en este periodo"
-                : `${j.fixes.ok} de ${fixes} arreglos · ${j.fixes.missed} palabras sin arreglar`}
+                ? "no judged fixes in this period"
+                : `${j.fixes.ok} of ${fixes} fixes · ${j.fixes.missed} words left unfixed`}
             </span>
           }
         />
       </StatStrip>
       <div className="flex flex-col gap-3">
         <Label>
-          Antes y después: el hook del {dayText(v.baseline.from)} al {dayText(v.baseline.to)}, las
-          cuatro semanas antes de activar Log Pose, frente a Log Pose en este periodo
+          Before and after: the hook from {dayText(v.baseline.from)} to {dayText(v.baseline.to)},
+          the four weeks before Log Pose was turned on, against Log Pose in this period
         </Label>
         <Table
-          label="Hook frente a Log Pose"
+          label="Hook against Log Pose"
           rows={rows}
           rowKey={(row) => row.name}
-          empty="Sin datos."
+          empty="No data."
           cols={[
             {
-              head: "Métrica",
+              head: "Metric",
               cell: (row) => (
                 <span className="flex flex-col">
                   <span>{row.name}</span>
@@ -313,42 +319,42 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
             },
             { head: "Hook", num: true, cell: (row) => valueText(row.before, row.kind) },
             { head: "Log Pose", num: true, cell: (row) => valueText(row.after, row.kind) },
-            { head: "Cambio", num: true, cell: (row) => <Delta row={row} /> },
+            { head: "Change", num: true, cell: (row) => <Delta row={row} /> },
           ]}
         />
         <p className="max-w-[90ch] text-[12px] text-ink-2">
-          Hook: {v.baseline.runs.toLocaleString("es-ES")} prompts · Log Pose:{" "}
-          {v.mod.runs.toLocaleString("es-ES")}. El coste del mod sale de sus tokens al precio de
-          Sonnet: el log no lo trae, y la parte que no se lee de caché se cobra como escritura, así
-          que tira por lo alto
-          {r.classify.unpriced > 0 && `; ${r.classify.unpriced} llamadas quedan sin precio`}. El del
-          hook sale de los prompts que lo registraron ({v.baseline.cost.runs} de{" "}
-          {v.baseline.runs.toLocaleString("es-ES")}). Las llamadas por nivel son las de la sesión
-          principal, sin subagentes ni advisor.
+          Hook: {v.baseline.runs.toLocaleString(LOCALE)} prompts · Log Pose:{" "}
+          {v.mod.runs.toLocaleString(LOCALE)}. The mod's cost comes from its tokens at Sonnet's
+          price: the log does not carry it, and the part not read from cache is charged as a write,
+          so it errs high
+          {r.classify.unpriced > 0 && `; ${r.classify.unpriced} calls have no price`}. The hook's
+          comes from the prompts that logged it ({v.baseline.cost.runs} of{" "}
+          {v.baseline.runs.toLocaleString(LOCALE)}). Calls per level are the main session's, with no
+          subagents or advisor.
         </p>
       </div>
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
         <Balance
           gives={[
-            [`${cheap}`, "prompts en low o medium, los niveles baratos"],
-            [`${dear}`, "prompts en high o más, para lo difícil"],
+            [`${cheap}`, "prompts at low or medium, the cheap levels"],
+            [`${dear}`, "prompts at high or above, for the hard ones"],
             [
-              `${followed} de ${gauged}`,
-              "turnos que llamaron al advisor las veces que pedía el medidor",
+              `${followed} of ${gauged}`,
+              "turns that called the advisor as many times as the gauge asked",
             ],
           ]}
           costs={[
             [
               r.classify.runs > 0 ? usd(r.classify.usd) : "—",
-              `en clasificar ${r.classify.runs} prompts`,
+              `to classify ${r.classify.runs} prompts`,
             ],
-            [String(r.overrides.length), "correcciones de nivel de Opus"],
-            [String(r.steer), "prompts en steer: solo aviso, sin cambiar el nivel"],
+            [String(r.overrides.length), "level corrections by Opus"],
+            [String(r.steer), "prompts at steer: a warning only, no level change"],
             effort === 0
-              ? ["—", "turnos por debajo del nivel justo: falta una pasada del juez"]
+              ? ["—", "turns below the right level: a judge pass is missing"]
               : [
                   pct(share(j.effort.chosen.under, effort)),
-                  "turnos por debajo del nivel que pondría el juez",
+                  "turns below the level the judge would set",
                 ],
           ]}
           floor={r.floor}
@@ -360,13 +366,13 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
         <Dictation r={r} j={j} />
         {r.overrides.length > 0 && (
           <div className="flex flex-col gap-2">
-            <Label>Por qué corrige Opus el nivel</Label>
+            <Label>Why Opus corrects the level</Label>
             <ul className="flex flex-col gap-1 text-[12px]">
               {r.overrides.slice(0, 8).map((o, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: overrides repeat and never reorder
                 <li key={i} className="flex gap-2">
                   <span className="w-14 shrink-0 font-mono">{o.effort}</span>
-                  <span className="min-w-0 text-ink-2">{o.reason || "sin motivo"}</span>
+                  <span className="min-w-0 text-ink-2">{o.reason || "no reason given"}</span>
                 </li>
               ))}
             </ul>
@@ -400,16 +406,16 @@ function Balance({
     </div>
   );
   return (
-    <section aria-label="Balance de Log Pose" className="flex flex-col gap-2">
-      <Label>Balance del periodo · ¿lo que aporta pesa más que lo que cuesta?</Label>
+    <section aria-label="Log Pose balance" className="flex flex-col gap-2">
+      <Label>Balance of the period · does what it gives outweigh what it costs?</Label>
       <div className="grid grid-cols-2 gap-6 border-y border-line py-3">
-        {column("Aporta", gives, "text-ok")}
-        {column("Cuesta", costs, "text-warn")}
+        {column("Gives", gives, "text-ok")}
+        {column("Costs", costs, "text-warn")}
       </div>
       {floor.level && (
         <p className="max-w-[90ch] text-[12px] text-ink-2">
-          Tu nivel fijado ({floor.level}) subió {floor.raised} de {floor.of} prompts: lo pones tú en
-          settings.json, aparte del mod, así que no cuenta como acierto ni como fallo.
+          Your fixed level ({floor.level}) raised {floor.raised} of {floor.of} prompts: you set it
+          in settings.json, apart from the mod, so it counts as neither a hit nor a miss.
         </p>
       )}
     </section>
@@ -425,10 +431,10 @@ function Levels({ levels }: { levels: LogPoseView["report"]["levels"] }) {
     (a, b) => levelRank(a) - levelRank(b),
   );
   return (
-    <section aria-label="Niveles por dificultad" className="flex flex-col gap-2">
-      <Label>Niveles que decide · ¿lo difícil va más alto que lo fácil?</Label>
+    <section aria-label="Levels by difficulty" className="flex flex-col gap-2">
+      <Label>Levels it decides · does the hard go higher than the easy?</Label>
       {keys.length === 0 ? (
-        <p className="text-[12px] text-ink-2">Ningún prompt en este periodo.</p>
+        <p className="text-[12px] text-ink-2">No prompts in this period.</p>
       ) : (
         <>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-2">
@@ -439,7 +445,7 @@ function Levels({ levels }: { levels: LogPoseView["report"]["levels"] }) {
                   className="size-2 rounded-[2px]"
                   style={{ background: shadeOf(e) }}
                 />
-                <span className="font-mono">{e || "sin nivel"}</span>
+                <span className="font-mono">{e || "no level"}</span>
               </span>
             ))}
           </p>
@@ -458,7 +464,7 @@ function Levels({ levels }: { levels: LogPoseView["report"]["levels"] }) {
                           key={e}
                           className="h-full first:rounded-l-[2px] last:rounded-r-[4px]"
                           style={{ width: widthOf(share(n, total)), background: shadeOf(e) }}
-                          title={`${DIFFICULTY_NAMES[d] ?? d} · ${e || "sin nivel"}: ${n} de ${total}`}
+                          title={`${DIFFICULTY_NAMES[d] ?? d} · ${e || "no level"}: ${n} of ${total}`}
                         />
                       ) : null;
                     })}
@@ -469,7 +475,8 @@ function Levels({ levels }: { levels: LogPoseView["report"]["levels"] }) {
             })}
           </ul>
           <p className="max-w-[90ch] text-[11px] text-ink-2">
-            Continuación: prompts que siguen la tarea anterior y heredan su nivel sin clasificar.
+            Continuation: prompts that follow the previous task and inherit its level without being
+            classified.
           </p>
         </>
       )}

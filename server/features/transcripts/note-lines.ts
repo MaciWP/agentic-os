@@ -1,4 +1,4 @@
-// A line added at the end of a Markdown section (`## Acuerdos`), before the next heading of that
+// A line added at the end of a Markdown section (`## Decisions`), before the next heading of that
 // level or higher; a missing section is added at the end. Empty list items the template leaves
 // (`- `, `- [ ] `) are replaced, never kept above the new line.
 export function withLine(body: string, heading: string, line: string): string {

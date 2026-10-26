@@ -94,21 +94,29 @@ async function main() {
   const refs = readRefs(readFileSync(refsPath, "utf8"));
   const terms = glossary({ ...config.voice, jiraProject: config.jira?.project });
   const fix = (t: string) =>
-    normalize(t, { replace: config.voice.replace, jiraProject: config.jira?.project });
+    normalize(t, {
+      replace: config.voice.replace,
+      jiraProject: config.jira?.project,
+      language: config.language,
+    });
   const others = readdirSync(dirname(model))
     .map((f) => join(dirname(model), f))
     .filter((m) => m !== model && existsSync(join(m, "encoder.int8.onnx")));
   const runs: Run[] = [
-    { label: `${basename(model)} sin glosario`, model, words: {} },
+    { label: `${basename(model)} no glossary`, model, words: { language: config.language } },
     ...[3, 5, 8].map((boost) => ({
-      label: `${basename(model)} glosario ×${boost}`,
+      label: `${basename(model)} glossary ×${boost}`,
       model,
-      words: { terms, boost },
+      words: { terms, boost, language: config.language },
     })),
-    ...others.map((m) => ({ label: `${basename(m)} glosario`, model: m, words: { terms } })),
+    ...others.map((m) => ({
+      label: `${basename(m)} glossary`,
+      model: m,
+      words: { terms, language: config.language },
+    })),
   ];
   const audio = ids.filter((id) => refs.has(id));
-  console.log(`${audio.length} dictados, ${terms.length} términos\n`);
+  console.log(`${audio.length} dictations, ${terms.length} terms\n`);
   for (const run of runs) {
     const engine = new VoiceEngine(run.model, { idleMs: 60_000, words: run.words });
     let errors = 0;
@@ -136,10 +144,10 @@ async function main() {
       }
       const wer = ((100 * errors) / Math.max(1, total)).toFixed(1);
       console.log(
-        `${run.label}: WER ${wer} %, términos ${hit}/${said}, inventados ${invented}, ${Math.round(ms / Math.max(1, seconds))} ms/s`,
+        `${run.label}: WER ${wer} %, terms ${hit}/${said}, invented ${invented}, ${Math.round(ms / Math.max(1, seconds))} ms/s`,
       );
     } catch (err) {
-      console.log(`${run.label}: falló (${err instanceof Error ? err.message : String(err)})`);
+      console.log(`${run.label}: failed (${err instanceof Error ? err.message : String(err)})`);
     } finally {
       engine.stop();
     }

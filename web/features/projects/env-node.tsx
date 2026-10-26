@@ -27,7 +27,7 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
   const detail = env.repos
     .map(
       (r) =>
-        `${r.repo}${r.docker ? ` · Docker ${r.docker}` : ""}${r.servers ? ` · servidores ${r.servers}` : ""}`,
+        `${r.repo}${r.docker ? ` · Docker ${r.docker}` : ""}${r.servers ? ` · servers ${r.servers}` : ""}`,
     )
     .join("\n");
   const off = tree.pending || state === "busy" || Boolean(env.problem);
@@ -49,7 +49,7 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
           disabled={disabled}
           aria-label={`${label} ${env.name}`}
           // A disabled button shows no tooltip, so it says why in its title.
-          title={disabled ? "Espera a que termine lo que está en curso" : undefined}
+          title={disabled ? "Wait for the current action to finish" : undefined}
           onClick={() => tree.envCommand(action, env.name)}
         >
           <Icon name={icon} size={word ? 10 : 13} />
@@ -66,7 +66,7 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
     <Node
       id={id}
       name={env.name}
-      title={usual ? `Rama: ${usual}` : undefined}
+      title={usual ? `Branch: ${usual}` : undefined}
       canLaunch={!env.problem}
       defaultOpen={false}
       holds={env.checkouts.some((c) => c.location === tree.selected.node)}
@@ -81,16 +81,16 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
       hoverActions={
         <>
           {state !== "up" &&
-            command("start", "Levantar", "play", "Arranca sus contenedores y servidores", true)}
+            command("start", "Start", "play", "Starts its containers and servers", true)}
           {(state === "up" || state === "partial") &&
-            command("stop", "Parar", "stop", "Para sus contenedores y servidores", true)}
-          {command("update", "Actualizar", "refresh", "Actualizar: trae lo último de sus ramas")}
-          {command("logs", "Logs", "logs", "Logs: abre sus registros en una terminal")}
-          <Tip label="Ver salida: lo que escribió su última acción">
+            command("stop", "Stop", "stop", "Stops its containers and servers", true)}
+          {command("update", "Update", "refresh", "Update: pulls the latest of its branches")}
+          {command("logs", "Logs", "logs", "Logs: opens its logs in a terminal")}
+          <Tip label="View output: what its last action wrote">
             <button
               type="button"
               className="btn-ghost px-1"
-              aria-label="Ver salida"
+              aria-label="View output"
               onClick={output}
             >
               <Icon name="output" size={13} />
@@ -111,13 +111,13 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
           detail={c.branch !== usual && <Branch name={c.branch} />}
           actions={
             c.link && (
-              <Tip label={`Abrir ${new URL(c.link).host}`}>
+              <Tip label={`Open ${new URL(c.link).host}`}>
                 <a
                   href={c.link}
                   target="_blank"
                   rel="noreferrer"
                   className="btn-ghost px-1"
-                  aria-label={`Abrir la web de ${env.name}/${c.dir}`}
+                  aria-label={`Open the site of ${env.name}/${c.dir}`}
                 >
                   <Icon name="link" size={13} />
                 </a>

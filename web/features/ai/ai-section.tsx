@@ -3,19 +3,19 @@ import { Row, Section } from "../system/panel-rows.tsx";
 import { type Ai, type AiAction, type AiState, useAi, useAiAction } from "./queries.ts";
 
 const STATE_LABEL: Record<AiState["state"], string> = {
-  off: "Apagado",
-  starting: "Arrancando…",
-  ready: "Listo",
-  failed: "Ha fallado",
+  off: "Off",
+  starting: "Starting…",
+  ready: "Ready",
+  failed: "Failed",
 };
 
 export function engineText(s: AiState): string {
-  if (s.gameMode) return "Modo juego: no arranca";
-  if (s.state === "ready" && s.inFlight > 0) return `Trabajando (${s.inFlight} en curso)`;
+  if (s.gameMode) return "Game mode: will not start";
+  if (s.state === "ready" && s.inFlight > 0) return `Working (${s.inFlight} in progress)`;
   return STATE_LABEL[s.state];
 }
 
-// The engine's state and its controls. Starting takes about ten seconds; any Claude local
+// The engine's state and its controls. Starting takes about ten seconds; any Local Claude
 // terminal starts it too, so the buttons are a shortcut, never a requirement.
 export function AiRows({
   ai,
@@ -32,10 +32,10 @@ export function AiRows({
   const on = s.state === "starting" || s.state === "ready";
   return (
     <>
-      <Row label="Motor" value={engineText(s)} />
+      <Row label="Engine" value={engineText(s)} />
       {s.state === "failed" && s.detail && <p className="text-[12px] text-bad">{s.detail}</p>}
       <p className="text-[12px] text-ink-2">
-        {ai.machine ? `Corre en ${ai.machine}. ` : ""}Se apaga tras {s.idleMinutes} min sin uso.
+        {ai.machine ? `Runs on ${ai.machine}. ` : ""}Shuts down after {s.idleMinutes} min idle.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {on ? (
@@ -45,7 +45,7 @@ export function AiRows({
             disabled={pending}
             onClick={() => onAction({ stop: true })}
           >
-            Apagar
+            Turn off
           </button>
         ) : (
           <button
@@ -54,7 +54,7 @@ export function AiRows({
             disabled={pending || s.gameMode}
             onClick={() => onAction({ start: true })}
           >
-            Encender
+            Turn on
           </button>
         )}
         <label className="flex items-center gap-1.5 text-[12px] text-ink">
@@ -64,7 +64,7 @@ export function AiRows({
             disabled={pending}
             onChange={(e) => onAction({ gameMode: e.currentTarget.checked })}
           />
-          Modo juego
+          Game mode
         </label>
       </div>
       {error && (
@@ -80,10 +80,10 @@ export function AiSection() {
   const ai = useAi();
   if (ai.isPending || ai.data === null) return null;
   return (
-    <Section title="IA local">
+    <Section title="Local AI">
       {ai.isError && (
         <p className="text-[12px] text-bad">
-          {ai.data ? "Sin actualizar: " : "No disponible: "}
+          {ai.data ? "Not refreshed: " : "Unavailable: "}
           {errorText(ai.error)}
         </p>
       )}

@@ -21,7 +21,7 @@ import {
   useSourcesDocs,
 } from "./queries.ts";
 
-// Notas: a desk in three panes. The left rail filters (today, thirteen weeks of activity, the
+// Notes: a desk in three panes. The left rail filters (today, thirteen weeks of activity, the
 // tickets the notes name with their Jira status, the sources); the middle lists the notes,
 // grouped by ticket or by day, with a quick note on top; the right pane reads the open note as
 // Markdown, with the notes of its ticket below. Keys: j/k move, / searches, e edits.
@@ -75,11 +75,11 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
     navigate({ to: "/docs", search: { ...search, ...next }, replace: true });
   const openDoc = (id: string | null) => go({ id: id ?? undefined });
 
-  // Por ticket needs the user's tickets to read the keys; without them the list goes by day.
-  const byTicket = search.v !== "dia" && tk.jira.state === "ok";
+  // By ticket needs the user's tickets to read the keys; without them the list goes by day.
+  const byTicket = search.v !== "day" && tk.jira.state === "ok";
   // The switch shows the grouping on screen; only while the tickets load does it keep the pick.
   const grouping =
-    byTicket || (search.v !== "dia" && tk.jira.state === "loading") ? undefined : "dia";
+    byTicket || (search.v !== "day" && tk.jira.state === "loading") ? undefined : "day";
   const all = [...d.notes, ...d.prompts, ...d.harness].sort((a, b) => b.mtime - a.mtime);
   const shown = all.filter((x) => matches(x, filter, tk));
   const groups: Group[] = byTicket ? groupByTicket(shown, (x) => tk.in(x)) : groupByDay(shown);
@@ -136,21 +136,21 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
       <Rail d={d} all={all} now={now} filter={filter} setFilter={setFilter} tk={tk} />
       {/* Below md one column at a time, as in Tickets: the list, or the open note. */}
       <section
-        aria-label="Lista de notas"
+        aria-label="Note list"
         className={`${search.id ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-line md:w-[280px] md:border-r lg:w-[360px]`}
       >
         <div className="flex flex-col gap-2 px-3 pt-6 pb-3">
           <h1 className="px-1 text-[20px] font-semibold tracking-[-0.01em] md:hidden">
-            Notas y memoria
+            Notes and memory
           </h1>
           <SearchBox q={q} onSearch={(text) => go({ q: text || undefined })} ref={searchBox} />
           <Capture tk={tk} onOpen={openDoc} />
           <div className="flex items-center gap-2">
-            <fieldset aria-label="Agrupar" className="flex gap-0.5">
+            <fieldset aria-label="Group" className="flex gap-0.5">
               {(
                 [
-                  [undefined, "Por ticket"],
-                  ["dia", "Por día"],
+                  [undefined, "By ticket"],
+                  ["day", "By day"],
                 ] as const
               ).map(([v, label]) => (
                 <button
@@ -170,7 +170,7 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
               aria-expanded={creating}
               onClick={() => setCreating(!creating)}
             >
-              Nueva nota
+              New note
             </button>
           </div>
           {creating && (
@@ -178,23 +178,24 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
               <NewDoc sources={WRITABLE} onDone={() => setCreating(false)} onCreated={openDoc} />
             </div>
           )}
-          {search.v !== "dia" && tk.jira.state !== "ok" && tk.jira.state !== "loading" && (
+          {search.v !== "day" && tk.jira.state !== "ok" && tk.jira.state !== "loading" && (
             <p className="px-1 text-[11px] text-ink-2">
-              Sin tus tickets de Jira no se sabe de qué ticket es cada nota; van por día.
+              Without your Jira tickets there is no way to know which ticket each note belongs to;
+              they go by day.
             </p>
           )}
           {filter && !q && (
             <p className="flex items-center gap-2 px-1 text-[12px] text-ink-2">
               <span className="truncate">
-                Solo <span className="text-ink first-letter:uppercase">{filterText}</span> ·{" "}
-                {plural(shown.length, "nota", "notas")}
+                Only <span className="text-ink first-letter:uppercase">{filterText}</span> ·{" "}
+                {plural(shown.length, "note", "notes")}
               </span>
               <button
                 type="button"
                 className="btn-ghost ml-auto shrink-0"
                 onClick={() => setFilter(null)}
               >
-                Quitar filtro
+                Clear filter
               </button>
             </p>
           )}
@@ -205,7 +206,7 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
           ) : all.length === 0 ? (
             <p className="px-2 py-2 text-[12px] text-ink-2">{NOTES_EMPTY}</p>
           ) : shown.length === 0 ? (
-            <p className="px-2 py-2 text-[12px] text-ink-2">Ninguna nota con este filtro.</p>
+            <p className="px-2 py-2 text-[12px] text-ink-2">No note with this filter.</p>
           ) : (
             groups.map((g) => (
               <section key={g.id} aria-label={g.id}>
@@ -230,13 +231,13 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
         </div>
       </section>
       <article
-        aria-label="Nota"
+        aria-label="Note"
         className={`${search.id ? "flex" : "hidden md:flex"} min-w-0 flex-1 overflow-y-auto`}
       >
         <div className="flex w-full max-w-[820px] flex-col px-4 pt-4 pb-16 md:px-6 md:pt-8 lg:px-10">
           <div className="md:hidden">
             <button type="button" className="btn-ghost -ml-2" onClick={() => openDoc(null)}>
-              ← Notas
+              ← Notes
             </button>
           </div>
           <Reader

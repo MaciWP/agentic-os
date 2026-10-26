@@ -18,23 +18,22 @@ export function Consultations({ data }: { data: Summary }) {
   const active = selected || data.consultations[0]?.id || "";
   return (
     <div className="grid min-h-0 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <section aria-label="Consultas" className="min-w-0">
+      <section aria-label="Consultations" className="min-w-0">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-semibold">Consultas</h2>
+          <h2 className="font-semibold">Consultations</h2>
           <button
             type="button"
             className="btn btn-primary"
             onClick={() => create(!creating)}
             aria-expanded={creating}
           >
-            Nueva consulta
+            New consultation
           </button>
         </div>
         <p className="mb-3 text-[12px] text-ink-2">
-          Opiniones independientes sobre la misma captura del código. Cada lote necesita tu
-          aprobación.
+          Independent opinions on the same snapshot of the code. Each batch needs your approval.
         </p>
-        {data.consultations.length === 0 && <p className="text-ink-2">Todavía no hay consultas.</p>}
+        {data.consultations.length === 0 && <p className="text-ink-2">No consultations yet.</p>}
         <ul className="space-y-1">
           {data.consultations.map((q) => (
             <li key={q.id}>
@@ -49,7 +48,7 @@ export function Consultations({ data }: { data: Summary }) {
               >
                 <span className="block break-words font-medium">{q.prompt}</span>
                 <span className="text-[12px] text-ink-2">
-                  {STATE[q.state]} · {q.attempts.length} respuestas
+                  {STATE[q.state]} · {q.attempts.length} answers
                 </span>
               </button>
             </li>
@@ -57,7 +56,7 @@ export function Consultations({ data }: { data: Summary }) {
         </ul>
       </section>
       <section
-        aria-label={creating ? "Preparar consulta" : "Detalle de consulta"}
+        aria-label={creating ? "Prepare consultation" : "Consultation detail"}
         className="min-w-0"
       >
         {creating ? (
@@ -110,11 +109,11 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         );
       }}
     >
-      <h2 className="font-semibold">Preparar consulta</h2>
+      <h2 className="font-semibold">Prepare consultation</h2>
       <label className="block">
-        Proyecto
+        Project
         <select name="location" required className={`${field} mt-1`}>
-          <option value="">Selecciona un proyecto</option>
+          <option value="">Select a project</option>
           {locations.map((l) => (
             <option key={l.id} value={l.id}>
               {l.label}
@@ -123,40 +122,40 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         </select>
       </label>
       <label className="block">
-        Pregunta
+        Question
         <textarea name="prompt" required rows={4} maxLength={12000} className={`${field} mt-1`} />
       </label>
       <label className="block">
-        Contexto adicional
+        Additional context
         <textarea name="context" rows={2} maxLength={32000} className={`${field} mt-1`} />
       </label>
       {caps.isPending && <SkeletonRows count={2} />}
       {caps.isError && <ErrorState error={caps.error} onRetry={() => caps.refetch()} />}
       <fieldset className="space-y-3">
-        <legend className="mb-2 font-medium">Modelos · elige al menos dos arneses</legend>
+        <legend className="mb-2 font-medium">Models · pick at least two harnesses</legend>
         {caps.data?.adapters.map((a) => (
           <div key={a.harness} className="grid gap-2 sm:grid-cols-2">
             <label>
               {HARNESS_LABEL[a.harness]}
               <input
-                aria-label={`Modelo de ${HARNESS_LABEL[a.harness]}`}
+                aria-label={`Model for ${HARNESS_LABEL[a.harness]}`}
                 className={`${field} mt-1`}
                 disabled={!a.available}
                 value={models[a.harness] ?? ""}
                 onChange={(e) => setModels({ ...models, [a.harness]: e.target.value })}
-                placeholder="Identificador del modelo"
+                placeholder="Model identifier"
               />
             </label>
             <label>
-              Esfuerzo
+              Effort
               <select
                 className={`${field} mt-1`}
-                aria-label={`Esfuerzo de ${HARNESS_LABEL[a.harness]}`}
+                aria-label={`Effort for ${HARNESS_LABEL[a.harness]}`}
                 disabled={!a.available}
                 value={efforts[a.harness] ?? ""}
                 onChange={(e) => setEfforts({ ...efforts, [a.harness]: e.target.value })}
               >
-                <option value="">Predeterminado del modelo</option>
+                <option value="">Model default</option>
                 {HARNESS_CAPABILITIES[a.harness].consultation.map((e) => (
                   <option key={e} value={e}>
                     {e}
@@ -167,7 +166,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
             {!a.available && (
               <p className="text-[12px] text-warn sm:col-span-2">
                 {a.harness === "grok"
-                  ? "Grok no está disponible para consultas: falta verificar su salida y aislamiento de solo lectura."
+                  ? "Grok is not available for consultations: its output and read-only isolation are not verified yet."
                   : a.reason}
               </p>
             )}
@@ -175,7 +174,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         ))}
       </fieldset>
       <label className="block">
-        Minutos por respuesta
+        Minutes per answer
         <input
           name="minutes"
           type="number"
@@ -187,8 +186,8 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         />
       </label>
       <p className="text-[12px] text-ink-2">
-        Se guardarán los cambios locales y los ficheros no ignorados. Podrás revisar el lote antes
-        de lanzarlo. No hay reintentos automáticos.
+        Local changes and non-ignored files will be saved. You can review the batch before launching
+        it. There are no automatic retries.
       </p>
       {action.isError && <ErrorState error={action.error} />}
       <button
@@ -196,7 +195,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         className="btn btn-primary"
         disabled={action.isPending || Object.values(models).filter((m) => m.trim()).length < 2}
       >
-        {action.isPending ? "Capturando código…" : "Preparar lote"}
+        {action.isPending ? "Capturing code…" : "Prepare batch"}
       </button>
     </form>
   );
@@ -215,16 +214,16 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
       <div className="rounded-md border border-line p-4">
         <h2 className="whitespace-pre-wrap break-words font-semibold">{q.input.prompt}</h2>
         <p className="mt-2 text-[12px] text-ink-2">
-          {STATE[q.state]} · {q.input.location} · {q.input.timeoutMs / 60_000} min por respuesta
+          {STATE[q.state]} · {q.input.location} · {q.input.timeoutMs / 60_000} min per answer
         </p>
         {q.fingerprint && (
           <p className="mt-1 break-all font-mono text-[11px] text-ink-2" title={q.fingerprint}>
-            Captura: {q.fingerprint}
+            Snapshot: {q.fingerprint}
           </p>
         )}
         {q.contextText && (
           <details className="mt-3">
-            <summary className="cursor-pointer">Contexto del lote</summary>
+            <summary className="cursor-pointer">Batch context</summary>
             <pre className="mt-2 whitespace-pre-wrap break-words text-[12px]">{q.contextText}</pre>
           </details>
         )}
@@ -234,16 +233,16 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
             {queued.map((a) => (
               <li key={a.id}>
                 {HARNESS_LABEL[a.participant.harness]} · <strong>{a.participant.model}</strong> ·{" "}
-                {a.participant.effort ?? "esfuerzo predeterminado"}
-                {a.kind === "synthesis" ? " · síntesis" : ""}
+                {a.participant.effort ?? "default effort"}
+                {a.kind === "synthesis" ? " · synthesis" : ""}
               </li>
             ))}
           </ul>
         )}
         {q.state === "approved" && (
           <p role="status" className="mt-2 text-warn">
-            Aprobada; el inicio todavía no está confirmado. Comprueba el estado antes de crear otra
-            consulta.
+            Approved; the start is not confirmed yet. Check the state before creating another
+            consultation.
           </p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
@@ -254,7 +253,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               disabled={action.isPending}
               onClick={() => action.mutate({ path: `/consultations/${id}/start` })}
             >
-              Reintentar inicio aprobado
+              Retry approved start
             </button>
           )}
           {q.state === "pending" && (
@@ -269,7 +268,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
                 })
               }
             >
-              Aprobar y lanzar {queued.length} {queued.length === 1 ? "respuesta" : "respuestas"}
+              Approve and launch {queued.length} {queued.length === 1 ? "answer" : "answers"}
             </button>
           )}
           {!closed && (
@@ -279,7 +278,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               disabled={action.isPending}
               onClick={() => action.mutate({ path: `/consultations/${id}/cancel` })}
             >
-              Cancelar consulta
+              Cancel consultation
             </button>
           )}
           {closed && q.attempts.some((a) => a.kind === "opinion" && a.state === "succeeded") && (
@@ -289,7 +288,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               onClick={() => setSynthesis(!synthesis)}
               aria-expanded={synthesis}
             >
-              Preparar síntesis
+              Prepare synthesis
             </button>
           )}
           {closed && (
@@ -298,14 +297,14 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               className="btn"
               disabled={action.isPending}
               onClick={() => {
-                if (window.confirm("¿Borrar esta consulta, sus respuestas y la captura local?"))
+                if (window.confirm("Delete this consultation, its answers and the local snapshot?"))
                   action.mutate(
                     { path: `/consultations/${id}`, method: "DELETE", body: { confirm: id } },
                     { onSuccess: onDeleted },
                   );
               }}
             >
-              Borrar consulta
+              Delete consultation
             </button>
           )}
         </div>
@@ -324,30 +323,30 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
           }}
         >
           <label>
-            Arnés
+            Harness
             <select name="harness" className={field}>
               <option value="claude">Claude</option>
               <option value="codex">Codex</option>
             </select>
           </label>
           <label>
-            Modelo
+            Model
             <input name="model" required className={field} />
           </label>
           <button type="submit" className="btn" disabled={action.isPending}>
-            Preparar síntesis para aprobar
+            Prepare synthesis for approval
           </button>
         </form>
       )}
       {q.snapshotInfo && (
         <p className="mt-2 text-[12px] text-ink-2">
-          {q.snapshotInfo.files} ficheros · {Math.ceil(q.snapshotInfo.bytes / 1024)} KiB · revisión{" "}
+          {q.snapshotInfo.files} files · {Math.ceil(q.snapshotInfo.bytes / 1024)} KiB · revision{" "}
           {q.snapshotInfo.head}
         </p>
       )}
       {Boolean(q.snapshotInfo?.excluded.length) && (
         <details className="mt-2 text-warn">
-          <summary>Enlaces excluidos de la captura ({q.snapshotInfo?.excluded.length})</summary>
+          <summary>Links excluded from the snapshot ({q.snapshotInfo?.excluded.length})</summary>
           <ul>
             {q.snapshotInfo?.excluded.map((path) => (
               <li key={path} className="break-all">
@@ -363,7 +362,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
           <article key={a.id} className="min-w-0 rounded-md border border-line p-4">
             <h3 className="font-semibold">
               {HARNESS_LABEL[a.participant.harness]} · {a.participant.model}
-              {a.kind === "synthesis" ? " · Síntesis" : ""}
+              {a.kind === "synthesis" ? " · Synthesis" : ""}
             </h3>
             <p className="mt-1 text-[12px] text-ink-2">{STATE[a.state]}</p>
             {a.result && (
@@ -374,7 +373,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
             {a.error && <p className="mt-2 break-words text-bad">{a.error}</p>}
             {a.usage && (
               <details className="mt-2 text-[12px] text-ink-2">
-                <summary>Consumo registrado</summary>
+                <summary>Recorded usage</summary>
                 <pre className="whitespace-pre-wrap">{JSON.stringify(a.usage, null, 2)}</pre>
               </details>
             )}
@@ -390,7 +389,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
                   })
                 }
               >
-                Preparar reintento
+                Prepare retry
               </button>
             )}
           </article>

@@ -92,9 +92,9 @@ test("a host that will not stop is kept: the server still exits and comes back",
 test("without the supervisor, or with a start that would fail, nothing is touched", async () => {
   const lone = fakes({ supervised: () => false });
   expect(await new Restarter(lone.deps).start("all")).toContain("supervisor");
-  const broken = fakes({ preflight: async () => "config.json no es válido: x" });
+  const broken = fakes({ preflight: async () => "config.json is not valid: x" });
   const restarter = new Restarter(broken.deps);
-  expect(await restarter.start("all")).toBe("config.json no es válido: x");
+  expect(await restarter.start("all")).toBe("config.json is not valid: x");
   const thrown = fakes({ preflight: () => Promise.reject(new Error("boom")) });
   expect(await new Restarter(thrown.deps).start("all")).toContain("boom");
   await Bun.sleep(300);
@@ -168,7 +168,7 @@ test("a second click while one runs is refused", async () => {
   const { deps, done } = fakes({ preflight: () => slow });
   const restarter = new Restarter(deps);
   const first = restarter.start("all");
-  expect(await restarter.start("server")).toBe("ya hay un reinicio en marcha");
+  expect(await restarter.start("server")).toBe("a restart is already running");
   release();
   expect(await first).toBeNull();
   await done;
@@ -189,14 +189,14 @@ test("a config that no longer parses, or code that does not compile, blocks the 
   writeFileSync(join(root, "server", "index.ts"), `export const a = 1;\n`);
   writeFileSync(join(root, "server", "host", "main.ts"), `import "./gone.ts";\n`);
   const ok = () => ({});
-  expect(await startupProblem(root, ok)).toContain("el código no compila");
+  expect(await startupProblem(root, ok)).toContain("the code does not compile");
   writeFileSync(join(root, "server", "host", "main.ts"), `export const b = ;\n`);
-  expect(await startupProblem(root, ok)).toContain("el código no compila");
+  expect(await startupProblem(root, ok)).toContain("the code does not compile");
   writeFileSync(join(root, "server", "host", "main.ts"), `export const b = 2;\n`);
   expect(await startupProblem(root, ok)).toBeNull();
   expect(
     await startupProblem(root, () => {
       throw new Error("remote: origin");
     }),
-  ).toBe("config.json no es válido: remote: origin");
+  ).toBe("config.json is not valid: remote: origin");
 });

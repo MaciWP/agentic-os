@@ -8,7 +8,7 @@ import type { TerminalInfo } from "./queries.ts";
 const REPLIES = 4;
 
 // The rituals on the bar as one-click replies to an agent that finished its turn: what the user
-// types again and again («¿qué falta?», «¿100 % seguro?»), offered where the turn ends instead
+// types again and again ("what is missing?", "100% sure?"), offered where the turn ends instead
 // of in a bar out of the way. Sent the bar's way, with its context filled in; nothing shows
 // while the agent works, asks or cannot take a prompt.
 export function TurnReplies({
@@ -29,15 +29,15 @@ export function TurnReplies({
   const send = async (prompt: string, label: string) => {
     try {
       await bringTo(t.id, { prompt });
-      setSent({ turn, text: `«${label}» enviado`, ok: true });
+      setSent({ turn, text: `“${label}” sent`, ok: true });
     } catch (err) {
-      setSent({ turn, text: `No se ha enviado «${label}»: ${bringErrorText(err)}`, ok: false });
+      setSent({ turn, text: `Could not send “${label}”: ${bringErrorText(err)}`, ok: false });
     }
   };
   const said = sent?.turn === turn ? sent : null;
   return (
     <fieldset
-      aria-label="Responder con un ritual"
+      aria-label="Reply with a ritual"
       className={`flex min-w-0 flex-wrap items-center justify-end gap-1 ${className}`}
     >
       {said && (

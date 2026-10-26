@@ -6,10 +6,10 @@ describe("PageBar", () => {
   test("outside the Shell there is no slot, so the bar shows in place as its own row", () => {
     const html = renderToString(
       <PageBar>
-        <h1>Mesa</h1>
+        <h1>Deck</h1>
       </PageBar>,
     );
-    expect(html).toContain("<h1>Mesa</h1>");
+    expect(html).toContain("<h1>Deck</h1>");
     expect(html).toContain("border-b");
   });
 });

@@ -45,12 +45,12 @@ export const SendBody = z
     interrupt: z.boolean().optional(),
   })
   .refine((b) => b.text !== undefined || b.keys || b.enter || b.interrupt, "nothing to send");
-// «Copiar contexto», from the query string: a ticket key, or a PR as its repo and number.
+// "Copy context", from the query string: a ticket key, or a PR as its repo and number.
 export const ContextQuery = z.union([
   z.strictObject({ ticket: z.string().regex(ISSUE_KEY) }),
   z.strictObject({ repo: PrRef.shape.repo, number: z.coerce.number().int().positive() }),
 ]);
-// What "Llevar a terminal" types: a ticket or a PR, built here like a launch prompt, the
+// What "Move to terminal" types: a ticket or a PR, built here like a launch prompt, the
 // paths of images in the history (a pasted one goes there first, through /api/images), or
 // notes on a diff.
 export const BringBody = z.union([
@@ -71,7 +71,7 @@ export const BringBody = z.union([
 export const Auth = z.object({
   type: z.literal("auth"),
   token: z.string().min(1).max(128),
-  // Displace the window holding the terminal: only an explicit open (a popout, "Traer aquí").
+  // Displace the window holding the terminal: only an explicit open (a popout, "Bring here").
   take: z.boolean().default(false),
 });
 // A browser cannot see protocol pings, so a window asks with its own and takes any frame back

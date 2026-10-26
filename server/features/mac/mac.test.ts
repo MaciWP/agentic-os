@@ -179,7 +179,7 @@ describe("macRoutes", () => {
     expect((await app({}).request("/outlook/messages/abc")).status).toBe(400);
   });
 
-  test("«Dar permiso» opens the Calendars list only when macOS did not grant it", async () => {
+  test("'Give permission' opens the Calendars list only when macOS did not grant it", async () => {
     const config = ConfigSchema.parse({ providers: { outlook: true } });
     const grant = async (answer: unknown) => {
       let opened = 0;

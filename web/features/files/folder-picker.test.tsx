@@ -9,7 +9,7 @@ const places = {
   home,
   places: [
     { id: "repos", label: "Repos", path: repos },
-    { id: "home", label: "Inicio", path: home },
+    { id: "home", label: "Home", path: home },
   ],
 };
 const entry = (name: string, git = false): FolderEntry => ({
@@ -29,7 +29,7 @@ const listing = (over: Partial<Listing> = {}): Listing => ({
 
 const noop = () => {};
 const picker = (props: Partial<FolderPickerProps> = {}) => (
-  <FolderPicker action="Añadir este repo" onPick={noop} onCancel={noop} {...props} />
+  <FolderPicker action="Add this repo" onPick={noop} onCancel={noop} {...props} />
 );
 const render = (props: Partial<FolderPickerProps>, l: Listing | null = listing()) =>
   renderWith(picker(props), [
@@ -37,7 +37,7 @@ const render = (props: Partial<FolderPickerProps>, l: Listing | null = listing()
     ...(l ? [[["files", "folders", l.path], l] as [unknown[], unknown]] : []),
   ]);
 
-const actionButton = (html: string) => html.match(/<button[^>]*>Añadir este repo<\/button>/)?.[0];
+const actionButton = (html: string) => html.match(/<button[^>]*>Add this repo<\/button>/)?.[0];
 
 describe("FolderPicker", () => {
   test("starts at the first place, with its folders, the marks and ~ for home", async () => {
@@ -45,7 +45,7 @@ describe("FolderPicker", () => {
       mark: (e) => (e.git ? <span className="pill">git</span> : null),
     });
     expect(html).toContain('value="~/repos/"');
-    expect(html).toContain('aria-label="Carpetas"');
+    expect(html).toContain('aria-label="Folders"');
     expect(html.match(/role="option"/g)).toHaveLength(2);
     expect(html).toContain("api</span>");
     expect(html).toContain('<span class="pill">git</span>');
@@ -55,18 +55,18 @@ describe("FolderPicker", () => {
   });
 
   test("a folder that cannot be picked says why, and the action waits", async () => {
-    const check = (l: Listing) => (l.git ? null : "Elige la raíz de un repo de git.");
+    const check = (l: Listing) => (l.git ? null : "Pick the root of a git repo.");
     const refused = await render({ check });
-    expect(refused).toContain("Elige la raíz de un repo de git.");
+    expect(refused).toContain("Pick the root of a git repo.");
     expect(actionButton(refused)).toContain("disabled");
     const ok = await render(
       { check, start: `${repos}/api` },
       listing({ path: `${repos}/api`, git: true }),
     );
-    expect(ok).not.toContain("Elige la raíz");
+    expect(ok).not.toContain("Pick the root");
     expect(actionButton(ok)).not.toContain("disabled");
     expect(await render({ busy: true })).toMatch(
-      /<button[^>]*disabled=""[^>]*>Un momento…<\/button>/,
+      /<button[^>]*disabled=""[^>]*>One moment…<\/button>/,
     );
   });
 
@@ -75,26 +75,26 @@ describe("FolderPicker", () => {
       failQuery(
         ["files", "folders", repos],
         listing(),
-        "macOS no deja leer /Users/me/repos.",
+        "macOS does not allow reading /Users/me/repos.",
       )(client),
     );
     expect(html).toContain('role="alert"');
-    expect(html).toContain("macOS no deja leer /Users/me/repos.");
+    expect(html).toContain("macOS does not allow reading /Users/me/repos.");
     expect(html.match(/role="option"/g)).toHaveLength(2);
   });
 
   test("says when a folder is empty or cut, and shows the caller's failure", async () => {
-    expect(await render({}, listing({ entries: [] }))).toContain("Sin subcarpetas.");
+    expect(await render({}, listing({ entries: [] }))).toContain("No subfolders.");
     expect(await render({}, listing({ truncated: true }))).toContain(
-      "Hay más de 2000 carpetas: escribe la ruta.",
+      "More than 2000 folders: type the path.",
     );
-    const failed = await render({ error: new Error("La carpeta se solapa con api.") });
-    expect(failed).toMatch(/role="alert"[^>]*>La carpeta se solapa con api\./);
+    const failed = await render({ error: new Error("The folder overlaps api.") });
+    expect(failed).toMatch(/role="alert"[^>]*>The folder overlaps api\./);
   });
 
   test("at the root there is nowhere to go up", async () => {
     const html = await render({ start: "/" }, listing({ path: "/", parent: null }));
     expect(html).toContain('value="/"');
-    expect(html).toMatch(/aria-label="Subir a la carpeta de arriba"[^>]*disabled/);
+    expect(html).toMatch(/aria-label="Up to the parent folder"[^>]*disabled/);
   });
 });

@@ -20,10 +20,10 @@ export async function confine(root: string, rel: string) {
   const base = await realpath(root).catch((err) => readError(err, root));
   const clean = posix.normalize(`/${rel}`).slice(1).replace(/\/$/, "");
   if (isAbsolute(rel) || !isInside(base, join(base, rel))) {
-    throw new FileError(403, "outside", "La ruta sale del checkout.");
+    throw new FileError(403, "outside", "The path leaves the checkout.");
   }
-  const path = await realpath(join(base, clean)).catch((err) => readError(err, clean, "la ruta"));
-  if (!isInside(base, path)) throw new FileError(403, "outside", "La ruta sale del checkout.");
+  const path = await realpath(join(base, clean)).catch((err) => readError(err, clean, "The path"));
+  if (!isInside(base, path)) throw new FileError(403, "outside", "The path leaves the checkout.");
   return { base, rel: clean, path };
 }
 
@@ -105,10 +105,8 @@ export type CodeStat = { rel: string; path: string; size: number; version: strin
 
 export async function statCode(where: CodeWhere, rel: string): Promise<CodeStat> {
   const { rel: clean, path } = await confine(where.cwd, rel);
-  const info = await stat(path, { bigint: true }).catch((err) =>
-    readError(err, clean, "el fichero"),
-  );
-  if (!info.isFile()) throw new FileError(400, "not_a_file", `${clean} no es un fichero.`);
+  const info = await stat(path, { bigint: true }).catch((err) => readError(err, clean, "The file"));
+  if (!info.isFile()) throw new FileError(400, "not_a_file", `${clean} is not a file.`);
   return { rel: clean, path, size: Number(info.size), version: versionOf(info) };
 }
 
@@ -119,7 +117,7 @@ export const versionOf = (info: { size: bigint; mtimeNs: bigint }) =>
 export async function readCode(file: CodeStat): Promise<CodeFile> {
   const { rel: clean, path, version } = file;
   if (file.size > READ_LIMIT) return { kind: "too_large", path: clean, size: file.size, version };
-  const bytes = await readFile(path).catch((err) => readError(err, clean, "el fichero"));
+  const bytes = await readFile(path).catch((err) => readError(err, clean, "The file"));
   if (binary(bytes)) {
     return { kind: "binary", path: clean, size: bytes.length, version };
   }

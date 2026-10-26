@@ -11,24 +11,24 @@ describe("crash handling", () => {
     expect(router.options.defaultErrorComponent).toBe(RouteCrash);
     const html = renderToStaticMarkup(<RouteCrash error={new Error("boom")} reset={() => {}} />);
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Esta página ha fallado");
+    expect(html).toContain("This page failed");
     expect(html).toContain("boom");
-    expect(html).toContain("Reintentar");
+    expect(html).toContain("Retry");
   });
 
   test("a boundary shows its children until one throws, then only the Crash", () => {
-    const boundary = new CrashBoundary({ what: "La terminal", children: <i>tile</i> });
+    const boundary = new CrashBoundary({ what: "The terminal", children: <i>tile</i> });
     expect(renderToStaticMarkup(boundary.render())).toBe("<i>tile</i>");
     boundary.state = CrashBoundary.getDerivedStateFromError(new Error("xterm died"));
     const html = renderToStaticMarkup(boundary.render());
-    expect(html).toContain("La terminal ha fallado");
+    expect(html).toContain("The terminal failed");
     expect(html).toContain("xterm died");
     expect(html).not.toContain("<i>tile</i>");
   });
 
   test("a thrown non-Error still shows a Crash", () => {
-    const boundary = new CrashBoundary({ what: "El panel", children: null });
+    const boundary = new CrashBoundary({ what: "The panel", children: null });
     boundary.state = CrashBoundary.getDerivedStateFromError(undefined);
-    expect(renderToStaticMarkup(boundary.render())).toContain("error desconocido");
+    expect(renderToStaticMarkup(boundary.render())).toContain("unknown error");
   });
 });

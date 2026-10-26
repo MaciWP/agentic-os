@@ -37,13 +37,13 @@ export function useDraft(id: string) {
 export const draftTranscriptions = createPendingStore({
   transcribe,
   send: async (terminal, text) => {
-    if (!appendDraft(terminal, text)) throw new Error("el navegador no puede conservar el texto");
+    if (!appendDraft(terminal, text)) throw new Error("the browser cannot keep the text");
   },
   message: voiceErrorText,
 });
 
-// The phone's way to answer: a box that grows to four lines and Enviar, which pastes the text
-// and presses Enter, as the desktop bar does. Enviar with nothing written is a bare Enter, which
+// The phone's way to answer: a box that grows to four lines and Send, which pastes the text
+// and presses Enter, as the desktop bar does. Send with nothing written is a bare Enter, which
 // confirms what the program asks. The phone keyboard's Enter writes a new line.
 export function Composer({
   id,
@@ -61,7 +61,7 @@ export function Composer({
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   function edit(text: string) {
-    if (!setDraft(id, text)) setNotice("El navegador no puede conservar el borrador.");
+    if (!setDraft(id, text)) setNotice("The browser cannot keep the draft.");
   }
   async function submit() {
     if (pending || !enabled) return;
@@ -75,7 +75,7 @@ export function Composer({
       );
       edit("");
     } catch (error) {
-      setNotice(`No se ha enviado: ${errorText(error)}.`);
+      setNotice(`Could not send: ${errorText(error)}.`);
     } finally {
       setPending(false);
     }
@@ -91,19 +91,19 @@ export function Composer({
     >
       <div className="flex items-end gap-1.5">
         <textarea
-          aria-label="Escribir en la terminal"
+          aria-label="Type in the terminal"
           rows={1}
           value={draft}
           onChange={(e) => edit(e.target.value)}
           autoCapitalize="sentences"
           className="field-sizing-content max-h-[7.5rem] min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-white/20 bg-term-bar px-3 py-2 text-base leading-6"
-          placeholder="Escribe…"
+          placeholder="Type…"
         />
         {phase === "recording" ? (
           <button
             type="button"
             className="btn min-h-11 shrink-0 gap-1.5 bg-bad/20 text-bad"
-            aria-label="Parar el dictado"
+            aria-label="Stop dictation"
             onPointerDown={keepFocus}
             onClick={() => void dictation.stop()}
           >
@@ -114,17 +114,17 @@ export function Composer({
           <button
             type="button"
             className="btn min-h-11 shrink-0"
-            aria-label="Descartar el dictado"
+            aria-label="Discard dictation"
             onClick={dictation.cancel}
           >
-            Transcribiendo…
+            Transcribing…
           </button>
         ) : (
           voice !== false && (
             <button
               type="button"
               className="btn min-h-11 min-w-11 shrink-0"
-              aria-label="Dictar"
+              aria-label="Dictate"
               disabled={!enabled || !voice}
               onPointerDown={keepFocus}
               onClick={dictation.start}
@@ -139,12 +139,12 @@ export function Composer({
           className="btn min-h-11 shrink-0 bg-term-accent font-medium text-white"
           onPointerDown={keepFocus}
         >
-          Enviar
+          Send
         </button>
       </div>
       {phase === "recording" && (
         <button type="button" className="text-[12px] text-white/60" onClick={dictation.cancel}>
-          Descartar la grabación
+          Discard the recording
         </button>
       )}
       {notice && (

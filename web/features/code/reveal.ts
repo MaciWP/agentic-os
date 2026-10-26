@@ -6,7 +6,7 @@ import { useOpenTile } from "../terminals/node-link.tsx";
 import { openIn } from "./open.ts";
 
 // A file asked for from outside the page (server/features/code/reveal.ts): the "reveal" event
-// reads the ask again and the code tile opens it, as the git diff's "Abrir en Código" does.
+// reads the ask again and the code tile opens it, as the git diff's "Open in Code" does.
 // Mounted once, in the Shell; each ask opens once per page, by its id.
 export function useReveal() {
   const openTile = useOpenTile();

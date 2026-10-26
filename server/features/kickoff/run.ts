@@ -50,7 +50,7 @@ export type Kickoff = {
   error: string | null;
   // Something that went wrong after Claude started (Jira refused): the chain still ended ok.
   warning: string | null;
-  // The env job of the current or last env step, shown in Entornos.
+  // The env job of the current or last env step, shown in Environments.
   job: string | null;
   // Claude's terminal; `reused` when one was already working on the ticket in its env.
   terminal: string | null;
@@ -96,13 +96,13 @@ export function reviewPulls(
     (p) =>
       !p.mine && (!chosen || chosen.some((c) => c.repo === p.repo.id && c.number === p.pr.number)),
   );
-  if (pulls.length === 0) throw new Error("el ticket no tiene PRs abiertas de otros que revisar");
+  if (pulls.length === 0) throw new Error("the ticket has no open PRs from others to review");
   const repos = pulls.map((p) => p.repo.id);
   const twice = repos.find((r, i) => repos.indexOf(r) !== i);
-  if (twice) throw new Error(`hay dos PRs en ${twice}: elige una`);
+  if (twice) throw new Error(`there are two PRs in ${twice}: pick one`);
   const unknown = repos.filter((r) => !providerRepos.includes(r));
   if (unknown.length > 0)
-    throw new Error(`el proveedor de entornos no conoce ${unknown.join(", ")}`);
+    throw new Error(`the environment provider does not know ${unknown.join(", ")}`);
   return pulls;
 }
 
@@ -120,7 +120,7 @@ export class Kickoffs {
   // Answers at once; the steps show through `changes`. One chain per ticket at a time.
   start(req: KickoffRequest): Kickoff {
     if (this.runs.get(req.key)?.state === "running")
-      throw new KickoffBusy(`${req.key} ya está arrancando`);
+      throw new KickoffBusy(`${req.key} is already starting`);
     const run: Kickoff = {
       key: req.key,
       mode: req.mode,
@@ -161,7 +161,7 @@ export class Kickoffs {
   private async chain(run: Kickoff, { key, mode, prs }: KickoffRequest) {
     const d = this.deps;
     const cfg = d.config.envs;
-    if (!cfg) throw new Error("no hay proveedor de entornos configurado");
+    if (!cfg) throw new Error("no environment provider is configured");
     const name = envNameFor(key, mode);
     const inEnv = (t: TerminalInfo) =>
       t.location === `env:${name}` || t.location.startsWith(`env:${name}/`);
@@ -176,7 +176,7 @@ export class Kickoffs {
     // An old host builds the old argv: no plan mode, and env commands that still ask.
     if (!working && (await d.hostInfo?.())?.stale)
       throw new Error(
-        "el host de terminales es de una versión anterior: reinícialo con ~/Applications/start-agentic-os.command",
+        "the terminal host is an older version: restart it with ~/Applications/start-agentic-os.command",
       );
 
     // A review needs its PRs; a start only shows them, so a failed read stays in the context.
@@ -208,7 +208,7 @@ export class Kickoffs {
         .filter((c) => Date.parse(c.created) > since.getTime()).length;
       if (heads.every((h) => h.at === h.sha) && newComments === 0) return;
       if (working.agent?.state !== "needs_you" || working.agent.asks)
-        throw new Error("Claude está ocupado en esta revisión: vuelve a pulsar cuando acabe");
+        throw new Error("Claude is busy with this review: press again when it finishes");
       await submit(
         d.terminals,
         working.id,
@@ -233,7 +233,7 @@ export class Kickoffs {
         }),
       });
     let env = await this.listed(name);
-    if (env.problem) throw new Error(`entorno ${name}: ${env.problem}`);
+    if (env.problem) throw new Error(`environment ${name}: ${env.problem}`);
 
     let heads: PrHead[] = [];
     if (mode === "review") {
@@ -248,7 +248,7 @@ export class Kickoffs {
       const state = envState(env.repos);
       if (state === "partial" || state === "down")
         throw new Error(
-          `servicios a medias en ${name}: ${env.repos.map((r) => `${r.repo} ${r.servers ?? "?"}`).join(", ")}`,
+          `services partly up in ${name}: ${env.repos.map((r) => `${r.repo} ${r.servers ?? "?"}`).join(", ")}`,
         );
     }
 
@@ -288,7 +288,7 @@ export class Kickoffs {
 
   private async listed(name: string): Promise<Env> {
     const env = await this.find(name);
-    if (!env) throw new Error(`el proveedor de entornos no lista ${name}`);
+    if (!env) throw new Error(`the environment provider does not list ${name}`);
     return env;
   }
 
@@ -310,7 +310,7 @@ export class Kickoffs {
     });
     if (done?.state !== "ok")
       throw new Error(
-        `${req.action} falló (${done?.error ?? "sin resultado"}): ${tail(done?.output ?? "")}`,
+        `${req.action} failed (${done?.error ?? "no result"}): ${tail(done?.output ?? "")}`,
       );
   }
 
@@ -321,7 +321,7 @@ export class Kickoffs {
     return Promise.all(
       pulls.map(async ({ repo, pr }) => {
         if (!SHA.test(pr.headSha))
-          throw new Error(`GitHub no da un commit válido para la PR #${pr.number}`);
+          throw new Error(`GitHub gives no valid commit for PR #${pr.number}`);
         const at = (await this.deps.git(join(envDir, repo.name), ["rev-parse", "HEAD"])).trim();
         return { repo: repo.name, pr: pr.number, at, sha: pr.headSha };
       }),

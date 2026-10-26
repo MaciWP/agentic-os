@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { errorText } from "../../ui.tsx";
 import { seen, useWaiting } from "./attention.tsx";
-import { readMesas } from "./mesas.ts";
+import { readDecks } from "./decks.ts";
 import { rowText, shortPath, TerminalMarks, terminalState } from "./panel.tsx";
 import { type TerminalInfo, useTerminals } from "./queries.ts";
 
-// A phone's /terminales: the terminals as a list, the ones that need the user first, each a
-// row that opens its own page (the agent's chat, or the screen). The Mesa stays one tap away.
+// A phone's /terminals: the terminals as a list, the ones that need the user first, each a
+// row that opens its own page (the agent's chat, or the screen). The Deck stays one tap away.
 // Ended ones wait folded at the end.
 export function PhoneTerminals() {
   const q = useTerminals();
@@ -24,24 +24,24 @@ export function PhoneTerminals() {
   return (
     <main className="mx-auto w-full max-w-xl px-3 py-3">
       <div className="mb-2 flex items-center gap-2">
-        <h1 className="flex-1 text-[17px] font-semibold">Terminales</h1>
+        <h1 className="flex-1 text-[17px] font-semibold">Terminals</h1>
         <a
           className="btn min-h-11"
-          href={`/terminales?mesa=${encodeURIComponent(readMesas().activeId)}`}
+          href={`/terminals?deck=${encodeURIComponent(readDecks().activeId)}`}
         >
-          Ver la Mesa
+          View the deck
         </a>
       </div>
       {q.error ? (
         <p role="alert" className="text-[14px] text-bad">
-          No se han podido leer las terminales: {errorText(q.error)}.
+          Could not read the terminals: {errorText(q.error)}.
         </p>
       ) : q.isPending ? (
-        <p className="text-[14px] text-ink-2">Cargando…</p>
+        <p className="text-[14px] text-ink-2">Loading…</p>
       ) : running.length === 0 ? (
-        <p className="text-[14px] text-ink-2">No hay terminales en marcha.</p>
+        <p className="text-[14px] text-ink-2">No terminals running.</p>
       ) : (
-        <ul aria-label="Terminales en marcha" className="divide-y divide-line">
+        <ul aria-label="Running terminals" className="divide-y divide-line">
           {running.map((t) => (
             <Row key={t.id} t={t} needsYou={waiting.has(t.id)} />
           ))}
@@ -50,7 +50,7 @@ export function PhoneTerminals() {
       {ended.length > 0 && (
         <details className="mt-4">
           <summary className="min-h-11 py-3 text-[14px] text-ink-2">
-            Terminadas ({ended.length})
+            Finished ({ended.length})
           </summary>
           <ul className="divide-y divide-line">
             {ended.map((t) => (

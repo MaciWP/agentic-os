@@ -30,16 +30,16 @@ export function TerminalWindow() {
           phone && (
             // In the app, not a page load: a dictation on its way lands in the draft meanwhile.
             <Link
-              to="/terminales"
+              to="/terminals"
               className="btn min-h-10 shrink-0 px-2"
-              aria-label="Volver a las terminales"
+              aria-label="Back to the terminals"
             >
               ←
             </Link>
           )
         }
         onOpen={(t) => {
-          // Named like any other terminal window, so a later "Ventana aparte" finds it.
+          // Named like any other terminal window, so a later "Separate window" finds it.
           window.name = `aos-terminal-${t.id}`;
           void navigate({ to: "/terminal/$id", params: { id: t.id } });
         }}

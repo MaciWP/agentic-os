@@ -2,21 +2,21 @@ import { type FormEvent, useState } from "react";
 import { ENV_NAME, ISSUE_KEY } from "../../../shared/envs.ts";
 import type { useStartJob } from "./env-jobs.ts";
 
-// Why "Nuevo entorno" cannot start yet, in the words the form shows; null when it can. The
+// Why "New environment" cannot start yet, in the words the form shows; null when it can. The
 // server checks the same rules: without this the button stayed off, or answered a bare 400.
 export function newEnvProblem(key: string, name: string, picked: string[], taken: string[]) {
-  if (!key) return "Escribe la clave del ticket, p. ej. ABC-123.";
+  if (!key) return "Enter the ticket key, e.g. ABC-123.";
   if (!ISSUE_KEY.test(key))
-    return `«${key}» no es una clave de ticket: letras, un guion y un número, p. ej. ABC-123.`;
-  if (!name) return "Escribe un nombre para el entorno.";
+    return `“${key}” is not a ticket key: letters, a hyphen and a number, e.g. ABC-123.`;
+  if (!name) return "Enter a name for the environment.";
   if (!ENV_NAME.test(name))
-    return "El nombre solo admite minúsculas, números, punto, guion y guion bajo, y empieza por letra o número.";
-  if (taken.includes(name)) return `Ya hay un entorno «${name}».`;
-  if (picked.length === 0) return "Elige al menos un repo.";
+    return "The name only allows lowercase letters, numbers, dots, hyphens and underscores, and starts with a letter or number.";
+  if (taken.includes(name)) return `There is already an environment “${name}”.`;
+  if (picked.length === 0) return "Pick at least one repo.";
   return null;
 }
 
-// "Nuevo entorno": a ticket key is the branch, its lowercase the default name, and the repos
+// "New environment": a ticket key is the branch, its lowercase the default name, and the repos
 // the profile offers.
 export function NewEnvForm({
   repos,
@@ -39,10 +39,10 @@ export function NewEnvForm({
       void jobs.start({ action: "create", name: envName, repos: picked, branch: key });
   };
   return (
-    <form onSubmit={submit} aria-label="Nuevo entorno" className="space-y-2 text-[12px]">
+    <form onSubmit={submit} aria-label="New environment" className="space-y-2 text-[12px]">
       <div className="flex flex-wrap gap-2">
         <label className="min-w-0 flex-1 basis-40 text-ink-2">
-          Ticket (rama feature/&lt;clave&gt;)
+          Ticket (branch feature/&lt;key&gt;)
           <input
             className="btn mt-1 w-full font-mono"
             value={ticket}
@@ -53,7 +53,7 @@ export function NewEnvForm({
           />
         </label>
         <label className="min-w-0 flex-1 basis-40 text-ink-2">
-          Nombre
+          Name
           <input
             className="btn mt-1 w-full font-mono"
             value={envName}
@@ -87,10 +87,10 @@ export function NewEnvForm({
         disabled={Boolean(problem) || jobs.pending}
         aria-describedby="new-env-why"
       >
-        Crear entorno
+        Create environment
       </button>
       <p id="new-env-why" className="text-ink-2">
-        {problem ?? "Tarda unos minutos; el progreso sale aquí debajo."}
+        {problem ?? "Takes a few minutes; progress shows below."}
       </p>
     </form>
   );

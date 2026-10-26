@@ -9,7 +9,7 @@ import { GitRefusal, noTerminalInside } from "../git/sync.ts";
 import type { Terminals } from "../terminals/contract.ts";
 
 // Repos the user adds from the tree, chosen in the app's folder picker. They go into
-// data/config.json as local-only repos, so they get git, worktrees and "Actualizar repos" like
+// data/config.json as local-only repos, so they get git, worktrees and "Update repos" like
 // the configured ones; the PTY host reads the file again on its next launch. Removing one only
 // takes it off the list, never touches the folder.
 
@@ -70,28 +70,28 @@ export async function addRepo(
   configPath = CONFIG_PATH,
   appRoot = APP_ROOT,
 ): Promise<RepoConfig> {
-  if (!isAbsolute(path)) throw new GitRefusal("bad_folder", "La ruta tiene que ser absoluta.");
+  if (!isAbsolute(path)) throw new GitRefusal("bad_folder", "The path must be absolute.");
   const dir = await realpath(path).catch(() => null);
   if (!dir || !(await stat(dir)).isDirectory())
-    throw new GitRefusal("bad_folder", `${path} no es una carpeta.`);
+    throw new GitRefusal("bad_folder", `${path} is not a folder.`);
   const bin = config.git.bin;
   if (!bin) throw new LaunchError("git.bin is not set in the profile");
   if (!(await isRepoRoot({ bin, cwd: dir, env })))
-    throw new GitRefusal("not_a_repo", "La carpeta no es la raíz de un repo de git.");
+    throw new GitRefusal("not_a_repo", "The folder is not the root of a git repo.");
   // The tree files a checkout by where it sits: one inside another, the envs root or the
   // worktrees root would show twice or vanish. The app's own folder, itself, may be added:
   // the tree then shows Agentic OS as that repo.
   const app = await realpath(appRoot).catch(() => null);
   const others = [
     ...(app === dir ? [] : [{ name: "Agentic OS", path: appRoot }]),
-    ...(config.envs ? [{ name: "la carpeta de entornos", path: config.envs.root }] : []),
-    ...(config.worktrees ? [{ name: "la carpeta de worktrees", path: config.worktrees.root }] : []),
+    ...(config.envs ? [{ name: "the environments folder", path: config.envs.root }] : []),
+    ...(config.worktrees ? [{ name: "the worktrees folder", path: config.worktrees.root }] : []),
     ...config.repos.map((r) => ({ name: r.id, path: r.localPath })),
   ];
   for (const o of others) {
     const other = await realpath(o.path).catch(() => null);
     if (other && (isInside(other, dir) || isInside(dir, other)))
-      throw new GitRefusal("overlaps", `${dir} se solapa con ${o.name}.`);
+      throw new GitRefusal("overlaps", `${dir} overlaps ${o.name}.`);
   }
   const id = repoId(
     basename(dir),
@@ -113,7 +113,7 @@ export async function removeRepo(
 ): Promise<void> {
   const repo = config.repos.find((r) => r.id === id);
   if (!repo || !removable(repo))
-    throw new GitRefusal("not_removable", "Ese repo no se puede quitar desde aquí.");
+    throw new GitRefusal("not_removable", "That repo cannot be removed from here.");
   const dir = await realpath(repo.localPath).catch(() => repo.localPath);
   await noTerminalInside(terminals, dir);
   const repos = await editRepos(configPath, (list) =>

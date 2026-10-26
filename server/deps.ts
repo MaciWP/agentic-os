@@ -36,13 +36,14 @@ import { AWAKE_ENV, KeepAwake } from "./features/system/keep-awake.ts";
 import type { HostInfo } from "./features/system/system.ts";
 import { applyBundle, appVersion, packBundle, UPDATES_ENV } from "./features/system/update.ts";
 import type { Terminals } from "./features/terminals/contract.ts";
+import { decorated } from "./features/terminals/decorated.ts";
 import { Drafts } from "./features/terminals/drafts.ts";
 import { loadLoginEnv, loginEnvLoader } from "./features/terminals/env.ts";
 import { HostClient } from "./features/terminals/host-client.ts";
 import { withModels } from "./features/terminals/models.ts";
 import { AttachTokens } from "./features/terminals/ws-guard.ts";
 import { livePorts, missingPieces } from "./features/transcripts/live.ts";
-import { placeInSistema, Review } from "./features/transcripts/review.ts";
+import { placeInSystem, Review } from "./features/transcripts/review.ts";
 import { Transcripts } from "./features/transcripts/runner.ts";
 import { TranscriptStore } from "./features/transcripts/store.ts";
 import { grokUsageCli } from "./features/usage/grok.ts";
@@ -85,9 +86,9 @@ export type Deps = {
   pastesDir?: string;
   // The image history; by default the pasted images and the screenshots folder.
   images?: ImageStore;
-  // "Capturar": the OS's selection on screen; tests answer for it.
+  // "Capture": the OS's selection on screen; tests answer for it.
   capture?: () => Promise<Captured>;
-  // "Añadir repo": the config file it writes; tests give their own.
+  // "Add repo": the config file it writes; tests give their own.
   configPath?: string;
   // The clipboard watcher's state, shown in the history; off when absent.
   clipboard?: () => WatchState;
@@ -112,9 +113,9 @@ export type Deps = {
   voiceEvalDir?: string;
   // The local model for Claude terminals; only on the machine whose config has ai.engine.
   ai?: AiEngine;
-  // «Reiniciar» in the system indicator; only the real server, under its supervisor, has one.
+  // "Restart" in the system indicator; only the real server, under its supervisor, has one.
   restart?: Restarter;
-  // A worker's «Actualizar» from the hub: where its pairing is kept, and how a bundle lands.
+  // A worker's "Update" from the hub: where its pairing is kept, and how a bundle lands.
   update?: WorkerUpdate;
   // The hub's side of it: its code and each worker's pairing token.
   machineCode?: Pick<MachineOptions, "code" | "tokens" | "peer">;
@@ -140,12 +141,19 @@ const LOG_ROTATE_EVERY_MS = 10 * 60_000;
 function build(deps: Deps) {
   const { config, db } = deps;
   const objectives = deps.objectives ?? new ObjectiveStore(db);
-  const terminals = withObjectives(deps.terminals, objectives);
   const memoryRoots = deps.memoryRoots ?? {
     home: homedir(),
     dataDir: DATA_DIR,
     repos: config.repos,
   };
+  const workboard = new WorkboardStore(join(memoryRoots.dataDir, "workboard-sessions.json"));
+  // Each terminal with its workboard plan; a publish is a terminals change. Composed here
+  // because terminals already reads workboard (the actor), so workboard cannot import back.
+  const terminals = decorated(
+    withObjectives(deps.terminals, objectives),
+    (t) => ({ ...t, plan: workboard.plan(t) }),
+    (listener) => workboard.subscribe(listener),
+  );
   const jira = deps.jira ?? jiraClient(db);
   const github = deps.github ?? githubClient(config, { onChange: () => bus.publish("prs") });
   const memory =
@@ -243,6 +251,7 @@ function build(deps: Deps) {
     launch: (spec) => terminals.create(spec),
     workspace,
     appRoot: APP_ROOT,
+    language: config.language,
   });
   return {
     ...deps,
@@ -275,7 +284,7 @@ function build(deps: Deps) {
     envs,
     projectsChanged,
     workspace,
-    workboard: new WorkboardStore(join(memoryRoots.dataDir, "workboard-sessions.json")),
+    workboard,
     // The images in each terminal's Claude draft, as its hud mod reports them.
     drafts: new Drafts(),
     coordination,
@@ -341,8 +350,9 @@ export function serverRoot(config: Config, db: Database, exit: ProcessExit): Ser
             ? {
                 terms: glossary({ ...config.voice, jiraProject: config.jira?.project }),
                 boost: config.voice.boost,
+                language: config.language,
               }
-            : {},
+            : { language: config.language },
       })
     : undefined;
   // Which model the voice lines come from, when two are installed to compare.
@@ -409,10 +419,10 @@ export function serverRoot(config: Config, db: Database, exit: ProcessExit): Ser
   });
   const { images, usage, background } = services;
   background.add(() => {
-    seedMiner(services.memory, APP_ROOT, services.memoryRoots.dataDir).catch((err) =>
-      log("memory").error("could not seed the miner prompt", { err }),
+    seedMiner(services.memory, APP_ROOT, services.memoryRoots.dataDir, config.language).catch(
+      (err) => log("memory").error("could not seed the miner prompt", { err }),
     );
-    seedSortPrompts(services.memory, APP_ROOT).catch((err) =>
+    seedSortPrompts(services.memory, APP_ROOT, config.language).catch((err) =>
       log("mail").error("could not seed the mail sort prompts", { err }),
     );
   });
@@ -523,15 +533,15 @@ export function serverRoot(config: Config, db: Database, exit: ProcessExit): Ser
   background.add(() =>
     services.transcripts.onReady((rec) => {
       // Also for a recording started before this server: its tile may not be there yet.
-      placeInSistema(services.workspace, `rec:${rec.id}`);
+      placeInSystem(services.workspace, `rec:${rec.id}`);
       services.review
         .start(rec)
         .catch((err) => log("transcripts").error(`review ${rec.id} failed to start`, { err }));
     }),
   );
-  // A recording's tile goes to the «Sistema» block, so a call recorded on its own shows there.
+  // A recording's tile goes to the "System" block, so a call recorded on its own shows there.
   background.add(() =>
-    services.transcripts.onStart((rec) => placeInSistema(services.workspace, `rec:${rec.id}`)),
+    services.transcripts.onStart((rec) => placeInSystem(services.workspace, `rec:${rec.id}`)),
   );
   // An engine a crashed or restarted server left behind would hold the GPU unseen.
   background.add(() => {

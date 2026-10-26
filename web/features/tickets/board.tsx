@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { Pr } from "../../../server/features/github/prs.ts";
 import { relativeTime } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { type Kickoff, kickoffText } from "../kickoff/kickoff.tsx";
 import { groupByStatus, type TicketRow } from "./groups.ts";
 import { JiraStatus, StatusIcon, TypeIcon } from "./icons.tsx";
@@ -25,7 +26,7 @@ export type BoardFacts = {
   isMine: (t: TicketRow) => boolean;
   prsOf: (key: string) => Pr[];
   envOf: (key: string) => string | null;
-  // The ticket's last «Empezar» or «Revisar a fondo», while it runs or after it failed.
+  // The ticket's last "Start ticket" or "Review ticket", while it runs or after it failed.
   kickoffOf?: (key: string) => Kickoff | undefined;
 };
 
@@ -91,7 +92,7 @@ export function BoardSwitch({
   const go = useGo(ticketKey);
   if (boards.length < 2) return null;
   return (
-    <div role="toolbar" aria-label="Tablero" className="flex flex-wrap items-center gap-1">
+    <div role="toolbar" aria-label="Board" className="flex flex-wrap items-center gap-1">
       {boards.map((b) => (
         <Chip
           key={b.id}
@@ -142,21 +143,21 @@ export function WhoFilter({
           count: 1,
         });
     }
-  const sorted = [...people.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const sorted = [...people.values()].sort((a, b) => a.name.localeCompare(b.name, LOCALE));
   const unassigned = team.state === "ok" ? team.tickets.filter((t) => !t.assignee).length : 0;
   return (
-    <div role="toolbar" aria-label="De quién" className="flex flex-wrap items-center gap-1">
-      {chip(undefined, "Míos", mine)}
+    <div role="toolbar" aria-label="Whose" className="flex flex-wrap items-center gap-1">
+      {chip(undefined, "Mine", mine)}
       {team.state === "ok" && (
         <>
-          {chip("all", "Todo el equipo", team.tickets.length)}
+          {chip("all", "Whole team", team.tickets.length)}
           <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--line)]" />
           {sorted.map((p) => chip(p.id, p.name.split(" ")[0] ?? p.name, p.count, p.name))}
-          {unassigned > 0 && chip("none", "Sin asignar", unassigned)}
+          {unassigned > 0 && chip("none", "Unassigned", unassigned)}
         </>
       )}
       {team.state === "loading" && (
-        <span className="px-2 text-[12px] text-ink-2">Cargando el tablero…</span>
+        <span className="px-2 text-[12px] text-ink-2">Loading the board…</span>
       )}
     </div>
   );
@@ -168,27 +169,27 @@ function cardFact(t: TicketRow, f: BoardFacts) {
   const k = f.kickoffOf?.(t.key);
   if (k && k.state !== "ok")
     return {
-      text: k.state === "running" ? "arrancando…" : "arranque falló",
+      text: k.state === "running" ? "starting…" : "start failed",
       warn: k.state === "failed",
       title: kickoffText(k),
     };
   const pr = f.prsOf(t.key)[0];
   if (pr && !pr.draft && t.reviewers.length === 0)
     return {
-      text: "sin revisor",
+      text: "no reviewer",
       warn: true,
-      title: `${pr.repo}#${pr.number} sin revisor en Jira`,
+      title: `${pr.repo}#${pr.number} has no reviewer in Jira`,
     };
   if (pr) {
-    const text = `#${pr.number}${pr.draft ? " · borrador" : ""}`;
+    const text = `#${pr.number}${pr.draft ? " · draft" : ""}`;
     return { text, warn: false, title: `${pr.repo}#${pr.number} ${pr.title}` };
   }
   const env = f.envOf(t.key);
-  if (env) return { text: env, warn: false, title: `Entorno ${env}` };
+  if (env) return { text: env, warn: false, title: `Environment ${env}` };
   return {
     text: relativeTime(t.updated),
     warn: false,
-    title: new Date(t.updated).toLocaleString("es"),
+    title: new Date(t.updated).toLocaleString(LOCALE),
   };
 }
 
@@ -276,7 +277,7 @@ export function Board({
                               <span className="truncate">{t.assignee.displayName}</span>
                             </>
                           ) : (
-                            <span>Sin asignar</span>
+                            <span>Unassigned</span>
                           )}
                         </span>
                       )}

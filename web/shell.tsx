@@ -29,7 +29,7 @@ export function Shell() {
   useBlockAccent();
   const workspaceReady = useWorkspaceSync();
   const tickets = useTickets();
-  // The same count as the tab's title and «Siguiente».
+  // The same count as the tab's title and "Next".
   const waiting = pending(useAlerts());
   // Set from a callback ref, so a page's bar moves into it before the first paint.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -75,9 +75,10 @@ export function Shell() {
           <span className="contents md:hidden">
             <MachineSwitch />
           </span>
-          {/* Icons until 2xl, each named by its word; scrolls sideways if it still does not fit. */}
+          {/* Icons, each named by its tooltip; only the open page shows its word. Scrolls
+                sideways if it still does not fit. */}
           <nav
-            aria-label="Principal"
+            aria-label="Main"
             className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto md:flex-none [&>a]:shrink-0"
           >
             {PAGES.map((p) => (
@@ -85,18 +86,18 @@ export function Shell() {
                 key={p.to}
                 to={p.to}
                 title={
-                  p.to === "/terminales" && waiting
-                    ? `${p.label} · ${waiting} te ${waiting === 1 ? "necesita" : "necesitan"}`
+                  p.to === "/terminals" && waiting
+                    ? `${p.label} · ${waiting} ${waiting === 1 ? "needs" : "need"} you`
                     : p.label
                 }
-                className="nav-item relative [&>svg]:mr-0 2xl:[&>svg]:mr-2"
+                className="nav-item group/nav relative [&>svg]:mr-0 aria-[current=page]:[&>svg]:mr-1.5"
                 activeOptions={{ exact: p.to === "/" }}
                 activeProps={{ "aria-current": "page" }}
               >
                 <Icon name={p.icon} />
-                <span className="sr-only 2xl:not-sr-only">{p.label}</span>
+                <span className="sr-only group-aria-[current=page]/nav:not-sr-only">{p.label}</span>
                 {p.to === "/tickets" && tickets.data && !isOff(tickets.data) && (
-                  <span className="absolute -top-0.5 right-0 rounded-full bg-panel px-0.5 text-[10px] leading-3 text-ink-2 tabular-nums 2xl:static 2xl:ml-1.5 2xl:px-0 2xl:text-[11px]">
+                  <span className="absolute -top-0.5 right-0 rounded-full bg-panel px-0.5 text-[10px] leading-3 text-ink-2 tabular-nums">
                     {tickets.data.tickets.length}
                   </span>
                 )}
@@ -120,7 +121,7 @@ export function Shell() {
             role="alert"
             className="shrink-0 border-b border-line bg-warn/10 px-3 py-2 text-[12px] text-ink"
           >
-            Sin conexión con el servidor: lo que ves puede estar desfasado. Se reconecta solo.
+            No connection to the server: what you see may be out of date. It reconnects on its own.
           </p>
         )}
         <WorkspaceNotice />

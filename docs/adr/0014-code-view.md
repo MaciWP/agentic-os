@@ -1,14 +1,14 @@
 # ADR 0014 — Code view
 
-Status: accepted (2026-10-08). Scope: the Mesa's code tile and `/api/code`. Since 2026-10-09
+Status: accepted (2026-10-08). Scope: the Deck's code tile and `/api/code`. Since 2026-10-09
 the tile also edits: [ADR 0015](0015-code-editing.md) replaces points 1 (read only), 6
-(«Formatear») and 7 (⌥←) on a desktop pointer; this ADR stays true for touch screens.
+("Format") and 7 (⌥←) on a desktop pointer; this ADR stays true for touch screens.
 
 ## Context
 
 Reading a checkout meant leaving the app for an editor: to look at the folders an agent is
 working in, at the whole file behind a git diff, or at where a function is defined. The
-user wants that inside the Mesa, beside the terminals and git, as light as possible.
+user wants that inside the Deck, beside the terminals and git, as light as possible.
 
 ## Decision
 
@@ -52,8 +52,8 @@ user wants that inside the Mesa, beside the terminals and git, as light as possi
    bun` is TypeScript). An `.html` with `{%` or `{{` is a Django/Jinja template. The header
    shows the grammar's name ("TypeScript", not `typescript`). What no grammar knows (`.txt`,
    `.gitignore`) stays plain: 1–3 % of the files in the user's five repos.
-6. **Views besides the code.** Markdown opens as a document (`Prose`, as in Notas), with a
-   "Vista | Código" switch; one opened at a line (a diff, a definition) opens on its code.
+6. **Views besides the code.** Markdown opens as a document (`Prose`, as in Notes), with a
+   "View | Code" switch; one opened at a line (a diff, a definition) opens on its code.
    Links inside the checkout open in the tile, others in a new tab; its images inside the
    checkout come from `/raw`, outside ones become links (the CSP loads no other site's
    images). An image shows as itself on a checkerboard, with its size; an SVG too, with its

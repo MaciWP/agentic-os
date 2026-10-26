@@ -7,7 +7,7 @@ import { type Counts, costOf, LONG, priceOf } from "./pricing.ts";
 import { type Filed, keyer, type Places, placesOf, tokensOf } from "./report.ts";
 import type { Coverage, HistoryRow, PeriodRow, QuotaSample, UsagePeriod } from "./types.ts";
 
-// What a quota week or a calendar month spent, hour by hour, for Consumo's chart; the page
+// What a quota week or a calendar month spent, hour by hour, for Usage's chart; the page
 // filters and colours the rows. The week is the plan's: it ends when the weekly limit resets.
 
 const HOUR = 3_600_000;

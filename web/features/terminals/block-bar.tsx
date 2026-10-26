@@ -1,21 +1,21 @@
 import { type RefObject, useRef, useState } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { BLOCK_COLORS, type BlockColor } from "../../../shared/workspace.ts";
-import { addBlock, dropBlock, editBlock, mergeProposal, type Proposal } from "./mesa-blocks.ts";
-import { readMesas } from "./mesas.ts";
+import { addBlock, dropBlock, editBlock, mergeProposal, type Proposal } from "./deck-blocks.ts";
+import { readDecks } from "./decks.ts";
 import { sendIntent } from "./workspace-sync.tsx";
 
-// A block goes; its Mesas stay, out of any block.
+// A block goes; its Decks stay, out of any block.
 export const removeBlock = (id: string) =>
   sendIntent({ kind: "block-remove", block: id }, (s) => dropBlock(s, id));
 
 const COLOR_NAMES: Record<BlockColor, string> = {
-  slate: "Gris",
-  blue: "Azul",
-  green: "Verde",
-  amber: "Ámbar",
-  rose: "Rosa",
-  violet: "Violeta",
+  slate: "Gray",
+  blue: "Blue",
+  green: "Green",
+  amber: "Amber",
+  rose: "Rose",
+  violet: "Violet",
 };
 
 function Swatches({ value, onPick }: { value: BlockColor; onPick: (c: BlockColor) => void }) {
@@ -40,12 +40,12 @@ function Swatches({ value, onPick }: { value: BlockColor; onPick: (c: BlockColor
 }
 
 // What the block popover edits: a new block (id not in the workspace yet) or an existing one.
-// `mesa` is the Mesa a new block takes in.
+// `deck` is the Deck a new block takes in.
 export type BlockEditing = {
   id: string;
   name: string;
   color: BlockColor;
-  mesa?: string;
+  deck?: string;
   isNew: boolean;
 };
 
@@ -69,15 +69,15 @@ export function BlockEditor({
     if (!editing) return;
     const name = editing.name.trim();
     if (!name || name.length > 40 || /[\p{Cc}\p{Cf}]/u.test(name))
-      return setError("Nombre no válido: de 1 a 40 caracteres, sin caracteres invisibles.");
+      return setError("Invalid name: 1 to 40 characters, no invisible characters.");
     if (editing.isNew) {
       const block = { id: editing.id, name, color: editing.color };
-      const mesas = editing.mesa ? [editing.mesa] : [];
-      sendIntent({ kind: "block-create", block: block.id, name, color: block.color, mesas }, (s) =>
-        addBlock(s, block, mesas),
+      const decks = editing.deck ? [editing.deck] : [];
+      sendIntent({ kind: "block-create", block: block.id, name, color: block.color, decks }, (s) =>
+        addBlock(s, block, decks),
       );
     } else {
-      const was = readMesas().blocks?.find((b) => b.id === editing.id);
+      const was = readDecks().blocks?.find((b) => b.id === editing.id);
       if (was && (was.name !== name || was.color !== editing.color))
         sendIntent({ kind: "block-update", block: editing.id, name, color: editing.color }, (s) =>
           editBlock(s, editing.id, { name, color: editing.color }),
@@ -102,14 +102,14 @@ export function BlockEditor({
           nameField.current?.focus();
           nameField.current?.select();
         }}
-        // Opened from «Mover a bloque», the closing submenu hands the focus back to its
+        // Opened from "Move to block", the closing submenu hands the focus back to its
         // unmounting trigger, and that focus leaving would close the editor at once. A click
         // outside or Esc still close it.
         onFocusOutside={(e) => e.preventDefault()}
       >
         {editing && (
           <form
-            aria-label={editing.isNew ? "Nuevo bloque" : "Editar bloque"}
+            aria-label={editing.isNew ? "New block" : "Edit block"}
             className="flex flex-col gap-2 text-[12px]"
             onSubmit={save}
             onKeyDown={(e) => {
@@ -118,12 +118,12 @@ export function BlockEditor({
             }}
           >
             <label className="flex flex-col gap-1">
-              <span className="text-ink-2">Nombre del bloque</span>
+              <span className="text-ink-2">Block name</span>
               <input
                 ref={nameField}
-                aria-label="Nombre del bloque"
+                aria-label="Block name"
                 className="min-w-0 rounded border border-line px-2 py-1"
-                placeholder="Trabajo, Personal…"
+                placeholder="Work, Personal…"
                 value={editing.name}
                 maxLength={40}
                 onChange={(e) => {
@@ -149,17 +149,17 @@ export function BlockEditor({
                 <button
                   type="button"
                   className="btn-ghost mr-auto"
-                  title="Sus Mesas se quedan, sin bloque"
+                  title="Its decks stay, with no block"
                   onClick={remove}
                 >
-                  Borrar bloque
+                  Delete block
                 </button>
               )}
               <button type="button" className="btn-ghost" onClick={close}>
-                Cancelar
+                Cancel
               </button>
               <button type="submit" className="btn">
-                {editing.isNew ? "Crear" : "Guardar"}
+                {editing.isNew ? "Create" : "Save"}
               </button>
             </div>
           </form>
@@ -169,26 +169,26 @@ export function BlockEditor({
   );
 }
 
-// «Organizar por proyecto»: the proposed blocks, each renamed, recoloured or merged into
-// another before «Aplicar» creates them.
+// "Organize by project": the proposed blocks, each renamed, recoloured or merged into
+// another before "Apply" creates them.
 export function OrganizeBlocks({
   proposal,
   onProposal,
   anchor,
-  mesaLabel,
+  deckLabel,
 }: {
   proposal: Proposal[] | null;
   onProposal: (proposal: Proposal[] | null) => void;
   anchor: RefObject<HTMLElement | null>;
-  mesaLabel: (id: string) => string;
+  deckLabel: (id: string) => string;
 }) {
   const apply = () => {
     for (const p of proposal ?? []) {
       const name = p.name.trim().slice(0, 40) || p.key.slice(0, 40);
       const block = { id: crypto.randomUUID(), name, color: p.color };
       sendIntent(
-        { kind: "block-create", block: block.id, name, color: p.color, mesas: p.mesas },
-        (s) => addBlock(s, block, p.mesas),
+        { kind: "block-create", block: block.id, name, color: p.color, decks: p.decks },
+        (s) => addBlock(s, block, p.decks),
       );
     }
     onProposal(null);
@@ -202,14 +202,14 @@ export function OrganizeBlocks({
       <PopoverContent align="end" className="w-96 text-[12px]">
         {proposal && (
           <section
-            aria-label="Organizar por proyecto"
+            aria-label="Organize by project"
             className="flex flex-col gap-3"
             onKeyDown={(e) => e.stopPropagation()}
           >
             <p className="text-ink-2">
               {proposal.length
-                ? "Bloques propuestos según el proyecto de cada Mesa. Renombra, cambia el color o une bloques antes de aplicar."
-                : "Ninguna Mesa sin bloque trabaja en un proyecto configurado."}
+                ? "Blocks proposed from each deck's project. Rename, recolour or merge blocks before applying."
+                : "No deck without a block works on a configured project."}
             </p>
             {proposal.map((p) => (
               <div
@@ -219,7 +219,7 @@ export function OrganizeBlocks({
               >
                 <div className="flex items-center gap-2">
                   <input
-                    aria-label={`Nombre del bloque ${p.key}`}
+                    aria-label={`Block name ${p.key}`}
                     className="min-w-0 flex-1 rounded border border-line px-2 py-1"
                     value={p.name}
                     maxLength={40}
@@ -227,14 +227,14 @@ export function OrganizeBlocks({
                   />
                   {proposal.length > 1 && (
                     <select
-                      aria-label={`Unir ${p.name} con`}
+                      aria-label={`Merge ${p.name} with`}
                       className="rounded border border-line bg-panel px-1 py-1"
                       value=""
                       onChange={(e) =>
                         e.target.value && onProposal(mergeProposal(proposal, p.key, e.target.value))
                       }
                     >
-                      <option value="">Unir con…</option>
+                      <option value="">Merge with…</option>
                       {proposal
                         .filter((x) => x.key !== p.key)
                         .map((x) => (
@@ -246,13 +246,13 @@ export function OrganizeBlocks({
                   )}
                 </div>
                 <Swatches value={p.color} onPick={(color) => change(p.key, { color })} />
-                <ul className="flex flex-wrap gap-1" aria-label={`Mesas de ${p.name}`}>
-                  {p.mesas.map((id) => (
+                <ul className="flex flex-wrap gap-1" aria-label={`Decks de ${p.name}`}>
+                  {p.decks.map((id) => (
                     <li
                       key={id}
                       className="max-w-40 truncate rounded bg-[var(--hover)] px-1.5 py-0.5 text-ink-2"
                     >
-                      {mesaLabel(id)}
+                      {deckLabel(id)}
                     </li>
                   ))}
                 </ul>
@@ -260,10 +260,10 @@ export function OrganizeBlocks({
             ))}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-ghost" onClick={() => onProposal(null)}>
-                Cancelar
+                Cancel
               </button>
               <button type="button" className="btn" disabled={!proposal.length} onClick={apply}>
-                Aplicar
+                Apply
               </button>
             </div>
           </section>

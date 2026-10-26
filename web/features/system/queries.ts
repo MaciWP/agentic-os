@@ -34,7 +34,7 @@ export function useHoldScreen() {
   });
 }
 
-// "Reiniciar": the server alone (terminals keep running) or with the PTY host.
+// "Restart": the server alone (terminals keep running) or with the PTY host.
 export type RestartScope = "server" | "all";
 
 export const RESTART_WAIT_MS = 90_000;

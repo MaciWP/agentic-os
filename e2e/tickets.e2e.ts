@@ -24,7 +24,7 @@ test("lists my real tickets grouped by status and opens the detail", async ({ pa
   await rows.first().click();
   await expect(page).toHaveURL(new RegExp(`/tickets/${key}$`));
   await expect(page.locator("#ticket-title")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Criterios de aceptación/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Acceptance criteria/ })).toBeVisible();
 
   await page.reload();
   await expect(page.locator("#ticket-title")).toBeVisible();

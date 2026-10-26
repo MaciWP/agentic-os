@@ -28,8 +28,8 @@ export default defineConfig({
   },
   reporter: "list",
   // One worker: every file shares the server's one workspace, so two files at once open the same
-  // Mesa, take each other's terminals over ("Abierta en otra ventana") and reset each other's
-  // Mesas; the readiness waits then fail with no defect behind them.
+  // Deck, take each other's terminals over ("Open in another window") and reset each other's
+  // Decks; the readiness waits then fail with no defect behind them.
   workers: 1,
   // Room for waitReady (e2e/helpers.ts): 60 s for the shell's first output, then its drawing.
   timeout: 120_000,

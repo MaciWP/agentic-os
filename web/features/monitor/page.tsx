@@ -4,7 +4,7 @@ import { PageBar } from "../../page-bar.tsx";
 import { ErrorState, errorText, InlineError, SkeletonRows } from "../../ui.tsx";
 import { CoordinationPage, type CoordinationSection } from "../coordination/page.tsx";
 import { places, useProjects } from "../projects/queries.ts";
-import { activeMesa, useMesas } from "../terminals/mesas.ts";
+import { activeDeck, useDecks } from "../terminals/decks.ts";
 import { shortPath } from "../terminals/panel.tsx";
 import {
   HARNESS_LABEL,
@@ -23,14 +23,14 @@ import { agentState, countAgents, sortAgents, useActivity, useAgents } from "./q
 export type AgentsSearch = {
   h?: string;
   p?: string;
-  v?: "carriles";
+  v?: "lanes";
   s?: CoordinationSection;
   a?: string;
 };
 
 const VIEWS = [
-  { id: undefined, label: "Por estado" },
-  { id: "carriles", label: "Carriles" },
+  { id: undefined, label: "By state" },
+  { id: "lanes", label: "Lanes" },
 ] as const;
 
 // Every agent and shell at a glance: what each is doing, where, what it costs and how busy it
@@ -40,20 +40,20 @@ export function AgentsPage({ search }: { search: AgentsSearch }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <nav
-        aria-label="Secciones de Agentes"
+        aria-label="Agents sections"
         className="flex shrink-0 flex-wrap gap-1 border-b border-line px-3 py-2"
       >
         {(
           [
-            { id: undefined, label: "Actividad" },
-            { id: "consultas", label: "Consultas" },
-            { id: "mensajes", label: "Mensajes" },
-            { id: "reservas", label: "Reservas" },
+            { id: undefined, label: "Activity" },
+            { id: "consultations", label: "Consultations" },
+            { id: "messages", label: "Messages" },
+            { id: "reservations", label: "Reservations" },
           ] as const
         ).map((tab) => (
           <Link
             key={tab.label}
-            to="/agentes"
+            to="/agents"
             search={{ ...search, s: tab.id }}
             activeOptions={{ exact: true, includeSearch: true, explicitUndefined: true }}
             className="nav-item"
@@ -97,17 +97,17 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
     status,
   );
   const counts = countAgents(shown, status);
-  // Counts of terminals not read yet (loading, or a failed read) would say "0 trabajando".
+  // Counts of terminals not read yet (loading, or a failed read) would say "0 working".
   const countsText =
     !terminals.data || placing
       ? ""
       : [
-          `${counts.working} trabajando`,
-          `${counts.waiting} en espera`,
-          plural(counts.ended, "terminada", "terminadas"),
-          plural(counts.failed, "fallida", "fallidas"),
-          ...(counts.unknown > 0 ? [`${counts.unknown} sin dato`] : []),
-          ...(shown.length < all.length ? [`${shown.length} de ${all.length}`] : []),
+          `${counts.working} working`,
+          `${counts.waiting} waiting`,
+          plural(counts.ended, "finished", "finished"),
+          plural(counts.failed, "failed", "failed"),
+          ...(counts.unknown > 0 ? [`${counts.unknown} no data`] : []),
+          ...(shown.length < all.length ? [`${shown.length} of ${all.length}`] : []),
         ].join(" · ");
   const projectOptions = [
     ...new Map([...where.values()].map((p) => [p.node, p.label])).entries(),
@@ -115,30 +115,30 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
   if (search.p && !projectOptions.some(([node]) => node === search.p))
     projectOptions.push([search.p, search.p]);
   const go = (next: AgentsSearch) =>
-    void navigate({ to: "/agentes", search: { ...search, ...next } });
+    void navigate({ to: "/agents", search: { ...search, ...next } });
 
-  const workspace = useMesas().workspace;
+  const workspace = useDecks().workspace;
   const view: AgentsView = {
     rows: shown.map((t) => ({
       t,
       a: byId.get(t.id),
       state: agentState(t, status(t)),
       place: where.get(t.id),
-      where: `${terminalLabel(t)} en ${shortPath(t.cwd)}`,
+      where: `${terminalLabel(t)} in ${shortPath(t.cwd)}`,
     })),
     outside: (agents.data?.outside ?? []).filter((s) => !search.h || s.harness === search.h),
     snapshot: { pending: agents.isPending, data: agents.data },
     calls: (key) => activity.data?.calls[key],
     now: Date.now(),
-    grid: activeMesa(workspace).ids,
+    grid: activeDeck(workspace).ids,
     act: (r, a) => action.mutate({ id: r.t.id, action: a }),
   };
-  const View = search.v === "carriles" ? Lanes : Board;
+  const View = search.v === "lanes" ? Lanes : Board;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <h1 className="font-semibold">Agentes</h1>
+        <h1 className="font-semibold">Agents</h1>
         {/* It gives way before the bar wraps: a second row would push the page down. */}
         <p
           className="min-w-0 flex-1 basis-0 truncate text-[12px] text-ink-2 tabular-nums"
@@ -147,7 +147,7 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
           {countsText}
         </p>
         <span className="ml-auto flex flex-wrap items-center gap-2">
-          <fieldset aria-label="Vista" className="flex gap-0.5">
+          <fieldset aria-label="View" className="flex gap-0.5">
             {VIEWS.map((o) => (
               <button
                 key={o.label}
@@ -166,7 +166,7 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
             value={search.h ?? ""}
             onChange={(e) => go({ h: e.target.value || undefined })}
           >
-            <option value="">Todos</option>
+            <option value="">All</option>
             {Object.entries(HARNESS_LABEL).map(([kind, label]) => (
               <option key={kind} value={kind}>
                 {label}
@@ -174,12 +174,12 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
             ))}
           </select>
           <select
-            aria-label="Proyecto"
+            aria-label="Project"
             className="btn max-w-[220px]"
             value={search.p ?? ""}
             onChange={(e) => go({ p: e.target.value || undefined })}
           >
-            <option value="">Todos los proyectos</option>
+            <option value="">All projects</option>
             {projectOptions.map(([node, label]) => (
               <option key={node} value={node}>
                 {label}
@@ -194,18 +194,17 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
         )}
         {agents.isError && (
           <InlineError className="text-[12px]">
-            Sin consumo ni último estado: {errorText(agents.error)}
+            No usage or last state: {errorText(agents.error)}
           </InlineError>
         )}
         {placeless && (
           <InlineError className="text-[12px]">
-            Sin proyectos, el filtro por proyecto no se aplica: {errorText(projects.error)}
+            No projects, so the project filter does not apply: {errorText(projects.error)}
           </InlineError>
         )}
         {activity.isError && (
           <InlineError className="text-[12px]">
-            Sin llamadas al modelo; cada tira muestra solo cuándo escribió:{" "}
-            {errorText(activity.error)}
+            No model calls; each strip shows only when it wrote: {errorText(activity.error)}
           </InlineError>
         )}
         {terminals.isPending || placing ? (
@@ -217,8 +216,8 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
             {shown.length === 0 && (
               <p className="text-[12px] text-ink-2">
                 {all.length === 0
-                  ? "Ninguna terminal abierta en la app. Lánzala desde Proyectos o la Mesa."
-                  : "Ninguna terminal coincide con el filtro."}
+                  ? "No terminal open in the app. Launch one from Projects or the Deck."
+                  : "No terminal matches the filter."}
               </p>
             )}
             <View v={view} />

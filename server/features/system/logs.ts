@@ -20,7 +20,7 @@ export async function logsText(files: string[], lines: number): Promise<string> 
   const parts = await Promise.all(
     files.map(async (path) => {
       const tail = await tailLines(path, lines);
-      return [`===== ${basename(path)}`, ...(tail ?? ["(no existe)"])].join("\n");
+      return [`===== ${basename(path)}`, ...(tail ?? ["(missing)"])].join("\n");
     }),
   );
   return `${parts.join("\n\n")}\n`;

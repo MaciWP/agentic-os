@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { type AdfNode, isNode } from "../../../shared/adf.ts";
+import { LOCALE } from "../../locale.ts";
 
 // Jira content is untrusted: render ADF straight to React elements (no innerHTML) and only
 // link http(s) URLs. Unknown nodes keep their text, like the server-side Markdown converter.
@@ -105,7 +106,7 @@ function render(node: AdfNode, key: number): ReactNode {
     case "nestedExpand":
       return (
         <details key={key} className="my-2">
-          <summary className="cursor-pointer text-ink-2">{String(a.title ?? "Detalles")}</summary>
+          <summary className="cursor-pointer text-ink-2">{String(a.title ?? "Details")}</summary>
           {children(node)}
         </details>
       );
@@ -126,7 +127,7 @@ function render(node: AdfNode, key: number): ReactNode {
     case "mention":
       return (
         <span key={key} className="adf-chip">
-          {String(a.text ?? "@usuario")}
+          {String(a.text ?? "@user")}
         </span>
       );
     case "status":
@@ -139,7 +140,7 @@ function render(node: AdfNode, key: number): ReactNode {
       return <span key={key}>{String(a.text ?? a.shortName ?? "")}</span>;
     case "date": {
       const d = new Date(Number(a.timestamp));
-      return <time key={key}>{Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("es")}</time>;
+      return <time key={key}>{Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(LOCALE)}</time>;
     }
     case "inlineCard":
     case "blockCard": {
@@ -154,7 +155,7 @@ function render(node: AdfNode, key: number): ReactNode {
     case "mediaGroup":
       return (
         <p key={key} className="text-ink-2 italic">
-          [adjunto: ábrelo en Jira]
+          [attachment: open it in Jira]
         </p>
       );
     default:
@@ -167,7 +168,7 @@ function render(node: AdfNode, key: number): ReactNode {
 }
 
 export function AdfView({ doc }: { doc: unknown }) {
-  if (!isNode(doc)) return <p className="text-ink-2">Sin descripción.</p>;
+  if (!isNode(doc)) return <p className="text-ink-2">No description.</p>;
   return <div className="adf">{render(doc, 0)}</div>;
 }
 

@@ -1,7 +1,7 @@
 import { type Cached, cached } from "../../cache.ts";
 import { ProviderError } from "../../provider-error.ts";
 
-// The Jira title and status of the keys Consumo lists: most are not among the user's open
+// The Jira title and status of the keys Usage lists: most are not among the user's open
 // tickets (closed, or someone else's), so each is asked for alone and kept a while, since a
 // ticket's title rarely changes and the page polls every minute.
 

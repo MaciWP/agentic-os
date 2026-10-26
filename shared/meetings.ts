@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// A meeting on «Hoy» (server/features/meetings): seen in a calendar, kept until closed.
+// A meeting on "Today" (server/features/meetings): seen in a calendar, kept until closed.
 export const Meeting = z.object({
   id: z.number().int(),
   source: z.enum(["google", "outlook"]),

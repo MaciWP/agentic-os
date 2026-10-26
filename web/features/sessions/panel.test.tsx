@@ -10,7 +10,7 @@ const session = (over: Partial<ExternalSession>): ExternalSession => ({
   name: null,
   kind: null,
   status: null,
-  state: "activa",
+  state: "active",
   startedAt: null,
   updatedAt: null,
   ...over,
@@ -18,11 +18,11 @@ const session = (over: Partial<ExternalSession>): ExternalSession => ({
 
 describe("sessionLabel", () => {
   test("only a proven process reads as alive; the rest say how sure they are", () => {
-    expect(sessionLabel(session({ status: "waiting" })).label).toBe("esperándote");
-    expect(sessionLabel(session({ status: "something-new" })).label).toBe("activa");
-    expect(sessionLabel(session({ state: "reciente", status: "busy" })).label).toBe(
-      "actividad reciente",
+    expect(sessionLabel(session({ status: "waiting" })).label).toBe("waiting on you");
+    expect(sessionLabel(session({ status: "something-new" })).label).toBe("active");
+    expect(sessionLabel(session({ state: "recent", status: "busy" })).label).toBe(
+      "recent activity",
     );
-    expect(sessionLabel(session({ state: "desconocida" })).label).toBe("estado desconocido");
+    expect(sessionLabel(session({ state: "unknown" })).label).toBe("unknown state");
   });
 });

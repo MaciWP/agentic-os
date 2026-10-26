@@ -35,7 +35,7 @@ which local agent is waiting on which ticket's worktree.
   review a teammate's PR, close the ticket with a short note for product.
 - Tools around it: Jira (stories with points and acceptance criteria), GitHub (PRs, review
   threads with Conventional Comments labels), Claude Code, Codex and Grok CLIs, git worktrees.
-- Runs as a single origin on `localhost`; several agent terminals live in the Mesa at once.
+- Runs as a single origin on `localhost`; several agent terminals live in the Deck at once.
 
 ## Capabilities and Constraints
 

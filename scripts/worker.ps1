@@ -84,7 +84,7 @@ function With-Lock([scriptblock]$Body) {
 
 function Send-Logs {
   $hub = [Environment]::GetEnvironmentVariable("AGENTIC_OS_HUB", "User")
-  if (-not $hub) { return "falta el nombre del Mac: ejecuta install con -Hub" }
+  if (-not $hub) { return "the Mac's name is missing: run install with -Hub" }
   $file = Join-Path $env:TEMP "agentic-os-pc-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
   $hostLog = Join-Path $Data "pty-host.log"
   $parts = foreach ($log in $LauncherLog, $ServerLog, $hostLog) {
@@ -95,7 +95,7 @@ function Send-Logs {
   $tailscale = Find-Exe "tailscale" (Join-Path $env:ProgramFiles "Tailscale\tailscale.exe")
   $r = Run-Native $tailscale @("file", "cp", $file, "${hub}:")
   Remove-Item $file -ErrorAction SilentlyContinue
-  if ($r.Code -ne 0) { return "tailscale file cp ha fallado: $($r.Out)" }
+  if ($r.Code -ne 0) { return "tailscale file cp failed: $($r.Out)" }
   Log "logs sent to $hub"
   $null
 }
@@ -121,8 +121,8 @@ function Start-Worker {
     Log "started the supervisor (cmd $($cmd.Id))"
     $deadline = (Get-Date).AddSeconds(60)
     while (-not (Healthy)) {
-      if ($cmd.HasExited) { throw "el supervisor ha terminado nada más arrancar (código $($cmd.ExitCode))" }
-      if ((Get-Date) -gt $deadline) { throw "el worker no responde en $Url tras 60 s" }
+      if ($cmd.HasExited) { throw "the supervisor exited right after starting (code $($cmd.ExitCode))" }
+      if ((Get-Date) -gt $deadline) { throw "the worker is not responding at $Url after 60 s" }
       Start-Sleep -Milliseconds 500
     }
     Log "the server answers"
@@ -131,7 +131,7 @@ function Start-Worker {
   $r = Run-Native $Bun @((Join-Path $App "scripts\remote-setup.ts"), "ensure")
   Log "remote-setup ensure ($($r.Code)): $($r.Out)"
   if (-not $NoBrowser) { Start-Process "http://localhost:4317" }
-  if ($r.Code -ne 0) { Say "El worker funciona, pero el Mac no podrá llegar a él:`n$($r.Out)" 48 }
+  if ($r.Code -ne 0) { Say "The worker runs, but the Mac will not be able to reach it:`n$($r.Out)" 48 }
 }
 
 function Stop-Worker {
@@ -141,8 +141,8 @@ function Stop-Worker {
   Stop-Ids $p.Servers
   Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
   Log "stopped supervisors=$($p.Supervisors -join ',') servers=$($p.Servers -join ',')"
-  if ($p.Supervisors.Count -or $p.Servers.Count) { Say "Worker parado. Los terminales siguen vivos." 64 3 }
-  else { Say "El worker no estaba en marcha." 64 3 }
+  if ($p.Supervisors.Count -or $p.Servers.Count) { Say "Worker stopped. Terminals keep running." 64 3 }
+  else { Say "The worker was not running." 64 3 }
 }
 
 function Install-Shortcuts {
@@ -154,8 +154,8 @@ function Install-Shortcuts {
   Remove-Item (Join-Path $desktop "Agentic OS worker.lnk") -ErrorAction SilentlyContinue
   $shortcuts = @(
     @{ Name = "Agentic OS"; Action = "start" },
-    @{ Name = "Parar Agentic OS"; Action = "stop" },
-    @{ Name = "Enviar logs de Agentic OS"; Action = "logs" }
+    @{ Name = "Stop Agentic OS"; Action = "stop" },
+    @{ Name = "Send Agentic OS logs"; Action = "logs" }
   )
   $places = @(
     @{ Dir = $desktop; Shortcuts = $shortcuts },
@@ -175,7 +175,7 @@ function Install-Shortcuts {
       $lnk.Save()
     }
   }
-  "Accesos creados en el escritorio y en el menú Inicio; el worker arranca solo al iniciar sesión. Logs por Taildrop a: $([Environment]::GetEnvironmentVariable('AGENTIC_OS_HUB', 'User'))"
+  "Shortcuts created on the desktop and in the Start menu; the worker starts by itself at sign-in. Logs by Taildrop to: $([Environment]::GetEnvironmentVariable('AGENTIC_OS_HUB', 'User'))"
 }
 
 try {
@@ -184,7 +184,7 @@ try {
     "stop" { With-Lock { Stop-Worker } }
     "logs" {
       $why = Send-Logs
-      if ($why) { Say "No se han podido enviar los logs: $why" 16 } else { Say "Logs enviados al Mac." 64 3 }
+      if ($why) { Say "Could not send the logs: $why" 16 } else { Say "Logs sent to the Mac." 64 3 }
     }
     "install" { Install-Shortcuts }
   }
@@ -192,6 +192,6 @@ try {
   Log "failed: $($_.Exception.Message) $($_.InvocationInfo.PositionMessage)"
   if ($Action -eq "install") { throw }
   $why = Send-Logs
-  $sent = if ($why) { "No se han podido enviar los logs: $why" } else { "Logs enviados al Mac." }
-  Say "Agentic OS ha fallado: $($_.Exception.Message)`n`n$sent`nEn el PC: $LauncherLog" 16
+  $sent = if ($why) { "Could not send the logs: $why" } else { "Logs sent to the Mac." }
+  Say "Agentic OS failed: $($_.Exception.Message)`n`n$sent`nOn the PC: $LauncherLog" 16
 }

@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { type ReactNode, useState } from "react";
 import { plural } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import type { TicketRow } from "../tickets/groups.ts";
 import { StatusIcon } from "../tickets/icons.tsx";
@@ -47,13 +48,13 @@ function Heat({
   const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 3 : 4);
   const inRange = days.reduce((n, x) => n + (counts.get(dayKey(x.getTime())) ?? 0), 0);
   return (
-    <section aria-label="Actividad" className="flex flex-col gap-2 px-2.5">
+    <section aria-label="Activity" className="flex flex-col gap-2 px-2.5">
       <div className="grid grid-flow-col grid-rows-7 gap-[3px]">
         {days.map((x) => {
           const day = dayKey(x.getTime());
           if (x > today) return <span key={day} className="size-[13px]" />;
           const n = counts.get(day) ?? 0;
-          const text = `${dayLabel(day, now)}, ${shortDate(day)}: ${plural(n, "nota", "notas")}`;
+          const text = `${dayLabel(day, now)}, ${shortDate(day)}: ${plural(n, "note", "notes")}`;
           return (
             <button
               key={day}
@@ -72,9 +73,7 @@ function Heat({
         })}
       </div>
       <p className="flex items-center gap-1 text-[11px] text-ink-2">
-        <span className="mr-auto tabular-nums">
-          {plural(inRange, "nota", "notas")} · 13 semanas
-        </span>
+        <span className="mr-auto tabular-nums">{plural(inRange, "note", "notes")} · 13 weeks</span>
         {LEVEL.map((l) => (
           <span key={l} aria-hidden className="size-2 rounded-[2px]" style={{ background: l }} />
         ))}
@@ -109,7 +108,7 @@ function RailItem({
     >
       {children}
       <span className="ml-auto shrink-0 text-[12px] text-ink-2 tabular-nums">
-        {count.toLocaleString("es-ES")}
+        {count.toLocaleString(LOCALE)}
       </span>
     </button>
   );
@@ -133,15 +132,15 @@ function RailTickets({
   const [allTickets, setAllTickets] = useState(false);
   const { jira } = tk;
   if (jira.state === "loading")
-    return <p className="px-2.5 text-[12px] text-ink-2">Cargando tus tickets…</p>;
+    return <p className="px-2.5 text-[12px] text-ink-2">Loading your tickets…</p>;
   if (jira.state === "off")
-    return <p className="px-2.5 text-[12px] text-ink-2">Jira no está configurado.</p>;
+    return <p className="px-2.5 text-[12px] text-ink-2">Jira is not configured.</p>;
   if (jira.state === "error")
     return (
       <InlineError className="px-2.5 text-[12px]">
-        Sin tus tickets de Jira: {errorText(jira.error)}{" "}
+        Could not load your Jira tickets: {errorText(jira.error)}{" "}
         <button type="button" className="btn-ghost" onClick={jira.retry}>
-          Reintentar
+          Retry
         </button>
       </InlineError>
     );
@@ -154,7 +153,7 @@ function RailTickets({
   return (
     <>
       {keys.length === 0 && (
-        <p className="px-2.5 text-[12px] text-ink-2">Ninguna nota nombra un ticket.</p>
+        <p className="px-2.5 text-[12px] text-ink-2">No note names a ticket.</p>
       )}
       {shown.map(([k, n]) => {
         const t = tk.of(k);
@@ -176,7 +175,7 @@ function RailTickets({
           className="btn-ghost mx-2.5 mt-0.5 self-start text-[12px] text-ink-2"
           onClick={() => setAllTickets(!allTickets)}
         >
-          {allTickets ? "Ver menos" : `Ver ${keys.length - TICKETS_SHOWN} más`}
+          {allTickets ? "Show less" : `Show ${keys.length - TICKETS_SHOWN} more`}
         </button>
       )}
       {counts.has(NONE) && (
@@ -216,21 +215,21 @@ export function Rail({
   const today = dayKey(now);
   return (
     <nav
-      aria-label="Filtros"
+      aria-label="Filters"
       className="hidden shrink-0 flex-col overflow-y-auto border-r border-line px-2 pt-6 pb-16 md:flex md:w-[232px]"
     >
-      <h1 className="px-2.5 pb-3 text-[20px] font-semibold tracking-[-0.01em]">Notas y memoria</h1>
+      <h1 className="px-2.5 pb-3 text-[20px] font-semibold tracking-[-0.01em]">Notes and memory</h1>
       <RailItem active={!filter} onClick={() => setFilter(null)} count={all.length}>
-        Todo
+        All
       </RailItem>
       <RailItem
         active={is("day", today)}
         onClick={() => toggle("day", today)}
         count={all.filter((x) => dayKey(x.mtime) === today).length}
       >
-        Hoy
+        Today
       </RailItem>
-      <RailHead>Actividad</RailHead>
+      <RailHead>Activity</RailHead>
       <Heat
         docs={all}
         now={now}
@@ -239,13 +238,11 @@ export function Rail({
       />
       <RailHead>Tickets</RailHead>
       <RailTickets all={all} tk={tk} is={is} toggle={toggle} />
-      <RailHead>Fuentes</RailHead>
+      <RailHead>Sources</RailHead>
       {foldersOf(d).map((f, i) => (
         <div key={f.id}>
           {i === 3 && (
-            <p className="px-2.5 pt-2 pb-1 text-[11px] text-ink-2">
-              Memoria de los harnesses · solo lectura
-            </p>
+            <p className="px-2.5 pt-2 pb-1 text-[11px] text-ink-2">Harness memory · read only</p>
           )}
           <RailItem
             active={is("source", f.id)}

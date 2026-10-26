@@ -15,9 +15,9 @@ const DOT: Record<string, string> = {
 };
 const LABEL: Record<string, string> = { atlassian: "Jira", github: "GitHub", google: "Google" };
 const STATUS: Record<string, string> = {
-  connected: "conectado",
-  not_connected: "sin conectar",
-  missing_credentials: "faltan credenciales",
+  connected: "connected",
+  not_connected: "not connected",
+  missing_credentials: "missing credentials",
   error: "error",
 };
 
@@ -25,9 +25,9 @@ const STATUS: Record<string, string> = {
 // the detail on hover.
 function Connections() {
   const q = useConnections();
-  if (q.isError) return <p className="text-bad">Estado no disponible</p>;
+  if (q.isError) return <p className="text-bad">Status unavailable</p>;
   return (
-    <ul aria-label="Conexiones" className="flex items-center gap-3">
+    <ul aria-label="Connections" className="flex items-center gap-3">
       {q.data?.connections.map((c) => {
         const status = STATUS[c.status] ?? c.status;
         return (
@@ -44,7 +44,7 @@ function Connections() {
             {(c.provider === "atlassian" || c.provider === "google") &&
               c.status !== "connected" && (
                 <Reconnect provider={c.provider} className="text-primary">
-                  Conectar
+                  Connect
                 </Reconnect>
               )}
           </li>
@@ -64,14 +64,12 @@ function TerminalLoad() {
   const full = running.length >= MAX_RUNNING;
   return (
     <>
-      <span className="tabular-nums">
-        {working} {working === 1 ? "trabaja" : "trabajan"}
-      </span>
+      <span className="tabular-nums">{working} working</span>
       <span
         className={`tabular-nums ${full ? "text-warn" : ""}`}
-        title={full ? "Tope alcanzado: cierra una terminal para abrir otra" : undefined}
+        title={full ? "Limit reached: close a terminal to open another" : undefined}
       >
-        {running.length}/{MAX_RUNNING} terminales
+        {running.length}/{MAX_RUNNING} terminals
       </span>
     </>
   );
@@ -89,10 +87,10 @@ export function StatusBar() {
       <TerminalLoad />
       <span className="ml-auto hidden items-center gap-3 lg:flex">
         <span>
-          <kbd className="font-sans text-ink">{shortcut("K")}</kbd> Buscar
+          <kbd className="font-sans text-ink">{shortcut("K")}</kbd> Search
         </span>
         <span>
-          <kbd className="font-sans text-ink">{shortcut(".", { shift: true })}</kbd> Siguiente
+          <kbd className="font-sans text-ink">{shortcut(".", { shift: true })}</kbd> Next
         </span>
       </span>
     </footer>

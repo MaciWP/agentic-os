@@ -114,7 +114,7 @@ describe("agenda", () => {
 
   test("a day parameter is a real local date or nothing", () => {
     expect(parseDay("2026-10-13")?.getTime()).toBe(new Date(2026, 9, 13).getTime());
-    for (const bad of ["2026-02-30", "2026-1-3", "hoy", undefined])
+    for (const bad of ["2026-02-30", "2026-1-3", "today", undefined])
       expect(parseDay(bad)).toBeNull();
   });
 

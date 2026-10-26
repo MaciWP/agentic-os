@@ -38,9 +38,9 @@ const APPS = [
     again: "macOS will ask again for Calendars and Mail access",
     plist: plist("AgenticMac", "local.agentic-os.mac", {
       NSCalendarsFullAccessUsageDescription:
-        "Agentic OS muestra tus reuniones de Outlook en Inicio. Solo lectura.",
+        "Agentic OS shows your Outlook meetings in Home. Read only.",
       NSAppleEventsUsageDescription:
-        "Agentic OS lee tu bandeja de Outlook en Mail y, solo cuando lo confirmas, mueve correos a tus carpetas o a Elementos eliminados.",
+        "Agentic OS reads your Outlook inbox in Mail and, only when you confirm, moves messages to your folders or to Deleted Items.",
     }),
   },
   {
@@ -49,9 +49,9 @@ const APPS = [
     // Without NSAudioCaptureUsageDescription the tap records silent zeros and reports no error.
     plist: plist("AgenticAudio", "local.agentic-os.audio", {
       NSAudioCaptureUsageDescription:
-        "Agentic OS graba el audio de tus reuniones de Teams para transcribirlas en este Mac.",
+        "Agentic OS records the audio of your Teams meetings to transcribe them on this Mac.",
       NSMicrophoneUsageDescription:
-        "Agentic OS graba tu voz en las reuniones de Teams para transcribirlas en este Mac.",
+        "Agentic OS records your voice in Teams meetings to transcribe them on this Mac.",
     }),
   },
   {

@@ -234,8 +234,8 @@ export class ObjectiveStore {
     return row ? objectiveOf(row) : { kind: "ticket", id: null, ticket: t.ticket };
   }
 
-  // The terminal as every reader sees it: `ticket` is the effective one, so the Mesa names,
-  // the phone list, Inicio and the workboard context follow the user's choice.
+  // The terminal as every reader sees it: `ticket` is the effective one, so the Deck names,
+  // the phone list, Home and the workboard context follow the user's choice.
   decorate(t: TerminalInfo): TerminalInfo {
     const objective = this.of(t);
     return { ...t, ticket: objective?.kind === "ticket" ? objective.ticket : null, objective };

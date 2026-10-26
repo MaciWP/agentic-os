@@ -73,7 +73,7 @@ const Granted = z.object({ calendar: z.enum(["granted", "denied"]), mail: z.stri
 
 // Over the helper's own 120 s, which also counts the time its dialog waits for the click.
 const ASK_MS = 130_000;
-// How long «Dar permiso» waits for macOS's prompt to be answered. A prompt that never shows
+// How long "Give permission" waits for macOS's prompt to be answered. A prompt that never shows
 // (an app macOS stopped asking about) would otherwise hold the page for the helper's 120 s.
 const GRANT_MS = 30_000;
 

@@ -32,7 +32,7 @@ import { Review } from "./review.tsx";
 
 const SECTION = "section-title";
 
-// Flujo: one Jira board as Jira shows it (data/config.json copies its columns), the first
+// Flow: one Jira board as Jira shows it (data/config.json copies its columns), the first
 // board by default. The user's own tickets on it by default, the whole team's or one person's
 // on demand. A ticket opens in a panel beside the board: a teammate's can be taken for review
 // there, and any can get its env and an agent.
@@ -80,7 +80,7 @@ export function TicketsPage() {
     : prs.data && !isOff(prs.data)
       ? prs.data.errors
       : [];
-  // Why the PR list may be short ("loading", "off" or GitHub's error); «Revisar yo» must not read a gap as "no PRs".
+  // Why the PR list may be short ("loading", "off" or GitHub's error); "Review it myself" must not read a gap as "no PRs".
   const prGap = prs.isPending
     ? "loading"
     : prProblems.length > 0
@@ -89,7 +89,7 @@ export function TicketsPage() {
         ? "off"
         : null;
 
-  const subtitle = boardName ? `tablero «${boardName}» de Jira` : "abiertos, por estado de Jira";
+  const subtitle = boardName ? `Jira board “${boardName}”` : "open, by Jira status";
   return (
     <div className="flex min-h-0 flex-1">
       <div className={`min-h-0 min-w-0 flex-1 flex-col ${key ? "hidden md:flex" : "flex"}`}>
@@ -107,7 +107,7 @@ export function TicketsPage() {
             }}
             disabled={mine.isFetching || board.isFetching}
           >
-            {mine.isFetching || board.isFetching ? "Cargando…" : "Recargar"}
+            {mine.isFetching || board.isFetching ? "Loading…" : "Reload"}
           </button>
         </PageBar>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
@@ -126,12 +126,12 @@ export function TicketsPage() {
           />
           {mine.isError && (
             <StaleNotice error={mine.error} onRetry={() => void mine.refresh()}>
-              No se pudo leer tu lista de Jira; «Míos» se marca solo por el asignado del tablero
+              Could not read your Jira list; “Mine” is marked only by the board assignee
             </StaleNotice>
           )}
           {prProblems.length > 0 && (
             <InlineError className="text-[12px]">
-              Sin PRs de GitHub en las tarjetas: {prProblems.join(" · ")}
+              No GitHub PRs on the cards: {prProblems.join(" · ")}
             </InlineError>
           )}
           {board.isPending ? (
@@ -143,8 +143,8 @@ export function TicketsPage() {
           ) : !shown || shown.length === 0 ? (
             <p className="text-ink-2">
               {who === undefined
-                ? `No tienes tickets abiertos en «${boardName}».`
-                : `Nadie tiene tickets abiertos en «${boardName}» con este filtro.`}
+                ? `You have no open tickets in “${boardName}”.`
+                : `Nobody has open tickets in “${boardName}” with this filter.`}
             </p>
           ) : (
             <Board
@@ -164,7 +164,7 @@ export function TicketsPage() {
         >
           <div className="hidden justify-end px-3 pt-3 md:flex">
             <Link to="/tickets" search={search} className="btn-ghost">
-              Cerrar
+              Close
             </Link>
           </div>
           <TicketDetail
@@ -175,7 +175,7 @@ export function TicketsPage() {
                 {(isMine(t) || !t.assignee) && projects.data?.envs.configured && (
                   <section aria-labelledby="kickoff-title" className="flex flex-col gap-2.5">
                     <h2 id="kickoff-title" className={SECTION}>
-                      Arranque
+                      Start
                     </h2>
                     <KickoffButton ticketKey={t.key} mode="start" />
                   </section>
@@ -183,7 +183,7 @@ export function TicketsPage() {
                 {!isMine(t) && (
                   <section aria-labelledby="review-title" className="flex flex-col gap-2.5">
                     <h2 id="review-title" className={SECTION}>
-                      Revisión
+                      Review
                     </h2>
                     <Review key={t.key} t={t} me={me} prs={facts.prsOf(t.key)} prGap={prGap} />
                     {projects.data?.envs.configured &&
@@ -200,14 +200,14 @@ export function TicketsPage() {
                 {projects.data?.envs.configured && (
                   <section aria-labelledby="env-title" className="flex flex-col gap-1.5">
                     <h2 id="env-title" className={SECTION}>
-                      Entorno
+                      Environment
                     </h2>
                     {ticketEnv(projects.data, t.key) === undefined && (
                       <p className="text-[12px] text-ink-2">
-                        Ninguno trabaja este ticket. «Crear entorno» crea{" "}
-                        <span className="font-mono text-ink">{t.key.toLowerCase()}</span> en la rama{" "}
-                        <span className="font-mono text-ink">{ticketBranch(t.key)}</span> y lo abre
-                        en la Mesa.
+                        No one works on this ticket. “Create environment” creates{" "}
+                        <span className="font-mono text-ink">{t.key.toLowerCase()}</span> on the
+                        branch <span className="font-mono text-ink">{ticketBranch(t.key)}</span> and
+                        opens it in the Deck.
                       </p>
                     )}
                     <TicketEnv ticket={t.key} />

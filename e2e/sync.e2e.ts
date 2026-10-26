@@ -6,7 +6,7 @@ import { mainName, noClippedControls, openTree, projectsOf, rowPlus } from "./he
 
 // Writes to git, so only on a throwaway checkout: the profile under test lists a repo with
 // id "fixture" whose localPath is AOS_E2E_FIXTURE, under the system temp folder. The suite
-// rebuilds it on every run and never clicks "Actualizar repos" for real, since that would
+// rebuilds it on every run and never clicks "Update repos" for real, since that would
 // fast-forward every repo of the profile; its answer is stubbed to check the rendering.
 const FIXTURE = process.env.AOS_E2E_FIXTURE;
 const EVIDENCE = "data/evidence/w3";
@@ -47,35 +47,35 @@ test.describe("keeping a checkout up to date", () => {
     );
   });
 
-  test("fetch shows what is new, Avanzar fast-forwards, a changed file stops it", async ({
+  test("fetch shows what is new, Advance fast-forwards, a changed file stops it", async ({
     page,
   }) => {
     const pusher = rebuild(work);
     const before = git(work, "rev-parse", "HEAD");
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/terminales?node=repo:fixture");
+    await page.goto("/terminals?node=repo:fixture");
     const fixture = (await projectsOf(page)).repos.find((r) => r.id === "fixture");
     if (!fixture) throw new Error("no fixture repo");
     const name = mainName(fixture);
     // Fetch and fast-forward live in the checkout's git tile.
     await (await rowPlus(page, "repo:fixture", name, "Git")).click();
-    const pane = page.getByRole("region", { name: `Git de ${name}` });
-    const fetch = pane.getByRole("button", { name: "Buscar cambios" });
-    const forward = pane.getByRole("button", { name: "Avanzar" });
+    const pane = page.getByRole("region", { name: `Git of ${name}` });
+    const fetch = pane.getByRole("button", { name: "Fetch" });
+    const forward = pane.getByRole("button", { name: "Advance" });
 
     // Nothing fetched yet: in step as far as the checkout knows.
     await expect(fetch).toBeVisible();
     await expect(forward).toHaveCount(0);
     await fetch.click();
-    await expect(pane.getByRole("status")).toContainText("Remoto consultado");
-    await expect(pane.getByText("2 commits por detrás")).toBeAttached();
+    await expect(pane.getByRole("status")).toContainText("Remote checked");
+    await expect(pane.getByText("2 commits behind")).toBeAttached();
     expect(git(work, "rev-parse", "HEAD")).toBe(before);
 
     await forward.click();
     const short = (oid: string) => oid.slice(0, 7);
     const after = git(pusher, "rev-parse", "HEAD");
     await expect(pane.getByRole("status")).toHaveText(
-      `main avanzada 2 commits: ${short(before)} → ${short(after)}.`,
+      `main advanced 2 commits: ${short(before)} → ${short(after)}.`,
     );
     expect(git(work, "rev-parse", "HEAD")).toBe(after);
     await expect(forward).toHaveCount(0);
@@ -88,7 +88,7 @@ test.describe("keeping a checkout up to date", () => {
     await expect(forward).toBeVisible();
     await forward.click();
     await expect(pane.getByRole("alert")).toHaveText(
-      "No avanza: Hay 1 fichero cambiado sin commitear.",
+      "Not advanced: Your uncommitted changes would be overwritten: a.txt.",
     );
     expect(git(work, "rev-parse", "HEAD")).toBe(after);
 
@@ -102,7 +102,7 @@ test.describe("keeping a checkout up to date", () => {
     }
   });
 
-  test("Actualizar repos lists one line per repo (answer stubbed)", async ({ page }) => {
+  test("Update repos lists one line per repo (answer stubbed)", async ({ page }) => {
     let posted = 0;
     await page.route("**/api/git/update-all", (route) => {
       posted++;
@@ -124,20 +124,20 @@ test.describe("keeping a checkout up to date", () => {
               label: "two",
               result: "skipped",
               reason: "dirty",
-              detail: "Tus cambios sin commitear se pisarían: a.txt.",
+              detail: "Your uncommitted changes would be overwritten: a.txt.",
             },
           ],
         },
       });
     });
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/terminales");
+    await page.goto("/terminals");
     const tree = await openTree(page);
-    await tree.getByRole("button", { name: "Actualizar repos" }).click();
-    const lines = tree.getByRole("list", { name: "Resultado de actualizar repos" });
+    await tree.getByRole("button", { name: "Update repos" }).click();
+    const lines = tree.getByRole("list", { name: "Update repos result" });
     await expect(lines.getByRole("listitem")).toHaveText([
-      "one avanzado 3 commits · submódulos al día: contract",
-      "two sin tocar: Tus cambios sin commitear se pisarían: a.txt.",
+      "one advanced 3 commits · submodules up to date: contract",
+      "two skipped: Your uncommitted changes would be overwritten: a.txt.",
     ]);
     expect(posted).toBe(1);
     for (const width of [1280, 390]) {

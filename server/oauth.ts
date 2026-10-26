@@ -97,7 +97,7 @@ export function oauthPage(
   title: string,
   body: string,
   status: 400 | 409 | 502 = 400,
-  link: { href: string; label: string } = { href: "/", label: "Volver" },
+  link: { href: string; label: string } = { href: "/", label: "Back" },
 ) {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return new Response(

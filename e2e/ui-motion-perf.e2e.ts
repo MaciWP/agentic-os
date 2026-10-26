@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { origin, READY_MS, removeTerminals, resetWorkspace } from "./helpers.ts";
 
-// What the Mesa's status motion costs while nothing else happens: a full Mesa of six agents,
+// What the Deck's status motion costs while nothing else happens: a full Deck of six agents,
 // three working (their spinners) and three waiting for the user (their rings), with the page left alone. It counts
 // the frames the compositor draws and the CPU of every Chromium process, for the same build
 // under several motion variants, so a change is judged on numbers. Opt-in, since it takes
@@ -178,7 +178,7 @@ test.describe("status motion cost", () => {
       });
     });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
     // Drawn on the GPU (a canvas), as on the user's Mac: there are no DOM rows to read.
     for (const id of ids)
       await expect(

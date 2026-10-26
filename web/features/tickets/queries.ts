@@ -4,7 +4,7 @@ import { api, mutate, serverCachedQuery, unwrap } from "../../api.ts";
 import { errorText } from "../../ui.tsx";
 
 // The server keeps the list 60 s and checks Jira while a dashboard is open. Only
-// "Actualizar", "Recargar" and the retries after an error ask it for a fresh one.
+// "Update", "Reload" and the retries after an error ask it for a fresh one.
 const tickets = serverCachedQuery("tickets", async (query) =>
   unwrap(await api.api.tickets.$get({ query })),
 );
@@ -62,23 +62,23 @@ export function useConnections() {
   });
 }
 
-// One write of «Revisar yo»: the ticket's reviewer field in Jira, or a PR on GitHub.
+// One write of "Review it myself": the ticket's reviewer field in Jira, or a PR on GitHub.
 export type ReviewStep = { id: string; label: string; send: () => Promise<unknown> };
 export type StepState = { state: "running" | "ok" | "failed"; error?: string };
 
 export const jiraStep = (key: string): ReviewStep => ({
   id: "jira",
-  label: `${key} en Jira`,
+  label: `${key} in Jira`,
   send: () => mutate(`/api/tickets/${encodeURIComponent(key)}/reviewer`, "POST"),
 });
 
 export const prStep = (repo: string, n: number): ReviewStep => ({
   id: `${repo}#${n}`,
-  label: `${repo}#${n} en GitHub`,
+  label: `${repo}#${n} in GitHub`,
   send: () => mutate(`/api/github/prs/${encodeURIComponent(repo)}/${n}/reviewers`, "POST"),
 });
 
-// Runs the steps of «Revisar yo» and reports each one. Each stands alone: a failure never stops
+// Runs the steps of "Review it myself" and reports each one. Each stands alone: a failure never stops
 // the others and never undoes the ones that went through. Jira first, as the user reads it;
 // then the PRs together.
 export async function runSteps(

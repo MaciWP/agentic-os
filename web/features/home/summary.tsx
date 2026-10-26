@@ -8,7 +8,7 @@ import type { Urgency } from "./inbox.ts";
 import { known } from "./lanes.tsx";
 import { mergedAgenda } from "./today-model.ts";
 
-// The line on top of Inicio: the next meeting, what interrupts by kind, and the mail that waits.
+// The line on top of Home: the next meeting, what interrupts by kind, and the mail that waits.
 // Fixed rules, no AI. A source that was not read says so, never a count of zero.
 
 type Read<T> = { isPending: boolean; isError: boolean; data?: T | { disabled: true } };
@@ -22,10 +22,10 @@ export type SummaryInput = {
 
 const gap = (r: Read<unknown>, what: string) =>
   r.isPending
-    ? `${what}: leyendo…`
+    ? `${what}: reading…`
     : r.isError
-      ? `${what}: no se pudo leer`
-      : `${what}: sin conectar`;
+      ? `${what}: could not be read`
+      : `${what}: not connected`;
 
 // The meeting going on, else the next one today that has not ended.
 export function nextMeeting(events: AgendaEvent[], now: number) {
@@ -41,21 +41,21 @@ export function SummaryView({ agenda, mail, needs, now }: SummaryInput) {
   const next = events && nextMeeting(events, now);
   const { failed, asks, review } = needs.byUrgency;
   const parts = [
-    [asks, "agente te pregunta", "agentes te preguntan"],
-    [review, "PR por revisar", "PRs por revisar"],
-    [failed, "terminal falló", "terminales fallaron"],
+    [asks, "agent is asking you", "agents are asking you"],
+    [review, "PR to review", "PRs to review"],
+    [failed, "terminal failed", "terminals failed"],
   ] as const;
   const waiting = parts.filter(([n]) => n > 0);
   return (
     <section
-      aria-label="Resumen del día"
+      aria-label="Summary of the day"
       className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line px-4 py-2 text-[13px]"
     >
       <span>
         {!events ? (
           <span className="text-ink-2">{gap(agenda, "Agenda")}</span>
         ) : !next ? (
-          <span className="text-ink-2">Sin más reuniones hoy</span>
+          <span className="text-ink-2">No more meetings today</span>
         ) : (
           <a
             href={next.e.meet ?? next.e.link ?? undefined}
@@ -63,25 +63,25 @@ export function SummaryView({ agenda, mail, needs, now }: SummaryInput) {
             rel="noreferrer"
             className="hover:underline"
           >
-            {next.live ? "Ahora" : `Próxima ${clockTime(next.e.start)}`}:{" "}
-            <span className="font-medium">{next.e.title ?? "(sin título)"}</span>
+            {next.live ? "Now" : `Next ${clockTime(next.e.start)}`}:{" "}
+            <span className="font-medium">{next.e.title ?? "(untitled)"}</span>
           </a>
         )}
       </span>
       <span className={waiting.length === 0 && needs.complete ? "text-ink-2" : ""}>
         {waiting.length === 0
           ? needs.complete
-            ? "Nada te espera"
-            : "Faltan datos para saber qué te espera"
+            ? "Nothing awaits you"
+            : "Data missing to know what awaits you"
           : waiting.map(([n, one, many]) => known(needs.complete, n, one, many, "")).join(" · ")}
       </span>
       <span className="text-ink-2">
         {!threads
-          ? gap(mail, "Correo")
-          : `${plural(threads.filter((t) => t.starred).length, "destacado", "destacados")} · ${plural(
+          ? gap(mail, "Mail")
+          : `${plural(threads.filter((t) => t.starred).length, "starred", "starred")} · ${plural(
               threads.filter((t) => t.unread).length,
-              "sin leer",
-              "sin leer",
+              "unread",
+              "unread",
             )}`}
       </span>
     </section>

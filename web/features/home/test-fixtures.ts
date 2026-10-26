@@ -52,7 +52,7 @@ export const outside = (
   name: null,
   kind: null,
   status: null,
-  state: "activa",
+  state: "active",
   startedAt: null,
   updatedAt: "2026-10-01T08:00:00Z",
   cpu: null,

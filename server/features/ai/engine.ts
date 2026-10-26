@@ -1,5 +1,5 @@
 // The local model for Claude terminals: llama-server on loopback, started by the first request
-// or «Encender», stopped after idle minutes, by «Apagar», or when game mode turns on, so the GPU
+// or "Turn on", stopped after idle minutes, by "Turn off", or when game mode turns on, so the GPU
 // is only held while someone uses it. Only a process this server started is ever stopped: a
 // leftover of ours (its pid file, our binary and port in its command line) is ended before a
 // new start, never anything else on the port.
@@ -143,7 +143,7 @@ export class AiEngine {
     if (this.gameMode)
       throw new AiError(
         "ai_game_mode",
-        "El modo juego está activo en el PC: la IA local no arranca hasta que lo quites.",
+        "Game mode is on at the PC: local AI will not start until you turn it off.",
       );
     if (this.proc && this.status.state === "ready") return;
     this.starting ??= this.start().finally(() => {
@@ -171,7 +171,7 @@ export class AiEngine {
       res = await this.fetch(`http://127.0.0.1:${this.cfg.port}${path}`, init);
     } catch (err) {
       finish();
-      throw new AiError("ai_unavailable", `el motor no responde: ${errorMessage(err)}`);
+      throw new AiError("ai_unavailable", `the engine is not responding: ${errorMessage(err)}`);
     }
     const headers = new Headers();
     res.headers.forEach((value, name) => {
@@ -261,7 +261,7 @@ export class AiEngine {
       if (await this.healthy())
         throw new AiError(
           "ai_unavailable",
-          `el puerto ${this.cfg.port} ya responde y no es un motor arrancado por Agentic OS`,
+          `port ${this.cfg.port} already answers and is not an engine started by Agentic OS`,
         );
       const proc = (this.deps.spawn ?? bunSpawn)(engineArgv(this.cfg));
       this.proc = proc;
@@ -274,22 +274,25 @@ export class AiEngine {
         this.cancelIdle?.();
         this.cancelIdle = null;
         rmSync(this.paths.pid, { force: true });
-        this.status = { state: "failed", detail: `el motor terminó con código ${code}` };
+        this.status = { state: "failed", detail: `the engine exited with code ${code}` };
         log("ai").error(`engine ${proc.pid} exited ${code}`);
       });
       const now = this.deps.now ?? Date.now;
       const deadline = now() + (this.deps.startMs ?? START_MS);
       while (!(await this.healthy())) {
         if (this.proc !== proc)
-          throw new AiError("ai_unavailable", this.status.detail ?? "el motor se paró al arrancar");
+          throw new AiError(
+            "ai_unavailable",
+            this.status.detail ?? "the engine stopped while starting",
+          );
         if (now() > deadline) {
           this.stop("did not become healthy");
-          throw new AiError("ai_unavailable", "el motor no ha arrancado a tiempo");
+          throw new AiError("ai_unavailable", "the engine did not start in time");
         }
         await this.sleep(POLL_MS);
       }
       if (this.proc !== proc)
-        throw new AiError("ai_unavailable", "el motor se paró mientras arrancaba");
+        throw new AiError("ai_unavailable", "the engine stopped while starting");
       this.status = { state: "ready", detail: null };
       log("ai").info(`engine ${proc.pid} ready`);
       this.armIdle();

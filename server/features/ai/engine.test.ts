@@ -189,7 +189,7 @@ describe("AiEngine", () => {
     await Bun.sleep(0);
     expect(engine.state()).toMatchObject({
       state: "failed",
-      detail: "el motor terminó con código 3",
+      detail: "the engine exited with code 3",
     });
   });
 
@@ -198,7 +198,7 @@ describe("AiEngine", () => {
     f.state.healthy = true;
     const engine = new AiEngine(cfg, f.deps(tmp()));
     const err = await engine.ensure().catch((e) => e);
-    expect((err as AiError).message).toContain("no es un motor arrancado por Agentic OS");
+    expect((err as AiError).message).toContain("is not an engine started by Agentic OS");
     expect(f.state.spawns).toBe(0);
     expect(engine.state().state).toBe("failed");
   });
@@ -208,7 +208,7 @@ describe("AiEngine", () => {
     let t = 0;
     const engine = new AiEngine(cfg, f.deps(tmp(), { now: () => (t += 60_000), startMs: 120_000 }));
     const err = await engine.ensure().catch((e) => e);
-    expect((err as AiError).message).toBe("el motor no ha arrancado a tiempo");
+    expect((err as AiError).message).toBe("the engine did not start in time");
     expect(f.state.killed).toBe(true);
   });
 

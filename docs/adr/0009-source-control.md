@@ -5,7 +5,7 @@ kept git read-only apart from fetch and fast-forward.
 
 ## Context
 
-The Git view lived in the 440 px Mesa drawer: a flat list of changed files and a
+The Git view lived in the 440 px Deck drawer: a flat list of changed files and a
 diff without line numbers. Staging, committing and pushing still meant leaving
 the app for a shell or Orca. The user wants what Orca's Source Control does (a
 file tree, a clear diff, stage by file or hunk, commit, pull, push) in a window
@@ -13,7 +13,7 @@ beside the terminals.
 
 ## Decision
 
-- **A Mesa tile per checkout ("a fake terminal").** Git lives among the
+- **A Deck tile per checkout ("a fake terminal").** Git lives among the
   terminals, not in the drawer nor in a popup: "Git" in a tree row's "+" (the
   drawer's button until the drawer went, ADR 0006) adds the tile `git:<encoded location>` (ADR 0006), so several checkouts show at
   once, placed and resized like terminals. A wide tile shows the source-control
@@ -25,7 +25,7 @@ beside the terminals.
   visible each git tile reads its status and open diff every 5 s, the same
   exception the agent monitor has (ADR 0007); a hidden tab reads nothing. Every
   write publishes `projects`.
-- **New files apart.** Untracked files have their own group, "Sin seguimiento",
+- **New files apart.** Untracked files have their own group, "Untracked",
   as in Orca: staged or left there, they block nothing (commit takes only what
   is staged; a fast-forward stops only where git says a file would be
   overwritten), and a staged new file taken back returns to it.
@@ -42,7 +42,7 @@ beside the terminals.
   into listed paths). A nested repo or empty dir (trailing slash) is refused: it
   would record a gitlink. Unstage is `restore --staged` (with a rename's original
   path), or `rm --cached` before the first commit.
-- **Conflicts.** Never staged by the plain action; "Marcar como resuelto" stages
+- **Conflicts.** Never staged by the plain action; "Mark as resolved" stages
   one file and is refused while a line still opens or closes a conflict.
 - **Hunks.** The diff answer carries each hunk's sha1. A hunk is staged with
   `apply --cached` (taken back with `-R`) after the server reads the diff again

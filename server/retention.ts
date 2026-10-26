@@ -2,7 +2,7 @@
 // first result; older rows are pruned on the next write. Seven days covers a client that
 // retries after a night or a weekend offline, well past the 24 h retry window we promise.
 export const LEDGER_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
-// How long Consumo keeps model calls and harness events: a year and a month, so a month can
+// How long Usage keeps model calls and harness events: a year and a month, so a month can
 // still be read against the same month a year before.
 export const USAGE_KEEP_MS = 400 * 24 * 60 * 60 * 1000;
 export const keptSince = (now = Date.now(), keep = LEDGER_KEEP_MS) =>

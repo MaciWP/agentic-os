@@ -36,9 +36,9 @@ describe("pending dictations", () => {
     const done = store.transcribe("t1", pcm);
     expect(store.get("t1").run).not.toBeNull();
     expect(store.get("t2").run).toBeNull();
-    answers[0]?.resolve("  hola mundo ");
-    expect(await done).toEqual({ outcome: "done", text: "hola mundo" });
-    expect(sent).toEqual([["t1", "hola mundo "]]);
+    answers[0]?.resolve("  hello world ");
+    expect(await done).toEqual({ outcome: "done", text: "hello world" });
+    expect(sent).toEqual([["t1", "hello world "]]);
     expect(store.get("t1")).toEqual({ run: null, error: null });
   });
 
@@ -46,7 +46,7 @@ describe("pending dictations", () => {
     const { store, answers, changes } = setup();
     const done = store.transcribe("t1", pcm);
     expect(changes()).toBe(1);
-    answers[0]?.resolve("hola");
+    answers[0]?.resolve("hello");
     await done;
     expect(changes()).toBe(2);
   });
@@ -56,7 +56,7 @@ describe("pending dictations", () => {
     const done = store.transcribe("t1", pcm);
     store.cancel("t1");
     expect(store.get("t1").run).toBeNull();
-    answers[0]?.resolve("hola");
+    answers[0]?.resolve("hello");
     expect(await done).toEqual({ outcome: "cancelled" });
     expect(sent).toEqual([]);
   });
@@ -65,11 +65,11 @@ describe("pending dictations", () => {
     const { store, answers, sent } = setup();
     const older = store.transcribe("t1", pcm);
     const newer = store.transcribe("t1", pcm);
-    answers[0]?.resolve("viejo");
+    answers[0]?.resolve("old");
     expect(await older).toEqual({ outcome: "cancelled" });
-    answers[1]?.resolve("nuevo");
+    answers[1]?.resolve("new");
     await newer;
-    expect(sent).toEqual([["t1", "nuevo "]]);
+    expect(sent).toEqual([["t1", "new "]]);
   });
 
   test("silence sends nothing and ends the wait", async () => {
@@ -83,12 +83,12 @@ describe("pending dictations", () => {
 
   test("a terminal that ended keeps the failure until a view shows it once", async () => {
     const { store, answers, failSend } = setup();
-    failSend(new Error("el terminal ya no está en marcha"));
+    failSend(new Error("the terminal is no longer running"));
     const done = store.transcribe("t1", pcm);
-    answers[0]?.resolve("hola");
-    expect(await done).toEqual({ outcome: "failed", message: "el terminal ya no está en marcha" });
-    expect(store.get("t1")).toEqual({ run: null, error: "el terminal ya no está en marcha" });
-    expect(store.takeError("t1")).toBe("el terminal ya no está en marcha");
+    answers[0]?.resolve("hello");
+    expect(await done).toEqual({ outcome: "failed", message: "the terminal is no longer running" });
+    expect(store.get("t1")).toEqual({ run: null, error: "the terminal is no longer running" });
+    expect(store.takeError("t1")).toBe("the terminal is no longer running");
     expect(store.takeError("t1")).toBeNull();
   });
 

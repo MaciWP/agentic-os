@@ -7,18 +7,18 @@
 
 /* Linear-like: quiet neutrals with a violet-blue bias, one accent, dense 13px UI type. */
 :root {
-  --bg: oklch(0.16 0.006 270);
-  --panel: oklch(0.2 0.007 270);
+  --bg: oklch(0.13 0.006 270);
+  --panel: oklch(0.165 0.007 270);
   --ink: oklch(0.94 0.004 270);
   --ink-2: oklch(0.68 0.01 270);
-  --line: oklch(0.28 0.008 270);
+  --line: oklch(0.255 0.008 270);
   --accent: oklch(0.7 0.15 275);
   /* Text on an accent fill: white drops to 2.75:1 on this accent, the background ink holds 7.1:1. */
-  --on-accent: oklch(0.16 0.006 270);
+  --on-accent: oklch(0.13 0.006 270);
   --ok: oklch(0.72 0.14 155);
   --warn: oklch(0.8 0.13 75);
   --bad: oklch(0.7 0.17 25);
-  --hover: oklch(0.235 0.008 270);
+  --hover: oklch(0.21 0.008 270);
   --selected: oklch(0.27 0.03 275);
   --scroll-thumb: oklch(0.5 0.012 270);
   /* One colour per harness. L 0.62 holds ≥3:1 on the panel and the terminal's own dark header. */
@@ -27,11 +27,11 @@
   --h-grok: oklch(0.62 0.14 245);
   --h-shell: oklch(0.62 0.03 270);
   --h-env: oklch(0.62 0.17 320);
-  /* Not harnesses: the Mesa's git, code and recorded-meeting tiles. */
+  /* Not harnesses: the Deck's git, code and recorded-meeting tiles. */
   --h-git: oklch(0.62 0.12 95);
   --h-code: oklch(0.62 0.13 280);
   --h-rec: oklch(0.62 0.15 5);
-  /* Work blocks in the Mesa bar (shared/workspace.ts BLOCK_COLORS): a round dot, lighter than
+  /* Work blocks in the Deck bar (shared/workspace.ts BLOCK_COLORS): a round dot, lighter than
      the harness squares so the two never read as the same thing. */
   --blk-slate: oklch(0.7 0.02 270);
   --blk-blue: oklch(0.7 0.12 245);
@@ -49,8 +49,8 @@
   --prj-rose: oklch(0.8 0.1 10);
   --prj-amber: oklch(0.83 0.12 85);
   --prj-slate: oklch(0.8 0.02 270);
-  /* Consumo's chart series, in this order and never cycled: the sixth and later share
-     «Otros». Checked for colour-blind separation on the page background (dataviz validator). */
+  /* Usage's chart series, in this order and never cycled: the sixth and later share
+     "Other". Checked for colour-blind separation on the page background (dataviz validator). */
   --cat-1: oklch(0.622 0.161 255);
   --cat-2: oklch(0.622 0.173 40);
   --cat-3: oklch(0.621 0.128 163);
@@ -74,8 +74,8 @@
   --term-ask: #3a3320;
   color-scheme: dark;
 }
-/* The accent follows the active Mesa's work block (features/terminals/block-accent.ts), on every
-   page; a Mesa with no block keeps the violet above. */
+/* The accent follows the active Deck's work block (features/terminals/block-accent.ts), on every
+   page; a Deck with no block keeps the violet above. */
 :root[data-accent="slate"] {
   --accent: var(--blk-slate);
 }
@@ -182,6 +182,7 @@ body {
 ) {
   scrollbar-color: var(--scroll-thumb) transparent;
 }
+/* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must beat every component's own animation */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -192,6 +193,7 @@ body {
     scroll-behavior: auto !important;
   }
 }
+/* biome-ignore-end lint/complexity/noImportantStyles: reduced motion block */
 /* The palette's field is its only focus: the open dialog already says where the keys go. */
 .palette [role="combobox"]:focus-visible {
   outline: none;
@@ -346,8 +348,8 @@ body {
     color: var(--accent);
     opacity: 1;
   }
-  /* The app's mark, «Órbita»: a ring with three dots on the brand gradient, lit from above, with
-     a glow in the accent (the active Mesa's block). The favicon draws the same mark. */
+  /* The app's mark, "Orbit": a ring with three dots on the brand gradient, lit from above, with
+     a glow in the accent (the active Deck's block). The favicon draws the same mark. */
   .brand-mark {
     display: grid;
     place-items: center;
@@ -477,9 +479,9 @@ body {
     border-radius: 2px;
     background: var(--h);
   }
-  /* A Mesa tile: raised, a band along the top, a thin ring while it has focus (the drop
+  /* A Deck tile: raised, a band along the top, a thin ring while it has focus (the drop
      target's ring is thicker). A terminal's band is its phase (`--phase`, panel.tsx), so
-     what each one does reads across the Mesa; a git or job tile keeps its own colour. The
+     what each one does reads across the Deck; a git or job tile keeps its own colour. The
      frame takes a third of the harness's colour, like its header (window.tsx headerFill). */
   .tile {
     border: 1px solid color-mix(in oklab, var(--h, var(--line)) 35%, var(--line));
@@ -494,7 +496,7 @@ body {
       0 0 0 1px var(--accent),
       var(--shadow-2);
   }
-  /* The number of a Mesa tile: what "Llevar a…" lists and what a drop targets. */
+  /* The number of a Deck tile: what "Move to…" lists and what a drop targets. */
   .tile-num {
     display: inline-flex;
     align-items: center;

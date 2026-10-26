@@ -47,21 +47,21 @@ describe("templateOf", () => {
   test("takes out tickets, URLs, paths, numbers and pasted blocks", () => {
     expect(
       templateOf(
-        'Revisa ABC-12 en /Users/me/repo/src y https://x.test/pr/3 <pasted_content id="1">big</pasted_content id="1"> [Image #2] paso 2',
+        'Review ABC-12 in /Users/me/repo/src and https://x.test/pr/3 <pasted_content id="1">big</pasted_content id="1"> [Image #2] step 2',
       ),
-    ).toBe("revisa {{ticket}} en {{path}} y {{url}} paso {{n}}");
+    ).toBe("review {{ticket}} in {{path}} and {{url}} step {{n}}");
   });
 });
 
 describe("mine", () => {
   const lines = [
-    typed("Ejecuta todos los tests de ABC-1", "s1", "2026-10-01T10:00:00Z"),
-    typed("Ejecuta todos los tests de ABC-2", "s1", "2026-10-02T10:00:00Z"),
-    typed("ejecuta todos los tests de ABC-3", "s2", "2026-10-03T10:00:00Z"),
+    typed("Run all the tests for ABC-1", "s1", "2026-10-01T10:00:00Z"),
+    typed("Run all the tests for ABC-2", "s1", "2026-10-02T10:00:00Z"),
+    typed("run all the tests for ABC-3", "s2", "2026-10-03T10:00:00Z"),
     // Three times, but in one session only.
-    typed("comprueba el contexto ahora mismo", "s1", "2026-10-01T11:00:00Z"),
-    typed("comprueba el contexto ahora mismo", "s1", "2026-10-01T12:00:00Z"),
-    typed("comprueba el contexto ahora mismo", "s1", "2026-10-01T13:00:00Z"),
+    typed("check the context right now", "s1", "2026-10-01T11:00:00Z"),
+    typed("check the context right now", "s1", "2026-10-01T12:00:00Z"),
+    typed("check the context right now", "s1", "2026-10-01T13:00:00Z"),
     // Short replies never count.
     typed("sigue", "s1", "2026-10-01T14:00:00Z"),
     typed("sigue", "s2", "2026-10-02T14:00:00Z"),
@@ -71,11 +71,11 @@ describe("mine", () => {
   test("groups exact templates seen often enough in enough sessions", () => {
     expect(mine(lines).rituals).toEqual([
       {
-        template: "ejecuta todos los tests de {{ticket}}",
+        template: "run all the tests for {{ticket}}",
         count: 3,
         sessions: 2,
         lastSeen: "2026-10-03T10:00:00Z",
-        samples: ["ejecuta todos los tests de ABC-3", "Ejecuta todos los tests de ABC-2"],
+        samples: ["run all the tests for ABC-3", "Run all the tests for ABC-2"],
       },
     ]);
   });
@@ -87,11 +87,11 @@ describe("mine", () => {
   test("the rest are candidates: seen in two sessions or among the newest, one sample each", () => {
     expect(mine(lines).candidates).toEqual([
       {
-        template: "comprueba el contexto ahora mismo",
+        template: "check the context right now",
         count: 3,
         sessions: 1,
         lastSeen: "2026-10-01T13:00:00Z",
-        samples: ["comprueba el contexto ahora mismo"],
+        samples: ["check the context right now"],
       },
     ]);
   });

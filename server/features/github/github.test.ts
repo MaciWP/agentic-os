@@ -355,7 +355,7 @@ describe("PR discussion", () => {
           {
             user: null,
             created_at: "2026-10-02T10:01:00Z",
-            body: "Falta un test",
+            body: "A test is missing",
             path: "src/login.ts",
             line: null,
             original_line: 12,
@@ -374,7 +374,7 @@ describe("PR discussion", () => {
       {
         author: "?",
         created: "2026-10-02T10:01:00Z",
-        body: "Falta un test",
+        body: "A test is missing",
         where: "src/login.ts:12",
       },
     ]);
@@ -424,10 +424,10 @@ describe("review prompt", () => {
   });
   test("a saved prompt replaces the default focus, without its frontmatter", () => {
     const p = reviewPrompt({ owner: "acme", name: "web" }, pr, [], {
-      title: "Seguridad",
-      body: "---\nname: x\n---\nRevisa solo auth.\n",
+      title: "Security",
+      body: "---\nname: x\n---\nReview only auth.\n",
     });
-    expect(p).toContain('saved prompt "Seguridad":\nRevisa solo auth.');
+    expect(p).toContain('saved prompt "Security":\nReview only auth.');
     expect(p).not.toContain("name: x");
     expect(p).not.toContain("Look for bugs");
     expect(p.endsWith("and do not push.")).toBe(true);
@@ -445,7 +445,7 @@ describe("review prompt", () => {
 });
 
 // The launch route end to end, with a fake harness binary that records what it was given.
-describe("Revisar launches", () => {
+describe("Review launches", () => {
   let dir: string;
   let manager: TerminalManager;
   let app: ReturnType<typeof createApp>;
@@ -475,9 +475,9 @@ describe("Revisar launches", () => {
     mkdirSync(join(data, "notes"), { recursive: true });
     writeFileSync(
       join(data, "prompts", "seguridad.md"),
-      "---\nname: Seguridad\n---\nRevisa solo auth.\n",
+      "---\nname: Security\n---\nReview only auth.\n",
     );
-    writeFileSync(join(data, "notes", "nota.md"), "# Nota\nno es un prompt\n");
+    writeFileSync(join(data, "notes", "note.md"), "# Note\nnot a prompt\n");
     const github = {
       list: async () => ({ prs: [], errors: [] }),
       pull: async (repo: { id: string }, n: number) => {
@@ -547,7 +547,7 @@ describe("Revisar launches", () => {
     expect(argv).not.toContain("--permission-mode");
     expect(argv[1]).toStartWith("Review GitHub pull request acme/web#7.");
     expect(argv[1]).toContain("Title: Arregla login");
-    expect(argv[1]).toContain("Revisa solo auth.");
+    expect(argv[1]).toContain("Review only auth.");
     expect(readFileSync(join(dir, "cwd.txt"), "utf8").trim()).toBe(join(dir, "checkout"));
   });
 
@@ -563,8 +563,8 @@ describe("Revisar launches", () => {
       [{ harness: "claude", location: "app", review: { repo: "nope", number: 7 } }, 400],
       [{ harness: "claude", location: "app", review: { repo: "web", number: -1 } }, 400],
       // A note is not a saved prompt, and an id outside the index is nothing at all.
-      [{ harness: "claude", location: "app", savedPrompt: "notes:nota.md" }, 400],
-      [{ harness: "claude", location: "app", savedPrompt: "prompts:../notes/nota.md" }, 400],
+      [{ harness: "claude", location: "app", savedPrompt: "notes:note.md" }, 400],
+      [{ harness: "claude", location: "app", savedPrompt: "prompts:../notes/note.md" }, 400],
     ];
     for (const [body, status] of cases) {
       const res = await post(body);

@@ -6,7 +6,7 @@ const Access = z.object({ remote: z.boolean(), desktop: z.boolean() });
 // Whether this device came through the remote ingress; the Mac is the desktop.
 export async function readAccess() {
   const response = await fetch(machineUrl("/api/access"));
-  if (!response.ok) throw new Error("No se pueden comprobar las funciones de este dispositivo.");
+  if (!response.ok) throw new Error("Could not check what this device supports.");
   return Access.parse(await response.json());
 }
 

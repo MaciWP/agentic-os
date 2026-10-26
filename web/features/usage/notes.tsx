@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
 import { ApiError } from "../../api.ts";
 import { relativeTime } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { Reconnect } from "../../ui.tsx";
 import { pct } from "./charts.tsx";
 import { Note } from "./kit.tsx";
@@ -27,24 +28,24 @@ export function useBriefs(r: UsageReport) {
   const note: ReactNode = q.isError ? (
     <Note
       tone="bad"
-      title={reconnect ? "Jira necesita reconectarse" : "Jira no responde"}
+      title={reconnect ? "Jira needs to reconnect" : "Jira is not responding"}
       action={
         <>
           {reconnect && (
             <Reconnect provider="atlassian" className="btn">
-              Reconectar Jira
+              Reconnect Jira
             </Reconnect>
           )}
           <button type="button" className="btn" onClick={() => q.refetch()}>
-            Reintentar
+            Retry
           </button>
         </>
       }
     >
-      Los tickets salen solo con su clave, sin título ni estado.
+      Tickets show only their key, with no title or status.
     </Note>
   ) : q.data && "disabled" in q.data ? (
-    <Note title="Jira no está configurado">Los tickets salen solo con su clave.</Note>
+    <Note title="Jira is not configured">Tickets show only their key.</Note>
   ) : null;
   return { briefs, note };
 }
@@ -53,11 +54,11 @@ export function useBriefs(r: UsageReport) {
 export function Meta({ r, now }: { r: UsageReport; now: number }) {
   return (
     <p className="max-w-[90ch] text-[12px] text-ink-2 tabular-nums">
-      {r.total.cost !== null && <span>{money(r.total.cost)} equivalente API · </span>}
+      {r.total.cost !== null && <span>{money(r.total.cost)} API equivalent · </span>}
       <span title={tokenTitle(r.total)}>{tokenText(totalTokens(r.total))} tokens</span> ·{" "}
-      <span>{r.total.calls.toLocaleString("es-ES")} llamadas</span>
+      <span>{r.total.calls.toLocaleString(LOCALE)} calls</span>
       {r.ingest.lastRunAt &&
-        ` · transcripts leídos ${relativeTime(r.ingest.lastRunAt, now)}, ${r.ingest.files.toLocaleString("es-ES")} ficheros de Claude, Codex y Grok`}
+        ` · transcripts read ${relativeTime(r.ingest.lastRunAt, now)}, ${r.ingest.files.toLocaleString(LOCALE)} Claude, Codex and Grok files`}
     </p>
   );
 }
@@ -67,20 +68,20 @@ export function Meta({ r, now }: { r: UsageReport; now: number }) {
 export function PriceNote({ L, r }: { L: Ledger; r: UsageReport }) {
   if (L.o.unit === "tokens")
     return (
-      <Note title="Sin precios">
-        Ningún modelo de este periodo tiene precio en data/config.json, así que las cifras van en
-        tokens, y el {pct(L.o.cacheShare)} son lecturas de caché. Con precios, todo pasa a coste.
+      <Note title="No prices">
+        No model in this period has a price in data/config.json, so the figures are in tokens, and
+        {pct(L.o.cacheShare)} of them are cache reads. With prices, everything switches to cost.
       </Note>
     );
   return (
-    <Note title="Coste equivalente en la API">
-      Con los precios de pricing en data/config.json; una suscripción no se cobra por token. Los
-      tokens incluyen la caché.
+    <Note title="Equivalent API cost">
+      Using the prices under pricing in data/config.json; a subscription is not billed per token.
+      Tokens include the cache.
       {r.unpriced.length > 0 && (
         <>
           {" "}
-          Sin precio, fuera del coste: <span className="font-mono">{r.unpriced.join(", ")}</span>
-          {". Las filas con * llevan parte de sus tokens."}
+          No price, left out of the cost: <span className="font-mono">{r.unpriced.join(", ")}</span>
+          {". Rows with * carry some of their tokens."}
         </>
       )}
     </Note>
@@ -90,8 +91,8 @@ export function PriceNote({ L, r }: { L: Ledger; r: UsageReport }) {
 export function IngestNote({ errors }: { errors: string[] }) {
   if (errors.length === 0) return null;
   return (
-    <Note tone="bad" title={`No se pudieron leer ${errors.length} ficheros`}>
-      Lo que contienen falta en las cifras.
+    <Note tone="bad" title={`Could not read ${errors.length} files`}>
+      What they contain is missing from the figures.
       <span className="mt-1 flex flex-col font-mono text-[11px]">
         {errors.slice(0, 5).map((e) => (
           <span key={e} className="truncate" title={e}>

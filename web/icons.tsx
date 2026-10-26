@@ -68,7 +68,7 @@ const ICONS = {
   home: House,
   today: CalendarDays,
   folder: Folder,
-  mesa: LayoutDashboard,
+  deck: LayoutDashboard,
   agents: Activity,
   usage: Coins,
   system: Gauge,

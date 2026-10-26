@@ -41,12 +41,12 @@ export function useTk(): Tk {
   // Until both lists are read, a missing key may be a teammate's ticket that did not arrive.
   const absent =
     mine.data && team.data
-      ? "no está entre tus tickets"
+      ? "not among your tickets"
       : team.isError
-        ? "sin datos del equipo en Jira"
+        ? "no team data from Jira"
         : mine.isError
-          ? "sin datos de Jira"
-          : "leyendo Jira…";
+          ? "no data from Jira"
+          : "reading Jira…";
   return { of: (k) => byKey.get(k), in: (x) => ticketsIn(x, projects), projects, jira, absent };
 }
 

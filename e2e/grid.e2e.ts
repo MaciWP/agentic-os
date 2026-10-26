@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
-  currentMesa,
+  currentDeck,
   noClippedControls,
   openTree,
   origin,
@@ -17,7 +17,7 @@ const headers = { origin, "content-type": "application/json" };
 
 // Each test sets its own grid; none inherits the order or the members an earlier one left.
 // The terminals in the page's order, which is the layout's reading order (their numbers). It is
-// this browser's view; the Mesa's members are a set the server keeps.
+// this browser's view; the Deck's members are a set the server keeps.
 const readingOrder = (page: Page) =>
   page
     .locator("[data-terminal-id]")
@@ -78,15 +78,15 @@ test.describe("terminal grid", () => {
     context,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(3);
-    // The rail opens with the Mesas over the projects; there is no right rail.
-    await expect(page.getByRole("button", { name: "Ocultar el carril" })).toHaveAttribute(
+    // The rail opens with the Decks over the projects; there is no right rail.
+    await expect(page.getByRole("button", { name: "Hide the rail" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
-    await expect(page.getByRole("button", { name: "Mostrar tickets y PR" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Show tickets and PRs" })).toHaveCount(0);
 
     // Distinct results per tile: each shell printed only what was typed into it.
     for (const [i, n] of [11, 12, 13].entries()) await typeIn(tiles.nth(i), `echo $((${n}*${n}))g`);
@@ -100,23 +100,23 @@ test.describe("terminal grid", () => {
     // A window of its own takes the second terminal; only that tile says so.
     const other = await context.newPage();
     await other.goto(`/terminal/${ids[1]}`);
-    await expect(other.getByText("en marcha")).toBeVisible();
-    await expect(tiles.nth(1).getByText("Abierta en otra ventana.")).toBeVisible();
-    await expect(page.getByText("Abierta en otra ventana.")).toHaveCount(1);
+    await expect(other.getByText("running")).toBeVisible();
+    await expect(tiles.nth(1).getByText("Open in another window.")).toBeVisible();
+    await expect(page.getByText("Open in another window.")).toHaveCount(1);
 
-    await tiles.nth(1).getByRole("button", { name: "Traer aquí" }).click();
-    await expect(page.getByText("Abierta en otra ventana.")).toHaveCount(0);
-    await expect(other.getByText("Abierta en otra ventana.")).toBeVisible();
+    await tiles.nth(1).getByRole("button", { name: "Bring here" }).click();
+    await expect(page.getByText("Open in another window.")).toHaveCount(0);
+    await expect(other.getByText("Open in another window.")).toBeVisible();
     await typeIn(tiles.nth(1), "echo $((7*7))back");
     await expect(tiles.nth(1).locator(".xterm-rows")).toContainText("49back");
     await other.close();
   });
 
-  test("every tile's last row fits its screen, whatever height the Mesa leaves it", async ({
+  test("every tile's last row fits its screen, whatever height the Deck leaves it", async ({
     page,
   }) => {
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const screens = page.locator("section[aria-label^='Shell en '] [data-terminal-screen]");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const screens = page.locator("section[aria-label^='Shell in '] [data-terminal-screen]");
     await expect(screens).toHaveCount(3);
     // The rows a fit asks for, against the room the screen has: one pixel over cuts the last row.
     const overflow = () =>
@@ -135,12 +135,12 @@ test.describe("terminal grid", () => {
     }
   });
 
-  test("a tile dragged by its header splits another, or runs along a side of the Mesa, and the layout stays", async ({
+  test("a tile dragged by its header splits another, or runs along a side of the Deck, and the layout stays", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(3);
     const box = async (i: number) => {
       const b = await tiles.nth(i).boundingBox();
@@ -171,7 +171,7 @@ test.describe("terminal grid", () => {
     expect(Math.round((await box(2)).y)).toBe(Math.round((await box(0)).y));
     expect((await box(2)).width).toBeGreaterThan((await box(0)).width * 1.8);
 
-    // The tile numbered 3 now (the second terminal) onto the Mesa's bottom strip: full width.
+    // The tile numbered 3 now (the second terminal) onto the Deck's bottom strip: full width.
     await drag(2, async () => {
       const strip = await page.locator("[data-dock='bottom']").boundingBox();
       if (!strip) throw new Error("no bottom strip while dragging");
@@ -189,14 +189,14 @@ test.describe("terminal grid", () => {
     });
     await expect.poll(async () => await readingOrder(page)).toEqual([ids[2], ids[0], ids[1]]);
     // ← → on the number swap it with its neighbour, and the keys stay on that number.
-    await page.getByRole("button", { name: "Mover la terminal 1" }).focus();
+    await page.getByRole("button", { name: "Move terminal 1" }).focus();
     await page.keyboard.press("ArrowRight");
     await expect.poll(async () => await readingOrder(page)).toEqual([ids[0], ids[2], ids[1]]);
-    await expect(page.getByRole("button", { name: "Mover la terminal 2" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Move terminal 2" })).toBeFocused();
     await expect(tiles.nth(1)).toHaveAttribute("aria-label", /frontend$/);
     await expect(tiles.locator(".xterm[data-mark='kept']")).toHaveCount(3);
     await expect(
-      page.getByRole("separator", { name: "Alto entre las terminales 1 · 2 y 3" }),
+      page.getByRole("separator", { name: "Height between terminals 1 · 2 and 3" }),
     ).toBeVisible();
     await shoot(page, "layout");
 
@@ -211,8 +211,8 @@ test.describe("terminal grid", () => {
     request,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(3);
     const box = async (l: Locator) => {
       const b = await l.boundingBox();
@@ -220,23 +220,23 @@ test.describe("terminal grid", () => {
       return b;
     };
     const tile = (i: number) => box(tiles.nth(i));
-    const presets = page.getByRole("group", { name: "Distribución" });
-    const slot = page.getByRole("region", { name: "Hueco libre" });
+    const presets = page.getByRole("group", { name: "Layout" });
+    const slot = page.getByRole("region", { name: "Free slot" });
 
-    await presets.getByRole("button", { name: "Columnas" }).click();
+    await presets.getByRole("button", { name: "Columns" }).click();
     await expect
       .poll(async () => Math.round((await tile(2)).y))
       .toBe(Math.round((await tile(0)).y));
     expect(Math.round((await tile(1)).y)).toBe(Math.round((await tile(0)).y));
 
-    // Principal: the first at full height, the other two stacked beside it.
-    await presets.getByRole("button", { name: "Principal" }).click();
+    // Main: the first at full height, the other two stacked beside it.
+    await presets.getByRole("button", { name: "Main" }).click();
     await expect.poll(async () => (await tile(2)).y).toBeGreaterThan((await tile(1)).y + 100);
     expect((await tile(0)).height).toBeGreaterThan((await tile(1)).height * 1.8);
     expect(Math.round((await tile(1)).x)).toBe(Math.round((await tile(2)).x));
 
-    // Cuadrícula: two on top, the third below beside a slot; a tile dropped on it moves there.
-    await presets.getByRole("button", { name: "Cuadrícula" }).click();
+    // Grid: two on top, the third below beside a slot; a tile dropped on it moves there.
+    await presets.getByRole("button", { name: "Grid" }).click();
     await expect(slot).toBeVisible();
     expect(Math.round((await box(slot)).y)).toBe(Math.round((await tile(2)).y));
     await dragHeader(page, tiles.nth(0), () => middle(slot));
@@ -244,8 +244,8 @@ test.describe("terminal grid", () => {
     await expect.poll(async () => await readingOrder(page)).toEqual([ids[1], ids[2], ids[0]]);
     expect((await tile(0)).width).toBeGreaterThan((await tile(1)).width * 1.8);
 
-    // A slot offers a Claude and the search; a terminal opened from «Fuera de las Mesas» takes it.
-    await presets.getByRole("button", { name: "Cuadrícula" }).click();
+    // A slot offers a Claude and the search; a terminal opened from "Outside the decks" takes it.
+    await presets.getByRole("button", { name: "Grid" }).click();
     const res = await request.post("/api/terminals", {
       headers,
       data: { harness: "shell", location: "repo:frontend" },
@@ -253,14 +253,14 @@ test.describe("terminal grid", () => {
     const extra = ((await res.json()) as { terminal: { id: string } }).terminal.id;
     try {
       await expect(slot.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
-      await slot.getByRole("button", { name: "Buscar terminal…" }).click();
-      const search = page.getByRole("dialog", { name: "Buscar", exact: true });
+      await slot.getByRole("button", { name: "Find terminal…" }).click();
+      const search = page.getByRole("dialog", { name: "Search", exact: true });
       await expect(search).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(search).toHaveCount(0);
       const at = await box(slot);
       await page
-        .getByRole("region", { name: "Fuera de las Mesas" })
+        .getByRole("region", { name: "Outside the decks" })
         .locator(`[data-loose="${extra}"]`)
         .click();
       await expect(tiles).toHaveCount(4);
@@ -268,17 +268,17 @@ test.describe("terminal grid", () => {
       const filled = await tile(3);
       expect(Math.round(filled.x)).toBe(Math.round(at.x));
       expect(Math.round(filled.y)).toBe(Math.round(at.y));
-      await page.getByRole("button", { name: "Ocultar el carril" }).click();
+      await page.getByRole("button", { name: "Hide the rail" }).click();
 
-      // Quitar closes the place it leaves; a slot closes with its own ×.
+      // Remove closes the place it leaves; a slot closes with its own ×.
       await tiles
         .nth(3)
-        .getByRole("button", { name: /^Quitar .* de la cuadrícula$/ })
+        .getByRole("button", { name: /^Remove .* from the grid$/ })
         .click();
       await expect(tiles).toHaveCount(3);
       await expect(slot).toHaveCount(0);
-      await presets.getByRole("button", { name: "Cuadrícula" }).click();
-      await slot.getByRole("button", { name: "Cerrar el hueco" }).click();
+      await presets.getByRole("button", { name: "Grid" }).click();
+      await slot.getByRole("button", { name: "Close the gap" }).click();
       await expect(slot).toHaveCount(0);
       await expect
         .poll(async () => (await tile(2)).width)
@@ -293,56 +293,56 @@ test.describe("terminal grid", () => {
     expect((await tile(0)).x).toBeLessThan(80);
     await noClippedControls(page);
     await page.screenshot({ path: `${EVIDENCE}/rail-folded-1280-dark.png` });
-    await page.getByRole("button", { name: "Mostrar el carril" }).click();
+    await page.getByRole("button", { name: "Show the rail" }).click();
     await expect.poll(async () => (await tile(0)).x).toBeGreaterThan(300);
   });
 
-  test("Ampliar shows one tile, Quitar drops one and leaves its terminal running", async ({
+  test("Maximize shows one tile, Remove drops one and leaves its terminal running", async ({
     page,
     request,
   }) => {
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(3);
 
-    await tiles.nth(2).getByRole("button", { name: "Ampliar" }).click();
+    await tiles.nth(2).getByRole("button", { name: "Maximize" }).click();
     await expect(tiles).toHaveCount(1);
-    await expect.poll(async () => (await currentMesa(page))?.max).toBe(ids[2]);
+    await expect.poll(async () => (await currentDeck(page))?.max).toBe(ids[2]);
     await expect(tiles.first()).toHaveAttribute("aria-label", /frontend$/);
     await shoot(page, "max");
-    await tiles.first().getByRole("button", { name: "Volver a la cuadrícula" }).click();
+    await tiles.first().getByRole("button", { name: "Back to the grid" }).click();
     await expect(tiles).toHaveCount(3);
-    await expect.poll(async () => (await currentMesa(page))?.max).toBeUndefined();
+    await expect.poll(async () => (await currentDeck(page))?.max).toBeUndefined();
 
     await tiles
       .nth(0)
-      .getByRole("button", { name: /^Quitar .* de la cuadrícula$/ })
+      .getByRole("button", { name: /^Remove .* from the grid$/ })
       .click();
     await expect(tiles).toHaveCount(2);
-    await expect.poll(async () => (await currentMesa(page))?.ids).toEqual([ids[1], ids[2]]);
+    await expect.poll(async () => (await currentDeck(page))?.ids).toEqual([ids[1], ids[2]]);
     const { terminals } = (await (await request.get("/api/terminals")).json()) as {
       terminals: { id: string; state: string }[];
     };
     expect(terminals.find((t) => t.id === ids[0])?.state).toBe("running");
   });
 
-  test("the list adds a terminal from outside the Mesas, and a visit without ids gets the last grid back", async ({
+  test("the list adds a terminal from outside the Decks, and a visit without ids gets the last grid back", async ({
     page,
   }) => {
-    await page.goto(`/terminales?ids=${ids[0]}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids[0]}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(1);
 
-    // Running terminals in no Mesa wait under «Fuera de las Mesas»; a click opens one here.
-    const loose = page.getByRole("region", { name: "Fuera de las Mesas" });
+    // Running terminals in no Deck wait under "Outside the decks"; a click opens one here.
+    const loose = page.getByRole("region", { name: "Outside the decks" });
     await expect(loose.locator(`[data-loose="${ids[2]}"]`)).toBeVisible();
     await expect(loose.locator(`[data-loose="${ids[0]}"]`)).toHaveCount(0);
     await shoot(page, "loose");
     await loose.locator(`[data-loose="${ids[2]}"]`).click();
     await expect(tiles).toHaveCount(2);
-    await expect.poll(async () => (await currentMesa(page))?.ids).toEqual([ids[0], ids[2]]);
+    await expect.poll(async () => (await currentDeck(page))?.ids).toEqual([ids[0], ids[2]]);
 
-    await page.goto("/terminales");
+    await page.goto("/terminals");
     await expect(tiles).toHaveCount(2);
     await expect(tiles.nth(1)).toHaveAttribute("aria-label", /frontend$/);
   });
@@ -353,9 +353,9 @@ test("a rail's inner edge sets its width, kept on reload, and a double click giv
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/terminales");
+  await page.goto("/terminals");
   const rail = await openTree(page);
-  const edge = page.getByRole("separator", { name: "Ancho del carril" });
+  const edge = page.getByRole("separator", { name: "Width of the rail" });
   const width = async () => Math.round((await rail.boundingBox())?.width ?? 0);
   await expect.poll(width).toBe(340);
   const box = await edge.boundingBox();
@@ -366,7 +366,7 @@ test("a rail's inner edge sets its width, kept on reload, and a double click giv
   await page.mouse.move(box.x + box.width / 2 + 120, y, { steps: 6 });
   await page.mouse.up();
   await expect.poll(width).toBe(460);
-  await expect(rail.getByRole("region", { name: "Otros proyectos" })).toBeVisible();
+  await expect(rail.getByRole("region", { name: "Other projects" })).toBeVisible();
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/rail-wide-1440-dark.png` });
   // Never past its cap: 45% of the window.

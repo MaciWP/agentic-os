@@ -60,7 +60,7 @@ function Folder({ dir, depth, ...p }: Props & Roving & { dir: string; depth: num
               aria-posinset={i + 1}
               aria-expanded={folder ? opened : undefined}
               aria-selected={!folder ? p.selected === e.path : undefined}
-              title={e.ignored ? `${e.path} (ignorado por git)` : e.path}
+              title={e.ignored ? `${e.path} (ignored by git)` : e.path}
               className={`flex h-6 w-full items-center gap-1 truncate pr-2 text-left font-mono text-[12px] hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none aria-selected:bg-[var(--selected)] ${
                 e.ignored ? "text-ink-2/60" : "text-ink"
               }`}
@@ -83,12 +83,12 @@ function Folder({ dir, depth, ...p }: Props & Roving & { dir: string; depth: num
       })}
       {entries.length === 0 && (
         <p className="py-1 text-[12px] text-ink-2" style={indent(depth + 1)}>
-          Vacía
+          Empty
         </p>
       )}
       {truncated && (
         <p className="py-1 text-[12px] text-warn" style={indent(depth + 1)}>
-          Solo se muestran las primeras 2000 entradas.
+          Only the first 2000 entries are shown.
         </p>
       )}
     </>
@@ -144,7 +144,7 @@ export function CodeTree(p: Props) {
   return (
     <div
       role="tree"
-      aria-label="Ficheros"
+      aria-label="Files"
       className="h-full overflow-auto py-1"
       onKeyDown={(e) => onKeys(e, p)}
     >

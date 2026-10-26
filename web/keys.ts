@@ -7,7 +7,7 @@ export function shortcut(key: string, { shift = false, mac = isMacClient() } = {
   return mac ? `⌘${shift ? "⇧" : ""}${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`;
 }
 
-// «Siguiente» (features/alerts/signals.tsx): ⌘⇧. or Ctrl+Shift+., told by the key's place, since
+// "Next" (features/alerts/signals.tsx): ⌘⇧. or Ctrl+Shift+., told by the key's place, since
 // Shift turns "." into ">" or ":" depending on the layout. A terminal lets it through.
 export function isNextKey(
   e: Pick<KeyboardEvent, "code" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">,
@@ -21,7 +21,7 @@ export function isNextKey(
   );
 }
 
-// Capturar into a terminal: ⌃⌘4 on a Mac, the one AgenticCapture holds anywhere on the Mac
+// Capture into a terminal: ⌃⌘4 on a Mac, the one AgenticCapture holds anywhere on the Mac
 // (it reaches the page only when that helper is not running); Ctrl+Shift+4 elsewhere, since
 // Ctrl+Win+number is the taskbar's and Ctrl+Alt is AltGr. Told by the key's place: Shift+4 is
 // "$" on a Spanish keyboard.

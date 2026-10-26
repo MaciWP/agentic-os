@@ -3,11 +3,11 @@ import { z } from "zod";
 import { Icon } from "../../icons.tsx";
 import { storageFamily } from "../../storage.ts";
 
-// The Mesa's rail, on its left: the Mesas over the projects, tickets and PRs. Its folding and
+// The Deck's rail, on its left: the Decks over the projects, tickets and PRs. Its folding and
 // its width are kept in this browser.
 
 // A rail's width, dragged by its inner edge. Kept per rail in this browser; none kept means the
-// default for the screen (the classes in `Rail`). Never so wide that the Mesa loses its tiles.
+// default for the screen (the classes in `Rail`). Never so wide that the Deck loses its tiles.
 export const RAIL_MIN = 240;
 const RAIL_STEP = 16;
 // The only cap is the window's 45 %, so a wide screen can give a rail real room.
@@ -47,7 +47,6 @@ function RailEdge({
   onKeep: (w: number | null) => void;
 }) {
   const drag = useRef<{ x: number; w: number; moved: boolean } | null>(null);
-  const of = name.startsWith("el ") ? `del ${name.slice(3)}` : `de ${name}`;
   const [now, setNow] = useState<number | null>(null);
   // Dragging right widens the rail.
   const to = (e: PointerEvent, d: { x: number; w: number }) =>
@@ -70,7 +69,7 @@ function RailEdge({
     <div
       role="separator"
       tabIndex={0}
-      aria-label={`Ancho ${of}`}
+      aria-label={`Width of ${name}`}
       aria-controls={controls}
       aria-orientation="vertical"
       aria-valuemin={RAIL_MIN}
@@ -80,7 +79,7 @@ function RailEdge({
           : railWidth(Number.POSITIVE_INFINITY, window.innerWidth)
       }
       aria-valuenow={now ?? undefined}
-      title={`Ancho ${of} · doble clic: medida inicial`}
+      title={`Width of ${name} · double click: initial size`}
       className="group absolute inset-y-0 -right-1.5 z-20 flex w-3 cursor-col-resize touch-none justify-center outline-none"
       onFocus={() => setNow(Math.round(width()))}
       onPointerDown={(e) => {
@@ -134,7 +133,7 @@ export function Rail({
 }: {
   id: string;
   label: string;
-  // What the toggle shows or hides: "el carril".
+  // What the toggle shows or hides: "the rail".
   name: string;
   open: boolean;
   onToggle: () => void;
@@ -144,7 +143,7 @@ export function Rail({
   foot?: (vertical: boolean) => ReactNode;
   children: ReactNode;
 }) {
-  const verb = open ? "Ocultar" : "Mostrar";
+  const verb = open ? "Hide" : "Show";
   const [width, setWidth, keepWidth] = useRailWidth(id);
   const section = useRef<HTMLElement>(null);
   const toggle = (
@@ -199,6 +198,6 @@ export function Rail({
   );
 }
 
-// A segmented control's button: the rail's sources, the Mesa page's views.
+// A segmented control's button: the rail's sources, the Deck page's views.
 export const SEGMENT =
   "flex h-6 items-center gap-1.5 rounded px-2 text-[12px] text-ink-2 hover:text-ink aria-pressed:bg-[var(--selected)] aria-pressed:font-medium aria-pressed:text-ink";

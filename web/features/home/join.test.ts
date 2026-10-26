@@ -34,7 +34,7 @@ describe("byTicket", () => {
         terminal({ id: "none", cwd: "/work/other", agent: { sessionId: null, state: "working" } }),
       ],
       agents: snapshot({ outside: [outside("s1", { cwd: "/work/ab-7/web", status: "busy" })] }),
-      prs: [pr(1, "mine", undefined, "AB-12: borrado lógico"), pr(2, "mine")],
+      prs: [pr(1, "mine", undefined, "AB-12: soft delete"), pr(2, "mine")],
       tickets,
     });
     const { work, loose } = byTicket(tickets, inbox);

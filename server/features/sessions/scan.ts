@@ -6,11 +6,11 @@ import { powershell, run } from "../../run.ts";
 import type { Harness } from "../terminals/harness.ts";
 
 // Harness sessions running outside the app, read from the files each harness keeps.
-// View only: nothing here writes, signals or attaches. "activa" needs proof of the
+// View only: nothing here writes, signals or attaches. "active" needs proof of the
 // process; without it the state is only as good as the file's mtime.
 
 export type SessionHarness = Exclude<Harness, "shell">;
-export type SessionState = "activa" | "reciente" | "desconocida";
+export type SessionState = "active" | "recent" | "unknown";
 
 export type ExternalSession = {
   harness: SessionHarness;
@@ -19,7 +19,7 @@ export type ExternalSession = {
   cwd: string;
   name: string | null;
   kind: string | null;
-  // The harness's own status word (Claude: idle, busy, waiting); only meaningful when activa.
+  // The harness's own status word (Claude: idle, busy, waiting); only meaningful when active.
   status: string | null;
   state: SessionState;
   startedAt: string | null;
@@ -110,7 +110,7 @@ const iso = (ms: number | null | undefined) =>
   typeof ms === "number" && Math.abs(ms) <= MAX_DATE_MS ? new Date(ms).toISOString() : null;
 
 const byMtime = (mtime: number, now: number): SessionState =>
-  now - mtime <= RECENT_MS ? "reciente" : "desconocida";
+  now - mtime <= RECENT_MS ? "recent" : "unknown";
 
 export async function readSmall(path: string): Promise<{ text: string; mtime: number } | null> {
   try {
@@ -182,7 +182,7 @@ async function scanClaude(deps: ScanDeps): Promise<Partial> {
       name: file.name ?? null,
       kind: file.kind ?? null,
       status: file.status ?? null,
-      state: started !== null ? "activa" : byMtime(mtime, deps.now),
+      state: started !== null ? "active" : byMtime(mtime, deps.now),
       startedAt: iso(file.startedAt),
       updatedAt: iso(file.updatedAt ?? mtime),
     });
@@ -237,7 +237,7 @@ async function scanGrok(deps: ScanDeps): Promise<Partial> {
       name: null,
       kind: null,
       status: null,
-      state: "activa",
+      state: "active",
       startedAt: iso(opened),
       updatedAt: null,
     });
@@ -256,7 +256,7 @@ export const CodexMeta = z.looseObject({
   }),
 });
 
-// ponytail: Codex keeps no pid, so its sessions are never "activa" and app-launched ones are
+// ponytail: Codex keeps no pid, so its sessions are never "active" and app-launched ones are
 // not filtered out; match the rollout's open handle (lsof) if that misleads.
 async function scanCodex(deps: ScanDeps): Promise<Partial> {
   const root = join(deps.home, ".codex", "sessions");
@@ -320,7 +320,7 @@ async function scanCodex(deps: ScanDeps): Promise<Partial> {
   return res;
 }
 
-const ORDER: Record<SessionState, number> = { activa: 0, reciente: 1, desconocida: 2 };
+const ORDER: Record<SessionState, number> = { active: 0, recent: 1, unknown: 2 };
 
 export async function scanSessions(deps: ScanDeps): Promise<SessionScan> {
   const parts = await Promise.all([scanClaude(deps), scanCodex(deps), scanGrok(deps)]);

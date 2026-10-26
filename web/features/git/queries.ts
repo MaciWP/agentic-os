@@ -11,14 +11,14 @@ export type { CommitResult, GitSummary, PullResult, PushResult, RepoUpdate, Subm
 export function submoduleText(s: SubmoduleSync | null | undefined): string | null {
   if (!s) return null;
   const parts = [
-    ...(s.moved.length ? [`submódulos al día: ${s.moved.join(", ")}`] : []),
-    ...s.kept.map((k) => `${k.path} sin mover: ${k.why}`),
-    ...(s.error ? [`los submódulos no se han actualizado: ${s.error}`] : []),
+    ...(s.moved.length ? [`submodules up to date: ${s.moved.join(", ")}`] : []),
+    ...s.kept.map((k) => `${k.path} not moved: ${k.why}`),
+    ...(s.error ? [`the submodules were not updated: ${s.error}`] : []),
   ];
   return parts.length ? parts.join(" · ") : null;
 }
 
-// Under the projects key: a projects push, a reconnect or the tree's "Actualizar" reads them
+// Under the projects key: a projects push, a reconnect or the tree's "Update" reads them
 // again with the tree. Nothing polls; a stale copy (30 s) is read again on focus.
 const GIT = ["projects", "git"] as const;
 
@@ -73,7 +73,7 @@ export function useGitWrite<V, T>(write: (v: V) => Promise<T>) {
 export type SyncOp = "fetch" | "pull" | "push";
 export type SyncResult = PullResult | PushResult | null;
 
-// "Buscar cambios" (fetch), "Avanzar" (fast-forward) and "Subir" (push) on one checkout.
+// "Fetch", "Advance" (fast-forward) and "Push" on one checkout.
 export const useGitSync = (location: string) =>
   useGitWrite((op: SyncOp): Promise<SyncResult> => {
     if (op === "fetch") {

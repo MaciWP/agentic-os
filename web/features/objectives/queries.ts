@@ -17,11 +17,11 @@ export function useObjectives() {
   });
 }
 
-// The goals alive during one local day [from, to), as Inicio's task list. Under "objectives",
+// The goals alive during one local day [from, to), as Home's task list. Under "objectives",
 // so every change below reads it again.
 export function useTasks(day: { from: string; to: string; day: string }) {
   return useQuery({
-    // Kept as long as Inicio's other reads (today/queries.ts): «Hoy» comes back whole.
+    // Kept as long as Home's other reads (today/queries.ts): "Today" comes back whole.
     gcTime: 30 * 60_000,
     queryKey: ["objectives", "tasks", day.from],
     queryFn: async () => unwrap(await api.api.objectives.tasks.$get({ query: day })),

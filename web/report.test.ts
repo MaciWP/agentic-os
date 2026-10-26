@@ -21,10 +21,10 @@ test("a failure is sent once per tab, with the request ID of the call behind it"
   const err = new ApiError(503, "pty_host_unavailable", "host gone", null, null, "r-1");
   reportError("rejection", err);
   reportError("rejection", err);
-  reportError("render", new Error("x is undefined"), "Mesa");
+  reportError("render", new Error("x is undefined"), "Deck");
   expect(bodies).toMatchObject([
     { kind: "rejection", message: "503 pty_host_unavailable: host gone", request: "r-1" },
-    { kind: "render", message: "Mesa: x is undefined", path: "/" },
+    { kind: "render", message: "Deck: x is undefined", path: "/" },
   ]);
 });
 

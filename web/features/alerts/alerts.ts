@@ -20,7 +20,7 @@ export type Alert = {
   tone: "warn" | "bad" | "ok";
   title: string;
   detail: string;
-  // The tile «Ir» opens, or null when there is none to open.
+  // The tile "Go" opens, or null when there is none to open.
   tile: string | null;
   // The terminal it is about, whose own signals (the blinking ring) go with it.
   terminal: string | null;
@@ -40,23 +40,24 @@ export function terminalAlert(t: TerminalInfo): Alert {
   };
   if (t.state !== "running") {
     const bad = t.state !== "exited" || (t.exitCode !== null && t.exitCode !== 0);
-    const code = t.exitCode !== null && t.exitCode !== 0 ? ` con código ${t.exitCode}` : "";
+    const code = t.exitCode !== null && t.exitCode !== 0 ? ` with code ${t.exitCode}` : "";
     return {
       ...base,
       kind: "ended",
       tone: bad ? "bad" : "warn",
       detail:
         t.state === "lost"
-          ? "se ha perdido"
+          ? "was lost"
           : t.state === "failed"
-            ? `ha fallado${t.error ? `: ${t.error}` : ""}`
-            : `ha terminado${code}`,
+            ? `failed${t.error ? `: ${t.error}` : ""}`
+            : `finished${code}`,
     };
   }
   if (t.agent?.asks === "permission")
-    return { ...base, kind: "asks", tone: "warn", detail: "pide permiso para seguir" };
-  if (t.agent?.asks) return { ...base, kind: "asks", tone: "warn", detail: "te pregunta algo" };
-  return { ...base, kind: "turn", tone: "warn", detail: "ha terminado su turno" };
+    return { ...base, kind: "asks", tone: "warn", detail: "asks permission to continue" };
+  if (t.agent?.asks)
+    return { ...base, kind: "asks", tone: "warn", detail: "is asking you something" };
+  return { ...base, kind: "turn", tone: "warn", detail: "finished its turn" };
 }
 
 export function jobAlert(j: JobSummary): Alert {
@@ -67,7 +68,7 @@ export function jobAlert(j: JobSummary): Alert {
     kind: ok ? "job_ok" : "job_failed",
     tone: ok ? "ok" : "bad",
     title: what,
-    detail: ok ? "listo" : `ha fallado${j.error ? `: ${j.error}` : ""}`,
+    detail: ok ? "done" : `failed${j.error ? `: ${j.error}` : ""}`,
     tile: j.env ? jobTile(j.env) : null,
     terminal: null,
     harness: "env",

@@ -1,4 +1,5 @@
 import { plural } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
 import { PCT0, pct, share } from "./charts.tsx";
 import { Stat, StatStrip } from "./kit.tsx";
 import { ALL, amountOf, unitOf } from "./ledger.ts";
@@ -9,7 +10,7 @@ import { TARGETS } from "./targets.ts";
 // part of it broken, and do its skills get used.
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const NUM = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+const NUM = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 export const seconds = (ms: number) =>
   ms < 60_000 ? `${NUM.format(ms / 1000)} s` : `${NUM.format(ms / 60_000)} min`;
 
@@ -45,16 +46,16 @@ const perSession = (n: number, sessions: number) => (sessions > 0 ? NUM.format(n
 // The hooks card's figure: no hook ran is no data, not a clean run.
 export const hooksValue = (hooks: { runs: number; failures: number }) =>
   hooks.runs === 0
-    ? "Sin datos"
+    ? "No data"
     : hooks.failures === 0
-      ? "Sin fallos"
-      : plural(hooks.failures, "fallo", "fallos");
+      ? "No failures"
+      : plural(hooks.failures, "failure", "failures");
 
 // Files of the period the page could not read: transcripts, router lines and Log Pose rows.
 const unreadOf = (r: UsageReport) =>
   r.ingest.errors.length + (r.router?.unreadable ?? 0) + (r.logPose?.report?.unreadable ?? 0);
 
-// What is plainly broken, for the mark on the Salud tab: failed hook runs and unread files.
+// What is plainly broken, for the mark on the Health tab: failed hook runs and unread files.
 export const healthFaults = (r: UsageReport) => healthOf(r).hooks.failures + unreadOf(r);
 
 // What is broken: hooks that fail, a router that does not answer, models with no price and
@@ -68,25 +69,25 @@ export function HealthStats({ r }: { r: UsageReport }) {
   const pose = r.logPose?.report;
   const unpriced =
     r.unpriced.length === 0
-      ? "todos los modelos tienen precio en la configuración"
+      ? "every model has a price in the configuration"
       : r.unpriced.join(", ");
   const unread = unreadOf(r);
   return (
-    <StatStrip label="Salud en este periodo" cols={5}>
+    <StatStrip label="Health in this period" cols={5}>
       <Stat
-        label="Hooks · ¿alguno falla o frena de más?"
+        label="Hooks · does any fail or slow things down?"
         value={hooksValue(hooks)}
         goal={{ value: hooks.runs === 0 ? null : hooks.failures, target: TARGETS.hookFailures }}
-        why="qué hook arreglar"
+        why="which hook to fix"
         sub={
           <>
             <span>
-              {hooks.runs.toLocaleString("es-ES")} ejecuciones · {hooks.blocks} bloqueos (
+              {hooks.runs.toLocaleString(LOCALE)} runs · {hooks.blocks} blocks (
               {pct(share(hooks.blocks, hooks.runs))})
             </span>
             <span>
-              {seconds(hooks.ms)} en total · {h.sessions > 0 ? seconds(hooks.ms / h.sessions) : "—"}{" "}
-              por sesión
+              {seconds(hooks.ms)} in total · {h.sessions > 0 ? seconds(hooks.ms / h.sessions) : "—"}{" "}
+              per session
             </span>
             {hooks.worst.length > 0 && (
               <span className="truncate font-mono text-bad" title={hooks.worst.join(", ")}>
@@ -97,48 +98,48 @@ export function HealthStats({ r }: { r: UsageReport }) {
         }
       />
       <Stat
-        label="Router · ¿responde a tiempo?"
+        label="Router · does it answer in time?"
         value={!router || router.runs === 0 ? "—" : pct(share(failed, router.runs))}
         goal={{
           value: router && router.runs > 0 ? failed / router.runs : null,
           target: TARGETS.failed,
         }}
-        why="si sube, volver al hook o revisar el modelo que clasifica"
+        why="if it rises, go back to the hook or review the classifying model"
         sub={
           o && router ? (
             <>
               <span>
-                sin respuesta o con error · {o.timeout} tarde · {o.error + o["bad-output"]} errores
-                de {router.runs.toLocaleString("es-ES")}
+                no answer or error · {o.timeout} late · {o.error + o["bad-output"]} errors of{" "}
+                {router.runs.toLocaleString(LOCALE)}
               </span>
               <span>
-                mediana {router.latency.p50 === null ? "—" : seconds(router.latency.p50)} · p90{" "}
+                median {router.latency.p50 === null ? "—" : seconds(router.latency.p50)} · p90{" "}
                 {router.latency.p90 === null ? "—" : seconds(router.latency.p90)}
               </span>
             </>
           ) : (
-            <span>sin datos del router en este periodo</span>
+            <span>no router data in this period</span>
           )
         }
       />
       <Stat
-        label="Roturas de caché · ¿cambiar de nivel la rompe?"
+        label="Cache breaks · does changing level break it?"
         value={pose ? String(pose.cacheBreaks) : "—"}
         goal={{ value: pose ? pose.cacheBreaks : null, target: TARGETS.cacheBreaks }}
-        why="dos seguidas pasan Log Pose a solo avisar (steer)"
+        why="two in a row switch Log Pose to notify only (steer)"
         sub={
           <span>
             {pose
-              ? `en ${pose.levelChanges} cambios de nivel · ${pose.steer} prompts en steer`
-              : "sin Log Pose en este periodo"}
+              ? `in ${pose.levelChanges} level changes · ${pose.steer} prompts in steer`
+              : "no Log Pose in this period"}
           </span>
         }
       />
       <Stat
-        label="Sin precio · ¿qué falta en el coste?"
-        value={r.unpriced.length === 0 ? "Nada" : String(r.unpriced.length)}
+        label="No price · what is missing from the cost?"
+        value={r.unpriced.length === 0 ? "None" : String(r.unpriced.length)}
         tone={r.unpriced.length > 0 ? "warn" : undefined}
-        why="un modelo sin precio deja su gasto fuera de las cifras en €"
+        why="a model with no price leaves its spend out of the € figures"
         sub={
           <span className="truncate font-mono" title={unpriced}>
             {unpriced}
@@ -146,14 +147,14 @@ export function HealthStats({ r }: { r: UsageReport }) {
         }
       />
       <Stat
-        label="Ilegibles · ¿se pierde algo al leer?"
-        value={unread === 0 ? "Nada" : String(unread)}
+        label="Unreadable · is anything lost in reading?"
+        value={unread === 0 ? "None" : String(unread)}
         tone={unread > 0 ? "warn" : undefined}
-        why="lo que no se lee falta en todas las cifras"
+        why="what is not read is missing from every figure"
         sub={
           <span>
-            {r.ingest.errors.length} transcripts · {router?.unreadable ?? 0} líneas del router ·{" "}
-            {r.logPose?.report.unreadable ?? 0} de Log Pose
+            {r.ingest.errors.length} transcripts · {router?.unreadable ?? 0} router lines ·{" "}
+            {r.logPose?.report.unreadable ?? 0} from Log Pose
           </span>
         }
       />
@@ -166,20 +167,20 @@ export function SkillReach({ r }: { r: UsageReport }) {
   const h = healthOf(r);
   const { skills } = h;
   return (
-    <StatStrip label="Alcance de skills" cols={2}>
+    <StatStrip label="Skill reach" cols={2}>
       <Stat
-        label="Alcance de skills · ¿qué parte del gasto va con una skill?"
+        label="Skill reach · what share of spend runs with a skill?"
         value={PCT0.format(skills.share)}
-        why="si baja, las skills no cubren el trabajo diario"
-        sub={<span>del consumo, con una skill activa</span>}
+        why="if it drops, the skills do not cover the daily work"
+        sub={<span>of usage, with a skill active</span>}
       />
       <Stat
-        label="Cargas · ¿cuántas skills se usan?"
+        label="Loads · how many skills are used?"
         value={perSession(skills.loads, h.sessions)}
-        why="pocas distintas apunta a skills que nadie carga: al Inventario a ver cuáles"
+        why="few distinct ones point to skills nobody loads: check the Inventory to see which"
         sub={
           <span>
-            por sesión · {skills.loads} cargas · {skills.distinct} distintas
+            per session · {skills.loads} loads · {skills.distinct} distinct
           </span>
         }
       />

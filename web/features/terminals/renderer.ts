@@ -9,7 +9,7 @@ import { createStore, useStore } from "../../store.ts";
 // (the CPU). The e2e tests ask for "dom", since they read the text from its rows.
 export type RendererChoice = "auto" | "gpu" | "dom";
 
-// A GPU emulated on the CPU (Chrome's SwiftShader, Mesa's llvmpipe, Windows' Basic Render
+// A GPU emulated on the CPU (Chrome's SwiftShader, Deck's llvmpipe, Windows' Basic Render
 // Driver) costs many times what the DOM renderer does: measured 470 % of a core against 18 %
 // for six busy terminals.
 export const softwareGl = (renderer: string) =>
@@ -21,7 +21,7 @@ export const storedChoice = storageKey("aos.terminal-renderer", {
   legacy: "terminal-renderer",
 });
 
-// xterm's default DOM renderer lays out every changed row again; a Mesa of agents redrawing
+// xterm's default DOM renderer lays out every changed row again; a Deck of agents redrawing
 // their status keeps the CPU busy. WebGL draws the same cells on the GPU: measured on an M3,
 // the page's process went from 25 % to 9 % of a core for six terminals redrawing 15 lines
 // 12 times a second. Without WebGL2 there is only the DOM.
@@ -52,7 +52,7 @@ const choice = (): RendererChoice => chosen.get() ?? storedChoice.get();
 const drawn = new Map<Terminal, WebglAddon | null>();
 const loading = new Set<Terminal>();
 // The addon takes its canvas off the page but leaves the context to the garbage collector, and
-// a page gets 16: every Mesa switch kept one more alive.
+// a page gets 16: every Deck switch kept one more alive.
 const contexts = new WeakMap<WebglAddon, WebGL2RenderingContext>();
 
 // Disposed first, so the addon frees its textures and buffers while the context still works.

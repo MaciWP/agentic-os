@@ -22,14 +22,14 @@ test("the system panel starts, gates and stops the local engine; the door forwar
   await post("/api/ai/stop");
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Consumo del sistema" }).click();
+  await page.getByRole("button", { name: "System usage" }).click();
   const panel = page.getByRole("dialog");
-  const motor = panel.locator("section", { hasText: "IA local" });
-  await expect(motor).toContainText("Apagado");
-  await expect(motor).toContainText("Se apaga tras 1 min sin uso.");
+  const motor = panel.locator("section", { hasText: "Local AI" });
+  await expect(motor).toContainText("Off");
+  await expect(motor).toContainText("Shuts down after 1 min idle.");
 
-  await motor.getByRole("button", { name: "Encender" }).click();
-  await expect(motor).toContainText("Listo", { timeout: 15_000 });
+  await motor.getByRole("button", { name: "Turn on" }).click();
+  await expect(motor).toContainText("Ready", { timeout: 15_000 });
   expect(await answers()).toBe(true);
 
   // What a Claude terminal sends reaches the engine with its path and query.
@@ -41,19 +41,19 @@ test("the system panel starts, gates and stops the local engine; the door forwar
   });
 
   // Game mode stops it and refuses the door with a reason the terminal can show.
-  await motor.getByRole("checkbox", { name: "Modo juego" }).click();
-  await expect(motor).toContainText("Modo juego: no arranca");
-  await expect(motor.getByRole("button", { name: "Encender" })).toBeDisabled();
+  await motor.getByRole("checkbox", { name: "Game mode" }).click();
+  await expect(motor).toContainText("Game mode: will not start");
+  await expect(motor.getByRole("button", { name: "Turn on" })).toBeDisabled();
   await expect.poll(answers).toBe(false);
   const refused = await post("/api/ai/v1/messages", { model: "local", messages: [] });
   expect(refused.status()).toBe(403);
   expect((await refused.json()).error.type).toBe("permission_error");
 
-  await motor.getByRole("checkbox", { name: "Modo juego" }).click();
-  await expect(motor).toContainText("Apagado");
-  await motor.getByRole("button", { name: "Encender" }).click();
-  await expect(motor).toContainText("Listo", { timeout: 15_000 });
-  await motor.getByRole("button", { name: "Apagar" }).click();
-  await expect(motor).toContainText("Apagado");
+  await motor.getByRole("checkbox", { name: "Game mode" }).click();
+  await expect(motor).toContainText("Off");
+  await motor.getByRole("button", { name: "Turn on" }).click();
+  await expect(motor).toContainText("Ready", { timeout: 15_000 });
+  await motor.getByRole("button", { name: "Turn off" }).click();
+  await expect(motor).toContainText("Off");
   await expect.poll(answers).toBe(false);
 });

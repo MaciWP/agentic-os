@@ -453,7 +453,7 @@ describe("routes", () => {
   test("refusals: out of the checkout, a bad name, an unknown location", async () => {
     expect(await get(`/file?${q({ location: "repo:r", path: "../outside/secret.txt" })}`)).toEqual({
       status: 403,
-      json: { error: "outside", detail: "La ruta sale del checkout." },
+      json: { error: "outside", detail: "The path leaves the checkout." },
     });
     const name = await get(
       `/definition?${q({ location: "repo:r", path: "src/a.ts", name: "a b" })}`,

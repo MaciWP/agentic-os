@@ -19,7 +19,7 @@ describe("draft shelf", () => {
       { n: 3, v: 7, size: 3 * 1024 * 1024 },
     ]);
     const html = render(<DraftShelf />);
-    expect(html).toContain('aria-label="Imágenes del borrador"');
+    expect(html).toContain('aria-label="Draft images"');
     expect(html).toContain('src="/api/terminals/t%201/drafts/1?v=4"');
     expect(html).toContain('src="/api/terminals/t%201/drafts/3?v=7"');
     expect(html).toContain('class="tile-num');
@@ -31,7 +31,7 @@ describe("draft shelf", () => {
   test("folded, only the thumbnail and its number; a cleared draft leaves nothing", () => {
     publishDrafts("t2", [{ n: 2, v: 1, size: 10 }]);
     const html = render(<DraftShelf vertical />);
-    expect(html).toContain('aria-label="Ver la imagen 2 en grande"');
+    expect(html).toContain('aria-label="View image 2 larger"');
     expect(html).not.toContain(" KB</span>");
     publishDrafts("t2", []);
     expect(render(<DraftShelf />)).toBe("");

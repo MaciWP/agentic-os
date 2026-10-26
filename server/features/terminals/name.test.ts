@@ -27,7 +27,7 @@ describe("terminal name", () => {
     expect(parse("   ").data?.name).toBeNull();
     expect(parse(null).data?.name).toBeNull();
     expect(parse("x".repeat(40)).success).toBe(true);
-    expect(parse("Pruebas de categoría").data?.name).toBe("Pruebas de categoría");
+    expect(parse("Category tests").data?.name).toBe("Category tests");
     expect(parse("x".repeat(41)).success).toBe(false);
     expect(parse("a\u0007b").success).toBe(false);
     expect(parse("a\nb").success).toBe(false);

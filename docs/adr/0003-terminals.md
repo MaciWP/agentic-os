@@ -19,7 +19,7 @@ needed. An external terminal multiplexer is not used: the app owns its terminals
 - **What runs.** The browser sends a harness id and a location id, never a path
   or a command. The server maps the harness to a fixed argv with an absolute
   binary from config (`terminals.bins`), and resolves the location to a
-  directory with `realpath`. The location `scratch` («Carpeta libre»,
+  directory with `realpath`. The location `scratch` ("Free folder",
   `terminals.scratch`) is a folder about no project, created on its first launch
   (2026-10-13). The page never sends a prompt of its own; `aos` may
   (ADR 0004). Every prompt is one argv element with no leading `-`, no NUL, at
@@ -48,7 +48,7 @@ needed. An external terminal multiplexer is not used: the app owns its terminals
 - **Bounds.** One client per terminal. The host decides who holds it: an
   attach with `take` displaces the holder (4001), one without is answered
   `busy` (4409) and the holder stays. The browser sends `take` only for an
-  explicit open (a popout, "Traer aquí") and keeps it until that attach lands;
+  explicit open (a popout, "Bring here") and keeps it until that attach lands;
   reconnects never take, and a view told busy or displaced never re-attaches
   by itself. A client with
   over 4 MB of live output buffered is dropped and reattaches; over 16 MB queued
@@ -70,8 +70,8 @@ needed. An external terminal multiplexer is not used: the app owns its terminals
   is named; its kind stays in the chip's `title` and in the palette's hint, so
   a search for "shell" still finds it. It is kept in `terminal_sessions.name` (ADR 0008), so a resumed agent has it
   back; the host's list drops it when an ended terminal is evicted past the 24
-  kept. "Abrir
-  carpeta" (`POST /api/terminals/:id/open-folder`, guarded) runs
+  kept. "Open
+  folder" (`POST /api/terminals/:id/open-folder`, guarded) runs
   `[terminals.editor, cwd]`: the editor is an absolute path from config with no
   default, the cwd is the one the host recorded for that terminal id, and the
   body is ignored, so the page never names a path or a command. No editor in
@@ -127,7 +127,7 @@ needed. An external terminal multiplexer is not used: the app owns its terminals
   app at six.
 - **Ticket cache.** A successful ticket search is kept 60 s. Every read joins
   a search already running, so a page read during the watcher's check waits
-  for that search instead of starting another. `?fresh=1` (the "Actualizar"
+  for that search instead of starting another. `?fresh=1` (the "Refresh"
   and "Recargar" buttons and the error retries) skips the kept list but still
   joins a running search; pushed refreshes do not send it. A failure or a
   `disabled` answer is never kept, and a failed search drops the kept list, so
@@ -168,9 +168,9 @@ needed. An external terminal multiplexer is not used: the app owns its terminals
   offers the launch once it exits with code 0, and that launch goes through the
   check above. A second create of the same env is rejected while the first is
   still running. A create stopped midway can leave a partial env; the app says so
-  and never cleans it up. Since 2026-10-05 the "Nuevo entorno" modal runs the
+  and never cleans it up. Since 2026-10-05 the "New environment" modal runs the
   create as a server job with `--yes` and shows its output as text (ADR 0005);
-  the terminal create stays for the Mesa's rail.
+  the terminal create stays for the Deck's rail.
 - **Agent on a ticket.** The server fetches the ticket and its comments from
   Jira and builds the prompt: a fixed header naming only the validated issue key
   and its link on the configured site, every other ticket field (summary,
@@ -223,13 +223,13 @@ A mutation pass confirmed each regression test fails without its fix, except
 the exit-order test: that race did not reproduce, so it is a guard only.
 `server/features/terminals/name.test.ts` covers the name's rules (40
 characters, control and bidi characters refused), a rename announced once and
-kept by an ended terminal, both routes behind the guard, and "Abrir carpeta"
+kept by an ended terminal, both routes behind the guard, and "Open folder"
 running a recording editor with exactly the terminal's cwd while ignoring a
 path in the body, and a cwd that is gone (409, the editor never runs);
 `server/host/host.test.ts` the host route and its token. `e2e/rename.e2e.ts`
 renames from the header (Enter saves, Esc sends nothing), finds the name whole
-on a Mesa tile, in its picker and in the palette, checks the fake editor's argv,
-and shows a failed "Abrir carpeta" in words. Mutations caught: the label
+on a Deck tile, in its picker and in the palette, checks the fake editor's argv,
+and shows a failed "Open folder" in words. Mutations caught: the label
 ignoring the name, the schema accepting `\p{Cf}`, the route without its
 existence check, the error text without its map, and the narrow tile keeping
 the state word (the name cut to "Pru…"). The screen's `overflow-hidden` and the
@@ -245,7 +245,7 @@ up holding nothing, overflow and 404 codes, the slow-window drop, a vanished hos
 error), the busy shutdown, and one real host started detached, reused and
 cleaned up on SIGTERM. With claude, codex and grok live in three windows, the
 built server was stopped with SIGINT and started again: each window showed
-"reconectando…", came back with the same screen and took keys, the host kept
+"reconnecting…", came back with the same screen and took keys, the host kept
 its pid, and the rows ended `exited`, not `lost`. Without a server the host
 exited by itself after 30 s. The hop to the host adds about 0.1 ms to a
 keystroke's echo (median 1.17 ms in process, 1.25–1.28 ms through the host).
@@ -295,11 +295,11 @@ only: nothing reads keys, writes, signals or attaches.
   the `*.key` files beside them are never opened, and the messaging socket path
   is never returned), Grok `~/.grok/active_sessions.json`, and Codex rollouts
   under `~/.codex/sessions/YYYY/MM/DD` from the last 24 h (header line only).
-- **Honest states.** `activa` needs proof of the process: for Claude the pid is
+- **Honest states.** `active` needs proof of the process: for Claude the pid is
   alive and its start time matches `procStart`; for Grok the pid runs a `grok`
   binary that started no later than 10 s after `opened_at`. Codex keeps no pid,
-  so its sessions are only `reciente` (rollout written in the last 10 min) or
-  `desconocida`. A proven
+  so its sessions are only `recent` (rollout written in the last 10 min) or
+  `unknown`. A proven
   dead or reused pid counts as ended; an unreadable file is skipped and counted.
 - **Process lookup.** One `ps` call per harness, with a fixed env (`TZ=UTC`,
   `LC_ALL=C`). Pids above the platform's PID_MAX are dropped first, because

@@ -37,21 +37,25 @@ async function save(where: CodeWhere, rel: string, text: string, base: string): 
   const file = await statCode(where, rel);
   const root = await realpath(where.cwd).catch((err) => readError(err, where.cwd));
   if (inGit(file.rel) || inGit(relative(root, file.path))) {
-    throw new FileError(403, "no_access", "Lo que hay dentro de .git no se edita aquí.");
+    throw new FileError(403, "no_access", "What is inside .git is not edited here.");
   }
   const body = Buffer.from(text, "utf8");
   if (body.length > READ_LIMIT) {
-    throw new FileError(413, "too_large", "El texto pasa de 1 MB: no se guarda desde la tile.");
+    throw new FileError(413, "too_large", "The text is over 1 MB: it is not saved from the tile.");
   }
   if (file.version !== base) {
-    throw new FileError(409, "stale", `${file.rel} ha cambiado en disco desde que se abrió.`);
+    throw new FileError(409, "stale", `${file.rel} changed on disk since it was opened.`);
   }
   if (file.size > READ_LIMIT) {
-    throw new FileError(409, "not_editable", `${file.rel} pasa de 1 MB: no se edita aquí.`);
+    throw new FileError(409, "not_editable", `${file.rel} is over 1 MB: it is not edited here.`);
   }
-  const old = await readFile(file.path).catch((err) => readError(err, file.rel, "el fichero"));
+  const old = await readFile(file.path).catch((err) => readError(err, file.rel, "The file"));
   if (binary(old) || utf8(old) === null) {
-    throw new FileError(409, "not_editable", `${file.rel} no es texto UTF-8: no se edita aquí.`);
+    throw new FileError(
+      409,
+      "not_editable",
+      `${file.rel} is not UTF-8 text: it is not edited here.`,
+    );
   }
   // Same folder, same permissions (a script stays executable), then rename: whoever reads the
   // file sees the old text or the new, never half. The version is the new file's own, taken

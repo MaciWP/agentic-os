@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
+import type { Harness } from "../../../shared/harness-capabilities.ts";
 import type { CreateEnvRequest, RunEnvRequest } from "../../../shared/host-contract.ts";
 import { clampSize, MAX_RUNNING } from "../../../shared/terminals.ts";
 import { APP_ROOT, type HostConfig } from "../../config-host.ts";
@@ -65,6 +67,14 @@ const unmarked = (text: string) => {
 
 // How long an ended terminal's row is kept.
 const TERMINAL_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+
+// An agent CLI may be absent: config.json's default path is only where it would be.
+function installed(harness: Harness, argv: string[]) {
+  const bin = argv[0];
+  if (harness !== "shell" && bin !== undefined && !existsSync(bin))
+    throw new LaunchError(`${harness} is not installed at ${bin}: set terminals.bins.${harness}`);
+  return argv;
+}
 
 export class TerminalManager implements Terminals {
   private readonly live = new Map<string, Live>();
@@ -130,7 +140,10 @@ export class TerminalManager implements Terminals {
     const location = await resolveAnyLocation(config, env, spec.location);
     this.checkCapacity();
     const { prompt, model, effort, plan } = spec;
-    const argv = argvFor(spec.harness, config, { prompt, model, effort, plan });
+    const argv = installed(
+      spec.harness,
+      argvFor(spec.harness, config, { prompt, model, effort, plan }),
+    );
     const own = terminalEnv(spec.harness, config, model);
     return this.start(spec.harness, location, argv, { ...env, ...own }, spec);
   }
@@ -152,7 +165,7 @@ export class TerminalManager implements Terminals {
     }
   }
 
-  // The user's «Reanudar» on a lost terminal: the same path, past the crash-loop cap, which
+  // The user's "Resume" on a lost terminal: the same path, past the crash-loop cap, which
   // it starts again. Undefined when no such terminal is lost.
   async resume(id: string): Promise<TerminalInfo | undefined> {
     const raw = lostRow(this.db, id);
@@ -162,7 +175,7 @@ export class TerminalManager implements Terminals {
     return (await this.relaunch(row.data, true)) ?? this.get(id);
   }
 
-  // «Reiniciar»: stops a running agent and reopens it in the same row, so its id (and with it
+  // "Restart": stops a running agent and reopens it in the same row, so its id (and with it
   // AOS_AGENT_ID) stays. Undefined when there is no such terminal; refused, with nothing
   // stopped, when it is not running or has no session to come back to.
   async restart(id: string): Promise<RestartResult | undefined> {
@@ -206,11 +219,14 @@ export class TerminalManager implements Terminals {
     const config = this.config();
     const location = await resolveAnyLocation(config, env, r.location);
     this.checkCapacity();
-    const argv = argvFor(r.harness, config, {
-      ...(r.sessionId === null ? { pick: true } : { resume: r.sessionId }),
-      model: r.model ?? undefined,
-      effort: r.effort ?? undefined,
-    });
+    const argv = installed(
+      r.harness,
+      argvFor(r.harness, config, {
+        ...(r.sessionId === null ? { pick: true } : { resume: r.sessionId }),
+        model: r.model ?? undefined,
+        effort: r.effort ?? undefined,
+      }),
+    );
     const own = terminalEnv(r.harness, config, r.model ?? undefined);
     // Claimed in the same statement that checks it is still in the source state: never resumed twice.
     const claim = this.db
@@ -610,7 +626,7 @@ export class TerminalManager implements Terminals {
   }
 
   private insert(info: TerminalInfo, spec: { model?: string; effort?: string }): void {
-    // Rows of terminals that ended long ago go with each new one; Consumo names its sessions
+    // Rows of terminals that ended long ago go with each new one; Usage names its sessions
     // from this table, so the window covers its months.
     this.db
       .query(

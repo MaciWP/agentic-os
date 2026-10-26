@@ -436,13 +436,13 @@ func confirm(_ items: [Item], _ app: String) -> Bool {
   let moves = Dictionary(grouping: items.filter { $0.op == "move" }, by: \.folder)
   for (folder, group) in moves.sorted(by: { $0.key < $1.key }) { lines.append("→ \(folder): \(group.count)") }
   let trash = items.filter { $0.op == "trash" }.count
-  if trash > 0 { lines.append("→ \(app == "Gmail" ? "Papelera" : "Elementos eliminados"): \(trash)") }
+  if trash > 0 { lines.append("→ \(app == "Gmail" ? "Trash" : "Deleted Items"): \(trash)") }
   NSApplication.shared.activate()
   let alert = NSAlert()
-  alert.messageText = "Agentic OS quiere ordenar \(items.count) correos de \(app)"
-  alert.informativeText = lines.joined(separator: "\n") + "\n\nNada se borra para siempre ni se envía."
-  alert.addButton(withTitle: "Aplicar")
-  alert.addButton(withTitle: "Cancelar")
+  alert.messageText = "Agentic OS wants to sort \(items.count) messages in \(app)"
+  alert.informativeText = lines.joined(separator: "\n") + "\n\nNothing is deleted for good or sent."
+  alert.addButton(withTitle: "Apply")
+  alert.addButton(withTitle: "Cancel")
   alert.window.level = .floating
   return alert.runModal() == .alertFirstButtonReturn
 }

@@ -22,6 +22,7 @@ import { JobView } from "../projects/job-tile.tsx";
 import { findNode, type Projects, useProjects } from "../projects/queries.ts";
 import { seen, useNeedsYou } from "./attention.tsx";
 import { BRING_MIME, type BringItem, bringBlocked, decodeBring, PROMPT_MIME } from "./bring.ts";
+import { deckTitle, useDecks } from "./decks.ts";
 import {
   codeLocation,
   dropSide,
@@ -37,13 +38,12 @@ import {
   type TileKind,
   tileKind,
 } from "./grid-state.ts";
-import { mesaTitle, useMesas } from "./mesas.ts";
 import { phaseOf, shortPath, TERM_ICON } from "./panel.tsx";
-import { useMesa } from "./place.ts";
+import { useDeck } from "./place.ts";
 import { openTerminalWindow, type TerminalInfo, terminalLabel, useTerminals } from "./queries.ts";
 import { TurnReplies } from "./turn-replies.tsx";
 
-// One tile of the Mesa and what names it: the terminal, git or job view inside its own crash
+// One tile of the Deck and what names it: the terminal, git or job view inside its own crash
 // boundary, the header that drags it, and the drop zones that split or swap it.
 
 // xterm loads with the first tile, never with the picker; the git view with the first git
@@ -52,32 +52,32 @@ const TerminalView = lazy(() => import("./window.tsx").then((m) => ({ default: m
 const GitView = lazy(() => import("../git/tile.tsx").then((m) => ({ default: m.GitView })));
 const RecView = lazy(() => import("../transcripts/tile.tsx").then((m) => ({ default: m.RecView })));
 const CodeView = lazy(() => import("../code/tile.tsx").then((m) => ({ default: m.CodeView })));
-const NO_BRING = "este panel no recibe tickets ni PR";
+const NO_BRING = "this panel takes no tickets or PRs";
 
 export const tileName = (t: TerminalInfo | undefined) =>
-  t ? `${terminalLabel(t)} en ${shortPath(t.cwd)}` : "Terminal";
+  t ? `${terminalLabel(t)} in ${shortPath(t.cwd)}` : "Terminal";
 
 // A panel tile by what it shows: a checkout's git or code by its name in the tree, an env's
 // output by the env, a recorded meeting as such.
 export function panelName(p: Projects | undefined, id: string) {
-  if (isJob(id)) return `Salida de ${jobEnv(id) ?? "un entorno"}`;
-  if (isRec(id)) return "Reunión grabada";
+  if (isJob(id)) return `Output of ${jobEnv(id) ?? "an environment"}`;
+  if (isRec(id)) return "Recorded meeting";
   const location = isCode(id) ? codeLocation(id) : gitLocation(id);
-  const name = (location && p && findNode(p, location)?.label) || location || "un checkout";
-  return `${isCode(id) ? "Código" : "Git"} de ${name}`;
+  const name = (location && p && findNode(p, location)?.label) || location || "a checkout";
+  return `${isCode(id) ? "Code" : "Git"} of ${name}`;
 }
 
 // Below 30rem (480px: still two tiles side by side next to the rail and a node at 1280) the
-// Mesa drops its layout and stacks the tiles in reading order; the container query decides it as the browser lays out, with no measure.
+// Deck drops its layout and stacks the tiles in reading order; the container query decides it as the browser lays out, with no measure.
 const NARROW_FLOW = "@max-[30rem]:!static @max-[30rem]:!h-auto @max-[30rem]:!w-auto";
 
 // What a tile dropped on another does, and the part of that tile it will take.
 const DROP_TEXT: Record<Side | "center", string> = {
-  left: "Soltar a la izquierda",
-  right: "Soltar a la derecha",
-  top: "Soltar arriba",
-  bottom: "Soltar abajo",
-  center: "Soltar para cambiarlas de sitio",
+  left: "Drop on the left",
+  right: "Drop on the right",
+  top: "Drop above",
+  bottom: "Drop below",
+  center: "Drop to swap them",
 };
 const DROP_AREA: Record<Side | "center", string> = {
   left: "inset-y-0 left-0 w-1/2",
@@ -93,10 +93,10 @@ export const tileBoundary = (view: TileKind, node: ReactNode) => (
     what={
       {
         git: "Git",
-        job: "La salida",
-        code: "El código",
-        rec: "La reunión",
-        terminal: "La terminal",
+        job: "The output",
+        code: "The code",
+        rec: "The meeting",
+        terminal: "The terminal",
       }[view]
     }
   >
@@ -104,7 +104,7 @@ export const tileBoundary = (view: TileKind, node: ReactNode) => (
   </CrashBoundary>
 );
 
-// One tile: the terminal itself, numbered for "Llevar a…", its header carrying the Mesa's own
+// One tile: the terminal itself, numbered for "Move to…", its header carrying the Deck's own
 // actions and, dragged, moving the tile. Another tile dropped near an edge splits this one;
 // in the middle, they change places. A ticket or a PR dragged from the rail drops here too.
 // A git tile is placed the same way and takes no ticket or PR.
@@ -177,14 +177,14 @@ export function Tile({
   const needsYou = useNeedsYou(id);
   // The ring pulses again when the user comes back to the page (web/motion.ts).
   const rise = useRise(needsYou ? 1 : 0);
-  const workspace = useMesas().workspace;
-  const mesa = useMesa();
+  const workspace = useDecks().workspace;
+  const deck = useDeck();
   const what = {
     git: "Git",
-    job: "la salida",
-    code: "el código",
-    rec: "la reunión",
-    terminal: "la terminal",
+    job: "output",
+    code: "code",
+    rec: "meeting",
+    terminal: "terminal",
   }[view];
   const drag = onDrag && {
     onDragStart: (e: DragEvent<HTMLElement>) => {
@@ -199,8 +199,8 @@ export function Tile({
       <button
         type="button"
         className="tile-num"
-        aria-label={`Mover ${what} ${n}`}
-        title="Arrastra la cabecera para moverla; ← → la cambian de sitio"
+        aria-label={`Move ${what} ${n}`}
+        title="Drag the header to move it; ← → swap its place"
         onKeyDown={(e) => {
           const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
           if (!step) return;
@@ -211,7 +211,7 @@ export function Tile({
         {n}
       </button>
     ) : (
-      <span className="tile-num" title="Fuera de la cuadrícula: la Mesa está llena">
+      <span className="tile-num" title="Outside the grid: the deck is full">
         ·
       </span>
     );
@@ -219,8 +219,8 @@ export function Tile({
     <button
       type="button"
       className={TERM_ICON}
-      aria-label={maximized ? "Volver a la cuadrícula" : "Ampliar"}
-      title={maximized ? "Volver a la cuadrícula" : "Ampliar"}
+      aria-label={maximized ? "Back to the grid" : "Maximize"}
+      title={maximized ? "Back to the grid" : "Maximize"}
       onClick={onMax}
     >
       <Icon name={maximized ? "restore" : "maximize"} size={14} />
@@ -230,8 +230,8 @@ export function Tile({
     <button
       type="button"
       className={TERM_ICON}
-      aria-label={`Quitar ${name} de la cuadrícula`}
-      title={panel ? "Quitar de la cuadrícula" : "Quitar de la cuadrícula (sigue en marcha)"}
+      aria-label={`Remove ${name} from the grid`}
+      title={panel ? "Remove from the grid" : "Remove from the grid (keeps running)"}
       onClick={onRemove}
     >
       <Icon name="close" size={14} />
@@ -375,29 +375,29 @@ export function Tile({
               actions={
                 <>
                   {info && info.harness !== "env" && <ObjectiveChip t={info} />}
-                  {workspace.mesas.length > 1 && (
+                  {workspace.decks.length > 1 && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button
                           type="button"
                           className={TERM_ICON}
-                          aria-label="Mover a otra Mesa"
-                          title="Mover a otra Mesa"
+                          aria-label="Move to another deck"
+                          title="Move to another deck"
                         >
-                          <Icon name="mesa" size={14} />
+                          <Icon name="deck" size={14} />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        {workspace.mesas
-                          .filter((m) => m.id !== mesa?.id)
+                        {workspace.decks
+                          .filter((m) => m.id !== deck?.id)
                           .map((m) => (
                             <DropdownMenuItem
                               key={m.id}
                               disabled={m.ids.length >= MAX_TILES}
-                              onSelect={() => mesa?.move?.(id, m.id)}
+                              onSelect={() => deck?.move?.(id, m.id)}
                             >
-                              {mesaTitle(m, all)}
-                              {m.ids.length >= MAX_TILES ? " · llena" : ""}
+                              {deckTitle(m, all)}
+                              {m.ids.length >= MAX_TILES ? " · full" : ""}
                             </DropdownMenuItem>
                           ))}
                       </DropdownMenuContent>
@@ -406,8 +406,8 @@ export function Tile({
                   <button
                     type="button"
                     className={TERM_ICON}
-                    aria-label="Ventana aparte"
-                    title="Ventana aparte"
+                    aria-label="Separate window"
+                    title="Separate window"
                     onClick={() => openTerminalWindow(id)}
                   >
                     <Icon name="external" size={14} />
@@ -441,10 +441,10 @@ export function Tile({
         >
           <span className="rounded-md bg-panel px-3 py-1.5 font-medium text-[13px] text-ink shadow-lg">
             {refused
-              ? `No se puede: ${blocked}`
+              ? `Cannot: ${blocked}`
               : over === "prompt"
-                ? "Soltar para enviar aquí"
-                : "Soltar para llevar aquí"}
+                ? "Drop to send here"
+                : "Drop to bring here"}
           </span>
         </div>
       ) : (

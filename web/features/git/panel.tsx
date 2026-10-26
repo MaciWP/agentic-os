@@ -7,11 +7,9 @@ export function GitCounts({ s }: { s: GitSummary | undefined }) {
   if (!s) return null;
   const { text, words } = sync(s.ahead, s.behind);
   const n = `${s.changed}${s.truncated ? "+" : ""}`;
-  const changed = s.changed ? `${n} ${s.changed === 1 ? "cambio" : "cambios"}` : "";
+  const changed = s.changed ? `${n} ${s.changed === 1 ? "change" : "changes"}` : "";
   if (!text && !changed) return null;
-  const files = s.changed
-    ? `${n} ${s.changed === 1 ? "fichero cambiado" : "ficheros cambiados"}`
-    : "";
+  const files = s.changed ? `${n} ${s.changed === 1 ? "file changed" : "files changed"}` : "";
   const label = [words, files].filter(Boolean).join(", ");
   return (
     // In a tight row it is cut with "…"; the title keeps it whole.

@@ -281,10 +281,10 @@ describe("the worktree root", () => {
         repos: [{ id: "alpha", localPath: f.work }],
         ...extra,
       });
-    expect((await worktreeRoot(parse({}))).error).toContain("no tiene worktrees.root");
+    expect((await worktreeRoot(parse({}))).error).toContain("has no worktrees.root");
     expect(
       (await worktreeRoot(parse({ worktrees: { root: join(f.base, "gone") } }))).error,
-    ).toContain("no existe");
+    ).toContain("does not exist");
     mkdirSync(join(f.work, "trees"));
     expect(
       (await worktreeRoot(parse({ worktrees: { root: join(f.work, "trees") } }))).error,
@@ -292,7 +292,7 @@ describe("the worktree root", () => {
     expect((await worktreeRoot(parse({ worktrees: { root: f.base } }))).error).toContain("alpha");
     const envs = { bin: "/bin/echo", root: f.root, repos: ["backend"] };
     expect((await worktreeRoot(parse({ envs, worktrees: { root: f.root } }))).error).toContain(
-      "entornos",
+      "environments folder",
     );
     expect(await reasonOf(addWorktree(parse({}), gitEnv, { repo: "alpha", branch: "z" }))).toBe(
       "no_root",
@@ -473,7 +473,7 @@ describe("worktree routes", () => {
     const call = make(config);
     expect((await call("GET", "/api/projects")).body.worktrees).toEqual({
       configured: false,
-      error: "El perfil no tiene worktrees.root.",
+      error: "The profile has no worktrees.root.",
     });
     expect(
       await call("POST", "/api/projects/worktrees", { repo: "alpha", branch: "x" }),

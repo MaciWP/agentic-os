@@ -1,4 +1,5 @@
 import type { Ticket } from "../../../server/features/jira/issues.ts";
+import { LOCALE } from "../../locale.ts";
 
 export type TicketRow = Omit<Ticket, "descriptionAdf" | "descriptionMd" | "acceptanceCriteria">;
 
@@ -21,7 +22,7 @@ export function groupByStatus<T extends Pick<Ticket, "status">>(tickets: T[]): G
   }));
   const others = [...byStatus.keys()]
     .filter((s) => !(WORKFLOW as readonly string[]).includes(s))
-    .sort((a, b) => a.localeCompare(b, "es"))
+    .sort((a, b) => a.localeCompare(b, LOCALE))
     .map((status) => ({ status, known: false, tickets: byStatus.get(status) ?? [] }));
   return [...known, ...others];
 }

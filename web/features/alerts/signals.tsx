@@ -22,8 +22,8 @@ import { setFavicon } from "./favicon.ts";
 
 // What needs the user, said without covering the page: a chime per kind, the system's
 // notification while the app is behind, the count in the tab's title and icon, and in the top
-// bar a «Siguiente» button that opens the most pressing one. Where each waits shows in the
-// Mesas and tiles themselves (features/terminals). Mounted once, in the Shell.
+// bar a "Next" button that opens the most pressing one. Where each waits shows in the
+// Decks and tiles themselves (features/terminals). Mounted once, in the Shell.
 
 const VISIBLE = 3;
 const DONE_MS = 8000;
@@ -37,7 +37,7 @@ export const tuneFor = (a: Alert): Tune =>
 export const tuneOf = (alerts: Alert[]): Tune =>
   TUNES.find((t) => alerts.some((a) => tuneFor(a) === t)) ?? "done";
 
-// The order «Siguiente» goes through them: the most pressing kind first, and within a kind the
+// The order "Next" goes through them: the most pressing kind first, and within a kind the
 // one waiting longest (the store keeps the newest first).
 export const queueOf = (alerts: readonly Alert[]): Alert[] =>
   [...alerts].reverse().sort((a, b) => TUNES.indexOf(tuneFor(a)) - TUNES.indexOf(tuneFor(b)));
@@ -124,7 +124,7 @@ const KIND: Record<Tune, { icon: IconName; text: string }> = {
   done: { icon: "check", text: "text-ok" },
 };
 
-// The top bar's two controls: «Siguiente» while something waits, and the sound.
+// The top bar's two controls: "Next" while something waits, and the sound.
 export function Signals() {
   return (
     <div className="flex shrink-0 items-center gap-1">
@@ -165,7 +165,7 @@ export function NextWaiting() {
       type="button"
       className="btn h-8 max-w-64 gap-1.5 px-2"
       onClick={() => go(next)}
-      aria-label={`Siguiente: ${next.title}, ${next.detail}. ${count} te esperan`}
+      aria-label={`Next: ${next.title}, ${next.detail}. ${count} need you`}
       title={`${next.title}: ${next.detail} (${keys})`}
     >
       <span key={rise} className={`grid ${kind.text} motion-safe:animate-attention`}>
@@ -193,25 +193,20 @@ export function SoundMenu() {
         <button
           type="button"
           className="btn-ghost size-8 justify-center"
-          aria-label={ready ? "Sonido de los avisos" : "Sonido bloqueado: haz clic en la app"}
-          title={ready ? "Sonido de los avisos" : "Sonido bloqueado: haz clic en la app"}
+          aria-label={ready ? "Alert sound" : "Sound blocked: click in the app"}
+          title={ready ? "Alert sound" : "Sound blocked: click in the app"}
         >
           <Icon name={off ? "muted" : "sound"} size={16} />
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        aria-label="Sonido de los avisos"
-        className="w-72 gap-3 p-3 text-[12px]"
-      >
+      <PopoverContent align="end" aria-label="Alert sound" className="w-72 gap-3 p-3 text-[12px]">
         {!ready && (
           <p role="status" className="text-ink-2">
-            El navegador tiene el sonido bloqueado hasta que hagas clic o pulses una tecla en la
-            app.
+            The browser keeps sound blocked until you click or press a key in the app.
           </p>
         )}
         <label className="flex items-center gap-2">
-          <span className="shrink-0 text-ink-2">Volumen</span>
+          <span className="shrink-0 text-ink-2">Volume</span>
           <input
             type="range"
             min={0}
@@ -224,7 +219,7 @@ export function SoundMenu() {
           <span className="w-8 text-right tabular-nums">{Math.round(volume * 100)}</span>
         </label>
         <fieldset className="flex flex-wrap gap-1">
-          <legend className="mb-1 text-ink-2">Probar</legend>
+          <legend className="mb-1 text-ink-2">Try</legend>
           {TUNES.map((t) => (
             <button key={t} type="button" className="btn gap-1" onClick={() => chime(t, true)}>
               <span className={`grid ${KIND[t].text}`}>
@@ -239,14 +234,14 @@ export function SoundMenu() {
             type="button"
             className="btn self-start"
             onClick={() => void askDesktop().then(setPermission)}
-            title="El navegador te pedirá permiso para mostrar notificaciones de macOS"
+            title="The browser will ask permission to show macOS notifications"
           >
-            Avisarme también fuera de la app
+            Also notify me outside the app
           </button>
         )}
         {permission === "denied" && (
           <p className="text-ink-2">
-            Las notificaciones del sistema están bloqueadas en el navegador para esta web.
+            System notifications are blocked in the browser for this site.
           </p>
         )}
       </PopoverContent>

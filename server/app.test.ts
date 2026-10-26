@@ -202,12 +202,12 @@ const ANSWERS: [string, Error, number, Record<string, unknown>][] = [
   ["kickoff busy", new KickoffBusy("running"), 409, { error: "busy", detail: "running" }],
   [
     "workspace conflict",
-    new WorkspaceConflict("mesa_missing", { revision: 3, mesas: [], blocks: [] }),
+    new WorkspaceConflict("deck_missing", { revision: 3, decks: [], blocks: [] }),
     409,
     {
-      error: "mesa_missing",
-      detail: "mesa_missing",
-      current: { revision: 3, mesas: [], blocks: [] },
+      error: "deck_missing",
+      detail: "deck_missing",
+      current: { revision: 3, decks: [], blocks: [] },
     },
   ],
   [

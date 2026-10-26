@@ -20,11 +20,11 @@ import { Review } from "./review.tsx";
 
 const ana = { accountId: "u-ana", displayName: "Ana Ruiz" };
 const bea = { accountId: "u-bea", displayName: "Bea Soto" };
-const me = { accountId: "u-me", displayName: "Yo Mismo" };
+const me = { accountId: "u-me", displayName: "Me Myself" };
 
 // Status ids, so board columns match the way Jira's do.
 const STATUS_IDS: Record<string, string> = {
-  "Tareas por hacer": "20003",
+  "Tasks to do": "20003",
   QUÉ: "20002",
   "En curso": "3",
   "Pull Request": "20004",
@@ -33,7 +33,7 @@ const STATUS_IDS: Record<string, string> = {
 const row = (key: string, status: string, over: Partial<TicketRow> = {}): TicketRow => ({
   ...ticket(key, "indeterminate"),
   status: { id: STATUS_IDS[status] ?? "0", name: status, category: "indeterminate" },
-  summary: `Resumen de ${key}`,
+  summary: `Summary of ${key}`,
   ...over,
 });
 const full = (r: TicketRow): Ticket => ({
@@ -72,7 +72,7 @@ describe("whose tickets", () => {
   });
 });
 
-describe("Revisar yo steps", () => {
+describe("Review it myself steps", () => {
   const step = (id: string, send: () => Promise<unknown>): ReviewStep => ({ id, label: id, send });
 
   test("a failed Jira write neither stops the PRs nor is undone; each step reports alone", async () => {
@@ -125,7 +125,7 @@ describe("Revisar yo steps", () => {
   });
 });
 
-describe("Flujo board", () => {
+describe("Flow board", () => {
   const board = (
     tickets: TicketRow[],
     f = facts(),
@@ -153,8 +153,8 @@ describe("Flujo board", () => {
     const tickets = [
       row("ABC-2", "Pull Request"),
       row("ABC-1", "QUÉ"),
-      row("ABC-3", "Tareas por hacer"),
-      row("ABC-9", "Rechazado"),
+      row("ABC-3", "Tasks to do"),
+      row("ABC-9", "Rejected"),
     ];
     expect(
       boardColumns(columns, tickets).map((c) => [c.name, c.tickets.map((t) => t.key)]),
@@ -173,13 +173,13 @@ describe("Flujo board", () => {
   test("the board switch keeps whose tickets, and shows nothing for a single board", async () => {
     const two = [
       { id: "sprint", name: "Sprint" },
-      { id: "refinamiento", name: "Refinamiento" },
+      { id: "refinement", name: "Refinement" },
     ];
     const html = await renderWith(
       <BoardSwitch boards={two} shown="sprint" who="all" ticketKey={undefined} />,
     );
     expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Sprint/);
-    expect(html).toMatch(/aria-pressed="false"[^>]*>.*?Refinamiento/);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>.*?Refinement/);
     const one = await renderWith(
       <BoardSwitch
         boards={[two[0] ?? { id: "", name: "" }]}
@@ -188,7 +188,7 @@ describe("Flujo board", () => {
         ticketKey={undefined}
       />,
     );
-    expect(one).not.toContain('aria-label="Tablero"');
+    expect(one).not.toContain('aria-label="Board"');
   });
 
   test("without board columns, one column per status in the workflow's order; a teammate's card names its owner", async () => {
@@ -199,8 +199,8 @@ describe("Flujo board", () => {
     ]);
     expect(titles(html)).toEqual(["QUÉ", "En curso", "Release Ready"]);
     expect(card(html, "ABC-3")).toContain("Ana Ruiz");
-    expect(card(html, "ABC-1")).not.toContain("Yo Mismo");
-    expect(card(html, "ABC-2")).toContain("Sin asignar");
+    expect(card(html, "ABC-1")).not.toContain("Me Myself");
+    expect(card(html, "ABC-2")).toContain("Unassigned");
     expect(card(html, "ABC-3")).toContain('href="/tickets/ABC-3?w=all&amp;b=sprint"');
   });
 
@@ -220,14 +220,14 @@ describe("Flujo board", () => {
       facts({ prsOf: (k) => prs[k] ?? [], envOf: (k) => (k === "ABC-4" ? "abc-4" : null) }),
       "ABC-2",
     );
-    expect(card(html, "ABC-1")).toMatch(/text-warn[^>]*>sin revisor</);
-    expect(card(html, "ABC-2")).toContain(">#7 · borrador<");
+    expect(card(html, "ABC-1")).toMatch(/text-warn[^>]*>no reviewer</);
+    expect(card(html, "ABC-2")).toContain(">#7 · draft<");
     expect(card(html, "ABC-2")).toContain('aria-current="page"');
     expect(card(html, "ABC-3")).toContain(">#8<");
     expect(card(html, "ABC-4")).toContain(">abc-4<");
   });
 
-  test("the filter lists the people by name; without the board only «Míos» is left", async () => {
+  test("the filter lists the people by name; without the board only “Mine” is left", async () => {
     const team = [
       row("ABC-1", "QUÉ", { assignee: bea }),
       row("ABC-2", "QUÉ", { assignee: ana }),
@@ -251,9 +251,9 @@ describe("Flujo board", () => {
           .replace(/\s+/g, " ")
           .trim()}`,
     );
-    expect(chips).toEqual(["Míos 1", "Todo el equipo 5", "*AR Ana 2", "BS Bea 1", "Sin asignar 1"]);
+    expect(chips).toEqual(["Mine 1", "Whole team 5", "*AR Ana 2", "BS Bea 1", "Unassigned 1"]);
 
-    // Without the board (off or failed) only «Míos» is left; the page says why below.
+    // Without the board (off or failed) only “Mine” is left; the page says why below.
     const off = await renderWith(
       <WhoFilter
         who={undefined}
@@ -263,20 +263,20 @@ describe("Flujo board", () => {
         ticketKey={undefined}
       />,
     );
-    expect(off).toContain(">Míos<");
-    expect(off).not.toContain("Todo el equipo");
+    expect(off).toContain(">Mine<");
+    expect(off).not.toContain("Whole team");
   });
 });
 
-describe("Revisión", () => {
-  test("a teammate's ticket offers «Revisar yo» and names who reviews it already", async () => {
+describe("Review", () => {
+  test("a teammate's ticket offers “Review it myself” and names who reviews it already", async () => {
     const t = full(row("ABC-1", "In Product Review", { assignee: ana, reviewers: [bea] }));
     const html = await renderWith(
       <Review t={t} me={me.accountId} prs={[{ ...pr(4, "open"), title: "ABC-1" }]} prGap={null} />,
     );
     expect(html).toContain("Ana Ruiz");
     expect(html).toContain(">Bea Soto<");
-    expect(html).toContain(">Revisar yo<");
+    expect(html).toContain(">Review it myself<");
     expect(html).toContain("acme/api#4 ↗");
   });
 
@@ -293,26 +293,26 @@ describe("Revisión", () => {
         prGap={null}
       />,
     );
-    expect(html).toContain(">Tú, Bea Soto<");
-    expect(html).toContain("ya te la han pedido");
-    expect(html).toContain("es tuyo");
-    expect(html).not.toContain(">Revisar yo<");
-    expect(html).toContain("Ya revisas este ticket");
+    expect(html).toContain(">You, Bea Soto<");
+    expect(html).toContain("already asked of you");
+    expect(html).toContain("it is yours");
+    expect(html).not.toContain(">Review it myself<");
+    expect(html).toContain("You already review this ticket");
   });
 
   test("nobody reviewing is a warning, not an empty cell", async () => {
     const t = full(row("ABC-1", "QUÉ", { assignee: ana }));
     const html = await renderWith(<Review t={t} me={null} prs={[]} prGap={null} />);
-    expect(html).toMatch(/text-warn[^>]*>Nadie todavía</);
-    expect(html).toContain("Ningún PR abierto nombra el ticket");
+    expect(html).toMatch(/text-warn[^>]*>Nobody yet</);
+    expect(html).toContain("No open PR names the ticket");
   });
 
-  test("PRs still loading: «Revisar yo» waits, so it never sends Jira alone by mistake", async () => {
+  test("PRs still loading: “Review it myself” waits, so it never sends Jira alone by mistake", async () => {
     const t = full(row("ABC-1", "QUÉ", { assignee: ana }));
     const html = await renderWith(<Review t={t} me={me.accountId} prs={[]} prGap="loading" />);
-    expect(html).toContain("Cargando PRs…");
-    expect(html).not.toContain("Ningún PR abierto");
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Revisar yo</);
+    expect(html).toContain("Loading PRs…");
+    expect(html).not.toContain("No open PR");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Review it myself</);
   });
 
   test("an unread GitHub is said in the PR row, never shown as a ticket without PRs", async () => {
@@ -320,13 +320,13 @@ describe("Revisión", () => {
     const html = await renderWith(
       <Review t={t} me={me.accountId} prs={[]} prGap="GitHub 502 on acme/api" />,
     );
-    expect(html).toMatch(/text-warn[^>]*>No se leyeron todos los PRs: GitHub 502 on acme\/api</);
-    expect(html).not.toContain("Ningún PR abierto");
-    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Revisar yo</);
+    expect(html).toMatch(/text-warn[^>]*>Not all PRs could be read: GitHub 502 on acme\/api</);
+    expect(html).not.toContain("No open PR");
+    expect(html).toMatch(/<button(?![^>]*disabled)[^>]*>Review it myself</);
 
     const off = await renderWith(<Review t={t} me={me.accountId} prs={[]} prGap="off" />);
-    expect(off).toContain("GitHub no está configurado");
-    expect(off).not.toContain("No se leyeron");
+    expect(off).toContain("GitHub is not configured");
+    expect(off).not.toContain("Not all PRs could be read");
   });
 });
 
@@ -344,7 +344,7 @@ describe("Tickets page", () => {
     },
     boards: [
       { id: "sprint", name: "Sprint" },
-      { id: "refinamiento", name: "Refinamiento" },
+      { id: "refinement", name: "Refinement" },
     ],
     jql: "j",
     tickets: onBoard,
@@ -361,12 +361,12 @@ describe("Tickets page", () => {
   test("shows the first board, only the user's own tickets on it, with the team one click away", async () => {
     const html = await page([[["prs"], { prs: [], errors: [], repos: [] }]]);
     expect(html).toContain(">Tickets</h1>");
-    expect(html).toContain("tablero «Sprint» de Jira");
+    expect(html).toContain("Jira board “Sprint”");
     // ABC-7 is the user's too, but not on this board.
     expect(cards(html).map((c) => /data-ticket="([^"]+)"/.exec(c)?.[1])).toEqual(["ABC-1"]);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Míos.*?1/);
-    expect(html).toMatch(/Todo el equipo.*?2/);
-    expect(html).toContain('aria-label="Tablero"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Mine.*?1/);
+    expect(html).toMatch(/Whole team.*?2/);
+    expect(html).toContain('aria-label="Board"');
     expect(html).not.toContain('role="alert"');
   });
 
@@ -378,7 +378,7 @@ describe("Tickets page", () => {
       ],
     ]);
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Sin PRs de GitHub en las tarjetas: gh&#x27;s active account is x");
+    expect(html).toContain("No GitHub PRs on the cards: gh&#x27;s active account is x");
   });
 });
 
@@ -414,21 +414,21 @@ describe("Kickoff", () => {
         facts={facts({ envOf: () => "env-x", kickoffOf: (k) => runs[k] })}
       />,
     );
-    expect(card(html, "ABC-1")).toContain(">arrancando…<");
-    expect(card(html, "ABC-2")).toMatch(/text-warn[^>]*>arranque falló</);
-    expect(card(html, "ABC-2")).toContain("Falló levantando los servicios: boom");
+    expect(card(html, "ABC-1")).toContain(">starting…<");
+    expect(card(html, "ABC-2")).toMatch(/text-warn[^>]*>start failed</);
+    expect(card(html, "ABC-2")).toContain("Failed while starting the services: boom");
     // A kickoff that went well leaves the card as it was.
     expect(card(html, "ABC-3")).toContain(">env-x<");
   });
 
-  test("«Empezar» shows the failed step with its reason, and offers to try again", async () => {
+  test("“Start ticket” shows the failed step with its reason, and offers to try again", async () => {
     const html = await renderWith(<KickoffButton ticketKey="ABC-1" mode="start" />, [
-      [["kickoff"], { kickoffs: [kickoff({ state: "failed", error: "create falló" })] }],
+      [["kickoff"], { kickoffs: [kickoff({ state: "failed", error: "create failed" })] }],
       [["envjobs"], { jobs: [] }],
     ]);
-    expect(html).toMatch(/<button[^>]*>Empezar<\/button>/);
-    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Empezar/);
-    expect(html).toMatch(/role="alert"[^>]*>Falló preparando el entorno: create falló/);
+    expect(html).toMatch(/<button[^>]*>Start ticket<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Start ticket/);
+    expect(html).toMatch(/role="alert"[^>]*>Failed while preparing the environment: create failed/);
   });
 
   test("while it runs the button waits, and the step links to Claude once it is there", async () => {
@@ -436,23 +436,23 @@ describe("Kickoff", () => {
       [["kickoff"], { kickoffs: [kickoff({ step: "jira", terminal: "t1" })] }],
       [["envjobs"], { jobs: [] }],
     ]);
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Empezar<\/button>/);
-    expect(html).toContain("moviendo el ticket en Jira…");
-    expect(html).toContain("Abrir en la Mesa");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Start ticket<\/button>/);
+    expect(html).toContain("moving the ticket in Jira…");
+    expect(html).toContain("Open in the Deck");
   });
 
   test("a review clicked again says whether the open Claude got something new", () => {
     const done = { state: "ok" as const, mode: "review" as const, reused: true, terminal: "t1" };
     expect(kickoffText(kickoff({ ...done, sent: true }))).toBe(
-      "Le he pasado a Claude lo nuevo de las PRs.",
+      "I passed Claude what is new in the PRs.",
     );
-    expect(kickoffText(kickoff(done))).toBe("Nada nuevo en las PRs desde la última ronda.");
+    expect(kickoffText(kickoff(done))).toBe("Nothing new in the PRs since the last round.");
     expect(kickoffText(kickoff({ ...done, mode: "start" }))).toBe(
-      "Claude ya trabajaba en este ticket.",
+      "Claude was already working on this ticket.",
     );
   });
 
-  test("«Revisar a fondo» offers each PR checked when there are several", async () => {
+  test("“Review ticket” offers each PR checked when there are several", async () => {
     const html = await renderWith(
       <KickoffButton ticketKey="ABC-1" mode="review" pulls={[pr(4, "open"), pr(5, "review")]} />,
       [
@@ -460,8 +460,8 @@ describe("Kickoff", () => {
         [["envjobs"], { jobs: [] }],
       ],
     );
-    expect(html).toContain("PRs que revisa");
+    expect(html).toContain("PRs it reviews");
     expect(html.match(/type="checkbox"[^>]*checked/g)).toHaveLength(2);
-    expect(html).toMatch(/<button[^>]*>Revisar a fondo<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Review ticket<\/button>/);
   });
 });

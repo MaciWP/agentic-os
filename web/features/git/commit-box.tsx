@@ -15,11 +15,11 @@ export function CommitBox({
   const [message, setMessage] = useState("");
   const commit = useCommit(location);
   const why = conflicts
-    ? "Resuelve los conflictos antes del commit."
+    ? "Resolve the conflicts before the commit."
     : stagedCount === 0
-      ? "Prepara ficheros para el commit."
+      ? "Stage files for the commit."
       : !message.trim()
-        ? "Escribe el mensaje del commit."
+        ? "Write the commit message."
         : null;
   const submit = () => {
     if (why || commit.isPending) return;
@@ -42,9 +42,9 @@ export function CommitBox({
       }}
     >
       <textarea
-        aria-label="Mensaje del commit"
+        aria-label="Commit message"
         className="block h-20 w-full resize-y rounded-md border border-line bg-bg px-2 py-1.5 font-mono text-[12px] text-ink placeholder:text-ink-2 focus:border-primary focus:outline-none"
-        placeholder={`Mensaje del commit (${shortcut("↵")} para hacerlo)`}
+        placeholder={`Commit message (${shortcut("↵")} to commit)`}
         value={message}
         maxLength={10_000}
         onChange={(e) => setMessage(e.target.value)}
@@ -55,9 +55,9 @@ export function CommitBox({
           type="submit"
           className="btn btn-primary"
           disabled={Boolean(why) || commit.isPending}
-          title={why ?? "Hace el commit de lo preparado; los hooks del repo se ejecutan"}
+          title={why ?? "Commits what is staged; the repo hooks run"}
         >
-          {commit.isPending ? "Haciendo commit…" : `Commit (${stagedCount})`}
+          {commit.isPending ? "Committing…" : `Commit (${stagedCount})`}
         </button>
         {why && stagedCount === 0 && !conflicts && (
           <span className="text-[12px] text-ink-2">{why}</span>

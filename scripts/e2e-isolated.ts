@@ -28,7 +28,7 @@ const DIST = join(BASE, "dist");
 const SHOTS = join(BASE, "shots");
 // The server's pid while a run holds the lock.
 const SERVER_PID = join(BASE, "server.pid");
-// "Abrir carpeta" runs this editor: it only writes the folder it gets to EDITOR_LOG, which
+// "Open folder" runs this editor: it only writes the folder it gets to EDITOR_LOG, which
 // rename.e2e.ts reads. The server spawns it with the login env, so the path is in the script.
 const EDITOR = join(BASE, "editor.sh");
 const EDITOR_LOG = join(BASE, "editor.log");
@@ -111,10 +111,12 @@ try {
   });
   if (build.exitCode !== 0) throw new Error("the build failed");
 
-  // The user's config, on this port. A data dir of its own: its DB, notes and PTY host.
+  // The user's config, or AOS_E2E_CONFIG's (the README screenshots use one with no private
+  // repos), on this port. A data dir of its own: its DB, notes and PTY host.
   let config: Record<string, unknown> = {};
   try {
-    config = JSON.parse(readFileSync(join(ROOT, "data", "config.json"), "utf8"));
+    const base = process.env.AOS_E2E_CONFIG ?? join(ROOT, "data", "config.json");
+    config = JSON.parse(readFileSync(base, "utf8"));
   } catch {}
   writeFileSync(EDITOR, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${EDITOR_LOG}'\n`, { mode: 0o755 });
   // The user's server already holds ⌃⌘4.
@@ -130,7 +132,7 @@ try {
         terminals: {
           ...((config.terminals as object) ?? {}),
           editor: EDITOR,
-          // A launch in «Carpeta libre» stays inside the throwaway data folder.
+          // A launch in the free folder stays inside the throwaway data folder.
           scratch: join(DATA, "scratch"),
         },
         git: { ...((config.git as object) ?? {}), autoUpdateMinutes: 0 },

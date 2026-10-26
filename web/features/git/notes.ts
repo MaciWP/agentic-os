@@ -12,7 +12,7 @@ import { createStore, useStore } from "../../store.ts";
 import type { DiffLine } from "./diff.ts";
 
 // Notes on a checkout's diff, written in the git tile and sent at once to an agent working in
-// that checkout ("Llevar a terminal" with the notes as its content). Each note keeps the diff
+// that checkout ("Move to terminal" with the notes as its content). Each note keeps the diff
 // lines it was written on, with their +/-/space mark: they anchor it while line numbers move,
 // and tell whether the agent touched them after it got the note.
 export type Note = {
@@ -32,16 +32,16 @@ export type Note = {
 };
 
 export const KIND_LABEL: Record<NoteKind, string> = {
-  change: "cambio",
-  question: "pregunta",
+  change: "change",
+  question: "question",
   nit: "nit",
-  keep: "no tocar",
+  keep: "keep as is",
 };
 export const PHRASES = [
-  "Fuera de alcance del ticket.",
-  "¿Dónde más se usa? Comprueba que no rompe otros usos.",
-  "Hazlo más simple, con menos líneas.",
-  "Añade un test que lo cubra.",
+  "Out of the ticket’s scope.",
+  "Where else is it used? Check that it does not break other uses.",
+  "Make it simpler, with fewer lines.",
+  "Add a test that covers it.",
 ];
 
 const MAX_KEPT = 200;

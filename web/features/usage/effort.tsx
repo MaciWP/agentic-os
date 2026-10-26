@@ -1,3 +1,4 @@
+import { LOCALE } from "../../locale.ts";
 import { BarList, pct, share } from "./charts.tsx";
 import { Panel, Stat, StatStrip, Table } from "./kit.tsx";
 import { amountOf } from "./ledger.ts";
@@ -15,7 +16,7 @@ const rankOf = (key: string) => {
   const i = LEVELS.indexOf(key);
   return key === "" ? LEVELS.length + 1 : i < 0 ? LEVELS.length : i;
 };
-const calls = (n: number) => `${n.toLocaleString("es-ES")} ${n === 1 ? "llamada" : "llamadas"}`;
+const calls = (n: number) => `${n.toLocaleString(LOCALE)} ${n === 1 ? "call" : "calls"}`;
 
 export const effortsOf = (lines: UsageLine[]) =>
   [...lines].sort((a, b) => rankOf(a.key) - rankOf(b.key) || a.key.localeCompare(b.key));
@@ -30,45 +31,45 @@ export function SpendStats({ r, L }: { r: UsageReport; L: Ledger }) {
   const highAmount = said.filter((l) => HIGH.has(l.key)).reduce((n, l) => n + amountOf(l, unit), 0);
   const unsaid = levels.find((l) => l.key === "");
   return (
-    <StatStrip label="Gasto en este periodo" cols={3}>
+    <StatStrip label="Spend in this period" cols={3}>
       <Stat
-        label="Advisor · ¿cuánto pesa en el gasto?"
+        label="Advisor · how much of the spend is it?"
         value={L.fmt(advisorAmount)}
         goal={{
           value: L.o.amount > 0 ? advisorAmount / L.o.amount : null,
           target: TARGETS.advisorShare,
         }}
-        why="si se dispara, el medidor de Log Pose no lo frena"
+        why="if it spikes, the Log Pose meter does not hold it back"
         sub={
           <>
             <span>
-              {pct(share(advisorAmount, L.o.amount))} del periodo ·{" "}
+              {pct(share(advisorAmount, L.o.amount))} of the period ·{" "}
               {advisor && advisor.calls > 0
-                ? `${calls(advisor.calls)}, ${L.fmt(advisorAmount / advisor.calls)} cada una`
-                : "ninguna llamada"}
+                ? `${calls(advisor.calls)}, ${L.fmt(advisorAmount / advisor.calls)} each`
+                : "no calls"}
             </span>
             <span>
-              en {r.advisorSessions} de {r.claudeSessions} sesiones de Claude
+              in {r.advisorSessions} of {r.claudeSessions} Claude sessions
             </span>
           </>
         }
       />
       <Stat
-        label="Gasto en effort alto · ¿cuánto va a high o más?"
-        value={said.length === 0 ? "Sin dato" : pct(share(highAmount, saidAmount))}
-        why="si high o más se come el gasto, revisar la matriz de effort"
+        label="Spend at high effort · how much goes to high or above?"
+        value={said.length === 0 ? "No data" : pct(share(highAmount, saidAmount))}
+        why="if high or above eats the spend, review the effort matrix"
         sub={
           <span>
-            de las llamadas de Claude con nivel anotado
-            {unsaid && unsaid.calls > 0 && `; ${calls(unsaid.calls)} sin nivel`}
+            of Claude calls with a recorded level
+            {unsaid && unsaid.calls > 0 && `; ${calls(unsaid.calls)} no level`}
           </span>
         }
       />
       <Stat
-        label="Ahorro por caché · ¿cuánto me ahorra la caché?"
+        label="Cache savings · how much does the cache save me?"
         value={L.o.saved === null ? "—" : money(L.o.saved)}
-        why="si baja de golpe, algo rompe la caché y el gasto sube"
-        sub={<span>{pct(L.o.cacheShare)} de los tokens se leen de caché, más baratos</span>}
+        why="if it drops suddenly, something breaks the cache and the spend rises"
+        sub={<span>{pct(L.o.cacheShare)} of tokens are read from cache, which is cheaper</span>}
       />
     </StatStrip>
   );
@@ -80,18 +81,18 @@ export function EffortPanel({ r, L }: { r: UsageReport; L: Ledger }) {
   const levels = effortsOf(r.byEffort);
   return (
     <Panel
-      title="Gasto por nivel de effort"
-      question="¿a qué nivel trabaja Claude y cuánto cuesta cada uno?"
-      why="si high o más se come el gasto, bajar el nivel por defecto o la matriz de Log Pose"
+      title="Spend by effort level"
+      question="What level does Claude work at, and what does each cost?"
+      why="if high or above eats the spend, lower the default level or the Log Pose matrix"
       rows={levels.length}
       chart={(n) => (
         <BarList
-          label="Gasto por nivel de effort"
-          empty="Ninguna llamada de Claude en este periodo."
+          label="Spend by effort level"
+          empty="No Claude calls in this period."
           bars={levels.slice(0, n).map((l) => ({
             key: l.key,
-            label: l.key ? <span className="font-mono">{l.key}</span> : "sin nivel",
-            text: l.key || "sin nivel",
+            label: l.key ? <span className="font-mono">{l.key}</span> : "no level",
+            text: l.key || "no level",
             value: amountOf(l, unit),
             valueText: `${calls(l.calls)} · ${L.fmt(amountOf(l, unit))}`,
           }))}
@@ -99,19 +100,19 @@ export function EffortPanel({ r, L }: { r: UsageReport; L: Ledger }) {
       )}
       table={(n) => (
         <Table
-          label="Gasto por nivel de effort"
+          label="Spend by effort level"
           rows={levels.slice(0, n)}
           rowKey={(l) => l.key}
-          empty="Ninguna llamada de Claude en este periodo."
+          empty="No Claude calls in this period."
           cols={[
             {
-              head: "Nivel",
-              cell: (l) => (l.key ? <span className="font-mono">{l.key}</span> : "sin nivel"),
+              head: "Level",
+              cell: (l) => (l.key ? <span className="font-mono">{l.key}</span> : "no level"),
             },
-            { head: "Llamadas", num: true, cell: (l) => l.calls.toLocaleString("es-ES") },
-            { head: "Gasto", num: true, cell: (l) => L.fmt(amountOf(l, unit)) },
+            { head: "Calls", num: true, cell: (l) => l.calls.toLocaleString(LOCALE) },
+            { head: "Spend", num: true, cell: (l) => L.fmt(amountOf(l, unit)) },
             {
-              head: "Por llamada",
+              head: "Per call",
               num: true,
               cell: (l) => (l.calls ? L.fmt(amountOf(l, unit) / l.calls) : "—"),
             },

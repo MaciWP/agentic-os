@@ -21,8 +21,8 @@ export function DictationButton({
       <button
         type="button"
         className={`${TERM_ICON} bg-bad/15 text-bad hover:bg-bad/25 hover:text-bad`}
-        aria-label="Parar el dictado"
-        title={`${mac ? "Suelta ⌃⌘ o haz" : "Haz"} clic para insertar el texto; Esc lo descarta`}
+        aria-label="Stop dictation"
+        title={`${mac ? "Release ⌃⌘ or click" : "Click"} to insert the text; Esc discards it`}
         onClick={() => void dictation.stop()}
       >
         <Icon name="mic" size={14} />
@@ -32,7 +32,7 @@ export function DictationButton({
     return (
       <span
         className="inline-flex size-6 shrink-0 items-center justify-center text-white/40"
-        title="Transcribiendo; Esc lo descarta"
+        title="Transcribing; Esc discards it"
       >
         <Icon name="mic" size={14} />
       </span>
@@ -41,13 +41,13 @@ export function DictationButton({
     <button
       type="button"
       className={`${TERM_ICON} disabled:opacity-40 disabled:hover:bg-transparent`}
-      aria-label="Dictar"
+      aria-label="Dictate"
       title={
         !configured
-          ? "Dictado: añade voice.model en config.json"
+          ? "Dictation: add voice.model to config.json"
           : mac
-            ? "Dictar (mantén ⌃⌘)"
-            : "Dictar (haz clic para empezar)"
+            ? "Dictate (hold ⌃⌘)"
+            : "Dictate (click to start)"
       }
       disabled={!configured}
       onClick={dictation.start}
@@ -110,7 +110,7 @@ export function DictationOverlay({ dictation }: { dictation: Dictation }) {
             // The microphone is still opening: a word said now is lost, so the pill says wait.
             <>
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-white/40" />
-              <span className="text-white/75">Abriendo el micro…</span>
+              <span className="text-white/75">Opening the microphone…</span>
             </>
           ) : recording ? (
             <>
@@ -119,12 +119,12 @@ export function DictationOverlay({ dictation }: { dictation: Dictation }) {
                 className="size-2 shrink-0 rounded-full bg-bad motion-safe:animate-pulse"
               />
               <Meter level={level} />
-              <span className="font-medium">Escuchando</span>
+              <span className="font-medium">Listening</span>
               <span aria-hidden className="font-mono text-white/60 tabular-nums">
                 {minSec(seconds)}
               </span>
               <span className="hidden whitespace-nowrap text-white/45 @[28rem]:inline">
-                Esc para descartar
+                Esc to discard
               </span>
             </>
           ) : (
@@ -133,7 +133,7 @@ export function DictationOverlay({ dictation }: { dictation: Dictation }) {
                 aria-hidden
                 className="size-3 shrink-0 rounded-full border-2 motion-safe:animate-spin border-white/20 border-t-white/70"
               />
-              <span className="text-white/75">Transcribiendo…</span>
+              <span className="text-white/75">Transcribing…</span>
             </>
           )}
         </div>

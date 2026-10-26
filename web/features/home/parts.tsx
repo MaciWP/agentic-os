@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { TerminalKind } from "../../../server/features/terminals/contract.ts";
 import { relativeTime } from "../../format.ts";
-import { mesaSearch } from "../terminals/mesas.ts";
+import { deckSearch } from "../terminals/decks.ts";
 import { shortPath } from "../terminals/panel.tsx";
 import { HARNESS_LABEL, nodeKey, terminalLabel } from "../terminals/queries.ts";
 import { statusColor } from "../tickets/icons.tsx";
@@ -58,7 +58,7 @@ export function show(item: InboxItem | NeedItem): Shown {
         who: terminalLabel(t),
         title: shortPath(t.cwd),
         state: item.label,
-        tone: urgency ? URGENCY_TONE[urgency] : item.label === "trabajando" ? "ok" : "muted",
+        tone: urgency ? URGENCY_TONE[urgency] : item.label === "working" ? "ok" : "muted",
         ticket: t.ticket,
         when: t.endedAt ?? t.lastOutputAt ?? t.startedAt,
       };
@@ -69,7 +69,7 @@ export function show(item: InboxItem | NeedItem): Shown {
         who: HARNESS_LABEL[item.s.harness],
         title: item.s.name ?? shortPath(item.s.cwd),
         state: item.label,
-        tone: urgency ? URGENCY_TONE[urgency] : item.label === "trabajando" ? "ok" : "muted",
+        tone: urgency ? URGENCY_TONE[urgency] : item.label === "working" ? "ok" : "muted",
         ticket: null,
         when: item.s.updatedAt ?? item.s.startedAt,
       };
@@ -78,8 +78,7 @@ export function show(item: InboxItem | NeedItem): Shown {
         harness: null,
         who: `${item.pr.repo.split("/").pop()}#${item.pr.number}`,
         title: item.pr.title,
-        state:
-          item.pr.kind === "review" ? "te piden revisión" : item.pr.draft ? "borrador" : "tuya",
+        state: item.pr.kind === "review" ? "review requested" : item.pr.draft ? "draft" : "yours",
         tone: urgency ? URGENCY_TONE[urgency] : "muted",
         ticket: null,
         when: item.pr.updatedAt,
@@ -103,26 +102,26 @@ export const ago = (iso: string | null, now: number) => (iso ? relativeTime(iso,
 
 export type ActionProps = { item: InboxItem; className?: string; label?: string };
 
-// The one navigation each item ends in: the Mesa, Agentes, GitHub or the ticket. Never a write.
-// The accessible name starts with the visible word, so "Retomar" can be said aloud to press it.
+// The one navigation each item ends in: the Deck, Agents, GitHub or the ticket. Never a write.
+// The accessible name starts with the visible word, so "Resume" can be said aloud to press it.
 export function ItemAction(props: ActionProps) {
   const { item, className = "btn-ghost", label } = props;
   const s = show(item);
   const text =
     label ??
     (item.kind === "pr" && item.pr.kind === "review"
-      ? "Revisar"
+      ? "Review"
       : item.kind === "outside"
-        ? "Ver"
-        : "Abrir");
+        ? "See"
+        : "Open");
   switch (item.kind) {
     case "agent":
       return (
         <Link
-          to="/terminales"
-          search={mesaSearch({ node: nodeKey(item.t), t: item.t.id })}
+          to="/terminals"
+          search={deckSearch({ node: nodeKey(item.t), t: item.t.id })}
           className={className}
-          aria-label={`${text} en la Mesa: ${s.who} en ${s.title}`}
+          aria-label={`${text} in the Deck: ${s.who} in ${s.title}`}
         >
           {text}
         </Link>
@@ -130,9 +129,9 @@ export function ItemAction(props: ActionProps) {
     case "outside":
       return (
         <Link
-          to="/agentes"
+          to="/agents"
           className={className}
-          aria-label={`${text} en Agentes: ${s.who} en ${s.title}`}
+          aria-label={`${text} in Agents: ${s.who} in ${s.title}`}
         >
           {text}
         </Link>
@@ -144,7 +143,7 @@ export function ItemAction(props: ActionProps) {
           target="_blank"
           rel="noreferrer"
           className={className}
-          aria-label={`${text} en GitHub: ${s.who}`}
+          aria-label={`${text} in GitHub: ${s.who}`}
         >
           {text}
         </a>
@@ -192,7 +191,7 @@ export function Who({ s }: { s: Shown }) {
 }
 
 export const SOURCE_WORD: Record<Source["id"], string> = {
-  agents: "los agentes",
-  prs: "las PR de GitHub",
-  tickets: "los tickets de Jira",
+  agents: "the agents",
+  prs: "the GitHub PRs",
+  tickets: "the Jira tickets",
 };

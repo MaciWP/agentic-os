@@ -7,7 +7,7 @@ import { Icon, type IconName } from "../../icons.tsx";
 import type { UsageTab } from "./queries.ts";
 import { type Target, type Verdict, verdictOf } from "./targets.ts";
 
-// The one vocabulary Consumo is written in, so every part of the page reads the same way: a
+// The one vocabulary Usage is written in, so every part of the page reads the same way: a
 // section with its title, a strip of figures, a label over a list, a table in a bordered box,
 // and a note.
 
@@ -15,7 +15,7 @@ import { type Target, type Verdict, verdictOf } from "./targets.ts";
 // page reads as figures and the reason is one hover or one Tab away. The button carries the
 // whole sentence as its name for readers.
 export function Why({ children }: { children: string }) {
-  const text = `Para qué: ${children}`;
+  const text = `What it is for: ${children}`;
   return (
     <Tip label={text} className="max-w-72">
       <button
@@ -64,14 +64,14 @@ export const TABS: Record<
   UsageTab,
   { label: string; icon: IconName; color: string; question?: string }
 > = {
-  gasto: {
-    label: "Gasto y tickets",
+  spend: {
+    label: "Spend and tickets",
     icon: "receipt",
     color: "var(--cat-4)",
-    question: "¿En qué se va el dinero y qué ticket se lo llevó?",
+    question: "Where does the money go, and which ticket took it?",
   },
-  modelos: {
-    label: "Modelos",
+  models: {
+    label: "Models",
     icon: "cpu",
     color: "var(--cat-2)",
   },
@@ -81,21 +81,21 @@ export const TABS: Record<
     color: "var(--cat-1)",
   },
   router: {
-    label: "Router y skills",
+    label: "Router and skills",
     icon: "route",
     color: "var(--cat-1)",
   },
-  salud: {
-    label: "Salud",
+  health: {
+    label: "Health",
     icon: "heart",
     color: "var(--cat-3)",
-    question: "¿Hay algo roto que haga menos ciertas las cifras?",
+    question: "Is anything broken that makes the figures less certain?",
   },
-  inventario: {
-    label: "Inventario",
+  inventory: {
+    label: "Inventory",
     icon: "package",
     color: "var(--ink-2)",
-    question: "¿Qué se usó? Recuentos sin objetivo.",
+    question: "What was used? Counts with no goal.",
   },
 };
 
@@ -107,7 +107,7 @@ export function UsageTabList({ badge }: { badge: Partial<Record<UsageTab, number
     <div className="sticky top-0 z-10 -mx-4 border-b border-line bg-bg px-4 md:-mx-8 md:px-8 xl:-mx-10 xl:px-10">
       <TabsList
         variant="line"
-        aria-label="Temas de consumo"
+        aria-label="Usage topics"
         className="h-auto flex-wrap justify-start gap-x-6 p-0"
       >
         {(Object.keys(TABS) as UsageTab[]).map((id) => {
@@ -127,7 +127,7 @@ export function UsageTabList({ badge }: { badge: Partial<Record<UsageTab, number
               {n > 0 && (
                 <span
                   role="img"
-                  aria-label={n === 1 ? "1 fallo" : `${n} fallos`}
+                  aria-label={n === 1 ? "1 failure" : `${n} failures`}
                   className="ml-0.5 rounded-full bg-[color-mix(in_oklch,var(--bad)_18%,transparent)] px-1.5 text-[10px] leading-4 font-semibold text-bad tabular-nums"
                 >
                   {n}
@@ -148,15 +148,15 @@ export function TabHead({ tab }: { tab: UsageTab }) {
 }
 
 const VERDICTS: Record<Verdict, { icon: IconName; text: string; className: string }> = {
-  ok: { icon: "done", text: "en objetivo", className: "text-ok" },
-  warn: { icon: "warning", text: "vigilar", className: "text-warn" },
-  bad: { icon: "bad", text: "fuera", className: "text-bad" },
+  ok: { icon: "done", text: "on goal", className: "text-ok" },
+  warn: { icon: "warning", text: "watch", className: "text-warn" },
+  bad: { icon: "bad", text: "off goal", className: "text-bad" },
 };
 
 // A figure's target: its verdict in a shape and a word, never colour alone, and the goal.
 export function Goal({ value, target }: { value: number | null; target: Target }) {
   if (value === null)
-    return <span className="text-[11px] text-ink-2">objetivo {target.text} · sin dato</span>;
+    return <span className="text-[11px] text-ink-2">goal {target.text} · no data</span>;
   const v = VERDICTS[verdictOf(value, target)];
   return (
     <span className="flex items-center gap-1.5 text-[11px]">
@@ -164,7 +164,7 @@ export function Goal({ value, target }: { value: number | null; target: Target }
         <Icon name={v.icon} size={12} />
       </span>
       <span className={v.className}>{v.text}</span>
-      <span className="text-ink-2">· objetivo {target.text}</span>
+      <span className="text-ink-2">· goal {target.text}</span>
     </span>
   );
 }
@@ -325,7 +325,7 @@ export function Box({ children, className }: { children: ReactNode; className?: 
   );
 }
 
-// Rows a panel shows before «Ver todo».
+// Rows a panel shows before "See all".
 export const PANEL_ROWS = 8;
 
 // One chart with the question it answers, its table on demand and, past PANEL_ROWS rows, the
@@ -364,7 +364,7 @@ export function Panel({
             aria-pressed={asTable}
             onClick={() => setAsTable((t) => !t)}
           >
-            {asTable ? "Ver como gráfico" : "Ver como tabla"}
+            {asTable ? "View as chart" : "View as table"}
           </button>
         )}
       </header>
@@ -377,7 +377,7 @@ export function Panel({
             aria-expanded={all}
             onClick={() => setAll((a) => !a)}
           >
-            {all ? "Ver menos" : `Ver todo (${rows})`}
+            {all ? "See less" : `See all (${rows})`}
           </button>
         )}
       </Box>

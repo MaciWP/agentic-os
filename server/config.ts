@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { MachineConfig, RemoteConfig } from "../shared/access.ts";
+import { LANGUAGES } from "../shared/language.ts";
 import { ProjectColor } from "../shared/project-colors.ts";
 import {
   checkHostBins,
@@ -32,13 +33,16 @@ export function configSchema(platform: NodeJS.Platform = process.platform) {
     .object({
       ...sections,
       devPort: z.number().int().default(5173),
+      // Dates and numbers, dictation and what agents write for the user follow it; the
+      // interface text is English either way.
+      language: z.enum(LANGUAGES).default("en"),
       // A worker is a second machine the hub (the Mac) drives: terminals, repos, files and git
       // only. It skips the Mac-only background work (agent discovery, keep-awake, usage ingest,
       // clipboard). Providers stay config-driven: a worker's config leaves them off.
       role: z.enum(["hub", "worker"]).default("hub"),
       // A disabled provider keeps its routes, which answer { disabled: true }.
       // Jira defaults to on when its section is present. Google (personal Gmail and Calendar
-      // for the «Hoy» page) is off until asked for: its app credentials live in the Keychain.
+      // for the Home page) is off until asked for: its app credentials live in the Keychain.
       // Outlook (work mail and calendar through the Mac's Exchange account and
       // AgenticMac.app) is off until asked for too.
       providers: z
@@ -57,7 +61,7 @@ export function configSchema(platform: NodeJS.Platform = process.platform) {
           // finish a login; any other port refuses to start one.
           callbackUrl: z.url().default("http://localhost:4317/auth/atlassian/callback"),
           // Custom field ids. `reviewer` is a multi-user picker; without it the board shows no
-          // reviewers and «Revisar yo» cannot write to Jira.
+          // reviewers and "Review it myself" cannot write to Jira.
           fields: z
             .object({
               points: z.string().optional(),
@@ -109,11 +113,18 @@ export function configSchema(platform: NodeJS.Platform = process.platform) {
         )
         .default({}),
       github: z
-        .object({ bin: mac ? absolute.default("/opt/homebrew/bin/gh") : absolute.optional() })
+        // Homebrew's prefix on Apple silicon, else the one on Intel Macs.
+        .object({
+          bin: mac
+            ? absolute.default(
+                existsSync("/opt/homebrew/bin/gh") ? "/opt/homebrew/bin/gh" : "/usr/local/bin/gh",
+              )
+            : absolute.optional(),
+        })
         .prefault({}),
       git: sections.git
         .extend({
-          // "Actualizar repos" on a timer, every N minutes; 0 is off.
+          // "Update repos" on a timer, every N minutes; 0 is off.
           autoUpdateMinutes: z
             .number()
             .int()

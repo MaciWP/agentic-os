@@ -37,7 +37,7 @@ The server polls `AgenticAudio probe` (a direct run, 0.1 s) on each tick. When t
 starts one; when the app lets go for 10 s, it stops the one running since before (two meetings back to back leave it free for under a minute, so a longer wait joins them). Each change is logged (`call: microphone taken|released`). A recording
 is linked to the calendar meeting that overlaps its start (at most 10 minutes early), now or
 when a later sync brings it. Every recording, by hand or by a call, gets a tile `rec:<id>` in
-the Mesa «Reuniones» of the «Sistema» block.
+the Deck "Meetings" of the "System" block.
 
 ## After the text is ready
 

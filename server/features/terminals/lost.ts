@@ -51,7 +51,7 @@ export function lostRow(
     .get(id, state);
 }
 
-// Whether «Reanudar» can bring a lost row back: an agent with a session, or a Codex.
+// Whether "Resume" can bring a lost row back: an agent with a session, or a Codex.
 export const canResume = (row: LostTerminal) => ResumeRow.safeParse({ ...row, resumes: 0 }).success;
 
 // What may be resumed of a lost row: an agent with its session id, under the resume cap. A

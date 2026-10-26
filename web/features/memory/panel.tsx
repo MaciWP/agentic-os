@@ -4,10 +4,10 @@ import { errorText, InlineError } from "../../ui.tsx";
 import { createDoc, type SourceId, snippetParts, useInvalidateMemory } from "./queries.ts";
 
 export const SOURCE_LABEL: Record<SourceId, string> = {
-  notes: "Nota",
-  memory: "Memoria de la app",
+  notes: "Note",
+  memory: "App memory",
   prompts: "Prompt",
-  "claude-memory": "Claude Code · memoria",
+  "claude-memory": "Claude Code · memory",
   "claude-md": "Claude Code · CLAUDE.md",
   codex: "Codex",
   grok: "Grok",
@@ -52,7 +52,7 @@ export function NewDoc({
       <div className="flex gap-2">
         {sources.length > 1 && (
           <select
-            aria-label="Dónde"
+            aria-label="Where"
             className="btn"
             value={source}
             onChange={(e) => setSource(e.target.value as SourceId)}
@@ -65,9 +65,9 @@ export function NewDoc({
           </select>
         )}
         <input
-          aria-label="Nombre"
+          aria-label="Name"
           className="btn min-w-0 flex-1"
-          placeholder="Nombre"
+          placeholder="Name"
           value={name}
           maxLength={80}
           onChange={(e) => setName(e.target.value)}
@@ -78,10 +78,10 @@ export function NewDoc({
       {error && <InlineError className="text-[12px]">{error}</InlineError>}
       <div className="flex gap-2">
         <button type="submit" className="btn btn-primary" disabled={pending || !name.trim()}>
-          {pending ? "Creando…" : "Crear"}
+          {pending ? "Creating…" : "Create"}
         </button>
         <button type="button" className="btn" onClick={onDone}>
-          Cancelar
+          Cancel
         </button>
       </div>
     </form>

@@ -24,16 +24,16 @@ import {
   reveal,
   zoomAt,
 } from "./canvas-layout.ts";
+import { byBlock } from "./deck-blocks.ts";
+import { DeckStatus, type DeckSummary, PlanBar, planText } from "./deck-view.tsx";
+import type { Workspace } from "./decks.ts";
 import { isPanel } from "./grid-state.ts";
 import { HarnessLogo } from "./logos.tsx";
-import { byBlock } from "./mesa-blocks.ts";
-import { MesaStatus, type MesaSummary } from "./mesa-view.tsx";
-import type { Workspace } from "./mesas.ts";
 import { phaseOf, rowText, shortPath, standingOf, WaitPill, waitColor } from "./panel.tsx";
 import { kindLabel, type TerminalInfo } from "./queries.ts";
 import { TurnReplies } from "./turn-replies.tsx";
 
-// The Lienzo's camera, kept while the page lives, so «Volver» finds it where it was. null:
+// The Canvas's camera, kept while the page lives, so "Back" finds it where it was. null:
 // fit everything, and keep fitting as the window changes, until the user moves it.
 const camera = createStore<Camera | null>(null);
 const STEP = 1.25;
@@ -41,12 +41,12 @@ const STEP = 1.25;
 const FRAME_REST =
   "border-[color-mix(in_oklab,var(--line)_80%,transparent)] bg-[color-mix(in_oklab,var(--panel)_70%,transparent)]";
 const FRAME_WAITS =
-  "border-[color-mix(in_oklab,var(--kc)_55%,transparent)] bg-[color-mix(in_oklab,var(--kc)_6%,var(--panel))]";
+  "border-[color-mix(in_oklab,var(--kc)_55%,transparent)] bg-[color-mix(in_oklab,var(--kc)_9%,var(--panel))] data-[wait=turn]:border-[color-mix(in_oklab,var(--kc)_35%,transparent)] data-[wait=turn]:bg-[color-mix(in_oklab,var(--kc)_4%,var(--panel))]";
 const CARD_REST = "border-line bg-[var(--panel)]";
 const CARD_WAITS =
   "border-[color-mix(in_oklab,var(--kc)_65%,transparent)] bg-[color-mix(in_oklab,var(--kc)_10%,var(--panel))]";
 
-// Every terminal of every Mesa as a card on one canvas: a band per block, a frame per Mesa.
+// Every terminal of every Deck as a card on one canvas: a band per block, a frame per Deck.
 // Drag the background to move, ⌘ or a pinch with the wheel to zoom, ⇧1 to fit everything.
 // The cards are text, never live terminals: a page holds only so many.
 export function Canvas({
@@ -57,21 +57,21 @@ export function Canvas({
   placeOf,
   onOpen,
 }: {
-  summaries: MesaSummary[];
+  summaries: DeckSummary[];
   workspace: Workspace;
   terminals: TerminalInfo[];
   waiting: ReadonlySet<string>;
   placeOf: Map<string, { label: string }>;
-  onOpen: (mesa: string, tile?: string) => void;
+  onOpen: (deck: string, tile?: string) => void;
 }) {
   const bands = byBlock(summaries, workspace);
   const byId = new Map(terminals.map((t) => [t.id, t]));
   const layout = canvasLayout(
     bands.map((b) => ({
       key: b.key,
-      mesas: b.items.map((v) => ({
-        id: v.mesa.id,
-        cards: v.mesa.ids.filter((id) => !isPanel(id) && byId.has(id)),
+      decks: b.items.map((v) => ({
+        id: v.deck.id,
+        cards: v.deck.ids.filter((id) => !isPanel(id) && byId.has(id)),
       })),
     })),
   );
@@ -163,12 +163,12 @@ export function Canvas({
   };
 
   const detail = detailAt(view.z);
-  const summaryOf = new Map(summaries.map((v) => [v.mesa.id, v]));
+  const summaryOf = new Map(summaries.map((v) => [v.deck.id, v]));
   const bandOf = new Map(bands.map((b) => [b.key, b]));
   return (
     <section
       ref={viewport}
-      aria-label="Lienzo de las Mesas"
+      aria-label="Deck canvas"
       data-detail={detail}
       className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden bg-[var(--bg)] active:cursor-grabbing"
       style={{
@@ -229,12 +229,12 @@ export function Canvas({
         })}
         {layout.cards.map((c) => {
           const t = byId.get(c.id);
-          const v = summaryOf.get(c.mesa);
+          const v = summaryOf.get(c.deck);
           return t && v ? (
             <Card
               key={c.id}
               t={t}
-              mesa={v}
+              deck={v}
               rect={c}
               detail={detail}
               waiting={waiting}
@@ -245,14 +245,14 @@ export function Canvas({
         })}
       </div>
       <fieldset
-        aria-label="Zoom del lienzo"
+        aria-label="Canvas zoom"
         className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-lg border border-line bg-[var(--panel)] p-0.5 text-[12px] shadow-sm"
       >
         <button
           type="button"
           className="btn-ghost size-7 justify-center p-0"
-          aria-label="Alejar"
-          title="Alejar (−)"
+          aria-label="Zoom out"
+          title="Zoom out (−)"
           onClick={() => zoomBy(1 / STEP)}
         >
           <Icon name="minus" size={14} />
@@ -263,8 +263,8 @@ export function Canvas({
         <button
           type="button"
           className="btn-ghost size-7 justify-center p-0"
-          aria-label="Acercar"
-          title="Acercar (+)"
+          aria-label="Zoom in"
+          title="Zoom in (+)"
           onClick={() => zoomBy(STEP)}
         >
           <Icon name="plus" size={14} />
@@ -274,7 +274,7 @@ export function Canvas({
           className="btn-ghost h-7 gap-1.5 px-2"
           onClick={() => camera.set(null)}
         >
-          Encajar
+          Fit
           <kbd className="text-[11px] text-ink-2">⇧1</kbd>
         </button>
       </fieldset>
@@ -282,7 +282,7 @@ export function Canvas({
   );
 }
 
-// A Mesa's frame around its cards; its title opens the Mesa.
+// A Deck's frame around its cards; its title opens the Deck.
 function Frame({
   v,
   rect,
@@ -290,14 +290,14 @@ function Frame({
   open,
   onOpen,
 }: {
-  v: MesaSummary;
+  v: DeckSummary;
   rect: CanvasLayout["frames"][number];
   detail: Detail;
   open: boolean;
-  onOpen: (mesa: string) => void;
+  onOpen: (deck: string) => void;
 }) {
-  const panels = v.mesa.ids.filter(isPanel).length;
-  const empty = !v.mesa.ids.some((id) => !isPanel(id));
+  const panels = v.deck.ids.filter(isPanel).length;
+  const empty = !v.deck.ids.some((id) => !isPanel(id));
   return (
     <div
       data-wait={v.loud ?? undefined}
@@ -312,10 +312,10 @@ function Frame({
     >
       <button
         type="button"
-        data-frame={v.mesa.id}
+        data-frame={v.deck.id}
         aria-current={open || undefined}
-        title={v.hover}
-        onClick={() => onOpen(v.mesa.id)}
+        title={[v.hover, planText(v.plan)].filter(Boolean).join("\n")}
+        onClick={() => onOpen(v.deck.id)}
         className="flex h-9 w-full min-w-0 items-center gap-1.5 rounded-t-[14px] px-3 text-left hover:bg-[var(--hover)]"
         style={detail === "far" ? { fontSize: 26, height: 36 } : undefined}
       >
@@ -325,19 +325,20 @@ function Frame({
           {v.text || v.label}
         </span>
         {detail !== "far" && v.project && <ProjectTag name={v.project} className="max-w-32" />}
-        {detail !== "far" && <MesaStatus v={v} wide />}
+        {detail !== "far" && <DeckStatus v={v} wide />}
         {detail !== "far" && panels > 0 && (
           <span className="shrink-0 text-[11px] text-ink-2">
-            +{panels} {panels === 1 ? "panel" : "paneles"}
+            +{panels} {panels === 1 ? "panel" : "panels"}
           </span>
         )}
       </button>
+      {detail !== "far" && <PlanBar plan={v.plan} className="mx-3 w-[calc(100%-24px)]" />}
       {empty && (
         <p
           className="px-3 pt-2 text-[12px] text-ink-2"
           style={detail === "far" ? { fontSize: 22 } : undefined}
         >
-          Sin terminales
+          No terminals
         </p>
       )}
     </div>
@@ -348,7 +349,7 @@ function Frame({
 // stands, its task and its last words. Near: also what it asks and where it works.
 function Card({
   t,
-  mesa,
+  deck,
   rect,
   detail,
   waiting,
@@ -356,12 +357,12 @@ function Card({
   onOpen,
 }: {
   t: TerminalInfo;
-  mesa: MesaSummary;
+  deck: DeckSummary;
   rect: CanvasLayout["cards"][number];
   detail: Detail;
   waiting: ReadonlySet<string>;
   place: string;
-  onOpen: (mesa: string, tile?: string) => void;
+  onOpen: (deck: string, tile?: string) => void;
 }) {
   const phase = phaseOf(t);
   const s = standingOf(t, waiting);
@@ -385,9 +386,11 @@ function Card({
       <button
         type="button"
         data-card={t.id}
-        aria-label={`${name} · ${kindLabel(t)} · ${phase.label} · ${mesa.label}`}
-        title={`${name}\n${kindLabel(t)} · ${phase.label}\n${place}`}
-        onClick={() => onOpen(mesa.mesa.id, t.id)}
+        aria-label={`${name} · ${kindLabel(t)} · ${phase.label} · ${deck.label}`}
+        title={[name, `${kindLabel(t)} · ${phase.label}`, place, planText(t.plan)]
+          .filter(Boolean)
+          .join("\n")}
+        onClick={() => onOpen(deck.deck.id, t.id)}
         className="flex size-full flex-col gap-1 rounded-[9px] p-2.5 text-left"
       >
         {detail === "far" ? (
@@ -428,6 +431,7 @@ function Card({
               {detail === "near" && <span className="min-w-0 truncate">{place}</span>}
               <span className="ml-auto shrink-0">{at ? relativeTime(at) : ""}</span>
             </span>
+            <PlanBar plan={t.plan} />
           </>
         )}
       </button>

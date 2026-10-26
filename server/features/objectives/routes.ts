@@ -57,7 +57,7 @@ export function objectiveRoutes({
     .put("/terminals/:id", async (c) => {
       const body = ObjectiveChoice.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      // The launch ticket, not the effective one: «El del lanzamiento» files the session there.
+      // The launch ticket, not the effective one: "The launch goal" files the session there.
       const t = await launched.get(c.req.param("id"));
       if (!t) return c.json({ error: "not_found" }, 404);
       objectives.choose(t, body.data);

@@ -184,14 +184,14 @@ export function projectRoutes(
           items,
           proxy: envs.proxy,
           error: envs.error,
-          // What "Nuevo entorno" offers to check out.
+          // What "New environment" offers to check out.
           repos: config.envs?.repos ?? [],
         },
         repos: scan.repos.map((r) => ({
           ...r,
           location: `repo:${r.id}`,
           ...configured(r.id),
-          // Only what the app made: Orca's and the user's own worktrees have no Quitar.
+          // Only what the app made: Orca's and the user's own worktrees have no "Remove".
           worktrees: r.worktrees.map((w) => ({
             ...w,
             removable: Boolean(root && w.location && w.path !== root && isInside(root, w.path)),

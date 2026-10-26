@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LOCALE } from "../../locale.ts";
 import { type Bar, BarList, pct, share, widthOf } from "./charts.tsx";
 import {
   countCols,
@@ -36,14 +37,14 @@ const byValue = (bars: Bar[]) => [...bars].sort((a, b) => b.value - a.value);
 // Each hook's runs as one bar: fine, blocked a call, failed or ran out of time.
 function HookBars({ hooks }: { hooks: HookLine[] }) {
   if (hooks.length === 0)
-    return <p className="px-4 py-3 text-[12px] text-ink-2">Ningún hook en este periodo.</p>;
+    return <p className="px-4 py-3 text-[12px] text-ink-2">No hooks in this period.</p>;
   const runs = (h: HookLine) => h.ok + h.block + h.error + h.timeout;
   const max = Math.max(...hooks.map(runs), 0);
   const parts = (h: HookLine) =>
     [
-      [h.ok, "var(--ok)", "bien"],
-      [h.block, "var(--warn)", "bloquea"],
-      [h.error + h.timeout, "var(--bad)", "falla"],
+      [h.ok, "var(--ok)", "ok"],
+      [h.block, "var(--warn)", "blocks"],
+      [h.error + h.timeout, "var(--bad)", "fails"],
     ] as const;
   return (
     <div className="flex flex-col gap-1 py-2 text-[12px]">
@@ -96,8 +97,8 @@ export function Hooks({ r }: { r: UsageReport }) {
     <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
       <Panel
         title="Hooks"
-        question="¿cuáles frenan o fallan?"
-        why="qué hook arreglar, o quitar si frena sin aportar"
+        question="Which ones block or fail?"
+        why="which hook to fix, or remove if it blocks without adding anything"
         rows={r.events.hooks.length}
         chart={(n) => <HookBars hooks={r.events.hooks.slice(0, n)} />}
         table={(n) => (
@@ -105,23 +106,23 @@ export function Hooks({ r }: { r: UsageReport }) {
             label="Hooks"
             rows={r.events.hooks.slice(0, n)}
             rowKey={(h) => h.name}
-            empty="Ningún hook en este periodo."
+            empty="No hooks in this period."
             cols={[
               { head: "Hook", cell: (h) => <span className="font-mono">{h.name}</span> },
-              { head: "Bien", num: true, cell: (h) => h.ok },
-              { head: "Bloquea", num: true, cell: (h) => h.block },
+              { head: "Ok", num: true, cell: (h) => h.ok },
+              { head: "Blocks", num: true, cell: (h) => h.block },
               {
-                head: "Falla",
+                head: "Fails",
                 num: true,
                 cell: (h) => <span className={h.error > 0 ? "text-bad" : ""}>{h.error}</span>,
               },
               {
-                head: "Se pasa de tiempo",
+                head: "Times out",
                 num: true,
                 cell: (h) => <span className={h.timeout > 0 ? "text-bad" : ""}>{h.timeout}</span>,
               },
               {
-                head: "Media",
+                head: "Average",
                 num: true,
                 cell: (h) => (h.avgMs === null ? "—" : `${h.avgMs} ms`),
               },
@@ -129,7 +130,7 @@ export function Hooks({ r }: { r: UsageReport }) {
                 head: "Total",
                 num: true,
                 cell: (h) =>
-                  `${(h.totalMs / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} s`,
+                  `${(h.totalMs / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} s`,
               },
             ]}
           />
@@ -146,7 +147,7 @@ export function HarnessUse({ r }: { r: UsageReport }) {
   const subagents = subagentRows(r);
   const skillBars = byValue(
     skills.map((sk) =>
-      lineBar(sk.name, <span className="font-mono">{sk.name}</span>, sk.line, `${sk.loads} cargas`),
+      lineBar(sk.name, <span className="font-mono">{sk.name}</span>, sk.line, `${sk.loads} loads`),
     ),
   );
   const subagentBars = byValue(
@@ -158,25 +159,21 @@ export function HarnessUse({ r }: { r: UsageReport }) {
     <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
       <Panel
         title="Skills"
-        question="¿cuáles se cargan y cuánto gasta el trabajo con ellas?"
+        question="Which are loaded, and how much does the work using them spend?"
         rows={skills.length}
         chart={(n) => (
-          <BarList
-            label="Skills"
-            empty="Ninguna skill en este periodo."
-            bars={skillBars.slice(0, n)}
-          />
+          <BarList label="Skills" empty="No skills in this period." bars={skillBars.slice(0, n)} />
         )}
         table={(n) => (
           <Table
             label="Skills"
             rows={skills.slice(0, n)}
             rowKey={(s) => s.name}
-            empty="Ninguna skill en este periodo."
+            empty="No skills in this period."
             cols={[
               { head: "Skill", cell: (s) => <span className="font-mono">{s.name}</span> },
-              { head: "Cargas", num: true, cell: (s) => s.loads },
-              { head: "Coste", num: true, cell: optionalLine((l) => money(l.cost)) },
+              { head: "Loads", num: true, cell: (s) => s.loads },
+              { head: "Cost", num: true, cell: optionalLine((l) => money(l.cost)) },
               {
                 head: "Tokens",
                 num: true,
@@ -187,51 +184,51 @@ export function HarnessUse({ r }: { r: UsageReport }) {
         )}
       />
       <Panel
-        title="Subagentes"
-        question="¿qué se delega y cuánto cuesta?"
+        title="Subagents"
+        question="What gets delegated, and what does it cost?"
         rows={subagents.length}
         chart={(n) => (
           <BarList
-            label="Subagentes"
-            empty="Ningún subagente en este periodo."
+            label="Subagents"
+            empty="No subagents in this period."
             bars={subagentBars.slice(0, n)}
           />
         )}
         table={(n) => (
           <Table
-            label="Subagentes"
+            label="Subagents"
             rows={subagents.slice(0, n)}
             rowKey={(s) => s.name}
-            empty="Ningún subagente en este periodo."
+            empty="No subagents in this period."
             cols={[
-              { head: "Tipo", cell: (s) => <span className="font-mono">{s.name}</span> },
-              { head: "Lanzados", num: true, cell: (s) => s.count },
+              { head: "Type", cell: (s) => <span className="font-mono">{s.name}</span> },
+              { head: "Started", num: true, cell: (s) => s.count },
               {
-                head: "Modelo pedido",
+                head: "Model asked",
                 cell: (s) => <span className="font-mono">{s.models}</span>,
               },
-              { head: "Coste", num: true, cell: optionalLine((l) => money(l.cost)) },
+              { head: "Cost", num: true, cell: optionalLine((l) => money(l.cost)) },
               { head: LONG_HEAD, num: true, cell: optionalLine(longText) },
             ]}
           />
         )}
       />
       <CountPanel
-        title="Comandos"
-        question="¿qué comandos escribes?"
-        head="Comando"
+        title="Commands"
+        question="Which commands do you type?"
+        head="Command"
         rows={r.events.commands}
       />
       <CountPanel
-        title="Herramientas"
-        question="¿qué herramientas llaman los agentes?"
-        head="Herramienta"
+        title="Tools"
+        question="Which tools do the agents call?"
+        head="Tool"
         rows={r.events.tools}
       />
       <CountPanel
-        title="Servidores MCP"
-        question="¿qué servidores MCP se usan?"
-        head="Servidor"
+        title="MCP servers"
+        question="Which MCP servers are used?"
+        head="Server"
         rows={r.events.mcp}
       />
     </div>
@@ -249,7 +246,7 @@ function CountPanel({
   head: string;
   rows: { name: string; detail: string; count: number }[];
 }) {
-  const empty = `Nada en este periodo.`;
+  const empty = "Nothing in this period.";
   return (
     <Panel
       title={title}

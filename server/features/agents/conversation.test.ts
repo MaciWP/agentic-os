@@ -24,13 +24,13 @@ writeFileSync(
       isCompactSummary: true,
       message: { content: "This session is being continued" },
     },
-    { type: "user", timestamp: "t1", message: { content: "¿Puedes revisar el login?" } },
+    { type: "user", timestamp: "t1", message: { content: "Can you review the login?" } },
     { type: "ai-title", aiTitle: "Login" },
     { type: "assistant", message: { content: [{ type: "thinking", thinking: "hmm" }] } },
     {
       type: "assistant",
       timestamp: "t2",
-      message: { content: [{ type: "text", text: "Miro el código." }] },
+      message: { content: [{ type: "text", text: "I am reading the code." }] },
     },
     { type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: {} }] } },
     { type: "user", message: { content: [{ type: "tool_result", content: "file text" }] } },
@@ -39,11 +39,11 @@ writeFileSync(
       isSidechain: true,
       message: { content: [{ type: "text", text: "subagent" }] },
     },
-    { type: "assistant", message: { content: [{ type: "text", text: "Falla en la línea 23." }] } },
+    { type: "assistant", message: { content: [{ type: "text", text: "It fails on line 23." }] } },
     {
       type: "attachment",
       timestamp: "t3",
-      attachment: { type: "queued_command", prompt: "Arréglalo" },
+      attachment: { type: "queued_command", prompt: "Fix it" },
     },
     { type: "attachment", attachment: { type: "hook_success", content: "ok" } },
     "not json",
@@ -71,7 +71,7 @@ writeFileSync(
     `rollout-2026-10-08T09-00-00-${CODEX_ID}.jsonl`,
   ),
   jsonl([
-    item("UserMessage", "Corre los tests"),
+    item("UserMessage", "Run the tests"),
     item("Reasoning", "thinking"),
     { type: "response_item", payload: { type: "function_call", name: "shell" } },
     item("AgentMessage", "Pasan 12."),
@@ -83,22 +83,22 @@ const terminal = (harness: TerminalInfo["harness"], sessionId: string | null) =>
 
 test("Claude: the user's words and the answers, without tool calls, thinking or subagents", async () => {
   expect(await terminalConversation(home, terminal("claude", CLAUDE_ID))).toEqual([
-    { role: "user", text: "¿Puedes revisar el login?", at: "t1" },
+    { role: "user", text: "Can you review the login?", at: "t1" },
     // One answer split by a tool call reads as one message.
-    { role: "assistant", text: "Miro el código.\n\nFalla en la línea 23.", at: "t2" },
+    { role: "assistant", text: "I am reading the code.\n\nIt fails on line 23.", at: "t2" },
     // Sent while Claude worked.
-    { role: "user", text: "Arréglalo", at: "t3" },
+    { role: "user", text: "Fix it", at: "t3" },
   ]);
 });
 
 test("the last messages only, oldest first", async () => {
   const last = await terminalConversation(home, terminal("claude", CLAUDE_ID), 2);
-  expect(last?.map((m) => m.text)).toEqual(["Falla en la línea 23.", "Arréglalo"]);
+  expect(last?.map((m) => m.text)).toEqual(["It fails on line 23.", "Fix it"]);
 });
 
 test("Codex: the user's messages and the agent's, from the rollout of its session", async () => {
   expect(await terminalConversation(home, terminal("codex", CODEX_ID))).toEqual([
-    { role: "user", text: "Corre los tests", at: "ts-Corre los tests" },
+    { role: "user", text: "Run the tests", at: "ts-Run the tests" },
     { role: "assistant", text: "Pasan 12.", at: "ts-Pasan 12." },
   ]);
 });
@@ -119,7 +119,7 @@ test("the route answers the messages, 409 without a conversation, 404 for anothe
     procs: async () => new Map(),
   });
   const ok = await app.request(`/t-claude/conversation?limit=1`);
-  expect(await ok.json()).toEqual({ messages: [{ role: "user", text: "Arréglalo", at: "t3" }] });
+  expect(await ok.json()).toEqual({ messages: [{ role: "user", text: "Fix it", at: "t3" }] });
   expect((await app.request("/t-claude/conversation?limit=abc")).status).toBe(200);
   expect((await app.request("/t-shell/conversation")).status).toBe(409);
   expect((await app.request("/nope/conversation")).status).toBe(404);

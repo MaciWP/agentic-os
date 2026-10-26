@@ -1,8 +1,8 @@
 # ADR 0007 — The workspace: projects page, agent monitor and palette
 
 Status: accepted (2026-10-05). Extends ADR 0003 (terminals), ADR 0005 (projects)
-and ADR 0006 (the Mesa). The projects page below is superseded the same day by
-ADR 0006 "One place to work": `/proyectos` now redirects into the Mesa.
+and ADR 0006 (the Deck). The projects page below is superseded the same day by
+ADR 0006 "One place to work": `/projects` now redirects into the Deck.
 
 ## Context
 
@@ -13,24 +13,24 @@ an earlier record and live there:
 
 | Decision | Recorded in |
 |---|---|
-| Handover (`take`, `busy`, "Traer aquí"), host build fingerprint, activity | ADR 0003 |
+| Handover (`take`, `busy`, "Bring here"), host build fingerprint, activity | ADR 0003 |
 | Git reads and fast-forward refusals, native worktrees, env commands | ADR 0005 |
-| The Mesa (`/terminales`): tiles (terminals, git, env output), 6-tile cap, rail, bring, Jira login origin | ADR 0006 |
+| The Deck (`/terminals`): tiles (terminals, git, env output), 6-tile cap, rail, bring, Jira login origin | ADR 0006 |
 
 This record holds what had no home: the projects page, the agent monitor, the
 palette and the visual direction.
 
 ## Decision
 
-- **Projects page (`/proyectos`), superseded.** The tree on the left, the selected node on
+- **Projects page (`/projects`), superseded.** The tree on the left, the selected node on
   the right. What is shown rides in the search string (`node`, `t`, `tab`),
   because location ids hold `:` and `/` and a reload must reopen the same view.
   A node offers the views its kind allows: every node its terminals (a switcher,
-  "Ventana aparte"), a checkout its git state, an env its commands, and the envs
+  "Separate window"), a checkout its git state, an env its commands, and the envs
   node only the commands on every env. Without a picked terminal the page shows
   the node's first running one. xterm loads with the first terminal shown, never
   with the tree. Below `md` the tree and the pane are one view at a time.
-- **Agent monitor (`/agentes`).** State and activity come from the terminals
+- **Agent monitor (`/agents`).** State and activity come from the terminals
   list, which events keep fresh (ADR 0003). `GET /api/agents` adds what events
   cannot: CPU and memory per process tree from one `ps -A` call, the last
   non-blank line of a shell or env terminal (an agent's last rows are its own
@@ -43,9 +43,9 @@ palette and the visual direction.
 - **Palette (⌘K).** One search over pages, terminals, project nodes, tickets
   and PRs: accents and case ignored, every typed word must match, at most 8 per
   group. ⌘K opens it anywhere; Ctrl+K too, except inside a terminal, where it
-  stays the shell's kill-line. A ticket or a PR goes into a Mesa tile in a
-  second step through the Mesa's own bring (ADR 0006), so the same refusals hold
-  and nothing is typed with Enter; off the Mesa it opens the item's page. Its
+  stays the shell's kill-line. A ticket or a PR goes into a Deck tile in a
+  second step through the Deck's own bring (ADR 0006), so the same refusals hold
+  and nothing is typed with Enter; off the Deck it opens the item's page. Its
   lists load only while it is open, so a closed palette costs no request. It
   launches nothing: launching stays in the tree's "+".
 - **Visual direction.** One colour per harness (`--h-*`), used as a dot or chip
@@ -68,7 +68,7 @@ palette and the visual direction.
 
 ## Verification
 
-The workspace page and its test went with ADR 0006; the Mesa's tests
+The workspace page and its test went with ADR 0006; the Deck's tests
 (`web/features/terminals/grid.test.tsx`, `web/features/projects/tree.test.tsx`) cover the
 tree and tiles today.
 `server/features/monitor/monitor.test.ts` parses `ps` rows (a root `ps` did not
@@ -79,7 +79,7 @@ sort, the filters, the counts and that the poll pauses while the tab is hidden
 (`refetchIntervalInBackground` off; a mutation turning it on was caught by the
 e2e). `web/features/palette/items.test.ts` covers the groups' order, the accent
 fold, the every-word match and the per-group cap. `e2e/agents.e2e.ts`: a
-shell printing for 8 s goes trabajando → en espera, a hidden page makes no read
+shell printing for 8 s goes working → waiting, a hidden page makes no read
 for 12.5 s, and the row actions. `e2e/palette.e2e.ts`: a project by keyboard,
 Ctrl+K inside a terminal, a ticket into a tile, no PR request while closed, and
-a ticket off the Mesa opening its page.
+a ticket off the Deck opening its page.

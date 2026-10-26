@@ -30,15 +30,15 @@ describe("recipes", () => {
   test("a missing recipe is written from the default, then read back", async () => {
     const { memory, file } = store("seed");
     expect(await loadRecipe(memory, "start")).toBe(RECIPES.start.body);
-    expect(readFileSync(file("Empezar ticket"), "utf8")).toBe(`${RECIPES.start.body}\n`);
+    expect(readFileSync(file("Start ticket"), "utf8")).toBe(`${RECIPES.start.body}\n`);
   });
 
   test("the user's edit wins and is never overwritten", async () => {
     const { memory, file } = store("edited");
     await loadRecipe(memory, "review");
-    writeFileSync(file("Revisar ticket"), "---\ntitle: mine\n---\nMy own review steps\n");
+    writeFileSync(file("Review ticket"), "---\ntitle: mine\n---\nMy own review steps\n");
     expect(await loadRecipe(memory, "review")).toBe("My own review steps");
-    expect(readFileSync(file("Revisar ticket"), "utf8")).toContain("My own review steps");
+    expect(readFileSync(file("Review ticket"), "utf8")).toContain("My own review steps");
   });
 
   test("the review recipe names every review skill and forbids publishing", () => {

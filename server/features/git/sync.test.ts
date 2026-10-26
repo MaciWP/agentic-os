@@ -182,7 +182,7 @@ describe("fast-forward", () => {
     expect(r.result).toBe("updated");
     expect(r.submodules).toEqual({
       moved: [],
-      kept: [{ path: "lib", why: "tiene 1 commit sin subir" }],
+      kept: [{ path: "lib", why: "has 1 unpushed commit" }],
       error: null,
     });
     expect(git(f.lib, "rev-parse", "HEAD")).toBe(mine);
@@ -190,7 +190,7 @@ describe("fast-forward", () => {
     const g = withSubmodule();
     writeFileSync(join(g.lib, "one.txt"), "edited\n");
     expect((await fastForward(g.at, none)).submodules?.kept).toEqual([
-      { path: "lib", why: "tiene cambios sin commitear" },
+      { path: "lib", why: "has uncommitted changes" },
     ]);
   }, 20_000);
 
@@ -300,7 +300,7 @@ describe("git write routes", () => {
     const refused = await post("/api/git/pull", { location: "repo:g" });
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({ error: "refused", reason: "dirty" });
-    expect(String(refused.body.detail)).toContain("se pisarían: a.txt");
+    expect(String(refused.body.detail)).toContain("would be overwritten: a.txt");
   });
 
   test("env checkouts, unknown locations and bad bodies are refused before git runs", async () => {

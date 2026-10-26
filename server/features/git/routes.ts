@@ -92,7 +92,7 @@ export function gitRoutes(
 
   const repoAt = async (location: string) => {
     const { at, repo } = await where(location);
-    if (!repo) throw new GitRefusal("not_a_repo", "La carpeta no es la raíz de un repo de git.");
+    if (!repo) throw new GitRefusal("not_a_repo", "The folder is not the root of a git repo.");
     return at;
   };
 
@@ -165,7 +165,7 @@ export function gitRoutes(
       if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
       // The env CLI's `update` owns its checkouts: it fetches and rebases them its own way.
       if (isEnvLocation(body.data.location)) {
-        throw new GitRefusal("env_checkout", "Un checkout de entorno se actualiza con su CLI.");
+        throw new GitRefusal("env_checkout", "An environment checkout is updated with its CLI.");
       }
       const at = await repoAt(body.data.location);
       const result = await exclusive(at.cwd, () => fastForward(at, terminals));

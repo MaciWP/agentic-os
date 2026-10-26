@@ -14,7 +14,7 @@ const mail: MailItem = {
   account: "outlook",
   id: "42",
   key: "abc@example.test",
-  from: "Ana Pérez",
+  from: "Ana Perez",
   subject: null,
   at: "2026-10-16T08:00:00Z",
   unread: true,
@@ -34,7 +34,7 @@ const read = (over: object) => ({
 const column = (q: object, linked: string[] = []) =>
   renderWith(
     <MailColumn
-      label="Trabajo"
+      label="Work"
       provider="Outlook"
       q={read(q)}
       read={(d: { items: MailItem[]; total: number }) => d}
@@ -52,36 +52,38 @@ describe("a mail column", () => {
     expect(html).toContain('draggable="true"');
     expect(html).toContain('data-thread="42"');
     expect(html).toContain('aria-current="true"');
-    expect(html).toContain("(sin asunto)");
-    expect(html).toContain("Marcado");
-    expect(html).toContain("1 de 300");
-    expect(html).toContain("Crear tarea: (sin asunto)");
+    expect(html).toContain("(no subject)");
+    expect(html).toContain("Flagged");
+    expect(html).toContain("1 of 300");
+    expect(html).toContain("Create task: (no subject)");
   });
 
   test("a mail already behind a task says so instead of offering another", async () => {
     const html = await column({ data: { items: [mail], total: 1 } }, ["abc@example.test"]);
-    expect(html).toContain("En Hoy");
-    expect(html).not.toContain("Crear tarea");
+    expect(html).toContain("In Today");
+    expect(html).not.toContain("Create task");
   });
 
   test("a closed Mail is named, never an empty inbox", async () => {
     const error = new ApiError(503, "mail_closed", "");
     const html = await column({ isError: true, error });
-    expect(html).toContain("Abre Mail para leer Outlook");
-    expect(html).toContain("Reintentar");
-    expect(html).not.toContain("vacía");
-    expect(await column({ data: { disabled: true } })).toContain("Outlook está desactivado");
+    expect(html).toContain("Open Mail to read Outlook");
+    expect(html).toContain("Retry");
+    expect(html).not.toContain("empty");
+    expect(await column({ data: { disabled: true } })).toContain(
+      "Outlook is turned off in this profile",
+    );
   });
 });
 
-describe("«Hoy»", () => {
+describe("“Today”", () => {
   const day = localDay(0);
   const at = (h: number) => new Date(Date.parse(day.from) + h * 3600_000).toISOString();
   const event: AgendaEvent = {
     source: "google",
     id: "g1",
     occurrence: null,
-    title: "Revisión de sprint",
+    title: "Sprint review",
     start: at(10),
     end: at(11),
     allDay: false,
@@ -109,7 +111,7 @@ describe("«Hoy»", () => {
     source: "outlook",
     eventKey: "o1",
     occurrence: null,
-    title: "Comité de ayer",
+    title: "Yesterday committee",
     start: at(-14),
     end: at(-13),
     allDay: false,
@@ -131,9 +133,9 @@ describe("«Hoy»", () => {
           ["objectives", "tasks", day.from],
           {
             tasks: [
-              task(1, { title: "Llamar a Luis", dueOn: day.day, dueHm: "12:30" }),
-              task(2, { title: "Enviar oferta", dueOn: "2020-01-01", priority: 1 }),
-              task(3, { title: "Contestar a Ana", source: "mail:outlook", sourceKey: "x@y" }),
+              task(1, { title: "Call Luis", dueOn: day.day, dueHm: "12:30" }),
+              task(2, { title: "Send offer", dueOn: "2020-01-01", priority: 1 }),
+              task(3, { title: "Reply to Ana", source: "mail:outlook", sourceKey: "x@y" }),
             ],
           },
         ],
@@ -144,35 +146,35 @@ describe("«Hoy»", () => {
 
   test("meetings and timed tasks by the clock, the rest by priority, and what earlier days left", async () => {
     const html = await render([[["google", "agenda"], { events: [event] }]]);
-    expect(html.indexOf("Revisión de sprint")).toBeLessThan(html.indexOf("Llamar a Luis"));
+    expect(html.indexOf("Sprint review")).toBeLessThan(html.indexOf("Call Luis"));
     expect(html).toContain('href="https://meet.example/x"');
-    expect(html.indexOf("Enviar oferta")).toBeLessThan(html.indexOf("Contestar a Ana"));
-    expect(html).toContain("vencida");
-    expect(html).toContain("Correo movido");
-    expect(html).toContain("Comité de ayer");
-    expect(html).toContain("Cerrar las de días anteriores");
+    expect(html.indexOf("Send offer")).toBeLessThan(html.indexOf("Reply to Ana"));
+    expect(html).toContain("overdue");
+    expect(html).toContain("Mail moved");
+    expect(html).toContain("Yesterday committee");
+    expect(html).toContain("Close those from earlier days");
   });
 
   test("a calendar that failed says so with its retry; one that is off says nothing", async () => {
     const html = await render([], failQuery(["google", "agenda"], undefined, "boom"));
     expect(html).toContain("Google: boom");
-    expect(html).toContain("Reintentar");
+    expect(html).toContain("Retry");
     expect(html).not.toContain("Outlook:");
   });
 
-  test("Outlook without the Calendars grant offers «Dar permiso»; Google never does", async () => {
+  test("Outlook without the Calendars grant offers “Give permission”; Google never does", async () => {
     const missing = (key: unknown[], code: string) => (client: QueryClient) =>
       client
         .getQueryCache()
         .build(client, { queryKey: key })
         .setState({ status: "error", error: new ApiError(503, code, ""), fetchStatus: "idle" });
     const html = await render([], missing(["mac", "outlook", "agenda"], "not_granted"));
-    expect(html).toContain("Outlook: AgenticMac necesita permiso");
-    expect(html).toContain("Dar permiso");
+    expect(html).toContain("Outlook: AgenticMac needs permission");
+    expect(html).toContain("Give permission");
     const google = await render([], missing(["google", "agenda"], "not_granted"));
-    expect(google).not.toContain("Dar permiso");
+    expect(google).not.toContain("Give permission");
     const closed = await render([], missing(["mac", "outlook", "agenda"], "timeout"));
-    expect(closed).not.toContain("Dar permiso");
+    expect(closed).not.toContain("Give permission");
   });
 
   test("a calendar never connected says so, not its error code", async () => {
@@ -186,7 +188,7 @@ describe("«Hoy»", () => {
           fetchStatus: "idle",
         }),
     );
-    expect(html).toContain("Google: sin conectar");
+    expect(html).toContain("Google: not connected");
     expect(html).not.toContain("reconnect_required");
   });
 });
@@ -197,7 +199,7 @@ describe("a meeting's note", () => {
     source: "outlook",
     eventKey: "o4",
     occurrence: null,
-    title: "Comité",
+    title: "Committee",
     start: "2026-10-16T09:00:00.000Z",
     end: "2026-10-16T10:00:00.000Z",
     allDay: false,
@@ -209,7 +211,7 @@ describe("a meeting's note", () => {
       id: meeting.noteId,
       source: "notes",
       rel: "Reunion 2026-10-16 abcd1234.md",
-      title: "Reunión · Comité",
+      title: "Meeting · Committee",
       description: null,
       mtime: 1,
       writable: true,
@@ -226,17 +228,17 @@ describe("a meeting's note", () => {
     );
 
   test("counts the open lines not passed yet and edits the saved note", async () => {
-    const html = await view("## Tareas\n- [ ] Enviar acta\n- [ ] Llamar a Ana\n- [x] Hecho\n", [
-      { sourceKey: "llamar a ana" },
+    const html = await view("## Tasks\n- [ ] Send minutes\n- [ ] Call Ana\n- [x] Done\n", [
+      { sourceKey: "call ana" },
     ]);
-    expect(html).toContain("Pasar 1 a tareas");
-    expect(html).toContain("Cerrar reunión");
-    expect(html).toContain("Enviar acta");
-    expect(html).toContain('aria-label="Contenido"');
+    expect(html).toContain("Move 1 to tasks");
+    expect(html).toContain("Close meeting");
+    expect(html).toContain("Send minutes");
+    expect(html).toContain('aria-label="Content"');
   });
 
   test("nothing left to pass says so", async () => {
-    const html = await view("- [ ] Llamar a Ana\n", [{ sourceKey: "llamar a ana" }]);
-    expect(html).toContain("Nada por pasar a tareas");
+    const html = await view("- [ ] Call Ana\n", [{ sourceKey: "call ana" }]);
+    expect(html).toContain("Nothing to move to tasks");
   });
 });

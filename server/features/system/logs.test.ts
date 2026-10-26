@@ -28,6 +28,6 @@ test("each log comes under its name", async () => {
   const file = join(dir, "server.log");
   writeFileSync(file, "ready\n");
   expect(await logsText([file, join(dir, "launcher.log")], 10)).toBe(
-    "===== server.log\nready\n\n===== launcher.log\n(no existe)\n",
+    "===== server.log\nready\n\n===== launcher.log\n(missing)\n",
   );
 });

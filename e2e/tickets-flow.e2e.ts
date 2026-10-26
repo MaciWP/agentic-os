@@ -1,11 +1,11 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { noClippedControls } from "./helpers.ts";
 
-// The Flujo board on synthetic tickets: Jira and GitHub are answered by the browser, so no
+// The Flow board on synthetic tickets: Jira and GitHub are answered by the browser, so no
 // write ever leaves it. Any other write to a reviewer route is aborted and fails the test.
 const EVIDENCE = "data/evidence/tickets-flow";
 
-const me = { accountId: "u-me", displayName: "Yo Mismo" };
+const me = { accountId: "u-me", displayName: "Me Myself" };
 const ana = { accountId: "u-ana", displayName: "Ana Ruiz" };
 const bea = { accountId: "u-bea", displayName: "Bea Soto" };
 
@@ -19,7 +19,7 @@ const STATUS_IDS: Record<string, string> = {
 };
 const ticket = (key: string, status: string, over: Record<string, unknown> = {}) => ({
   key,
-  summary: `Resumen de ${key}`,
+  summary: `Summary of ${key}`,
   status: { id: STATUS_IDS[status] ?? "0", name: status, category: "indeterminate" },
   issuetype: "Task",
   assignee: null,
@@ -67,15 +67,15 @@ function fakeProviders(page: Page) {
   ];
   const boards = [
     { id: "sprint", name: "Sprint" },
-    { id: "refinamiento", name: "Refinamiento" },
+    { id: "refinement", name: "Refinement" },
   ];
   const column = (name: string, ...statuses: string[]) => ({ name, statuses });
   const board = (id: string | null) =>
-    id === "refinamiento"
+    id === "refinement"
       ? {
           board: {
-            id: "refinamiento",
-            name: "Refinamiento",
+            id: "refinement",
+            name: "Refinement",
             columns: [column("BORRADOR", "20001"), column("QUÉ", "20002")],
           },
           boards,
@@ -147,23 +147,23 @@ function fakeProviders(page: Page) {
   };
 }
 
-test("the Sprint board as Jira shows it, a teammate's ticket beside it, and «Revisar yo» that keeps what went through", async ({
+test("the Sprint board as Jira shows it, a teammate's ticket beside it, and “Review it myself” that keeps what went through", async ({
   page,
 }) => {
   const fake = fakeProviders(page);
   await fake.install();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/tickets");
-  const boardSwitch = page.getByRole("toolbar", { name: "Tablero" });
+  const boardSwitch = page.getByRole("toolbar", { name: "Board" });
   await expect(boardSwitch.getByRole("button", { name: "Sprint" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  const who = page.getByRole("toolbar", { name: "De quién" });
-  await expect(who.getByRole("button", { name: /^Míos/ })).toHaveAttribute("aria-pressed", "true");
+  const who = page.getByRole("toolbar", { name: "Whose" });
+  await expect(who.getByRole("button", { name: /^Mine/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-ticket]")).toHaveCount(1);
 
-  await who.getByRole("button", { name: /^Todo el equipo/ }).click();
+  await who.getByRole("button", { name: /^Whole team/ }).click();
   await expect(page).toHaveURL(/\/tickets\?w=all$/);
   await expect(page.locator("[data-ticket]")).toHaveCount(4);
   // The board's columns in its order, the empty ones too.
@@ -177,22 +177,22 @@ test("the Sprint board as Jira shows it, a teammate's ticket beside it, and «Re
     page.getByRole("region", { name: "PULL REQUEST" }).locator('[data-ticket="ABC-3"]'),
   ).toBeVisible();
 
-  // Refinamiento keeps whose tickets; the Sprint is one click back.
-  await boardSwitch.getByRole("button", { name: "Refinamiento" }).click();
-  await expect(page).toHaveURL(/\/tickets\?w=all&b=refinamiento$/);
+  // Refinement keeps whose tickets; the Sprint is one click back.
+  await boardSwitch.getByRole("button", { name: "Refinement" }).click();
+  await expect(page).toHaveURL(/\/tickets\?w=all&b=refinement$/);
   await expect(page.locator("[data-ticket]")).toHaveCount(1);
   await expect(columns(page)).toHaveText([/^BORRADOR/, /^QUÉ/]);
   await page.locator('[data-ticket="ABC-5"]').click();
-  await expect(page).toHaveURL(/\/tickets\/ABC-5\?w=all&b=refinamiento$/);
+  await expect(page).toHaveURL(/\/tickets\/ABC-5\?w=all&b=refinement$/);
   await page
     .getByRole("complementary", { name: "Ticket" })
-    .getByRole("link", { name: "Cerrar" })
+    .getByRole("link", { name: "Close" })
     .click();
   await boardSwitch.getByRole("button", { name: "Sprint" }).click();
   await expect(page).toHaveURL(/\/tickets\?w=all&b=sprint$/);
   await expect(page.locator("[data-ticket]")).toHaveCount(4);
   await expect(page.locator('[data-ticket="ABC-2"]')).toContainText("#4");
-  await expect(page.locator('[data-ticket="ABC-4"]')).toContainText("Sin asignar");
+  await expect(page.locator('[data-ticket="ABC-4"]')).toContainText("Unassigned");
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/team-1440.png` });
 
@@ -204,34 +204,34 @@ test("the Sprint board as Jira shows it, a teammate's ticket beside it, and «Re
   await expect(page).toHaveURL(/\/tickets\/ABC-2\?w=u-ana&b=sprint$/);
   await expect(page.locator('[data-ticket="ABC-2"]')).toHaveAttribute("aria-current", "page");
   const panel = page.getByRole("complementary", { name: "Ticket" });
-  await expect(panel.locator("#ticket-title")).toHaveText("Resumen de ABC-2");
-  await expect(panel.getByRole("heading", { name: "Revisión" })).toBeVisible();
+  await expect(panel.locator("#ticket-title")).toHaveText("Summary of ABC-2");
+  await expect(panel.getByRole("heading", { name: "Review" })).toBeVisible();
 
   // Asked first; cancelling writes nothing.
-  const take = panel.getByRole("button", { name: "Revisar yo" });
+  const take = panel.getByRole("button", { name: "Review it myself" });
   await take.click();
-  const ask = panel.getByRole("group", { name: "Pasas a revisar ABC-2" });
-  await expect(ask).toContainText("Bea Soto siguen");
+  const ask = panel.getByRole("group", { name: "You take over reviewing ABC-2" });
+  await expect(ask).toContainText("Bea Soto stay");
   await expect(ask).toContainText("api#4");
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/ask-1440.png` });
-  await ask.getByRole("button", { name: "Cancelar" }).click();
+  await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(ask).toHaveCount(0);
   expect(fake.writes).toEqual([]);
 
   // Jira goes through, GitHub fails: Jira stays done, GitHub says why and offers a retry.
   await take.click();
-  await ask.getByRole("button", { name: "Confirmar" }).click();
-  const steps = panel.getByRole("list", { name: "Revisión" });
-  await expect(steps.getByRole("listitem").filter({ hasText: "ABC-2 en Jira" })).toContainText(
-    "hecho",
+  await ask.getByRole("button", { name: "Confirm" }).click();
+  const steps = panel.getByRole("list", { name: "Review" });
+  await expect(steps.getByRole("listitem").filter({ hasText: "ABC-2 in Jira" })).toContainText(
+    "done",
   );
-  const github = steps.getByRole("listitem").filter({ hasText: "api#4 en GitHub" });
-  await expect(github).toContainText("falló");
+  const github = steps.getByRole("listitem").filter({ hasText: "api#4 in GitHub" });
+  await expect(github).toContainText("failed");
   await expect(github).toContainText("GitHub 502");
-  await expect(panel.getByRole("alert")).toContainText("No se hizo todo: api#4 en GitHub");
-  await expect(panel.getByRole("alert")).toContainText("Lo que sí se hizo se queda");
-  await expect(panel).toContainText("Tú, Bea Soto");
+  await expect(panel.getByRole("alert")).toContainText("Not everything was done: api#4 in GitHub");
+  await expect(panel.getByRole("alert")).toContainText("What was done stays");
+  await expect(panel).toContainText("You, Bea Soto");
   expect(fake.writes).toEqual([
     "POST /api/tickets/ABC-2/reviewer",
     "POST /api/github/prs/api/4/reviewers",
@@ -240,12 +240,12 @@ test("the Sprint board as Jira shows it, a teammate's ticket beside it, and «Re
 
   // The retry sends GitHub alone, never Jira again.
   fake.state.githubOk = true;
-  await github.getByRole("button", { name: "Reintentar" }).click();
-  await expect(github).toContainText("hecho");
+  await github.getByRole("button", { name: "Retry" }).click();
+  await expect(github).toContainText("done");
   await expect(panel.getByRole("alert")).toHaveCount(0);
   expect(fake.writes.slice(2)).toEqual(["POST /api/github/prs/api/4/reviewers"]);
 
-  await panel.getByRole("link", { name: "Cerrar" }).click();
+  await panel.getByRole("link", { name: "Close" }).click();
   await expect(page).toHaveURL(/\/tickets\?w=u-ana&b=sprint$/);
 });
 
@@ -266,16 +266,16 @@ test("a failed board read says so with a retry, never as an empty board", async 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/tickets");
   await expect(page.getByRole("alert")).toContainText("Jira 503");
-  await expect(page.getByRole("button", { name: "Reintentar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.locator("[data-ticket]")).toHaveCount(0);
   await noClippedControls(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await noClippedControls(page);
 });
 
-// «Empezar» and «Revisar a fondo» with the kickoff answered by the browser too: no env is
+// "Start ticket" and "Review ticket" with the kickoff answered by the browser too: no env is
 // created and no Claude starts. The page sends the right request and shows the step.
-test("«Empezar» on the user's ticket and «Revisar a fondo» on a teammate's send one kickoff each and show its step", async ({
+test("“Start ticket” on the user's ticket and “Review ticket” on a teammate's send one kickoff each and show its step", async ({
   page,
 }) => {
   const fake = fakeProviders(page);
@@ -306,24 +306,24 @@ test("«Empezar» on the user's ticket and «Revisar a fondo» on a teammate's s
 
   await page.goto("/tickets/ABC-1");
   const panel = page.getByRole("complementary", { name: "Ticket" });
-  const start = panel.getByRole("region", { name: "Arranque" });
-  await start.getByRole("button", { name: "Empezar" }).click();
-  await expect(start.getByRole("status")).toHaveText("preparando el entorno…");
-  await expect(start.getByRole("button", { name: "Empezar" })).toBeDisabled();
-  await expect(page.locator('[data-ticket="ABC-1"]')).toContainText("arrancando…");
+  const start = panel.getByRole("region", { name: "Start" });
+  await start.getByRole("button", { name: "Start ticket" }).click();
+  await expect(start.getByRole("status")).toHaveText("preparing the environment…");
+  await expect(start.getByRole("button", { name: "Start ticket" })).toBeDisabled();
+  await expect(page.locator('[data-ticket="ABC-1"]')).toContainText("starting…");
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/kickoff-start.png` });
   // The manual launch is still there, folded.
-  await expect(panel.getByRole("region", { name: "Lanzar agente" })).toBeHidden();
+  await expect(panel.getByRole("region", { name: "Launch agent" })).toBeHidden();
 
   // Nobody has ABC-4: it can be started, and taken for review.
   await page.goto("/tickets/ABC-4?w=all");
-  await expect(panel.getByRole("button", { name: "Empezar" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Start ticket" })).toBeVisible();
 
   await page.goto("/tickets/ABC-2?w=all");
-  const review = panel.getByRole("region", { name: "Revisión" });
-  await review.getByRole("button", { name: "Revisar a fondo" }).click();
-  await expect(review.getByRole("status")).toHaveText("preparando el entorno…");
+  const review = panel.getByRole("region", { name: "Review" });
+  await review.getByRole("button", { name: "Review ticket" }).click();
+  await expect(review.getByRole("status")).toHaveText("preparing the environment…");
   expect(sent).toEqual([
     { key: "ABC-1", mode: "start" },
     { key: "ABC-2", mode: "review", prs: [{ repo: "api", number: 4 }] },

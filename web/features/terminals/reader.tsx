@@ -75,16 +75,16 @@ export function ConversationReader({
         >
           <span className="min-w-0 flex-1">
             {ask === "permission"
-              ? `${who} pide permiso en la terminal.`
+              ? `${who} asks permission in the terminal.`
               : ask === "question"
-                ? `${who} te pregunta en la terminal.`
+                ? `${who} is asking you in the terminal.`
                 : info.agent?.state === "working"
-                  ? `${who} está trabajando…`
-                  : `${who} espera tu respuesta.`}
+                  ? `${who} is working…`
+                  : `${who} is waiting for your answer.`}
           </span>
           {ask && (
             <button type="button" className="btn min-h-11 shrink-0" onClick={onTerminal}>
-              Ver terminal
+              View terminal
             </button>
           )}
         </p>
@@ -99,20 +99,20 @@ export function ConversationReader({
       >
         {q.error && !none && (
           <p role="alert" className="text-[13px] text-bad">
-            No se ha podido leer la conversación: {errorText(q.error)}.
+            Could not read the conversation: {errorText(q.error)}.
           </p>
         )}
         {none ? (
           <div className="space-y-2 text-[13px] text-white/70">
-            <p>Esta sesión todavía no tiene una conversación que leer.</p>
+            <p>This session has no conversation to read yet.</p>
             <button type="button" className="btn min-h-11" onClick={onTerminal}>
-              Ver terminal
+              View terminal
             </button>
           </div>
         ) : q.isPending ? (
-          <p className="text-[13px] text-white/60">Cargando la conversación…</p>
+          <p className="text-[13px] text-white/60">Loading the conversation…</p>
         ) : messages?.length === 0 ? (
-          <p className="text-[13px] text-white/60">Todavía no hay mensajes.</p>
+          <p className="text-[13px] text-white/60">No messages yet.</p>
         ) : (
           messages?.map((m, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: an article holds no state, so a shifted index only redraws it
@@ -138,11 +138,11 @@ const Message = memo(function Message({
 }) {
   return (
     <article
-      aria-label={user ? "Tú" : who}
+      aria-label={user ? "You" : who}
       className={`min-w-0 rounded-lg px-3 py-2 ${user ? "ml-6 bg-term-you" : "bg-term-other"}`}
     >
       <header className="mb-1 flex gap-2 text-[11px] text-white/50">
-        <span>{user ? "Tú" : who}</span>
+        <span>{user ? "You" : who}</span>
         <span>{at ? clockTime(at) : ""}</span>
       </header>
       {user ? (

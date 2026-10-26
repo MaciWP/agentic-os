@@ -42,14 +42,14 @@ afterEach(() => {
 
 describe("the inbox this browser kept", () => {
   test("a reopened page draws it before any read answers", async () => {
-    storage = memoryStorage("local", { [KEY]: JSON.stringify(inbox("Guardado")) });
+    storage = memoryStorage("local", { [KEY]: JSON.stringify(inbox("Saved")) });
     globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch;
-    expect(await renderWith(<Probe />)).toContain("Guardado");
+    expect(await renderWith(<Probe />)).toContain("Saved");
   });
 
   test("a read that works replaces it; a provider turned off is never kept", async () => {
     storage = memoryStorage("local");
-    let answer: unknown = inbox("Nuevo");
+    let answer: unknown = inbox("Fresh");
     globalThis.fetch = (async () => Response.json(answer)) as unknown as typeof fetch;
     let client: QueryClient | undefined;
     await renderWith(<Probe />, [], (c) => {
@@ -62,20 +62,20 @@ describe("the inbox this browser kept", () => {
         .find({ queryKey: ["google", "inbox"] })
         ?.fetch();
     await read();
-    expect(JSON.parse(storage.data.get(KEY) ?? "null")).toEqual(inbox("Nuevo"));
+    expect(JSON.parse(storage.data.get(KEY) ?? "null")).toEqual(inbox("Fresh"));
     answer = { disabled: true };
     await read();
-    expect(JSON.parse(storage.data.get(KEY) ?? "null")).toEqual(inbox("Nuevo"));
+    expect(JSON.parse(storage.data.get(KEY) ?? "null")).toEqual(inbox("Fresh"));
   });
 
   test("a read that fails shows the failure, never the kept list", async () => {
-    storage = memoryStorage("local", { [KEY]: JSON.stringify(inbox("Guardado")) });
+    storage = memoryStorage("local", { [KEY]: JSON.stringify(inbox("Saved")) });
     const html = await renderWith(
       <Probe />,
       [],
-      failQuery(["google", "inbox"], inbox("Guardado"), "Gmail down"),
+      failQuery(["google", "inbox"], inbox("Saved"), "Gmail down"),
     );
-    expect(html).toContain("Reintentar");
-    expect(html).not.toContain("Guardado");
+    expect(html).toContain("Retry");
+    expect(html).not.toContain("Saved");
   });
 });

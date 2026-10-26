@@ -5,11 +5,13 @@ import { terminal } from "./test-fixtures.ts";
 import { TurnReplies } from "./turn-replies.tsx";
 
 const bar = {
-  buttons: ["Qué falta", "Qué propones", "Investiga", "No funciona", "Seguro"].map((label, i) => ({
-    id: `prompts:${i}.md`,
-    title: label,
-    label,
-  })),
+  buttons: ["What is missing", "What do you propose", "Investigate", "Not working", "Sure"].map(
+    (label, i) => ({
+      id: `prompts:${i}.md`,
+      title: label,
+      label,
+    }),
+  ),
 };
 const agent = (
   over: Partial<NonNullable<TerminalInfo["agent"]>>,
@@ -21,10 +23,10 @@ const render = (t: TerminalInfo, limit?: number, buttons = bar) =>
 describe("TurnReplies", () => {
   test("a finished turn offers the bar's first rituals, in its order", async () => {
     const html = await render(agent({}));
-    expect(html).toContain('aria-label="Responder con un ritual"');
+    expect(html).toContain('aria-label="Reply with a ritual"');
     expect(html.match(/<button/g)).toHaveLength(4);
-    expect(html.indexOf("Qué falta")).toBeLessThan(html.indexOf("Qué propones"));
-    expect(html).not.toContain("Seguro");
+    expect(html.indexOf("What is missing")).toBeLessThan(html.indexOf("What do you propose"));
+    expect(html).not.toContain("Sure");
     expect((await render(agent({}), 2)).match(/<button/g)).toHaveLength(2);
   });
 

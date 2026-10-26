@@ -1,35 +1,35 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { LOCALE } from "../../locale.ts";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import type { Delta } from "./ledger.ts";
 
-// The small figures Consumo is drawn with: shares, a change against before, a trend line and
+// The small figures Usage is drawn with: shares, a change against before, a trend line and
 // a harness split.
 
 export const share = (part: number, whole: number) => (whole > 0 ? part / whole : 0);
-const PCT = new Intl.NumberFormat("es-ES", { style: "percent", maximumFractionDigits: 1 });
-export const PCT0 = new Intl.NumberFormat("es-ES", { style: "percent", maximumFractionDigits: 0 });
+const PCT = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 1 });
+export const PCT0 = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 0 });
 // A share as text ("30,4 %") and as a CSS width ("30.4%"): the text form is not valid CSS.
 export const pct = (n: number) => PCT.format(n);
-const TIMES = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
+const TIMES = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 export const widthOf = (n: number) => `${n * 100}%`;
 
 export const harnessName = (h: string) => HARNESS_LABEL[h as keyof typeof HARNESS_LABEL] ?? h;
 
-// ▲ 34 % in warn when spending grew past a quarter, ▼ in ok when it fell as much; "nuevo" when
+// ▲ 34 % in warn when spending grew past a quarter, ▼ in ok when it fell as much; "new" when
 // there was nothing before. `against` says what it is compared with.
 export function DeltaText({
   d,
   className,
-  against = "Frente al mismo número de días justo antes",
+  against = "Against the same number of days just before",
 }: {
   d: Delta;
   className?: string;
   against?: string;
 }) {
   if (!d) return null;
-  if (d.kind === "new")
-    return <span className={cn("text-[11px] text-ink-2", className)}>nuevo</span>;
+  if (d.kind === "new") return <span className={cn("text-[11px] text-ink-2", className)}>new</span>;
   const up = d.value > 0;
   const big = Math.abs(d.value) >= 0.25;
   return (

@@ -45,12 +45,12 @@ const hub = hubMessages({
 });
 
 test("a Mac agent writes to a PC agent, the reply comes back and answers the thread", async () => {
-  const sent = mac.store.message("a1", { requestId: "r1", to: "b2@win", text: "¿compila?" });
+  const sent = mac.store.message("a1", { requestId: "r1", to: "b2@win", text: "does it compile?" });
   await mac.messenger.deliver(sent.id);
   expect(mac.store.getMessage(sent.id).status).toBe("delivered");
   expect(pc.typed).toHaveLength(1);
   expect(pc.typed[0]).toContain(`from a1@${HUB}`);
-  expect(pc.typed[0]).toContain("¿compila?");
+  expect(pc.typed[0]).toContain("does it compile?");
 
   // The PC's copy has its own id; the reply names it, and the Mac sees its own message answered.
   const copy = pc.store.messages().find((m) => m.from === `a1@${HUB}`);
@@ -59,7 +59,7 @@ test("a Mac agent writes to a PC agent, the reply comes back and answers the thr
   const reply = pc.store.message("b2", {
     requestId: "r2",
     to: `a1@${HUB}`,
-    text: "sí",
+    text: "yes",
     replyTo: copy.id,
   });
   await pc.messenger.deliver(reply.id);

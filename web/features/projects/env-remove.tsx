@@ -27,7 +27,7 @@ export const removeRequest = (name: string, approved: RemovePreview) =>
 
 // The modal: it reads the dry run on open. Leaving step 1 freezes what it said; steps 2 and 3
 // show that copy and the remove sends its fingerprint, so a later read (the window regaining
-// focus) never changes what is being confirmed. "Volver a revisar" reads it again.
+// focus) never changes what is being confirmed. "Check again" reads it again.
 function RemoveEnvDialog({
   name,
   onClose,
@@ -74,7 +74,7 @@ function RemoveEnvDialog({
     });
   };
   return (
-    <Modal title={`Borrar ${name}`} onClose={onClose}>
+    <Modal title={`Delete ${name}`} onClose={onClose}>
       <div className="space-y-4 px-4 py-3 text-[12px]">
         <Stepper steps={steps} current={step} />
         {step === "intro" || !approved ? (
@@ -104,7 +104,7 @@ function RemoveEnvDialog({
   );
 }
 
-// "Borrar entorno…" as a bin, and its modal; `onStarted` once the remove is running (its
+// "Delete environment…" as a bin, and its modal; `onStarted` once the remove is running (its
 // output tile).
 export function RemoveEnv({
   name,
@@ -118,14 +118,14 @@ export function RemoveEnv({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Tip label={`Borrar ${name}: sus repos, contenedores y datos`}>
+      <Tip label={`Delete ${name}: its repos, containers and data`}>
         <button
           type="button"
           className="btn-ghost px-1"
           disabled={busy}
-          aria-label="Borrar entorno…"
+          aria-label="Delete environment…"
           // A disabled button shows no tooltip, so it says why in its title.
-          title={busy ? "Espera a que termine lo que está en curso" : undefined}
+          title={busy ? "Wait for the current action to finish" : undefined}
           onClick={() => setOpen(true)}
         >
           <Icon name="trash" size={13} />

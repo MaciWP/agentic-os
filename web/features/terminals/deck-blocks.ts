@@ -1,5 +1,5 @@
 import { BLOCK_COLORS, type BlockColor, type SharedBlock } from "../../../shared/workspace.ts";
-import type { MesaState, Workspace } from "./mesas.ts";
+import type { DeckState, Workspace } from "./decks.ts";
 import type { TerminalInfo } from "./queries.ts";
 
 // The repos and envs a block suggestion reads: the projects list's own shape.
@@ -11,22 +11,22 @@ export type RepoGroups = {
 export const blocksOf = (s: Workspace) => s.blocks ?? [];
 
 // What each block intent shows here at once; the server's answer then decides.
-export function assignMesa(s: Workspace, mesa: string, block: string | null): Workspace {
+export function assignDeck(s: Workspace, deck: string, block: string | null): Workspace {
   return {
     ...s,
-    mesas: s.mesas.map((m) => {
-      if (m.id !== mesa) return m;
+    decks: s.decks.map((m) => {
+      if (m.id !== deck) return m;
       const { block: _, ...rest } = m;
       return block ? { ...rest, block } : rest;
     }),
   };
 }
-export function addBlock(s: Workspace, block: SharedBlock, mesas: string[] = []): Workspace {
+export function addBlock(s: Workspace, block: SharedBlock, decks: string[] = []): Workspace {
   const blocks = blocksOf(s).some((b) => b.id === block.id) ? blocksOf(s) : [...blocksOf(s), block];
   return {
     ...s,
     blocks,
-    mesas: s.mesas.map((m) => (mesas.includes(m.id) ? { ...m, block: block.id } : m)),
+    decks: s.decks.map((m) => (decks.includes(m.id) ? { ...m, block: block.id } : m)),
   };
 }
 export function editBlock(
@@ -36,9 +36,9 @@ export function editBlock(
 ): Workspace {
   return { ...s, blocks: blocksOf(s).map((b) => (b.id === id ? { ...b, ...patch } : b)) };
 }
-// A removed block's Mesas stay, without a block.
+// A removed block's Decks stay, without a block.
 export function dropBlock(s: Workspace, id: string): Workspace {
-  const kept = s.mesas.filter((m) => m.block === id).reduce((w, m) => assignMesa(w, m.id, null), s);
+  const kept = s.decks.filter((m) => m.block === id).reduce((w, m) => assignDeck(w, m.id, null), s);
   return { ...kept, blocks: blocksOf(s).filter((b) => b.id !== id) };
 }
 
@@ -54,9 +54,9 @@ export function projectOf(t: TerminalInfo, p: RepoGroups): string | null {
   const repo = p.repos.find((r) => r.id === id);
   return repo ? (repo.group ?? repo.id) : null;
 }
-function projectsOf(mesa: Pick<MesaState, "ids">, terminals: TerminalInfo[], p: RepoGroups) {
+function projectsOf(deck: Pick<DeckState, "ids">, terminals: TerminalInfo[], p: RepoGroups) {
   return new Set(
-    mesa.ids.flatMap((id) => {
+    deck.ids.flatMap((id) => {
       const t = terminals.find((x) => x.id === id);
       const project = t && projectOf(t, p);
       return project ? [project] : [];
@@ -64,34 +64,34 @@ function projectsOf(mesa: Pick<MesaState, "ids">, terminals: TerminalInfo[], p: 
   );
 }
 
-// The block a Mesa belongs in by its projects: the only block whose other Mesas work on one
+// The block a Deck belongs in by its projects: the only block whose other Decks work on one
 // of them. null when none, more than one, or the block it already sits in.
 export function suggestBlock(
   s: Workspace,
-  mesa: MesaState,
+  deck: DeckState,
   terminals: TerminalInfo[],
   p: RepoGroups,
 ): SharedBlock | null {
-  const own = projectsOf(mesa, terminals, p);
+  const own = projectsOf(deck, terminals, p);
   if (!own.size) return null;
   const hits = blocksOf(s).filter((b) =>
-    s.mesas.some(
+    s.decks.some(
       (m) =>
-        m.id !== mesa.id &&
+        m.id !== deck.id &&
         m.block === b.id &&
         [...projectsOf(m, terminals, p)].some((project) => own.has(project)),
     ),
   );
   const [only] = hits;
-  return hits.length === 1 && only && only.id !== mesa.block ? only : null;
+  return hits.length === 1 && only && only.id !== deck.block ? only : null;
 }
 
-export type Proposal = { key: string; name: string; color: BlockColor; mesas: string[] };
-// A first set of blocks: one per project the Mesas outside a block work on, biggest first.
-// A Mesa on several projects goes with the first; one on none stays out.
+export type Proposal = { key: string; name: string; color: BlockColor; decks: string[] };
+// A first set of blocks: one per project the Decks outside a block work on, biggest first.
+// A Deck on several projects goes with the first; one on none stays out.
 export function seedBlocks(s: Workspace, terminals: TerminalInfo[], p: RepoGroups): Proposal[] {
   const by = new Map<string, string[]>();
-  for (const m of s.mesas) {
+  for (const m of s.decks) {
     if (m.block && blocksOf(s).some((b) => b.id === m.block)) continue;
     const [first] = projectsOf(m, terminals, p);
     if (first) by.set(first, [...(by.get(first) ?? []), m.id]);
@@ -100,29 +100,29 @@ export function seedBlocks(s: Workspace, terminals: TerminalInfo[], p: RepoGroup
   const free = [...BLOCK_COLORS.filter((c) => !used.has(c)), ...BLOCK_COLORS];
   return [...by]
     .sort((a, b) => b[1].length - a[1].length)
-    .map(([key, mesas], i) => ({
+    .map(([key, decks], i) => ({
       key,
       name: key.slice(0, 40),
       color: free[i % free.length] ?? "slate",
-      mesas,
+      decks,
     }));
 }
-// Merges proposal `from` into `into` (the «Unir con…» choice).
+// Merges proposal `from` into `into` (the "Merge with…" choice).
 export function mergeProposal(list: Proposal[], from: string, into: string): Proposal[] {
   const source = list.find((x) => x.key === from);
   if (!source || from === into) return list;
   return list
     .filter((x) => x.key !== from)
-    .map((x) => (x.key === into ? { ...x, mesas: [...x.mesas, ...source.mesas] } : x));
+    .map((x) => (x.key === into ? { ...x, decks: [...x.decks, ...source.decks] } : x));
 }
 
-// The rail's groups, by where each Mesa stands (its most pressing terminal, panel.tsx
-// `standingRank`): what waits on the user, what runs, what is done. Inside «Te esperan» the most
+// The rail's groups, by where each Deck stands (its most pressing terminal, panel.tsx
+// `standingRank`): what waits on the user, what runs, what is done. Inside "Waiting on you" the most
 // pressing go first; otherwise, and on ties, the list's own order holds. Empty groups go.
 export const STATE_GROUPS = [
-  { key: "waits", name: "Te esperan" },
-  { key: "runs", name: "En marcha" },
-  { key: "done", name: "Terminadas" },
+  { key: "waits", name: "Waiting on you" },
+  { key: "runs", name: "Running" },
+  { key: "done", name: "Finished" },
 ] as const;
 export type StateGroup = (typeof STATE_GROUPS)[number]["key"];
 export const groupOfRank = (rank: number): StateGroup =>
@@ -138,9 +138,9 @@ export function groupByState<T>(items: T[], rank: (item: T) => number) {
   })).filter((g) => g.items.length > 0);
 }
 
-// The Mesas by block, in the blocks' order, and those without one (or with one gone) last as
-// «Sin bloque»; inside each, the list's own order. Empty bands go.
-export function byBlock<T extends { mesa: MesaState }>(items: T[], s: Workspace) {
+// The Decks by block, in the blocks' order, and those without one (or with one gone) last as
+// "No block"; inside each, the list's own order. Empty bands go.
+export function byBlock<T extends { deck: DeckState }>(items: T[], s: Workspace) {
   const blocks = blocksOf(s);
   const known = new Set(blocks.map((b) => b.id));
   return [
@@ -148,13 +148,13 @@ export function byBlock<T extends { mesa: MesaState }>(items: T[], s: Workspace)
       key: b.id,
       name: b.name,
       color: b.color as BlockColor | null,
-      items: items.filter((x) => x.mesa.block === b.id),
+      items: items.filter((x) => x.deck.block === b.id),
     })),
     {
       key: "",
-      name: "Sin bloque",
+      name: "No block",
       color: null,
-      items: items.filter((x) => !x.mesa.block || !known.has(x.mesa.block)),
+      items: items.filter((x) => !x.deck.block || !known.has(x.deck.block)),
     },
   ].filter((band) => band.items.length > 0);
 }

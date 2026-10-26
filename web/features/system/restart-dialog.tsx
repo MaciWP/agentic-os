@@ -43,7 +43,7 @@ export function RestartDialog({
       setPhase({ kind: "waiting", scope });
       if (!(await waitFor(pid)))
         throw new Error(
-          `el servidor no ha vuelto en ${RESTART_WAIT_MS / 1000} s; ${currentMachine ? "mira la ventana de pwsh del worker" : "mira data/server.log en el Mac"}`,
+          `the server did not come back in ${RESTART_WAIT_MS / 1000} s; ${currentMachine ? "check the worker's pwsh window" : "check data/server.log on the Mac"}`,
         );
     },
     onSuccess: reload,
@@ -53,43 +53,43 @@ export function RestartDialog({
   const busy = run.isPending;
   const refusal =
     run.error instanceof ApiError && run.error.code === "restart_refused"
-      ? `No se reinicia: ${run.error.detail}`
+      ? `Not restarting: ${run.error.detail}`
       : run.error
         ? errorText(run.error)
         : null;
   return (
-    <Modal title="Reiniciar Agentic OS" onClose={onClose}>
+    <Modal title="Restart Agentic OS" onClose={onClose}>
       <div className="space-y-3 px-4 py-3 text-[12px]">
         <p>
-          <strong>Reiniciar el servidor</strong> carga su código nuevo. Los terminales siguen en
-          marcha; la página se recarga sola.
+          <strong>Restart the server</strong> loads its new code. Terminals keep running; the page
+          reloads by itself.
         </p>
         <p>
-          <strong>Reiniciar todo</strong> reconstruye también la web y reinicia el PTY host, que
-          lanza los terminales.
+          <strong>Restart everything</strong> also rebuilds the web app and restarts the PTY host,
+          which launches the terminals.
           {!losses
             ? listError
-              ? ` No se pudo leer qué terminales hay en marcha: ${listError}.`
-              : " Leyendo qué terminales hay en marcha…"
+              ? ` Could not read which terminals are running: ${listError}.`
+              : " Reading which terminals are running…"
             : losses.closed + losses.resumed === 0
-              ? " No hay terminales en marcha."
-              : ` ${losses.closed > 0 ? `Se cierran ${plural(losses.closed, "shell o comando de entorno", "shells o comandos de entorno")}. ` : ""}${losses.resumed > 0 ? `${plural(losses.resumed, "agente se reanuda", "agentes se reanudan")} con su sesión (Claude, Codex, Grok).` : ""}`}
+              ? " No terminals are running."
+              : ` ${losses.closed > 0 ? `${plural(losses.closed, "shell or environment command closes", "shells or environment commands close")}. ` : ""}${losses.resumed > 0 ? `${plural(losses.resumed, "agent resumes", "agents resume")} with its session (Claude, Codex, Grok).` : ""}`}
         </p>
         {hostStale && (
           <p className="text-warn">
-            El PTY host ejecuta código antiguo: solo «Reiniciar todo» lo actualiza.
+            The PTY host is running old code: only “Restart everything” updates it.
           </p>
         )}
         {phase.kind === "waiting" && (
           <p className="text-ink-2" role="status">
-            {phase.scope === "all" ? "Reiniciando todo" : "Reiniciando el servidor"}… espera a que
-            vuelva.
+            {phase.scope === "all" ? "Restarting everything" : "Restarting the server"}… wait for it
+            to come back.
           </p>
         )}
         {refusal && <p className="text-bad">{refusal}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
-            Cancelar
+            Cancel
           </button>
           <button
             type="button"
@@ -98,7 +98,7 @@ export function RestartDialog({
             disabled={busy}
             onClick={() => run.mutate("server")}
           >
-            Reiniciar el servidor
+            Restart the server
           </button>
           <button
             type="button"
@@ -106,7 +106,7 @@ export function RestartDialog({
             disabled={busy}
             onClick={() => run.mutate("all")}
           >
-            Reiniciar todo
+            Restart everything
           </button>
         </div>
       </div>

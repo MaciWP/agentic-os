@@ -142,7 +142,7 @@ describe("harness records", () => {
     const path = rollout("long", { id: "long", cwd: "/w" }, ["task_started"]);
     appendFileSync(
       path,
-      JSON.stringify({ type: "response_item", payload: "x".repeat(300_000) }) + "\n",
+      `${JSON.stringify({ type: "response_item", payload: "x".repeat(300_000) })}\n`,
     );
     expect(await codexState(path)).toBe("working");
   });
@@ -429,6 +429,12 @@ describe("a turn that waits on the user's decision", () => {
     expect(asksDecision("ROBIN: hecho.")).toBe(false);
   });
 
+  test("the English line counts the same way", () => {
+    expect(asksDecision("Done.\n\n**Waiting on your decision:** keep `/v1/export`?")).toBe(true);
+    expect(asksDecision("> waiting on your decision: P1")).toBe(true);
+    expect(asksDecision("Done; nothing is waiting on your decision.")).toBe(false);
+  });
+
   test("Claude: only the last text counts, past thinking and tool lines", async () => {
     const records = (last: string) => [
       { type: "ai-title", aiTitle: "t" },
@@ -500,48 +506,48 @@ describe("what the agent last said and asks", () => {
   test("Claude: the last text as one plain line, capped", async () => {
     const path = transcript("m-1", [
       text("older"),
-      text("**Hecho.**\n\nEl `fichero` queda   listo."),
+      text("**Done.**\n\nThe `file` stays   ready."),
       { type: "assistant", message: { content: [{ type: "thinking", thinking: "x" }] } },
     ]);
-    expect((await claudeDoing(path)).lastMessage).toBe("Hecho. El fichero queda listo.");
+    expect((await claudeDoing(path)).lastMessage).toBe("Done. The file stays ready.");
     const long = await claudeDoing(transcript("m-2", [text("y".repeat(MESSAGE_CHARS + 20))]));
     expect(long.lastMessage).toHaveLength(MESSAGE_CHARS);
   });
 
   test("Claude: an AskUserQuestion with no answer after it is the open question", async () => {
     const open = await claudeDoing(
-      transcript("q-1", [text("Mira esto."), ask("¿Sigo?", "¿Y L2?")]),
+      transcript("q-1", [text("Look at this."), ask("Go on?", "And L2?")]),
     );
-    expect(open).toMatchObject({ question: "¿Sigo? (+1)", lastMessage: "Mira esto." });
-    const done = await claudeDoing(transcript("q-2", [ask("¿Sigo?"), answer, text("Sigo.")]));
+    expect(open).toMatchObject({ question: "Go on? (+1)", lastMessage: "Look at this." });
+    const done = await claudeDoing(transcript("q-2", [ask("Go on?"), answer, text("Going on.")]));
     expect(done.question).toBeUndefined();
-    const pending = await claudeDoing(transcript("q-3", [ask("¿Antes?"), answer, ask("¿Ahora?")]));
-    expect(pending.question).toBe("¿Ahora?");
+    const pending = await claudeDoing(transcript("q-3", [ask("Before?"), answer, ask("Now?")]));
+    expect(pending.question).toBe("Now?");
   });
 
   test("Codex: the agent's message at the end of its last turn", async () => {
     const path = rollout("said", { id: "c3", cwd: "/w" });
     appendFileSync(
       path,
-      `${JSON.stringify({ type: "event_msg", payload: { type: "task_complete", last_agent_message: "**Listo.** Tests en verde." } })}\n`,
+      `${JSON.stringify({ type: "event_msg", payload: { type: "task_complete", last_agent_message: "**Ready.** Tests green." } })}\n`,
     );
-    expect((await codexDoing(path)).lastMessage).toBe("Listo. Tests en verde.");
+    expect((await codexDoing(path)).lastMessage).toBe("Ready. Tests green.");
   });
 
   test("the tracker shows the question only while Claude waits on one; an ended agent keeps its last words", async () => {
-    transcript("s-101", [text("Te pregunto."), ask("¿Borro la rama?")]);
+    transcript("s-101", [text("Asking you."), ask("Delete the branch?")]);
     const list = [term({})];
     const { agents } = tracker(list);
     const agent = () => agents.decorate(list[0] as TerminalInfo).agent;
     claudeFile(101, { status: "waiting", waitingFor: "input needed" });
     await agents.kick(true);
-    expect(agent()).toMatchObject({ asks: "question", question: "¿Borro la rama?" });
+    expect(agent()).toMatchObject({ asks: "question", question: "Delete the branch?" });
     claudeFile(101, { status: "waiting", waitingFor: "permission prompt" });
     await agents.kick(true);
-    expect(agent()).toMatchObject({ asks: "permission", lastMessage: "Te pregunto." });
+    expect(agent()).toMatchObject({ asks: "permission", lastMessage: "Asking you." });
     expect(agent()).not.toHaveProperty("question");
     list[0] = term({ state: "exited", pid: null });
     await agents.kick(true);
-    expect(agent()).toMatchObject({ state: null, lastMessage: "Te pregunto." });
+    expect(agent()).toMatchObject({ state: null, lastMessage: "Asking you." });
   });
 });

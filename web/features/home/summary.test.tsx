@@ -50,10 +50,10 @@ describe("day summary", () => {
       needs: { complete: true, byUrgency: { failed: 1, asks: 2, review: 0 } },
       mail: ok({ threads: [mailThread(true, true), mailThread(true, false)] }),
     });
-    expect(html).toContain("2 agentes te preguntan · 1 terminal falló");
+    expect(html).toContain("2 agents are asking you · 1 terminal failed");
     expect(html).not.toContain("PR");
-    expect(html).toContain("1 destacado · 2 sin leer");
-    expect(html).toContain("Sin más reuniones hoy");
+    expect(html).toContain("1 starred · 2 unread");
+    expect(html).toContain("No more meetings today");
   });
 
   test("a source not read is said, never a zero", async () => {
@@ -62,11 +62,11 @@ describe("day summary", () => {
       mail: ok({ disabled: true as const }),
       needs: { complete: false, byUrgency: { failed: 0, asks: 1, review: 0 } },
     });
-    expect(html).toContain("Agenda: no se pudo leer");
-    expect(html).toContain("Correo: sin conectar");
-    expect(html).toContain("al menos 1 agente te pregunta");
-    expect(html).not.toContain("Sin más reuniones");
+    expect(html).toContain("Agenda: could not be read");
+    expect(html).toContain("Mail: not connected");
+    expect(html).toContain("at least 1 agent is asking you");
+    expect(html).not.toContain("No more meetings");
     const quiet = await render({ needs: { complete: false, byUrgency: none } });
-    expect(quiet).toContain("Faltan datos para saber qué te espera");
+    expect(quiet).toContain("Data missing to know what awaits you");
   });
 });

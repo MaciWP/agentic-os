@@ -12,7 +12,7 @@ import type { Urgency } from "./inbox.ts";
 import { byTicket, type Linked } from "./join.ts";
 import { ago, Who } from "./parts.tsx";
 
-// Inicio, ticket by ticket. Each ticket is a lane that holds what moves on it (its agents, its
+// Home, ticket by ticket. Each ticket is a lane that holds what moves on it (its agents, its
 // PR), so the day reads as tickets, not as a list of processes. Whatever names no ticket gets
 // its own lane, so a waiting agent is never hidden. The view takes its data and the action each
 // case ends in, so the app and the prototypes draw the same thing.
@@ -30,9 +30,9 @@ const RANK: Record<Urgency, number> = { failed: 0, asks: 1, review: 2, idle: 3 }
 const rank = (u: Urgency | null) => (u === null ? 4 : RANK[u]);
 
 // A count read from sources that did not all answer is a floor, and a zero from them says
-// nothing: "al menos 2 …" or the gap, never "0 …".
+// nothing: "at least 2 …" or the gap, never "0 …".
 export const known = (complete: boolean, n: number, one: string, many: string, gap: string) =>
-  complete ? plural(n, one, many) : n === 0 ? gap : `al menos ${plural(n, one, many)}`;
+  complete ? plural(n, one, many) : n === 0 ? gap : `at least ${plural(n, one, many)}`;
 
 type Lane = {
   id: string;
@@ -95,24 +95,24 @@ export function Lanes({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[1360px] flex-col gap-6 px-6 pt-6 pb-28">
         <header>
-          <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Ticket a ticket</h1>
+          <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Ticket by ticket</h1>
           <p className="mt-1 text-ink-2">
             {known(
               data.coverage.running.complete,
               busy.filter((l) => l.ticket).length,
-              "ticket con algo en marcha",
-              "tickets con algo en marcha",
-              "faltan datos para saber qué hay en marcha",
+              "ticket with something running",
+              "tickets with something running",
+              "data missing to know what is running",
             )}{" "}
             ·{" "}
             {data.coverage.needs.complete && interrupts === 0
-              ? "nada te interrumpe"
+              ? "nothing interrupts you"
               : known(
                   data.coverage.needs.complete,
                   interrupts,
-                  "cosa te interrumpe",
-                  "cosas te interrumpen",
-                  "faltan datos para saber si algo te interrumpe",
+                  "thing interrupts you",
+                  "things interrupt you",
+                  "data missing to know if anything interrupts you",
                 )}
           </p>
         </header>
@@ -123,17 +123,17 @@ export function Lanes({
           <Empty>
             <EmptyHeader>
               <EmptyTitle>
-                {partial ? "Sin tickets ni agentes en lo leído" : "Sin tickets ni agentes"}
+                {partial ? "No tickets or agents in what was read" : "No tickets or agents"}
               </EmptyTitle>
               <EmptyDescription>
                 {partial
-                  ? "Falta una parte de los datos (arriba): lo que no se ha leído no sale aquí."
-                  : "Cuando Jira te asigne algo o arranques un agente, aparecerá aquí."}
+                  ? "Part of the data is missing (above): what was not read does not show here."
+                  : "When Jira assigns you something or you start an agent, it will show here."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
-          <ol className="flex flex-col gap-3" aria-label="Tickets con trabajo">
+          <ol className="flex flex-col gap-3" aria-label="Tickets with work">
             {busy.map((l) => (
               <LaneRow
                 key={l.id}
@@ -149,7 +149,7 @@ export function Lanes({
         {quiet.length > 0 && (
           <section className="flex flex-col gap-1">
             <h2 className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-ink-2 uppercase">
-              Sin nada en marcha{data.coverage.running.complete ? "" : " (faltan datos)"} ·{" "}
+              Nothing running{data.coverage.running.complete ? "" : " (data missing)"} ·{" "}
               {quiet.length}
             </h2>
             <ul className="overflow-hidden rounded-lg border border-line">
@@ -230,35 +230,35 @@ function LaneRow({
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">
               <span className="text-[12px] text-ink-2">
-                {plural(items.length, "pieza", "piezas")} · {ago(ticket.updated, now)}
+                {plural(items.length, "item", "items")} · {ago(ticket.updated, now)}
               </span>
               <TicketAction t={ticket} cases={cases} Action={Action} />
             </div>
           </>
         ) : goal ? (
           <>
-            <span className="text-[12px] text-ink-2">Objetivo</span>
+            <span className="text-[12px] text-ink-2">Goal</span>
             <p className="line-clamp-2 text-[14px] leading-snug font-medium" title={goal.title}>
               {goal.title}
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">
               <span className="text-[12px] text-ink-2">
-                {plural(items.length, "pieza", "piezas")}
+                {plural(items.length, "item", "items")}
               </span>
               <Link
-                to="/consumo"
+                to="/usage"
                 search={{ ticket: `goal:${goal.id}` }}
                 className="text-[12px] text-ink-2 hover:text-ink"
               >
-                Consumo
+                Usage
               </Link>
             </div>
           </>
         ) : (
           <>
-            <span className="text-[12px] text-ink-2">Sin ticket</span>
+            <span className="text-[12px] text-ink-2">No ticket</span>
             <p className="text-[14px] leading-snug font-medium">
-              Agentes y PR que no nombran ninguno de tus tickets
+              Agents and PRs that name none of your tickets
             </p>
           </>
         )}
@@ -276,7 +276,7 @@ function LaneRow({
             aria-expanded={all}
             onClick={() => setAll(!all)}
           >
-            {all ? "Ver menos" : `Ver las ${items.length}`}
+            {all ? "Show less" : `Show all ${items.length}`}
           </button>
         )}
       </div>

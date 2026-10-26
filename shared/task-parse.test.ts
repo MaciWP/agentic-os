@@ -3,10 +3,12 @@ import { parseTask } from "./task-parse.ts";
 
 // Friday 16 October 2026, 10:00 local.
 const NOW = new Date(2026, 9, 16, 10, 0);
+type Kind = "day" | "time" | "priority" | "about";
 const p = (text: string, drop: string[] = []) =>
-  parseTask(text, NOW, new Set(drop as ("day" | "time" | "priority" | "about")[]));
+  parseTask(text, NOW, new Set(drop as Kind[]), "es");
+const en = (text: string, drop: string[] = []) => parseTask(text, NOW, new Set(drop as Kind[]));
 
-describe("parseTask", () => {
+describe("parseTask in Spanish", () => {
   test("nothing found: the defaults", () => {
     expect(p("Llamar a Ana")).toEqual({
       title: "Llamar a Ana",
@@ -18,7 +20,7 @@ describe("parseTask", () => {
     });
   });
 
-  test("«mañana 16:00 llamar !» is tomorrow at four, urgent", () => {
+  test("mañana 16:00 llamar ! is tomorrow at four, urgent", () => {
     expect(p("mañana 16:00 llamar !")).toMatchObject({
       title: "llamar",
       dueOn: "2026-10-17",
@@ -27,7 +29,7 @@ describe("parseTask", () => {
     });
   });
 
-  test("the longest day words win, and «por la mañana» is not tomorrow", () => {
+  test("the longest day words win, and por la mañana is not tomorrow", () => {
     expect(p("pasado mañana revisar").dueOn).toBe("2026-10-18");
     expect(p("manana revisar").dueOn).toBe("2026-10-17");
     expect(p("revisar por la mañana").dueOn).toBeNull();
@@ -49,7 +51,7 @@ describe("parseTask", () => {
     expect(p("factura 1/10").dueOn).toBe("2027-10-01");
   });
 
-  test("«a las 1–7» is afternoon unless said otherwise; a time alone is today", () => {
+  test("a las 1–7 is afternoon unless said otherwise; a time alone is today", () => {
     expect(p("llamar a las 4")).toMatchObject({
       dueHm: "16:00",
       dueOn: "2026-10-16",
@@ -62,7 +64,7 @@ describe("parseTask", () => {
     expect(p("demo 16h").dueHm).toBe("16:00");
   });
 
-  test("urgency words stay in the title; «no urgente» is not urgent", () => {
+  test("urgency words stay in the title; no urgente is not urgent", () => {
     expect(p("revisar contrato urgente")).toMatchObject({
       priority: 1,
       title: "revisar contrato urgente",
@@ -94,9 +96,63 @@ describe("parseTask", () => {
     expect(p("mañana a las 4 ABC-1 !").chips).toEqual([
       { kind: "day", label: "mañana" },
       { kind: "time", label: "16:00" },
-      { kind: "priority", label: "prioridad" },
+      { kind: "priority", label: "priority" },
       { kind: "about", label: "ABC-1" },
     ]);
-    expect(p("el lunes").chips[0]?.label).toBe("lun 19 oct");
+    expect(p("el lunes").chips[0]?.label).toBe("lun, 19 oct");
+  });
+});
+
+describe("parseTask in English", () => {
+  test("the day words, longest first", () => {
+    expect(en("call Ana tomorrow 4pm !")).toMatchObject({
+      title: "call Ana",
+      dueOn: "2026-10-17",
+      dueHm: "16:00",
+      priority: 1,
+    });
+    expect(en("the day after tomorrow review").dueOn).toBe("2026-10-18");
+    expect(en("send it today").dueOn).toBe("2026-10-16");
+    expect(en("demo on Monday")).toMatchObject({ dueOn: "2026-10-19", title: "demo" });
+    expect(en("Friday release").dueOn).toBe("2026-10-23");
+  });
+
+  test("a date is month first; a day of the month needs its ordinal", () => {
+    expect(en("invoice 11/5").dueOn).toBe("2026-11-05");
+    expect(en("invoice 10/1").dueOn).toBe("2027-10-01");
+    expect(en("pay on the 20th").dueOn).toBe("2026-10-20");
+    expect(en("pay the 3rd").dueOn).toBe("2026-11-03");
+    expect(en("read the 5 tests").dueOn).toBeNull();
+  });
+
+  test("am and pm say the half of the day; at 1–7 alone is the afternoon", () => {
+    expect(en("call at 4")).toMatchObject({ dueHm: "16:00", dueOn: "2026-10-16", title: "call" });
+    expect(en("call at 9").dueHm).toBe("09:00");
+    expect(en("train at 6am").dueHm).toBe("06:00");
+    expect(en("lunch 12pm").dueHm).toBe("12:00");
+    expect(en("deploy 12am").dueHm).toBe("00:00");
+    expect(en("demo at 5:30").dueHm).toBe("17:30");
+    expect(en("demo 9:15 pm").dueHm).toBe("21:15");
+    expect(en("demo 14:30").dueHm).toBe("14:30");
+  });
+
+  test("urgency words stay in the title; not urgent is not urgent", () => {
+    expect(en("review contract urgent")).toMatchObject({
+      priority: 1,
+      title: "review contract urgent",
+    });
+    expect(en("review, not urgent").priority).toBe(0);
+    expect(en("sign asap").priority).toBe(1);
+  });
+
+  test("chips name what was found, dates in the en-US format", () => {
+    expect(en("tomorrow at 4 ABC-1 !").chips).toEqual([
+      { kind: "day", label: "tomorrow" },
+      { kind: "time", label: "16:00" },
+      { kind: "priority", label: "priority" },
+      { kind: "about", label: "ABC-1" },
+    ]);
+    expect(en("on Monday").chips[0]?.label).toBe("Mon, Oct 19");
+    expect(en("tomorrow call", ["day"])).toMatchObject({ title: "tomorrow call", dueOn: null });
   });
 });

@@ -89,7 +89,7 @@ export function Prose({
     >
       {meta && (
         <details className="text-[12px] text-ink-2">
-          <summary className="cursor-default select-none">Metadatos</summary>
+          <summary className="cursor-default select-none">Metadata</summary>
           <pre className="mt-2 overflow-x-auto rounded-md border border-line bg-panel px-3 py-2 font-mono text-[12px] leading-[1.6] whitespace-pre-wrap">
             {meta[1]}
           </pre>

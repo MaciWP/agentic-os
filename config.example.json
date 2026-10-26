@@ -1,0 +1,34 @@
+{
+  "language": "en",
+  "repos": [
+    {
+      "id": "my-app",
+      "owner": "your-github-user",
+      "name": "my-app",
+      "login": "your-github-user",
+      "localPath": "/Users/you/code/my-app",
+      "group": "Work"
+    },
+    { "id": "dotfiles", "localPath": "/Users/you/code/dotfiles" }
+  ],
+  "providers": { "github": true, "jira": true },
+  "jira": {
+    "site": "https://your-site.atlassian.net",
+    "project": "ABC",
+    "boards": [
+      {
+        "id": "team",
+        "name": "Team board",
+        "columns": [
+          { "name": "To Do", "statuses": ["10000"] },
+          { "name": "In Progress", "statuses": ["3"] },
+          { "name": "Done", "statuses": ["10001"] }
+        ]
+      }
+    ]
+  },
+  "terminals": {
+    "editor": "/usr/local/bin/code"
+  },
+  "worktrees": { "root": "/Users/you/code/.worktrees" }
+}

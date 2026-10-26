@@ -53,7 +53,7 @@ export function useRecordingActions(id: string) {
           state: d.state,
           ...(d.text ? { text: d.text } : {}),
         }),
-      // An accepted action is a new task: Inicio's list reads it again.
+      // An accepted action is a new task: Home's list reads it again.
       onSettled: () =>
         Promise.all([settle(), client.invalidateQueries({ queryKey: ["objectives"] })]),
     }),

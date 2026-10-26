@@ -71,7 +71,7 @@ export async function connectHost(
   if (found && next === "use") return found;
   if (found && seen && next === "use-stale") {
     log("PTY host").warn(
-      `${seen.pid} runs build ${seen.build ?? "unknown"}, not ${build}; it is kept while its ${seen.running} terminal(s) run. «Reiniciar todo» in the system panel loads it; Claude, Codex and Grok resume.`,
+      `${seen.pid} runs build ${seen.build ?? "unknown"}, not ${build}; it is kept while its ${seen.running} terminal(s) run. "Restart everything" in the system panel loads it; Claude, Codex and Grok resume.`,
     );
     return { ...found, stale: true };
   }

@@ -90,7 +90,7 @@ export default function CodeEditor({
     const first = latest.current.file;
     const key = `${location}\0${path}`;
     const lang = langOf(path, first.text.slice(0, HEAD));
-    latest.current.onName(lang ? langName(lang) : "Texto");
+    latest.current.onName(lang ? langName(lang) : "Text");
     const mount = { gone: false, live: null as Live | null };
     void prepare(lang).then((id) => {
       if (mount.gone) return;
@@ -101,7 +101,9 @@ export default function CodeEditor({
         theme: EDITOR_THEME,
         ariaLabel: latest.current.label,
         readOnly: !first.editable,
-        readOnlyMessage: { value: "Este fichero no se edita aquí: no es UTF-8 o está en .git." },
+        readOnlyMessage: {
+          value: "This file is not edited here: it is not UTF-8 or it is in .git.",
+        },
         automaticLayout: true,
         minimap: { enabled: false },
         fontFamily: getComputedStyle(el).fontFamily,
@@ -214,7 +216,7 @@ export default function CodeEditor({
     return () => marks.clear();
   }, [live, line]);
 
-  // "Formatear": the formatted text replaces the editor's, undoable with ⌘Z, and saves.
+  // "Format": the formatted text replaces the editor's, undoable with ⌘Z, and saves.
   const formatted = useRef(formatAsk);
   useEffect(() => {
     if (!live || formatAsk === formatted.current) return;
@@ -243,14 +245,14 @@ export default function CodeEditor({
           className="flex shrink-0 flex-wrap items-center gap-2 border-line border-b px-3 py-2 text-[12px]"
         >
           <span className="text-warn">
-            Este fichero ha cambiado en disco y aquí hay cambios sin guardar.
+            This file changed on disk and there are unsaved changes here.
           </span>
           <span className="ml-auto flex gap-1">
             <button type="button" className="btn-ghost h-6 px-2" onClick={() => void takeDisk()}>
-              Usar la versión del disco
+              Use the disk version
             </button>
             <button type="button" className="btn-ghost h-6 px-2" onClick={() => void keepMine()}>
-              Guardar la mía encima
+              Save mine over it
             </button>
           </span>
         </div>

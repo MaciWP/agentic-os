@@ -8,7 +8,7 @@ import { cleanEnv } from "./env.ts";
 import { withModels } from "./models.ts";
 import { TerminalManager } from "./pty.ts";
 
-test("a Claude terminal lists with its launch model, so the page can say «Claude local»", async () => {
+test("a Claude terminal lists with its launch model, so the page can say 'Local Claude'", async () => {
   const config = ConfigSchema.parse({
     ai: { machine: "win" },
     terminals: { shell: "/bin/sh", bins: { claude: "/usr/bin/true" } },
@@ -32,7 +32,7 @@ test("a Claude terminal lists with its launch model, so the page can say «Claud
   }
 });
 
-test("a lost Claude local terminal resumes on the local model, never on the Anthropic login", async () => {
+test("a lost Local Claude terminal resumes on the local model, never on the Anthropic login", async () => {
   const dir = mkdtempSync(join(tmpdir(), "aos-local-resume-"));
   const claude = join(dir, "claude");
   writeFileSync(

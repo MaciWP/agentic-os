@@ -134,7 +134,7 @@ final class Resident {
           self.show(text)
         } else {
           try? FileManager.default.removeItem(atPath: path)
-          self.show("Agentic OS no ha guardado la captura")
+          self.show("Agentic OS did not save the screenshot")
           self.state("ready")
         }
         self.busy = false
@@ -143,13 +143,13 @@ final class Resident {
     case .cancelled:
       state("ready")
     case .denied:
-      show("Falta el permiso de Grabación de pantalla: concédelo desde Agentic OS")
+      show("Screen Recording permission is missing: grant it from Agentic OS")
       state("denied")
     case let .notInherited(detail):
-      show("macOS no ha dejado capturar la pantalla")
+      show("macOS did not allow capturing the screen")
       state("not_inherited", detail)
     case let .failed(detail):
-      show("No se ha podido capturar la pantalla")
+      show("Could not capture the screen")
       state("failed", detail)
     }
     busy = false

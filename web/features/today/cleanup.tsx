@@ -9,7 +9,7 @@ import { DisabledState, ErrorState, isOff, SkeletonRows } from "../../ui.tsx";
 import { Quiet } from "./parts.tsx";
 import { useEscape } from "./thread.tsx";
 
-// «Ver tu perfil de correo»: what the user already does with their mail, read from Gmail
+// "See your mail profile": what the user already does with their mail, read from Gmail
 // (trash, labels, sent mail, unread share per sender). Nothing here writes; the categorizer
 // (home/mail-sort.tsx) learns from this same profile.
 
@@ -23,11 +23,11 @@ type Read = {
 };
 
 const CATEGORY: Record<string, string> = {
-  PROMOTIONS: "Promociones",
+  PROMOTIONS: "Promotions",
   SOCIAL: "Social",
-  UPDATES: "Notificaciones",
-  FORUMS: "Foros",
-  PERSONAL: "Principal",
+  UPDATES: "Updates",
+  FORUMS: "Forums",
+  PERSONAL: "Primary",
 };
 
 export function CleanupView({
@@ -48,25 +48,25 @@ export function CleanupView({
     >
       <div className="flex items-center gap-2 text-[12px] text-ink-2">
         <button type="button" className="btn-ghost -ml-2" onClick={onClose} title="Esc">
-          <Icon name="close" size={12} /> Cerrar
+          <Icon name="close" size={12} /> Close
         </button>
         <span className="flex-1" />
         {p && (
           <button type="button" className="btn-ghost" onClick={onReload} disabled={q.isFetching}>
-            {q.isFetching ? "Leyendo…" : "Volver a leer"}
+            {q.isFetching ? "Reading…" : "Read again"}
           </button>
         )}
       </div>
       <h1 id="cleanup-title" className="mt-3 text-[20px] leading-7 font-semibold">
-        Tu perfil de correo
+        Your mail profile
       </h1>
       <p className="mt-1 text-[13px] text-ink-2">
-        Lo que ya haces con tu correo. «Categorizar» aprende de aquí; nada se mueve sin tu
-        confirmación en el Mac.
+        What you already do with your mail. “Categorize” learns from here; nothing moves without
+        your confirmation on the Mac.
       </p>
       {q.isPending ? (
         <div className="mt-4">
-          <p className="text-[12px] text-ink-2">Leyendo tu correo: puede tardar un minuto.</p>
+          <p className="text-[12px] text-ink-2">Reading your mail: it can take a minute.</p>
           <SkeletonRows count={6} />
         </div>
       ) : q.isError ? (
@@ -84,21 +84,21 @@ function Profile({ p }: { p: MailProfile }) {
   return (
     <div className="mt-5 flex flex-col gap-6">
       <p className="text-[12px] text-ink-2">
-        Muestra: {p.sampled.trash} en la papelera, {p.sampled.sent} enviados, {p.sampled.recent}{" "}
-        recibidos recientes y {p.sampled.labels} en tus etiquetas.
+        Sample: {p.sampled.trash} in the trash, {p.sampled.sent} sent, {p.sampled.recent} recent
+        received mails and {p.sampled.labels} in your labels.
       </p>
-      <Block title="Lo que borras" hint="papelera, últimos 30 días">
+      <Block title="What you delete" hint="trash, last 30 days">
         {p.trash.length === 0 ? (
           <Quiet>
-            La papelera está vacía: partiré de un perfil por defecto que podrás corregir.
+            The trash is empty: I will start from a default profile that you can correct.
           </Quiet>
         ) : (
           <Counts rows={p.trash} />
         )}
       </Block>
-      <Block title="Dónde guardas" hint="tus etiquetas">
+      <Block title="Where you file" hint="your labels">
         {p.labels.length === 0 ? (
-          <Quiet>No tienes etiquetas propias con correo.</Quiet>
+          <Quiet>You have no labels of your own with mail.</Quiet>
         ) : (
           <ul className="flex flex-col gap-3">
             {p.labels.map((l) => (
@@ -110,19 +110,15 @@ function Profile({ p }: { p: MailProfile }) {
           </ul>
         )}
       </Block>
-      <Block title="Con quién hablas" hint="enviados: nunca será basura">
+      <Block title="Who you talk to" hint="sent: never junk">
         {p.correspondents.length === 0 ? (
-          <Quiet>No hay correo enviado.</Quiet>
+          <Quiet>No sent mail.</Quiet>
         ) : (
           <Counts rows={p.correspondents} />
         )}
       </Block>
-      <Block title="Quién te escribe más" hint="recibidos recientes">
-        {p.senders.length === 0 ? (
-          <Quiet>No hay correo recibido.</Quiet>
-        ) : (
-          <Senders rows={p.senders} />
-        )}
+      <Block title="Who writes to you most" hint="recent received">
+        {p.senders.length === 0 ? <Quiet>No received mail.</Quiet> : <Senders rows={p.senders} />}
       </Block>
     </div>
   );
@@ -159,10 +155,10 @@ function Senders({ rows }: { rows: SenderStat[] }) {
     <table className="w-full text-[13px]">
       <thead className="text-left text-[12px] text-ink-2">
         <tr>
-          <th className="py-1 font-normal">Remitente</th>
-          <th className="py-1 font-normal">Categoría</th>
-          <th className="py-1 text-right font-normal">Correos</th>
-          <th className="py-1 text-right font-normal">Sin abrir</th>
+          <th className="py-1 font-normal">Sender</th>
+          <th className="py-1 font-normal">Category</th>
+          <th className="py-1 text-right font-normal">Mails</th>
+          <th className="py-1 text-right font-normal">Unread</th>
         </tr>
       </thead>
       <tbody>

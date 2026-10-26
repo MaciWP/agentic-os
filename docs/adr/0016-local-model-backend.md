@@ -8,16 +8,16 @@ its deploy and restarts. Supersedes P4 (a text-only MCP to the local model).
 A Claude terminal can run on the PC's own model instead of Anthropic's: the reserved model id
 `local` (`LOCAL_MODEL` in `shared/harness-capabilities.ts`). Claude Code runs where the files
 are, on the Mac or the PC; only the model runs on the PC's GPU. A local terminal is an ordinary
-`claude` terminal, so `aos create/send/wait/read`, messages, the Mesa and the permission modes
+`claude` terminal, so `aos create/send/wait/read`, messages, the Deck and the permission modes
 of ADR 0003 work unchanged.
 
 - **Engine**: `server/features/ai/engine.ts` (`AiEngine`) runs llama-server on `127.0.0.1` only,
   with the flags measured in the 2026-10-11 trial: Qwen3.8-27B with
   its MTP drafter, one slot, 128K context, no prompt logging. Configured by `ai.engine` in the
   PC's `data/config.json`; paths never go to git.
-- **Optional and on demand**: the first request (or «Encender» in the system panel) starts it,
+- **Optional and on demand**: the first request (or "Turn on" in the system panel) starts it,
   about 9 s; it stops after `ai.engine.idleMinutes` (default 15) with no request in flight,
-  freeing about 24.5 GB of VRAM. «Modo juego» stops it and refuses starts until turned off; it
+  freeing about 24.5 GB of VRAM. "Game mode" stops it and refuses starts until turned off; it
   survives restarts (`data/ai-mode.json`).
 - **One door**: `POST /api/ai/v1/*` (`server/features/ai/routes.ts`) forwards the Anthropic
   Messages API to the engine in streaming. The Mac reaches it through the hub's worker proxy,
@@ -48,8 +48,8 @@ of ADR 0003 work unchanged.
 - **Ownership**: only an engine this server started is stopped. Its pid is in
   `data/ai-engine.json`; a leftover is ended only when its command line names our binary and
   `--port <port>`. A port that already answers is someone else's: nothing is spawned.
-- **Visible**: «IA local» in the system panel (state, queue, Encender/Apagar, Modo juego),
-  «Claude local» in the Mesa's «Lanzar aquí» and as the terminal's kind label; the engine's own
+- **Visible**: "Local AI" in the system panel (state, queue, Turn on/Turn off, Game mode),
+  "Local Claude" in the Deck's "Open in the marked row" and as the terminal's kind label; the engine's own
   lines in `data/ai-engine.log`, listed in `/api/system/logs`.
 
 ## Rejected

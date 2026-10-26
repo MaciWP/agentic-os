@@ -12,19 +12,19 @@ import {
 import type { Exit, Status } from "./terminal-socket.ts";
 
 // The small parts of a terminal's view: the name field, the next step after an env create, the
-// exit's words and the phone's «⋯» menu.
+// exit's words and the phone's "⋯" menu.
 
 const FOLDER_ERROR: Record<string, string> = {
-  editor_not_configured: "No hay editor: añade terminals.editor en config.json.",
-  folder_gone: "La carpeta de esta terminal ya no existe.",
+  editor_not_configured: "No editor: add terminals.editor to config.json.",
+  folder_gone: "This terminal's folder no longer exists.",
 };
 
-// Why a rename or "Abrir carpeta" failed, in words.
+// Why a rename or "Open folder" failed, in words.
 export const actionError = (err: unknown): string =>
   (err instanceof ApiError && FOLDER_ERROR[err.code]) || errorText(err);
 
 // The name being edited in the header: Enter or leaving the field saves, Esc cancels. Keys stay
-// here, so neither the palette nor the Mesa sees them.
+// here, so neither the palette nor the Deck sees them.
 export function NameField({
   initial,
   onDone,
@@ -46,12 +46,12 @@ export function NameField({
   }
   return (
     <input
-      // biome-ignore lint/a11y/noAutofocus: opened by the Renombrar button, which it replaces.
+      // biome-ignore lint/a11y/noAutofocus: opened by the Rename button, which it replaces.
       autoFocus
-      aria-label="Nombre de la terminal"
+      aria-label="Terminal name"
       className="h-6 w-40 min-w-0 shrink rounded border border-white/25 bg-term-bg px-1.5 text-[12px] text-white"
       maxLength={40}
-      placeholder="Sin nombre"
+      placeholder="No name"
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={onKeyDown}
@@ -64,20 +64,20 @@ export function NameField({
 // that fixes it. `quiet` drops "open elsewhere" where nothing needs the terminal here.
 export function bannerFor(status: Status, quiet: boolean) {
   if (status.kind === "elsewhere")
-    return quiet ? null : { text: "Abierta en otra ventana.", action: "Traer aquí", take: true };
-  if (status.kind === "closed") return { text: status.reason, action: "Reconectar", take: false };
+    return quiet ? null : { text: "Open in another window.", action: "Bring here", take: true };
+  if (status.kind === "closed") return { text: status.reason, action: "Reconnect", take: false };
   if (status.kind === "missing")
-    return { text: "Esta terminal ya no existe.", action: null, take: false };
+    return { text: "This terminal no longer exists.", action: null, take: false };
   if (status.kind === "lost")
-    return { text: "Se perdió al reiniciar el servidor.", action: "Reanudar", take: false };
+    return { text: "Lost when the server restarted.", action: "Resume", take: false };
   return null;
 }
 
 export function exitText(exit: Exit): string {
-  if (exit.state === "failed") return `No ha arrancado: ${exit.error ?? "error desconocido"}`;
-  if (exit.state === "lost") return "Se perdió al reiniciar el servidor.";
-  if (exit.signal) return `Terminada por ${exit.signal}.`;
-  return `Terminada con código ${exit.code ?? "?"}.`;
+  if (exit.state === "failed") return `Did not start: ${exit.error ?? "unknown error"}`;
+  if (exit.state === "lost") return "Lost when the server restarted.";
+  if (exit.signal) return `Ended by ${exit.signal}.`;
+  return `Ended with code ${exit.code ?? "?"}.`;
 }
 
 // After the env provider's create: the next step is launching in the new env. The server
@@ -116,7 +116,8 @@ export function EnvNext({
   if (info.state === "running" && !exit) {
     return (
       <p className="bg-term-bar px-3 py-2 text-[12px] text-white/70">
-        Creando el entorno {env}. Si lo paras a medias puede quedar a medio crear; no se borra solo.
+        Creating the environment {env}. Stopping it midway may leave it half-created; it is not
+        removed on its own.
       </p>
     );
   }
@@ -127,7 +128,7 @@ export function EnvNext({
     >
       {ok ? (
         <>
-          <span>Creación terminada. Lanzar en {env}:</span>
+          <span>Creation finished. Launch in {env}:</span>
           {HARNESSES.map((h) => (
             <button
               key={h}
@@ -142,7 +143,8 @@ export function EnvNext({
         </>
       ) : (
         <span>
-          La creación no ha terminado bien; revisa la salida. El entorno {env} no se borra solo.
+          Creation did not finish well; check the output. The environment {env} is not deleted on
+          its own.
         </span>
       )}
       {error && <span className="basis-full text-bad">{error}</span>}
@@ -157,7 +159,7 @@ export function MoreMenu({ children }: { children: ReactNode }) {
       <button
         type="button"
         className={`${TERM_ICON} pointer-coarse:size-10`}
-        aria-label="Más acciones"
+        aria-label="More actions"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -167,7 +169,7 @@ export function MoreMenu({ children }: { children: ReactNode }) {
         <>
           <button
             type="button"
-            aria-label="Cerrar el menú"
+            aria-label="Close the menu"
             className="fixed inset-0 z-30 cursor-default"
             onClick={() => setOpen(false)}
           />

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
-  currentMesa,
+  currentDeck,
   noClippedControls,
   origin,
   pick,
@@ -9,7 +9,7 @@ import {
 } from "./helpers.ts";
 
 // The ⌘K palette: go to a project from the keyboard, the shortcut left to a focused terminal
-// for Ctrl+K, and a ticket brought into a Mesa tile in two steps. The isolated server has no
+// for Ctrl+K, and a ticket brought into a Deck tile in two steps. The isolated server has no
 // Jira, so the ticket list is stubbed in the browser; the bring is the real route.
 // Only shells at repo:contract are launched, stopped and removed again.
 const EVIDENCE = "data/evidence/palette";
@@ -78,7 +78,7 @@ test.describe("palette", () => {
       route.fulfill({
         json: {
           jql: "assignee = currentUser()",
-          tickets: [ticket("ABC-101", "Categoría de activos")],
+          tickets: [ticket("ABC-101", "Asset café")],
         },
       }),
     );
@@ -87,29 +87,29 @@ test.describe("palette", () => {
   test("⌘K finds a project from the keyboard and opens it", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Ticket a ticket" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Ticket by ticket" })).toBeVisible();
     await page.keyboard.press("Meta+K");
-    const dialog = page.getByRole("dialog", { name: "Buscar", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Search", exact: true });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("combobox")).toBeFocused();
 
-    // Accents and case do not matter: "categoria" finds the stubbed ticket.
-    await page.keyboard.type("categoria");
+    // Accents and case do not matter: "cafe" finds the stubbed ticket.
+    await page.keyboard.type("cafe");
     await expect(dialog.getByRole("option")).toHaveCount(1);
-    await expect(dialog.getByRole("option")).toContainText("ABC-101 Categoría de activos");
+    await expect(dialog.getByRole("option")).toContainText("ABC-101 Asset café");
     await shoot(page, "search");
 
     await dialog.getByRole("combobox").fill("contract");
-    await pick(page, dialog, "Proyectos: contract");
+    await pick(page, dialog, "Projects: contract");
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
-    // A node opens in the Mesa beside whatever tiles it had.
-    await expect.poll(async () => (await currentMesa(page))?.node).toBe("repo:contract");
+    // A node opens in the Deck beside whatever tiles it had.
+    await expect.poll(async () => (await currentDeck(page))?.node).toBe("repo:contract");
   });
 
   test("Ctrl+K stays with a focused terminal; ⌘K still opens the palette", async ({ page }) => {
-    await page.goto(`/terminales?ids=${ids[0]}`);
-    const tile = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids[0]}`);
+    const tile = page.locator("section[aria-label^='Shell in ']");
     await expect(tile).toHaveCount(1);
     await waitReady(tile);
     const rows = tile.locator(".xterm-rows");
@@ -124,7 +124,7 @@ test.describe("palette", () => {
     await expect(rows).toContainText("echo palette-");
 
     await page.keyboard.press("Meta+K");
-    const dialog = page.getByRole("dialog", { name: "Buscar", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Search", exact: true });
     await expect(dialog).toBeVisible();
     // The shortcut never reached the shell.
     await expect(rows).not.toContainText("echo palette-k");
@@ -134,10 +134,10 @@ test.describe("palette", () => {
     await page.keyboard.press("Control+U");
   });
 
-  test("a ticket goes into a Mesa tile in two steps, never an ended one", async ({ page }) => {
+  test("a ticket goes into a Deck tile in two steps, never an ended one", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminales?ids=${ids.join(",")}`);
-    const tiles = page.locator("section[aria-label^='Shell en ']");
+    await page.goto(`/terminals?ids=${ids.join(",")}`);
+    const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
     await waitReady(tiles.nth(0));
     let brought = 0;
@@ -146,18 +146,18 @@ test.describe("palette", () => {
     });
 
     await page.keyboard.press("Meta+K");
-    const search = page.getByRole("dialog", { name: "Buscar", exact: true });
+    const search = page.getByRole("dialog", { name: "Search", exact: true });
     await page.keyboard.type("abc-101");
     await pick(page, search, "Tickets: ABC-101");
     await page.keyboard.press("Enter");
 
-    const to = page.getByRole("dialog", { name: "Llevar ABC-101 a una terminal", exact: true });
+    const to = page.getByRole("dialog", { name: "Move ABC-101 to a terminal", exact: true });
     await expect(to).toBeVisible();
-    // The two tiles, then «Copiar contexto» and «Abrir el ticket».
+    // The two tiles, then "Copy context" and "Open the ticket".
     const options = to.getByRole("option");
     await expect(options).toHaveCount(4);
     await expect(options.nth(1)).toHaveAttribute("aria-disabled", "true");
-    await expect(options.nth(1)).toContainText("la terminal no está en marcha");
+    await expect(options.nth(1)).toContainText("the terminal is not running");
     await shoot(page, "bring");
 
     // Enter on the ended tile does nothing; Esc goes back to the search, not out.
@@ -175,7 +175,7 @@ test.describe("palette", () => {
     await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("status")).toContainText("ABC-101 → 1 · Shell en");
+    await expect(page.getByRole("status")).toContainText("ABC-101 → 1 · Shell in");
     const rows = tiles.nth(0).locator(".xterm-rows");
     await expect(rows).toContainText("ABC-101");
     // Not run: the shell would say it has no such command.
@@ -187,22 +187,22 @@ test.describe("palette", () => {
     await page.keyboard.press("Control+U");
   });
 
-  // Off the Mesa there is no tile to bring it to: its context can be copied, or it opens.
-  test("off the Mesa a ticket offers its context to copy, or opens its page", async ({ page }) => {
+  // Off the Deck there is no tile to bring it to: its context can be copied, or it opens.
+  test("off the Deck a ticket offers its context to copy, or opens its page", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Ticket a ticket" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Ticket by ticket" })).toBeVisible();
     await page.keyboard.press("Meta+K");
-    const search = page.getByRole("dialog", { name: "Buscar", exact: true });
+    const search = page.getByRole("dialog", { name: "Search", exact: true });
     await page.keyboard.type("abc-101");
     await pick(page, search, "Tickets: ABC-101");
     await page.keyboard.press("Enter");
-    const step = page.getByRole("dialog", { name: "Qué hacer con ABC-101", exact: true });
+    const step = page.getByRole("dialog", { name: "What to do with ABC-101", exact: true });
     await expect(step.getByRole("option")).toHaveCount(2);
-    await expect(step.getByRole("option").nth(0)).toContainText("Copiar contexto");
-    await expect(step.getByRole("option").nth(1)).toContainText("Abrir el ticket");
+    await expect(step.getByRole("option").nth(0)).toContainText("Copy context");
+    await expect(step.getByRole("option").nth(1)).toContainText("Open the ticket");
     // The isolated server has no Jira: the modal says the provider failed, never an empty text.
     await page.keyboard.press("Enter");
-    const context = page.getByRole("dialog", { name: "Contexto de ABC-101", exact: true });
+    const context = page.getByRole("dialog", { name: "Context of ABC-101", exact: true });
     await expect(context.getByRole("alert")).toBeVisible();
     await expect(context.getByRole("textbox")).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -212,7 +212,7 @@ test.describe("palette", () => {
     await page.keyboard.type("abc-101");
     await pick(page, search, "Tickets: ABC-101");
     await page.keyboard.press("Enter");
-    await pick(page, step, "O bien: Abrir el ticket");
+    await pick(page, step, "Or: Open the ticket");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).toHaveURL(/\/tickets\/ABC-101$/);
@@ -225,12 +225,12 @@ test.describe("palette", () => {
     page.on("request", (r) => {
       if (new URL(r.url()).pathname === "/api/github/prs") prs.push(r.url());
     });
-    await page.goto(`/terminales?ids=${ids[0]}`);
-    await expect(page.locator("section[aria-label^='Shell en ']")).toHaveCount(1);
+    await page.goto(`/terminals?ids=${ids[0]}`);
+    await expect(page.locator("section[aria-label^='Shell in ']")).toHaveCount(1);
     await page.waitForLoadState("networkidle");
     await expect.poll(() => prs.length).toBe(1);
     await page.keyboard.press("Meta+K");
-    await expect(page.getByRole("dialog", { name: "Buscar", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Search", exact: true })).toBeVisible();
     await page.waitForTimeout(1000);
     expect(prs).toHaveLength(1);
   });

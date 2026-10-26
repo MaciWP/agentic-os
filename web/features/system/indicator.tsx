@@ -53,23 +53,23 @@ export function SystemPanel({
   return (
     <div className="flex flex-col gap-3">
       <Section title="App">
-        <Row label="Servidor" value={usageOr(s.app.server)} />
+        <Row label="Server" value={usageOr(s.app.server)} />
         <Row label="PTY host" value={usageOr(s.app.host)} />
         {s.app.hostStale && (
           <p className="text-[12px] text-warn">
-            El PTY host ejecuta código antiguo: los terminales nuevos salen con sus flags.
-            «Reiniciar todo» carga el nuevo.
+            The PTY host is running old code: new terminals start with its flags. “Restart
+            everything” loads the new one.
           </p>
         )}
         <button type="button" className="btn self-start" onClick={onRestart}>
-          Reiniciar…
+          Restart…
         </button>
       </Section>
-      <Section title="Dibujo de terminales">
+      <Section title="Terminal rendering">
         <RendererRow {...renderer} />
       </Section>
-      <Section title={`Terminales en marcha (${s.terminals.length})`}>
-        {s.terminals.length === 0 && <p className="text-[12px] text-ink-2">Ninguno</p>}
+      <Section title={`Running terminals (${s.terminals.length})`}>
+        {s.terminals.length === 0 && <p className="text-[12px] text-ink-2">None</p>}
         {s.terminals.map((u) => {
           const t = byId.get(u.id);
           return (
@@ -78,7 +78,7 @@ export function SystemPanel({
               type="button"
               onClick={() => onOpen(u.id)}
               className="-mx-1 rounded px-1 text-left hover:bg-hover"
-              title="Abrir en la Mesa"
+              title="Open in the Deck"
             >
               <Row label={t ? <HarnessChip t={t} /> : u.id} value={usageOr(u)} />
             </button>
@@ -91,24 +91,24 @@ export function SystemPanel({
           title={
             <span className="flex items-center gap-1.5">
               <HarnessMark kind={id} />
-              Suscripción de {name}
+              {name} subscription
             </span>
           }
         >
           <PlanRows agent={id} plan={s.plans[id]} now={now} />
         </Section>
       ))}
-      <Section title="Mantener despierto">
+      <Section title="Keep awake">
         <p className="text-[12px] text-ink-2">
           {s.awake.remote
-            ? "Acceso remoto: se mantiene despierto con el cargador. La pantalla puede apagarse o bloquearse."
+            ? "Remote access: stays awake while charging. The screen may turn off or lock."
             : s.awake.held
-              ? "El Mac no se dormirá mientras haya terminales en marcha (con el cargador puesto)."
-              : "Libre: no hay terminales en marcha."}
+              ? "The Mac will not sleep while terminals are running (on the charger)."
+              : "Free: no terminals are running."}
         </p>
         <ScreenRow screen={s.awake.screen} {...screen} />
       </Section>
-      <Section title="Avisos del sistema">
+      <Section title="System notifications">
         <DesktopRow {...desktop} />
       </Section>
       {children}
@@ -126,7 +126,7 @@ export function SystemIndicator() {
   const [, bump] = useState(0);
   const [open, setOpen] = useState(false);
   const [restarting, setRestarting] = useState(false);
-  if (q.isError && !q.data) return <p className="text-[12px] text-bad">Sistema no disponible</p>;
+  if (q.isError && !q.data) return <p className="text-[12px] text-bad">System unavailable</p>;
   if (!q.data) return null;
   const now = Date.now();
   return (
@@ -135,9 +135,9 @@ export function SystemIndicator() {
         <PopoverTrigger asChild>
           <button
             type="button"
-            aria-label="Consumo del sistema"
+            aria-label="System usage"
             // A failed poll keeps the last reading, dimmed, with the reason on hover.
-            title={q.isError ? `Sin actualizar: ${errorText(q.error)}` : undefined}
+            title={q.isError ? `Not updated: ${errorText(q.error)}` : undefined}
             className={`rounded px-1 py-1 text-[12px] text-ink-2 hover:bg-hover ${q.isError ? "opacity-50" : ""}`}
           >
             <SystemLine s={q.data} now={now} />

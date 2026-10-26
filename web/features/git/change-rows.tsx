@@ -33,8 +33,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Descartar cambios de ${label}`}
-          title="Descartar los cambios sin preparar; lo preparado se queda"
+          aria-label={`Discard changes of ${label}`}
+          title="Discards the unstaged changes; what is staged stays"
           onClick={() => onDiscard(tracked)}
         >
           <Icon name="undo" size={13} />
@@ -45,8 +45,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Preparar ${label}`}
-          title="Preparar para el commit"
+          aria-label={`Stage ${label}`}
+          title="Stage for the commit"
           onClick={() => act.mutate({ op: "stage", paths })}
         >
           <Icon name="plus" size={13} />
@@ -57,8 +57,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Quitar ${label} de lo preparado`}
-          title="Quitar de lo preparado"
+          aria-label={`Unstage ${label}`}
+          title="Unstage"
           onClick={() => act.mutate({ op: "unstage", paths })}
         >
           <Icon name="minus" size={13} />
@@ -69,8 +69,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Marcar ${label} como resuelto`}
-          title="Marcar como resuelto: se prepara tal como está, sin marcas de conflicto"
+          aria-label={`Mark ${label} as resolved`}
+          title="Mark as resolved: it is staged as it is, with no conflict markers"
           onClick={() => act.mutate({ op: "resolve", path: one.path })}
         >
           <Icon name="check" size={13} />
@@ -126,7 +126,7 @@ function Rows({
             <RowActions
               side={side}
               files={filesUnder(node)}
-              label={`la carpeta ${node.path}`}
+              label={`the folder ${node.path}`}
               act={act}
               onDiscard={onDiscard}
             />
@@ -164,7 +164,7 @@ function Rows({
           <button
             type="button"
             aria-pressed={current}
-            aria-label={`${f.path}, ${word}${noted ? `, ${noted === 1 ? "1 nota" : `${noted} notas`} sin enviar` : ""}`}
+            aria-label={`${f.path}, ${word}${noted ? `, ${noted === 1 ? "1 note" : `${noted} notes`} not sent` : ""}`}
             title={f.orig ? `${f.orig} → ${f.path}` : f.path}
             data-pick={`${staged ? "s" : "w"}:${f.path}`}
             className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[12px]"
@@ -176,7 +176,7 @@ function Rows({
             {noted > 0 && (
               <span
                 className="ml-auto inline-grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-warn px-1 font-semibold text-[10px] text-[var(--on-accent)] tabular-nums"
-                title={noted === 1 ? "1 nota sin enviar" : `${noted} notas sin enviar`}
+                title={noted === 1 ? "1 note not sent" : `${noted} notes not sent`}
               >
                 {noted}
               </span>
@@ -233,7 +233,7 @@ export function Group({
         <RowActions
           side={side}
           files={files}
-          label={`todo en ${title}`}
+          label={`everything in ${title}`}
           act={rest.act}
           onDiscard={rest.onDiscard}
         />

@@ -73,7 +73,7 @@ export function TicketLedger({
   story?: { L: Ledger; t: TicketCost } | null;
 }) {
   const t = L.tickets.find((x) => x.key === picked) ?? L.tickets[0];
-  if (!t) return <p className="text-[13px] text-ink-2">Sin llamadas en este periodo.</p>;
+  if (!t) return <p className="text-[13px] text-ink-2">No calls in this period.</p>;
   const shown = story && story.t.key === t.key ? story : { L, t };
   const all = L.tickets.find((x) => x.key === ALL);
   const owned = L.tickets.filter((x) => x.key && x.key !== ALL);
@@ -91,7 +91,7 @@ export function TicketLedger({
         )}
         <p className="flex justify-between px-4 pt-2 pb-1 text-[11px] text-ink-2">
           <span>{plural(owned.length, "ticket", "tickets")}</span>
-          <span>tendencia · con qué{L.all ? "" : " · vs. antes"}</span>
+          <span>trend · with what{L.all ? "" : " · vs. before"}</span>
         </p>
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 pt-0">
           {owned.map((x) => (
@@ -115,11 +115,11 @@ export function TicketLedger({
         )}
       </nav>
       <article
-        aria-label={t.key === ALL ? "Todos los tickets" : (t.goal ?? t.key) || "Sin ticket"}
+        aria-label={t.key === ALL ? "All tickets" : (t.goal ?? t.key) || "No ticket"}
         className="flex min-w-0 flex-col gap-7"
       >
         {story && shown === story && (
-          <p className="text-[12px] text-ink-2">Toda su historia, no solo este periodo.</p>
+          <p className="text-[12px] text-ink-2">Its whole history, not only this period.</p>
         )}
         <Head L={shown.L} t={shown.t} whole={shown === story} />
         <TicketDetail key={t.key} L={shown.L} t={shown.t} now={now} />

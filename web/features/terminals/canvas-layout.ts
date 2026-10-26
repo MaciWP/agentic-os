@@ -1,42 +1,42 @@
-// Where the Lienzo puts things, in its own units, and how its camera moves: pure, so the
+// Where the canvas puts things, in its own units, and how its camera moves: pure, so the
 // tests check it without a browser.
 
 // A terminal's card. Its size never changes with the zoom: only what it shows does.
 export const CARD = { w: 248, h: 140 };
 const GAP = 12;
-// Inside a Mesa's frame: its edge, and its title over the cards.
+// Inside a Deck's frame: its edge, and its title over the cards.
 const PAD = 12;
 const HEAD = 36;
-// A block's band: its title, the room between Mesas, and between bands.
+// A block's band: its title, the room between Decks, and between bands.
 const BAND_HEAD = 40;
 const SPACE = 28;
 const BAND_GAP = 48;
-// A band wraps its Mesas past this width.
+// A band wraps its Decks past this width.
 const ROW = 1720;
 
 export type Rect = { x: number; y: number; w: number; h: number };
-export type CanvasBand = { key: string; mesas: { id: string; cards: string[] }[] };
+export type CanvasBand = { key: string; decks: { id: string; cards: string[] }[] };
 export type CanvasLayout = {
   bands: (Rect & { key: string })[];
   frames: (Rect & { id: string })[];
-  cards: (Rect & { id: string; mesa: string })[];
+  cards: (Rect & { id: string; deck: string })[];
   w: number;
   h: number;
 };
 
-// A band per block, one under another; in each, its Mesas side by side, wrapping; in each Mesa,
-// its terminals in up to two columns. A Mesa without terminals keeps one card's room.
+// A band per block, one under another; in each, its Decks side by side, wrapping; in each Deck,
+// its terminals in up to two columns. A Deck without terminals keeps one card's room.
 export function canvasLayout(bands: CanvasBand[]): CanvasLayout {
   const out: CanvasLayout = { bands: [], frames: [], cards: [], w: 0, h: 0 };
   let y = 0;
   for (const band of bands) {
-    if (!band.mesas.length) continue;
+    if (!band.decks.length) continue;
     const top = y;
     let x = 0;
     let row = top + BAND_HEAD;
     let tallest = 0;
     let width = 0;
-    for (const m of band.mesas) {
+    for (const m of band.decks) {
       const n = Math.max(1, m.cards.length);
       const cols = Math.min(2, n);
       const rows = Math.ceil(n / cols);
@@ -51,7 +51,7 @@ export function canvasLayout(bands: CanvasBand[]): CanvasLayout {
       m.cards.forEach((id, i) => {
         out.cards.push({
           id,
-          mesa: m.id,
+          deck: m.id,
           x: x + PAD + (i % cols) * (CARD.w + GAP),
           y: row + HEAD + Math.floor(i / cols) * (CARD.h + GAP),
           ...CARD,
@@ -70,13 +70,13 @@ export function canvasLayout(bands: CanvasBand[]): CanvasLayout {
   return out;
 }
 
-// The camera: the Lienzo's point at the viewport's top left corner is (-x / z, -y / z).
+// The camera: the canvas's point at the viewport's top left corner is (-x / z, -y / z).
 export type Camera = { x: number; y: number; z: number };
 export const ZOOM = { min: 0.2, max: 1.5 };
 export const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 type Size = { w: number; h: number };
 
-// Everything in sight, never closer than 1:1; a tall Lienzo starts at its top.
+// Everything in sight, never closer than 1:1; a tall canvas starts at its top.
 export function fit(box: Size, view: Size, margin = 32): Camera {
   if (box.w <= 0 || box.h <= 0 || view.w <= 0 || view.h <= 0) return { x: margin, y: margin, z: 1 };
   const z = clampZoom(Math.min((view.w - 2 * margin) / box.w, (view.h - 2 * margin) / box.h, 1));
@@ -89,7 +89,7 @@ export function zoomAt(c: Camera, z: number, px: number, py: number): Camera {
   return { z: next, x: px - ((px - c.x) * next) / c.z, y: py - ((py - c.y) * next) / c.z };
 }
 
-// The least move that brings a rect of the Lienzo into the viewport.
+// The least move that brings a rect of the canvas into the viewport.
 export function reveal(c: Camera, r: Rect, view: Size, margin = 24): Camera {
   const left = c.x + r.x * c.z;
   const top = c.y + r.y * c.z;

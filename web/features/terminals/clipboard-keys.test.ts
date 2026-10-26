@@ -38,15 +38,15 @@ test("other chords stay the program's, and so does everything on a Mac", () => {
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
 
 test("an OSC 52 write gives its text, accents and emoji included, whatever the targets", () => {
-  expect(osc52Text(`c;${b64("copiado ñ 🟢")}`)).toBe("copiado ñ 🟢");
-  expect(osc52Text(`;${b64("sin destino")}`)).toBe("sin destino");
+  expect(osc52Text(`c;${b64("copied ñ 🟢")}`)).toBe("copied ñ 🟢");
+  expect(osc52Text(`;${b64("no target")}`)).toBe("no target");
   expect(osc52Text("c;")).toBe("");
 });
 
 test("an OSC 52 read, a broken payload or an oversized one writes nothing", () => {
   expect(osc52Text("c;?")).toBeNull();
-  expect(osc52Text(b64("sin punto y coma"))).toBeNull();
-  expect(osc52Text("c;no-es-base64!")).toBeNull();
+  expect(osc52Text(b64("no semicolon"))).toBeNull();
+  expect(osc52Text("c;not-base64!")).toBeNull();
   // Not UTF-8: decoded with `fatal`, never written as replacement characters.
   expect(osc52Text("c;/w==")).toBeNull();
   expect(osc52Text(`c;${b64("x".repeat(OSC52_MAX + 3))}`)).toBeNull();

@@ -58,9 +58,9 @@ describe("system indicator", () => {
     expect(html).toContain('data-harness="codex"');
     expect(html).toContain('data-harness="grok"');
     expect(html).toContain(
-      'title="2 term. en marcha · 33,5 % CPU · 700 MB · Claude 8 % · 29 % · Codex 13 % · Grok sin dato"',
+      'title="2 term. running · 33.5 % CPU · 700 MB · Claude 8 % · 29 % · Codex 13 % · Grok no data"',
     );
-    expect(html).toContain('title="El Mac se mantiene despierto"');
+    expect(html).toContain('title="The Mac stays awake"');
     expect(html).not.toContain("text-warn");
   });
 
@@ -74,7 +74,7 @@ describe("system indicator", () => {
       <SystemLine s={snap({ plans: plans({ claude: { error: "no_source" } }) })} now={NOW} />,
     );
     expect(text(none)).toBe("—13%");
-    expect(none).toContain("Claude sin dato");
+    expect(none).toContain("Claude no data");
     expect(none).toContain("text-warn");
   });
 
@@ -89,8 +89,8 @@ describe("system indicator", () => {
     const panel = text(
       renderToStaticMarkup(<SystemPanel s={snap()} list={[]} now={late} onOpen={() => {}} />),
     );
-    expect(panel).toContain("Sesión (5 h)renovada · aún sin dato nuevo");
-    expect(panel).toMatch(/Semana29 % · se renueva el vie/);
+    expect(panel).toContain("Session (5 h)renewed · no new data yet");
+    expect(panel).toMatch(/Week29 % · renews on Fri/);
     const week = text(
       renderToStaticMarkup(<SystemLine s={snap()} now={Date.parse("2026-10-10T00:00:00Z")} />),
     );
@@ -110,27 +110,27 @@ describe("system indicator", () => {
       />,
     );
     const t = text(html);
-    expect(t).toContain("Servidor2,5 % CPU · 200 MB");
-    expect(t).toContain("Terminales en marcha (2)");
+    expect(t).toContain("Server2.5 % CPU · 200 MB");
+    expect(t).toContain("Running terminals (2)");
     expect(t).toContain("api fix30 % CPU · 400 MB");
-    expect(t).toContain("bno encontrado");
-    expect(t).toContain("Sin dato: abre una sesión de Claude");
-    expect(t).toContain("Sin dato: Grok no guarda sus límites en local");
-    expect(t).toContain("Libre: no hay terminales en marcha.");
+    expect(t).toContain("bnot found");
+    expect(t).toContain("No data: open a Claude session");
+    expect(t).toContain("No data: Grok does not store its limits locally");
+    expect(t).toContain("Free: no terminals are running.");
   });
 
   test("the panel gives each limit its reset and how fresh the reading is", () => {
     const t = text(
       renderToStaticMarkup(<SystemPanel s={snap()} list={[]} now={NOW} onOpen={() => {}} />),
     );
-    expect(t).toMatch(/Sesión \(5 h\)8 % · se renueva a las \d\d:30/);
-    expect(t).toMatch(/Semana29 % · se renueva el vie, \d\d:00/);
-    expect(t).toContain("Actualizado hace 1 min");
+    expect(t).toMatch(/Session \(5 h\)8 % · renews at \d\d:30/);
+    expect(t).toMatch(/Week29 % · renews on Fri \d\d:00/);
+    expect(t).toContain("Updated 1 min. ago");
     expect(t).toMatch(
-      /Suscripción de CodexSemana13 % · se renueva el lun, \d\d:03Actualizado hace 2 min/,
+      /Codex subscriptionWeek13 % · renews on Mon \d\d:03\s[AP]MUpdated 2 min. ago/,
     );
-    expect(t).toContain("El Mac no se dormirá");
-    expect(t).not.toContain("código antiguo");
+    expect(t).toContain("The Mac will not sleep");
+    expect(t).not.toContain("old code");
   });
 
   test("a host kept from older code says why new terminals still get its flags", () => {
@@ -139,25 +139,23 @@ describe("system indicator", () => {
     const t = text(
       renderToStaticMarkup(<SystemPanel s={s} list={[]} now={NOW} onOpen={() => {}} />),
     );
-    expect(t).toContain("El PTY host ejecuta código antiguo");
-    expect(renderToStaticMarkup(<SystemLine s={s} now={NOW} />)).toContain(
-      "PTY host con código antiguo",
-    );
+    expect(t).toContain("The PTY host is running old code");
+    expect(renderToStaticMarkup(<SystemLine s={s} now={NOW} />)).toContain("PTY host on old code");
   });
 
   test("a failed poll keeps the last reading, dimmed, with the reason on hover", async () => {
     const indicator = (data?: unknown) =>
       renderWith(<SystemIndicator />, [], failQuery(["system"], data, "ps failed"));
     const kept = await indicator(snap());
-    expect(kept).toContain('title="Sin actualizar: ps failed"');
+    expect(kept).toContain('title="Not updated: ps failed"');
     expect(kept).toContain("opacity-50");
-    expect(await indicator()).toContain("Sistema no disponible");
+    expect(await indicator()).toContain("System unavailable");
   });
 
   test("a window is named by its length", () => {
     expect([300, 10_080, 2880, 120, 45].map(windowName)).toEqual([
-      "Sesión (5 h)",
-      "Semana",
+      "Session (5 h)",
+      "Week",
       "2 d",
       "2 h",
       "45 min",
@@ -168,24 +166,24 @@ describe("system indicator", () => {
     const off = text(
       renderToStaticMarkup(<SystemPanel s={snap()} list={[]} now={NOW} onOpen={() => {}} />),
     );
-    expect(off).toContain("No bloquear la pantalla");
-    expect(off).toContain("La pantalla se bloquea sola");
-    for (const label of ["1 h", "2 h", "4 h", "Sin límite"]) expect(off).toContain(label);
-    expect(off).not.toContain("Quitar");
+    expect(off).toContain("Do not lock the screen");
+    expect(off).toContain("The screen locks by itself");
+    for (const label of ["1 h", "2 h", "4 h", "No limit"]) expect(off).toContain(label);
+    expect(off).not.toContain("Remove");
 
     const until = "2026-10-07T12:30:00Z";
     const held = snap({ awake: { held: true, since: null, screen: { until, auto: false } } });
     const on = text(
       renderToStaticMarkup(<SystemPanel s={held} list={[]} now={NOW} onOpen={() => {}} />),
     );
-    const hhmm = new Date(until).toLocaleTimeString("es-ES", {
+    const hhmm = new Date(until).toLocaleTimeString("en-US", {
       hour: "2-digit",
       minute: "2-digit",
     });
-    expect(on).toContain(`Activo hasta las ${hhmm}.`);
-    expect(on).toContain("Quitar");
+    expect(on).toContain(`Active until ${hhmm}.`);
+    expect(on).toContain("Remove");
     expect(renderToStaticMarkup(<SystemLine s={held} now={NOW} />)).toContain(
-      'title="La pantalla no se bloquea"',
+      'title="The screen does not lock"',
     );
 
     // Held by the config while agents work: nothing to take off by hand.
@@ -193,8 +191,8 @@ describe("system indicator", () => {
     const a = text(
       renderToStaticMarkup(<SystemPanel s={auto} list={[]} now={NOW} onOpen={() => {}} />),
     );
-    expect(a).toContain("Activo mientras trabaja algún agente.");
-    expect(a).not.toContain("Quitar");
+    expect(a).toContain("Active while an agent is working.");
+    expect(a).not.toContain("Remove");
   });
 
   test("system notifications: a button to ask, or what the browser decided", () => {
@@ -210,9 +208,9 @@ describe("system indicator", () => {
           />,
         ),
       );
-    expect(panel("default")).toContain("Activar avisos del sistema");
-    expect(panel("granted")).toContain("macOS te avisa cuando la app no está delante");
-    expect(panel("denied")).toContain("Ajustes del Sistema → Notificaciones → Google Chrome");
+    expect(panel("default")).toContain("Turn on system notifications");
+    expect(panel("granted")).toContain("macOS notifies you when the app is not in front");
+    expect(panel("denied")).toContain("System Settings → Notifications → Google Chrome");
   });
 
   test("terminal drawing: three choices, the pressed one and who draws now", () => {
@@ -228,30 +226,30 @@ describe("system indicator", () => {
       );
     const m3 = "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)";
     const gpu = panel({ choice: "auto", gpuName: m3, onGpu: 6, total: 6 });
-    expect(gpu).toMatch(/aria-pressed="true"[^>]*>Automático/);
-    expect(gpu).toMatch(/aria-pressed="false"[^>]*>GPU forzada/);
+    expect(gpu).toMatch(/aria-pressed="true"[^>]*>Automatic/);
+    expect(gpu).toMatch(/aria-pressed="false"[^>]*>Forced GPU/);
     expect(gpu).toMatch(/aria-pressed="false"[^>]*>CPU/);
-    expect(text(gpu)).toContain("Ahora: GPU en 6 de 6 terminales.");
+    expect(text(gpu)).toContain("Now: GPU on 6 of 6 terminals.");
     expect(text(gpu)).toContain(`GPU: ${m3}`);
     const cpu = text(panel({ choice: "dom", gpuName: m3, onGpu: 0, total: 1 }));
-    expect(cpu).toContain("Ahora: CPU en 1 terminal.");
+    expect(cpu).toContain("Now: CPU on 1 terminal.");
     const soft = "SwiftShader Device";
     expect(text(panel({ choice: "auto", gpuName: soft, onGpu: 0, total: 2 }))).toContain(
-      "Automático dibuja con la CPU",
+      "Automatic draws on the CPU",
     );
     expect(text(panel({ choice: "gpu", gpuName: soft, onGpu: 2, total: 2 }))).toContain(
-      "puede gastar varios núcleos",
+      "can use several cores",
     );
     expect(text(panel({ choice: "auto", gpuName: null, onGpu: 0, total: 0 }))).toContain(
-      "no tiene WebGL2",
+      "has no WebGL2",
     );
   });
 
-  test("«Reiniciar…» sits in the App section, with what a full restart costs in its dialog", async () => {
+  test("“Restart…” sits in the App section, with what a full restart costs in its dialog", async () => {
     const panel = text(
       renderToStaticMarkup(<SystemPanel s={snap()} list={[]} now={NOW} onOpen={() => {}} />),
     );
-    expect(panel).toContain("Reiniciar…");
+    expect(panel).toContain("Restart…");
     const list = [
       terminal({ id: "a", harness: "claude" }),
       terminal({ id: "b", harness: "shell" }),
@@ -263,14 +261,14 @@ describe("system indicator", () => {
     const dialog = (hostStale: boolean) =>
       renderWith(<RestartDialog list={list} hostStale={hostStale} onClose={() => {}} />);
     const html = text(await dialog(false));
-    expect(html).toContain("Se cierran 2 shells o comandos de entorno.");
-    expect(html).toContain("2 agentes se reanudan con su sesión");
-    expect(html).not.toContain("código antiguo");
-    expect(text(await dialog(true))).toContain("solo «Reiniciar todo» lo actualiza");
+    expect(html).toContain("2 shells or environment commands close.");
+    expect(html).toContain("2 agents resume with its session");
+    expect(html).not.toContain("old code");
+    expect(text(await dialog(true))).toContain("only “Restart everything” updates it");
     const idle = text(
       await renderWith(<RestartDialog list={[]} hostStale={false} onClose={() => {}} />),
     );
-    expect(idle).toContain("No hay terminales en marcha.");
+    expect(idle).toContain("No terminals are running.");
     // Unread is not none: a restart confirmed on "no terminals" may close real ones.
     const unread = (listError?: string) =>
       renderWith(
@@ -282,11 +280,11 @@ describe("system indicator", () => {
         />,
       );
     const loading = text(await unread());
-    expect(loading).not.toContain("No hay terminales");
-    expect(loading).toContain("Leyendo qué terminales hay en marcha…");
+    expect(loading).not.toContain("No terminals are running");
+    expect(loading).toContain("Reading which terminals are running…");
     const failed = text(await unread("timed out"));
-    expect(failed).not.toContain("No hay terminales");
-    expect(failed).toContain("No se pudo leer qué terminales hay en marcha: timed out.");
+    expect(failed).not.toContain("No terminals are running");
+    expect(failed).toContain("Could not read which terminals are running: timed out.");
   });
 
   test("the page waits through a down server and an ingress 502 for a server with another pid", async () => {

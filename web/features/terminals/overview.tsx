@@ -3,37 +3,37 @@ import { PageBar } from "../../page-bar.tsx";
 import { storageKey } from "../../storage.ts";
 import { ErrorState } from "../../ui.tsx";
 import { Canvas } from "./canvas.tsx";
-import { SEGMENT } from "./mesa-rail.tsx";
-import { useMesaSummaries } from "./mesa-view.tsx";
-import type { Workspace } from "./mesas.ts";
+import { SEGMENT } from "./deck-rail.tsx";
+import { useDeckSummaries } from "./deck-view.tsx";
+import type { Workspace } from "./decks.ts";
 import { Mosaic } from "./mosaic.tsx";
 
-// How the Mesa page shows the Mesas: the open one's terminals, every Mesa as a cell, or every
-// terminal of every Mesa on a canvas. The URL carries the last two (`?view=`), so the
+// How the Deck page shows the Decks: the open one's terminals, every Deck as a cell, or every
+// terminal of every Deck on a canvas. The URL carries the last two (`?view=`), so the
 // browser's Back returns to them; the last one seen is kept here for a plain visit.
-export const MESA_VIEWS = [
-  { key: "terminales", label: "Terminales" },
-  { key: "mosaico", label: "Mosaico" },
-  { key: "lienzo", label: "Lienzo" },
+export const DECK_VIEWS = [
+  { key: "terminals", label: "Terminals" },
+  { key: "mosaic", label: "Mosaic" },
+  { key: "canvas", label: "Canvas" },
 ] as const;
-export type MesaView = (typeof MESA_VIEWS)[number]["key"];
-export type Overview = Exclude<MesaView, "terminales">;
-export const OVERVIEWS = ["mosaico", "lienzo"] as const satisfies readonly Overview[];
-export const mesaView = storageKey("aos.mesa.view", {
-  schema: z.enum(["terminales", ...OVERVIEWS]),
-  fallback: "terminales",
+export type DeckView = (typeof DECK_VIEWS)[number]["key"];
+export type Overview = Exclude<DeckView, "terminals">;
+export const OVERVIEWS = ["mosaic", "canvas"] as const satisfies readonly Overview[];
+export const deckView = storageKey("aos.mesa.view", {
+  schema: z.enum(["terminals", ...OVERVIEWS]),
+  fallback: "terminals",
 });
-export const viewName = (v: MesaView) => MESA_VIEWS.find((x) => x.key === v)?.label ?? v;
+export const viewName = (v: DeckView) => DECK_VIEWS.find((x) => x.key === v)?.label ?? v;
 
 // The three views as one segmented control, beside the page's title. Not on a narrow screen,
 // which shows one tile at a time.
-export function ViewSwitch({ view, onView }: { view: MesaView; onView: (v: MesaView) => void }) {
+export function ViewSwitch({ view, onView }: { view: DeckView; onView: (v: DeckView) => void }) {
   return (
     <fieldset
-      aria-label="Vista de la Mesa"
+      aria-label="Deck view"
       className="hidden items-center gap-0.5 rounded-md border border-line p-0.5 md:flex"
     >
-      {MESA_VIEWS.map((v) => (
+      {DECK_VIEWS.map((v) => (
         <button
           key={v.key}
           type="button"
@@ -48,9 +48,9 @@ export function ViewSwitch({ view, onView }: { view: MesaView; onView: (v: MesaV
   );
 }
 
-// Mosaico or Lienzo: every Mesa at once. A click opens a Mesa (or one of its terminals) in
-// Terminales.
-export function MesaOverview({
+// Mosaic or Canvas: every Deck at once. A click opens a Deck (or one of its terminals) in
+// Terminals.
+export function DeckOverview({
   view,
   workspace,
   onView,
@@ -58,30 +58,30 @@ export function MesaOverview({
 }: {
   view: Overview;
   workspace: Workspace;
-  onView: (v: MesaView) => void;
-  onOpen: (mesa: string, tile?: string) => void;
+  onView: (v: DeckView) => void;
+  onOpen: (deck: string, tile?: string) => void;
 }) {
-  const s = useMesaSummaries(workspace);
+  const s = useDeckSummaries(workspace);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <h1 className="font-semibold">Mesa</h1>
+        <h1 className="font-semibold">Deck</h1>
         <ViewSwitch view={view} onView={onView} />
       </PageBar>
       {/* Rule 3: a failed read is an error, never an empty view. */}
       {s.read.isError && !s.read.data ? (
         <div className="p-3">
           <ErrorState
-            title="No se han podido leer las terminales"
+            title="Could not read the terminals"
             error={s.read.error}
             onRetry={() => void s.read.refetch()}
           />
         </div>
       ) : !s.read.data ? (
         <p role="status" className="p-3 text-ink-2">
-          Leyendo las terminales…
+          Reading the terminals…
         </p>
-      ) : view === "mosaico" ? (
+      ) : view === "mosaic" ? (
         <Mosaic summaries={s.views} workspace={workspace} onOpen={onOpen} />
       ) : (
         <Canvas

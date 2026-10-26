@@ -41,7 +41,7 @@ const instant = (start: string) =>
     ? new Date(`${start}T00:00:00`).toISOString()
     : new Date(start).toISOString();
 
-// The meetings «Hoy» keeps (ADR 0013: the server owns this table). Nothing closes on its own.
+// The meetings "Today" keeps (ADR 0013: the server owns this table). Nothing closes on its own.
 export class MeetingStore {
   private readonly listeners = new Listeners();
 
@@ -127,7 +127,7 @@ export class MeetingStore {
     return this.set(id, "closed_at = NULL", []);
   }
 
-  // «Cerrar las de días anteriores»: every open meeting started before `before`, note or not.
+  // "Close the ones from earlier days": every open meeting started before `before`, note or not.
   closeBefore(before: string): number {
     const n = this.db.run(
       "UPDATE meetings SET closed_at = ? WHERE closed_at IS NULL AND starts_at < ?",

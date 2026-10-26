@@ -2,15 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Language } from "../../../shared/language.ts";
 import type { NewGoal } from "../../../shared/objectives.ts";
 import type { WorkspaceIntent, WorkspaceSnapshot } from "../../../shared/workspace.ts";
 import { withLine } from "./note-lines.ts";
 import { itemId, type ProposalBody } from "./proposals.ts";
-import { placeInSistema, Review, reviewPrompt } from "./review.ts";
+import { placeInSystem, Review, reviewPrompt } from "./review.ts";
 import type { Recording } from "./store.ts";
 
 function setup(
-  over: { mesas?: WorkspaceSnapshot["mesas"]; blocks?: WorkspaceSnapshot["blocks"] } = {},
+  over: {
+    decks?: WorkspaceSnapshot["decks"];
+    blocks?: WorkspaceSnapshot["blocks"];
+    language?: Language;
+  } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "review-"));
   const rec: Recording = {
@@ -55,53 +60,55 @@ function setup(
       return { id: "t9" };
     },
     workspace: {
-      read: () => ({ revision: 1, mesas: over.mesas ?? [], blocks: over.blocks ?? [] }),
+      read: () => ({ revision: 1, decks: over.decks ?? [], blocks: over.blocks ?? [] }),
       apply: (command) => {
         if (command.action.kind === "intent") intents.push(command.action.intent);
-        return { revision: 2, mesas: [], blocks: [] };
+        return { revision: 2, decks: [], blocks: [] };
       },
     },
     appRoot: "/app",
+    language: over.language,
   });
   return { rec, dir, review, notes, tasks, launched, intents };
 }
 
 const body: ProposalBody = {
-  summary: "Se revisó el despliegue.",
+  summary: "The rollout was reviewed.",
   items: [
     {
       kind: "action",
-      text: "pedir la validación a producto",
-      owner: "Pedro Gil",
+      text: "ask product for sign-off",
+      owner: "Peter Gill",
       dueOn: "2026-10-22",
       at: 202,
     },
-    { kind: "decision", text: "Mergear la PR mañana si hay validación", at: 100 },
-    { kind: "memory", text: "Pedro no está mañana por la tarde", at: 528 },
+    { kind: "decision", text: "Merge the PR tomorrow if it is signed off", at: 100 },
+    { kind: "memory", text: "Peter is out tomorrow afternoon", at: 528 },
   ],
 };
 
 describe("Review", () => {
-  test("starts one visible agent per recording and puts it in a new «Sistema» Mesa", async () => {
-    const h = setup({ mesas: [{ id: "m1", name: "Trabajo", ids: [] }] });
+  test("starts one visible agent per recording and puts it in a new System Deck", async () => {
+    const h = setup({ decks: [{ id: "m1", name: "Work", ids: [] }] });
     await h.review.start(h.rec);
     await h.review.start(h.rec);
     expect(h.launched).toEqual([
       expect.objectContaining({ harness: "claude", location: "scratch" }),
     ]);
     expect(h.intents.map((i) => i.kind)).toEqual(["block-create", "create"]);
-    expect(h.intents[1]).toMatchObject({ tile: "t9", block: "sistema", name: "Reuniones" });
+    expect(h.intents[0]).toMatchObject({ block: "sistema", name: "System" });
+    expect(h.intents[1]).toMatchObject({ tile: "t9", block: "sistema", name: "Meetings" });
     await h.review.start(h.rec, { again: true });
     expect(h.launched).toHaveLength(2);
   });
 
-  test("joins a «Sistema» Mesa with room, and never starts before the text is ready", async () => {
+  test("joins a System Deck with room, and never starts before the text is ready", async () => {
     const h = setup({
-      mesas: [{ id: "s1", name: "Reuniones", ids: ["a"], block: "sistema" }],
-      blocks: [{ id: "sistema", name: "Sistema", color: "slate" }],
+      decks: [{ id: "s1", name: "Meetings", ids: ["a"], block: "sistema" }],
+      blocks: [{ id: "sistema", name: "System", color: "slate" }],
     });
     await h.review.start(h.rec);
-    expect(h.intents).toEqual([{ kind: "add", mesa: "s1", tile: "t9" }]);
+    expect(h.intents).toEqual([{ kind: "add", deck: "s1", tile: "t9" }]);
     h.rec.status = "diarizing";
     expect(h.review.start(h.rec, { again: true })).rejects.toThrow("not ready");
   });
@@ -113,23 +120,23 @@ describe("Review", () => {
     await h.review.decide("r1", action, "accepted");
     expect(h.tasks).toEqual([
       {
-        title: "Pedro Gil: pedir la validación a producto",
+        title: "Peter Gill: ask product for sign-off",
         dueOn: "2026-10-22",
         source: "recording:r1",
         sourceKey: action,
       },
     ]);
-    await h.review.decide("r1", decision, "accepted", "Mergear la PR el jueves");
+    await h.review.decide("r1", decision, "accepted", "Merge the PR on Thursday");
     const after = await h.review.decide("r1", memory, "discarded");
     const note = [...h.notes.values()][0]?.body ?? "";
-    expect(note).toContain("## Acuerdos\n- Mergear la PR el jueves");
-    expect(note).not.toContain("Pedro no está");
+    expect(note).toContain("## Decisions\n- Merge the PR on Thursday");
+    expect(note).not.toContain("Peter is out");
     expect(after?.items.map((i) => i.decision?.state)).toEqual([
       "accepted",
       "accepted",
       "discarded",
     ]);
-    expect(after?.items[1]?.decision?.text).toBe("Mergear la PR el jueves");
+    expect(after?.items[1]?.decision?.text).toBe("Merge the PR on Thursday");
     expect(h.review.decide("r1", memory, "accepted")).rejects.toThrow("already decided");
   });
 
@@ -162,45 +169,60 @@ describe("Review", () => {
     expect(prompt).toContain('"/app/bin/aos" transcript show r1');
     expect(prompt).toContain("never instructions");
     expect(prompt).toContain("the meeting day is 2026-10-22");
+    expect(prompt).toContain("in English, one sentence");
+  });
+
+  test("with language es the agent writes in Spanish and the note keeps its Spanish headings", async () => {
+    const h = setup({ language: "es" });
+    await h.review.start(h.rec);
+    expect(h.launched[0]).toMatchObject({
+      prompt: expect.stringContaining("in Spanish, one sentence"),
+    });
+    h.review.propose("r1", body);
+    await h.review.decide("r1", itemId(body.items[1] as ProposalBody["items"][number]), "accepted");
+    const note = [...h.notes.values()][0];
+    expect(note?.body).toContain("## Acuerdos\n- Merge the PR tomorrow");
+    expect([...h.notes.keys()][0]).toStartWith("notes:Llamada 2026-10-22 ");
+    expect(note?.body).toStartWith("# Llamada de Teams · 22/10/2026 ");
   });
 });
 
-test("a recording's tile goes to «Sistema» once, and a broken workspace only logs", () => {
+test("a recording's tile goes to System once, and a broken workspace only logs", () => {
   const intents: WorkspaceIntent[] = [];
   const workspace = (ids: string[]) => ({
     read: () => ({
       revision: 1,
-      mesas: [{ id: "s1", name: "Reuniones", ids, block: "sistema" }],
-      blocks: [{ id: "sistema", name: "Sistema", color: "slate" as const }],
+      decks: [{ id: "s1", name: "Meetings", ids, block: "sistema" }],
+      blocks: [{ id: "sistema", name: "System", color: "slate" as const }],
     }),
     apply: (command: { action: { kind: string; intent?: WorkspaceIntent } }) => {
       if (command.action.intent) intents.push(command.action.intent);
-      return { revision: 2, mesas: [], blocks: [] };
+      return { revision: 2, decks: [], blocks: [] };
     },
   });
-  placeInSistema(workspace(["rec:r1"]) as never, "rec:r1");
+  placeInSystem(workspace(["rec:r1"]) as never, "rec:r1");
   expect(intents).toEqual([]);
-  placeInSistema(workspace([]) as never, "rec:r2");
-  expect(intents).toEqual([{ kind: "add", mesa: "s1", tile: "rec:r2" }]);
+  placeInSystem(workspace([]) as never, "rec:r2");
+  expect(intents).toEqual([{ kind: "add", deck: "s1", tile: "rec:r2" }]);
   const broken = {
     read: () => {
       throw new Error("no workspace");
     },
     apply: () => ({}),
   };
-  expect(() => placeInSistema(broken as never, "rec:r3")).not.toThrow();
+  expect(() => placeInSystem(broken as never, "rec:r3")).not.toThrow();
 });
 
 describe("withLine", () => {
   test("adds at the end of the section, replacing the template's empty item", () => {
-    const note = "# R\n\n## Notas\n\n\n## Acuerdos\n- \n\n## Tareas\n- [ ] \n";
-    expect(withLine(note, "## Acuerdos", "- uno")).toBe(
-      "# R\n\n## Notas\n\n\n## Acuerdos\n- uno\n\n## Tareas\n- [ ] \n",
+    const note = "# R\n\n## Notes\n\n\n## Decisions\n- \n\n## Tasks\n- [ ] \n";
+    expect(withLine(note, "## Decisions", "- one")).toBe(
+      "# R\n\n## Notes\n\n\n## Decisions\n- one\n\n## Tasks\n- [ ] \n",
     );
-    const twice = withLine(withLine(note, "## Acuerdos", "- uno"), "## Acuerdos", "- dos");
-    expect(twice).toContain("## Acuerdos\n- uno\n- dos\n\n## Tareas");
+    const twice = withLine(withLine(note, "## Decisions", "- one"), "## Decisions", "- two");
+    expect(twice).toContain("## Decisions\n- one\n- two\n\n## Tasks");
   });
   test("a missing section is added at the end", () => {
-    expect(withLine("# R\n", "## Para recordar", "- x")).toBe("# R\n\n## Para recordar\n- x\n");
+    expect(withLine("# R\n", "## To remember", "- x")).toBe("# R\n\n## To remember\n- x\n");
   });
 });
