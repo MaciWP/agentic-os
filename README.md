@@ -33,7 +33,7 @@ assume tools you may not have. Those parts stay off until you configure them.
 - **Usage** reads the transcripts the agent CLIs keep and shows tokens and the API-equivalent
   cost per ticket, model and week.
 - **Notes** is a folder of Markdown files in `data/notes`, with full-text search. A saved
-  prompt can become a button on the Deck's work bar.
+  prompt can become a button in the Deck's top bar.
 - **⌘K** opens a palette that goes to any page, terminal, project, ticket or pull request, and
   runs the open Deck's commands.
 
