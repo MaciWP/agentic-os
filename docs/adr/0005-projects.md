@@ -110,6 +110,17 @@ the env's worktrees showed up a second time in each repo's `git worktree list`.
   has is left where it is and the answer says so. "Update repos" runs it
   on every repo and answers one line per repo; `git.autoUpdateMinutes` repeats
   it on the server (default off).
+  Since 2026-10-28 the terminal refusal names each terminal inside (and an
+  agent working now), and "Update anyway" on that line or on "Advance" sends
+  their ids (`allowTerminals`): only those pass, so one opened after the user
+  looked refuses again, as in env remove. The timer never sends any. Each
+  checkout row with a branch, and the repo heading for its main checkout,
+  carry "Update" on hover. It opens a modal that says what the fast-forward
+  does (branch → upstream, commits behind), the local changes that stay and
+  the terminals open there, then runs it and shows the result. A write that
+  meets an index lock older than 10 minutes answers `stale_lock` with its
+  date, and `POST /api/git/unlock` removes that lock only while it is still
+  that old; a fresh lock is another git at work and is never removed.
   Stage, commit and push came on 2026-10-06 as a Deck tile per checkout: ADR 0009.
 - **Native worktrees.** `POST/DELETE /api/projects/worktrees` add and remove
   them under `realpath(worktrees.root)/<repo>/<slug>`; without the root the

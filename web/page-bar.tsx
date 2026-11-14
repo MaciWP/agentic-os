@@ -16,3 +16,8 @@ export function PageBar({ children }: { children: ReactNode }) {
     );
   return createPortal(children, slot);
 }
+
+// A page's name at the start of its bar: the same size on every page.
+export function PageTitle({ children }: { children: ReactNode }) {
+  return <h1 className="shrink-0 text-[15px] font-semibold">{children}</h1>;
+}

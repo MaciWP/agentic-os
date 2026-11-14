@@ -30,6 +30,10 @@ paste/Enter pair per recipient and never attach, interrupt or take over a window
 `delivered` records terminal input, not model completion. `answered` means a durable
 reply exists. A transport failure after attempting input is `uncertain`; a server
 restart recovers in-flight deliveries as uncertain and never resends them.
+2026-10-27: a Claude session with the Poneglyph `courier` mod takes its own messages
+(inbox, claim, ack or release), so there `delivered` means its turn started. Codex gets them
+through `codex queue`, so there it means queued in the session. The paste is the fallback,
+and both paths claim first. See [coordination.md](../coordination.md).
 
 Reservations cover exact existing or new files, canonicalized inside a configured
 location. Absolute paths, traversal, directories, metadata paths, escaping or dangling

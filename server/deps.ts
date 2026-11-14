@@ -6,7 +6,7 @@ import { APP_ROOT, type Config, DATA_DIR, loadConfig } from "./config.ts";
 import { errorMessage } from "./error-message.ts";
 import { AgentTracker, withAgents } from "./features/agents/state.ts";
 import { AiEngine, aiPaths } from "./features/ai/engine.ts";
-import { Messenger } from "./features/coordination/messages.ts";
+import { codexQueue, Messenger } from "./features/coordination/messages.ts";
 import { hubMessages, POLL_MS, workerRemote } from "./features/coordination/remote.ts";
 import { CoordinationStore } from "./features/coordination/store.ts";
 import { EnvJobs } from "./features/envs/jobs.ts";
@@ -42,6 +42,7 @@ import { loadLoginEnv, loginEnvLoader } from "./features/terminals/env.ts";
 import { HostClient } from "./features/terminals/host-client.ts";
 import { withModels } from "./features/terminals/models.ts";
 import { AttachTokens } from "./features/terminals/ws-guard.ts";
+import { CALL_LEAD_MS } from "./features/transcripts/calls.ts";
 import { livePorts, missingPieces } from "./features/transcripts/live.ts";
 import { placeInSystem, Review } from "./features/transcripts/review.ts";
 import { Transcripts } from "./features/transcripts/runner.ts";
@@ -61,7 +62,7 @@ import { glossary } from "./features/voice/normalize.ts";
 import { WorkboardStore } from "./features/workboard/store.ts";
 import { WorkspaceStore } from "./features/workspace/store.ts";
 import { hostPaths, isHostPid, readHostFile } from "./host/files.ts";
-import { connectHost } from "./host/launch.ts";
+import { connectHost, hostBuild } from "./host/launch.ts";
 import { Lifecycle } from "./lifecycle.ts";
 import { log, makePrivate, rotate } from "./log.ts";
 import { machineTokens } from "./machine-tokens.ts";
@@ -118,7 +119,7 @@ export type Deps = {
   // A worker's "Update" from the hub: where its pairing is kept, and how a bundle lands.
   update?: WorkerUpdate;
   // The hub's side of it: its code and each worker's pairing token.
-  machineCode?: Pick<MachineOptions, "code" | "tokens" | "peer">;
+  machineCode?: Pick<MachineOptions, "code" | "tokens" | "peer" | "onChange">;
   // What `GET /api/system/logs` shows: the server's, the PTY host's and the Windows launcher's.
   logs?: string[];
 };
@@ -185,6 +186,12 @@ function build(deps: Deps) {
     terminals,
     undefined,
     config.role === "worker" ? workerRemote : mail && { held: () => false, relay: mail.relay },
+    {
+      codexQueue: codexQueue(
+        () => config.terminals.bins.codex,
+        () => terminals.env,
+      ),
+    },
   );
   const envs = envCache(config, terminals);
   const projectsChanged = () => bus.publish("projects");
@@ -242,7 +249,7 @@ function build(deps: Deps) {
   background.add(() => () => bus.dispose());
   const meetings = new MeetingStore(db);
   const workspace = new WorkspaceStore(db, () => bus.publish("workspace"));
-  const transcripts = deps.transcripts ?? transcriptsFor(config, db, deps.voice);
+  const transcripts = deps.transcripts ?? transcriptsFor(config, db, deps.voice, meetings);
   const review = new Review({
     recording: (id) => transcripts.get(id),
     meetings,
@@ -280,9 +287,13 @@ function build(deps: Deps) {
     bus,
     tickets,
     team: teamLoader({ config, jira }, { onChange: () => bus.publish("tickets") }),
-    boards: boardLoader({ config, jira }),
+    boards: boardLoader({ config, jira }, { onChange: () => bus.publish("tickets") }),
     envs,
     projectsChanged,
+    machineCode: deps.machineCode && {
+      ...deps.machineCode,
+      onChange: () => bus.publish("machines"),
+    },
     workspace,
     workboard,
     // The images in each terminal's Claude draft, as its hud mod reports them.
@@ -295,7 +306,12 @@ function build(deps: Deps) {
   };
 }
 
-function transcriptsFor(config: Config, db: Database, voice: VoiceEngine | undefined) {
+function transcriptsFor(
+  config: Config,
+  db: Database,
+  voice: VoiceEngine | undefined,
+  meetings: MeetingStore,
+) {
   const app = join(DATA_DIR, "bin", "AgenticAudio.app");
   return new Transcripts(
     new TranscriptStore(db),
@@ -307,6 +323,7 @@ function transcriptsFor(config: Config, db: Database, voice: VoiceEngine | undef
       missing: () => missingPieces(config.transcripts, voice, app),
       pollMs: 5_000,
       graceMs: 30_000,
+      expected: (at) => meetings.near(at, CALL_LEAD_MS),
       now: Date.now,
       id: () => crypto.randomUUID(),
     },
@@ -375,6 +392,11 @@ export function serverRoot(config: Config, db: Database, exit: ProcessExit): Ser
       preflight: () => startupProblem(APP_ROOT, loadConfig),
       quiesce: () => exit.quiesce(),
       hostPid: () => readHostFile(hostPaths(DATA_DIR).file)?.pid ?? null,
+      // No host: the next start launches one from the current code.
+      hostStale: () => {
+        const found = readHostFile(hostPaths(DATA_DIR).file);
+        return found !== undefined && found.build !== hostBuild();
+      },
       isHostPid,
       stopHost: async (pid) => {
         const found = readHostFile(hostPaths(DATA_DIR).file);

@@ -50,7 +50,7 @@ export const SERVER_ERRORS: readonly ErrorRule[] = [
   })),
   rule(GitRefusal, (e) => ({
     status: 409,
-    body: { error: "refused", reason: e.reason, detail: e.message },
+    body: { error: "refused", reason: e.reason, detail: e.message, terminals: e.terminals },
   })),
   rule(GitError, (e) => ({ status: 502, body: { error: "git_error", detail: e.message } })),
   rule(HostUnavailable, (e) => ({

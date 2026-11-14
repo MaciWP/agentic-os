@@ -25,7 +25,7 @@ import { openCalendarSettings, startMail } from "./features/mac/outlook.ts";
 import { macReads, macRoutes } from "./features/mac/routes.ts";
 import { runMac } from "./features/mac/run.ts";
 import { mailRoutes } from "./features/mail/routes.ts";
-import { gmailSide, mailSorter, outlookSide } from "./features/mail/sort.ts";
+import { FiledSeen, gmailSide, mailSorter, outlookSide } from "./features/mail/sort.ts";
 import { meetingRoutes } from "./features/meetings/routes.ts";
 import { memoryRoutes } from "./features/memory/routes.ts";
 import { agentRoutes } from "./features/monitor/routes.ts";
@@ -50,6 +50,7 @@ import {
 } from "./features/workboard/context.ts";
 import { workboardRoutes } from "./features/workboard/routes.ts";
 import { workspaceRoutes } from "./features/workspace/routes.ts";
+import { fileCopy } from "./json-file.ts";
 import { localGuard, servedPorts } from "./local-guard.ts";
 import { log } from "./log.ts";
 import { machineRoutes } from "./machines.ts";
@@ -190,7 +191,12 @@ export function createApp(input: Deps) {
         proposals: deps.proposals,
         sorter: mailSorter(deps.proposals, {
           work: outlookSide(outlook),
-          personal: gmailSide(gmail, outlook.client.confirm, db),
+          personal: gmailSide(
+            gmail,
+            outlook.client.confirm,
+            db,
+            fileCopy(join(dataDir, "filed-gmail.json"), FiledSeen),
+          ),
         }),
       }),
     )

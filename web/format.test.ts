@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clockTime, minSec, plural, relativeTime } from "./format.ts";
+import { clockTime, minSec, msText, plural, relativeTime } from "./format.ts";
 
 describe("plural", () => {
   test("picks the word by count and writes the number the English way", () => {
@@ -33,5 +33,21 @@ describe("minSec", () => {
     expect(minSec(0)).toBe("0:00");
     expect(minSec(65)).toBe("1:05");
     expect(minSec(3600)).toBe("60:00");
+  });
+});
+
+describe("msText", () => {
+  test("picks the unit a span reads best in, up to hours", () => {
+    expect(msText(39.6)).toBe("40 ms");
+    expect(msText(1500)).toBe("1.5 s");
+    expect(msText(12 * 60_000)).toBe("12 min");
+    expect(msText(74_566_343)).toBe("20 h 43 min");
+  });
+
+  test("picks the unit after rounding, so a span never reads as the next unit's worth", () => {
+    expect(msText(999.6)).toBe("1 s");
+    expect(msText(59_960)).toBe("1 min");
+    expect(msText(59_940)).toBe("59.9 s");
+    expect(msText(59.6 * 60_000)).toBe("1 h 0 min");
   });
 });

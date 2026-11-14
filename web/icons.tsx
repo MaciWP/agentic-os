@@ -17,6 +17,7 @@ import {
   Copy,
   Cpu,
   ExternalLink,
+  Flag,
   Folder,
   Gauge,
   GitBranch,
@@ -30,6 +31,7 @@ import {
   LayoutPanelLeft,
   LoaderCircle,
   type LucideIcon,
+  Mail,
   Maximize2,
   MessageCircleQuestionMark,
   Mic,
@@ -125,17 +127,34 @@ const ICONS = {
   info: Info,
   bad: CircleX,
   goal: Target,
+  // Home's task rows.
+  flag: Flag,
+  mail: Mail,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+// `filled`: drawn solid, like a set priority flag; stop and play always are.
+export function Icon({
+  name,
+  size = 16,
+  stroke = 1.75,
+  filled = name === "stop" || name === "play",
+  className,
+}: {
+  name: IconName;
+  size?: number;
+  stroke?: number;
+  filled?: boolean;
+  className?: string;
+}) {
   const Glyph = ICONS[name];
   return (
     <Glyph
       size={size}
-      strokeWidth={1.75}
-      fill={name === "stop" || name === "play" ? "currentColor" : "none"}
+      strokeWidth={stroke}
+      fill={filled ? "currentColor" : "none"}
+      className={className}
       aria-hidden
       focusable="false"
     />

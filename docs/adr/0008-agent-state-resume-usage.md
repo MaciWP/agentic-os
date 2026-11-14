@@ -38,6 +38,9 @@ tools, hooks) by session, ticket and env, to decide what to change in Poneglyph.
   falls back to the byte activity of ADR 0003. Codex records no approval
   request, so a Codex waiting on a permission reads as working. Grok has no
   state source and stays `null`.
+  Since 2026-10-27 a Codex `request_user_input` call with no output yet in the
+  running turn reads as `needs_you` with `asks: "question"`, like Claude's
+  AskUserQuestion, so alerts, the monitor and message delivery treat it the same.
 - **Session id follows `/clear`.** The id read is written to
   `terminal_sessions.session_id` whenever it changes, so it is the one to
   resume, not the launch's.

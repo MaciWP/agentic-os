@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod";
 import { useAccess } from "./access.ts";
 import { ApiError } from "./api.ts";
+import { Tip } from "./components/ui/tooltip.tsx";
 import { Icon } from "./icons.tsx";
 import { storageKey } from "./storage.ts";
 
@@ -158,8 +160,54 @@ export function SkeletonRows({ count = 6 }: { count?: number }) {
     <div role="status" aria-busy="true" aria-label="Loading" className="space-y-px p-2">
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-        <div key={i} className="h-9 rounded bg-line/60 motion-safe:animate-pulse" />
+        <div key={i} className="h-9 rounded bg-line/60" />
       ))}
+    </div>
+  );
+}
+
+// A note that would crowd the screen, behind an info icon: the text shows on hover and on
+// focus, and is the button's name for readers.
+export function InfoTip({ children }: { children: string }) {
+  return (
+    <Tip label={children} className="max-w-72">
+      <button
+        type="button"
+        aria-label={children}
+        className="inline-flex size-4 shrink-0 items-center justify-center self-center rounded-sm text-ink-2 opacity-60 hover:opacity-100 focus-visible:opacity-100"
+      >
+        <Icon name="info" size={13} />
+      </button>
+    </Tip>
+  );
+}
+
+// The head of a group inside a list or a column: 28px, its title 12px semibold in --ink-2 and
+// sentence case, an optional mark before it (a colour dot), a count after it and an action at
+// the right. The same head as the Deck rail's groups.
+export function GroupHead({
+  title,
+  count,
+  mark,
+  action,
+  as: Title = "h3",
+  id,
+}: {
+  title: ReactNode;
+  count?: number;
+  mark?: ReactNode;
+  action?: ReactNode;
+  as?: "h2" | "h3" | "h4";
+  id?: string;
+}) {
+  return (
+    <div className="flex h-7 min-w-0 shrink-0 items-center gap-2">
+      {mark}
+      <Title id={id} className="truncate text-[12px] font-semibold text-ink-2">
+        {title}
+      </Title>
+      {count !== undefined && <span className="text-[11px] text-ink-2 tabular-nums">{count}</span>}
+      {action && <span className="ml-auto shrink-0">{action}</span>}
     </div>
   );
 }
@@ -352,7 +400,7 @@ export function Modal({
       if (back instanceof HTMLElement) back.focus();
     };
   }, []);
-  return (
+  const modal = (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a click on the backdrop closes; Esc is the dialog's own.
     <dialog
       ref={dialog}
@@ -376,4 +424,7 @@ export function Modal({
       <div className="min-h-0 flex-1 overflow-auto">{children}</div>
     </dialog>
   );
+  // On the body: inside a strip that hides (a row's hover actions), an open modal would hide
+  // with it and leave the page inert. Server rendering (unit tests) has no body; it stays in place.
+  return typeof document === "undefined" ? modal : createPortal(modal, document.body);
 }

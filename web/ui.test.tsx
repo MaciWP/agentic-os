@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { renderToString } from "react-dom/server";
 import { ApiError } from "./api.ts";
 import { failQuery, renderWith } from "./test-render.tsx";
-import { ErrorState, InlineError } from "./ui.tsx";
+import { ErrorState, GroupHead, InfoTip, InlineError } from "./ui.tsx";
 
 const reconnect = new ApiError(401, "reconnect_required", "token expired");
 const render = (remote: boolean) =>
@@ -39,5 +40,43 @@ describe("InlineError", () => {
     expect(html).toBe('<p role="alert" class="text-bad px-4 text-[12px]">push failed</p>');
     const inline = await renderWith(<InlineError as="span">bad path</InlineError>);
     expect(inline).toBe('<span role="alert" class="text-bad">bad path</span>');
+  });
+});
+
+describe("GroupHead", () => {
+  test("a 28px row: title in sentence case, then its count and an action at the right", () => {
+    const html = renderToString(
+      <GroupHead
+        title="Waiting"
+        count={3}
+        mark={<i>dot</i>}
+        action={<button type="button">Add</button>}
+        as="h2"
+      />,
+    );
+    expect(html).toContain('class="flex h-7');
+    expect(html).toMatch(
+      /<i>dot<\/i><h2 class="truncate text-\[12px\] font-semibold text-ink-2">Waiting<\/h2>/,
+    );
+    expect(html).toContain(">3</span>");
+    expect(html).toContain(
+      '<span class="ml-auto shrink-0"><button type="button">Add</button></span>',
+    );
+    expect(html).not.toContain("uppercase");
+  });
+
+  test("leaves out the count and the action when there are none", () => {
+    const html = renderToString(<GroupHead title="Done" />);
+    expect(html).toBe(
+      '<div class="flex h-7 min-w-0 shrink-0 items-center gap-2"><h3 class="truncate text-[12px] font-semibold text-ink-2">Done</h3></div>',
+    );
+  });
+});
+
+describe("InfoTip", () => {
+  test("an info button whose name is the whole note", () => {
+    const html = renderToString(<InfoTip>Counts only this machine.</InfoTip>);
+    expect(html).toContain('aria-label="Counts only this machine."');
+    expect(html).toContain('type="button"');
   });
 });

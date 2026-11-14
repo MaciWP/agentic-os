@@ -32,12 +32,14 @@
   --h-code: oklch(0.62 0.13 280);
   --h-rec: oklch(0.62 0.15 5);
   /* Work blocks in the Deck bar (shared/workspace.ts BLOCK_COLORS): a round dot, lighter than
-     the harness squares so the two never read as the same thing. */
+     the harness squares so the two never read as the same thing. A block becomes the page
+     accent and heads its rail group, so none sits near a state hue (--ok 155, --warn 75, --bad 25):
+     the keys green, amber and rose stay for saved workspaces, drawn as teal, indigo and magenta. */
   --blk-slate: oklch(0.7 0.02 270);
-  --blk-blue: oklch(0.7 0.12 245);
-  --blk-green: oklch(0.7 0.13 155);
-  --blk-amber: oklch(0.74 0.13 75);
-  --blk-rose: oklch(0.7 0.14 15);
+  --blk-blue: oklch(0.7 0.12 240);
+  --blk-green: oklch(0.72 0.11 195);
+  --blk-amber: oklch(0.66 0.15 275);
+  --blk-rose: oklch(0.68 0.17 340);
   --blk-violet: oklch(0.7 0.13 300);
   /* Project tags (shared/project-colors.ts PROJECT_COLORS): text at L 0.8 holds ≥4.5:1 on the
      panel over its own 16 % fill. */
@@ -348,24 +350,27 @@ body {
     color: var(--accent);
     opacity: 1;
   }
-  /* The app's mark, "Orbit": a ring with three dots on the brand gradient, lit from above, with
-     a glow in the accent (the active Deck's block). The favicon draws the same mark. */
+  /* The app's mark, "Orbit": a ring with three dots on the accent (the active Deck's block),
+     shaded from a lighter top to a deeper foot of that same colour, with a top highlight. The
+     favicon draws the same mark on the default violet. */
   .brand-mark {
     display: grid;
     place-items: center;
     width: 24px;
     height: 24px;
     border-radius: 7px;
-    color: #fff;
-    background:
-      radial-gradient(120% 90% at 20% 0%, oklch(0.8 0.12 285) 0%, transparent 55%),
-      linear-gradient(145deg, oklch(0.68 0.17 282), oklch(0.58 0.2 330));
+    color: var(--on-accent);
+    background: linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--accent) 78%, white),
+      var(--accent) 50%,
+      color-mix(in oklab, var(--accent) 88%, black)
+    );
     box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 0.3),
-      inset 0 -1px 0 oklch(0 0 0 / 0.22),
-      0 1px 2px oklch(0 0 0 / 0.45),
-      0 0 0 1px oklch(0 0 0 / 0.25),
-      0 0 14px color-mix(in oklab, var(--accent) 45%, transparent);
+      inset 0 1px 0 oklch(1 0 0 / 0.28),
+      inset 0 -1px 0 oklch(0 0 0 / 0.2),
+      0 0 0 1px oklch(0 0 0 / 0.3),
+      0 1px 3px oklch(0 0 0 / 0.4);
   }
   /* A harness at a glance: its colour as a square dot, or a tinted chip with its name. */
   .harness-dot,
@@ -573,8 +578,6 @@ body {
     font-size: 12px;
     font-weight: 600;
     color: var(--ink-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
 
   /* Jira description */

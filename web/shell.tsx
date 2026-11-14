@@ -47,14 +47,7 @@ export function Shell() {
         >
           <Link to="/" className="flex h-11 shrink-0 items-center gap-2 pl-3 text-ink no-underline">
             <span aria-hidden className="brand-mark">
-              <svg
-                aria-hidden
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="currentColor"
-                className="drop-shadow-[0_1px_0_oklch(0_0_0/0.25)]"
-              >
+              <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <circle
                   cx="12"
                   cy="12.6"

@@ -1,6 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { hc } from "hono/client";
+import { z } from "zod";
 import type { AppType } from "../server/app.ts";
+import { type TerminalInside, TerminalInsideSchema } from "../shared/contracts.ts";
 import { machineUrl } from "./machine.ts";
 
 // Every call goes to the tab's machine (web/machine.ts).
@@ -20,6 +22,8 @@ export class ApiError extends Error {
     readonly reason: string | null = null,
     // The server's x-request-id: the key of this call's line in data/server.log.
     readonly requestId: string | null = null,
+    // For a "terminal_inside" refusal: the terminals that hold the checkout back.
+    readonly terminals: TerminalInside[] = [],
   ) {
     super(`${status} ${code}${detail ? `: ${detail}` : ""}`);
   }
@@ -49,21 +53,27 @@ export async function unwrap<R extends JsonResponse>(res: R): Promise<OkBody<R>>
     let detail = body.slice(0, 300);
     let provider: string | null = null;
     let reason: string | null = null;
+    let terminals: TerminalInside[] = [];
     try {
       const parsed = JSON.parse(body) as {
         error?: unknown;
         detail?: unknown;
         provider?: unknown;
         reason?: unknown;
+        terminals?: unknown;
       };
       if (typeof parsed.error === "string") code = parsed.error;
       if (typeof parsed.provider === "string") provider = parsed.provider;
       if (typeof parsed.reason === "string") reason = parsed.reason;
+      terminals = z
+        .array(TerminalInsideSchema)
+        .catch([])
+        .parse(parsed.terminals ?? []);
       if (parsed.detail !== undefined)
         detail = typeof parsed.detail === "string" ? parsed.detail : JSON.stringify(parsed.detail);
     } catch {}
     const requestId = res.headers?.get("x-request-id") ?? null;
-    throw new ApiError(res.status, code, detail, provider, reason, requestId);
+    throw new ApiError(res.status, code, detail, provider, reason, requestId, terminals);
   }
   return (await res.json()) as OkBody<R>;
 }
@@ -83,7 +93,8 @@ export async function mutate<T>(
 }
 
 // A list the server keeps for a while. Only an explicit refresh asks it for a fresh copy, by
-// marking the next read; a push or a reconnect reads the kept one.
+// marking the next read, until one such read works; a push or a reconnect otherwise reads the
+// kept one.
 // `key` may be a path under another list's key, so that list's push reads it again too.
 export function serverCachedQuery<T>(
   key: string | readonly string[],
@@ -94,10 +105,12 @@ export function serverCachedQuery<T>(
   return {
     query: {
       queryKey,
-      queryFn: () => {
+      queryFn: async () => {
         const fresh = nextFresh;
-        nextFresh = false;
-        return read(fresh ? { fresh: "1" } : {});
+        const data = await read(fresh ? { fresh: "1" } : {});
+        // Cleared once the fresh read worked: the retry of a failed one asks fresh again.
+        if (fresh) nextFresh = false;
+        return data;
       },
       // Read again when the server says the list changed (web/events.ts), never polled.
       staleTime: Number.POSITIVE_INFINITY,

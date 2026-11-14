@@ -9,8 +9,6 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { lazy } from "react";
-import { ISSUE_KEY } from "../shared/envs.ts";
-import { GOAL_KEY } from "../shared/objectives.ts";
 import { RouteCrash } from "./crash.tsx";
 import { HomePage } from "./features/home/page.tsx";
 import type { DocsSearch } from "./features/memory/desk-model.ts";
@@ -19,7 +17,7 @@ import { deckSearch } from "./features/terminals/decks.ts";
 import type { GridSearch } from "./features/terminals/grid.tsx";
 import { usePhone } from "./features/terminals/mobile.tsx";
 import type { TicketsSearch } from "./features/tickets/board.tsx";
-import { USAGE_TABS, type UsageSearch, type UsageTab } from "./features/usage/queries.ts";
+import { type UsageSearch, usageSearchOf } from "./features/usage/queries.ts";
 import { Shell } from "./shell.tsx";
 
 // Home is the landing page and ships in the first chunk; every other page loads on its first
@@ -36,6 +34,9 @@ const AgentsPage = lazy(() =>
 );
 const UsagePage = lazy(() =>
   import("./features/usage/page.tsx").then((m) => ({ default: m.UsagePage })),
+);
+const HealthPage = lazy(() =>
+  import("./features/health/page.tsx").then((m) => ({ default: m.HealthPage })),
 );
 const NotesDesk = lazy(() =>
   import("./features/memory/desk.tsx").then((m) => ({ default: m.NotesDesk })),
@@ -154,27 +155,23 @@ const agentsRoute = createRoute({
     return <AgentsPage search={agentsRoute.useSearch()} />;
   },
 });
-// The period and the tab ride in the search string, so a reload or a shared link keeps them; an
-// old link's dates are dropped and it opens on the current week.
+// The period, the tab and the bar's filters ride in the search string, so a reload or a shared
+// link keeps them; an old link's dates are dropped and it opens on the current week.
 const usageRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/usage",
-  validateSearch: (search: Record<string, unknown>): UsageSearch => {
-    const offset = Number(search.offset);
-    const ticket = text(search.ticket);
-    return {
-      ...(search.kind === "month" && { kind: "month" as const }),
-      ...(Number.isInteger(offset) && offset > 0 && offset <= 120 && { offset }),
-      ...(ticket &&
-        (ticket === "none" || ISSUE_KEY.test(ticket) || GOAL_KEY.test(ticket)) && { ticket }),
-      ...(search.tab !== "spend" &&
-        USAGE_TABS.includes(search.tab as UsageTab) && { tab: search.tab as UsageTab }),
-    };
-  },
+  validateSearch: (search: Record<string, unknown>): UsageSearch => usageSearchOf(search),
   wrapInSuspense: true,
   component: function Usage() {
     return <UsagePage search={usageRoute.useSearch()} />;
   },
+});
+// The server's and the providers' health; the window lives in the page.
+const healthRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/health",
+  wrapInSuspense: true,
+  component: HealthPage,
 });
 // The open note, the search and the grouping ride in the search string: harness ids hold
 // slashes, and a reload must reopen the same view.
@@ -202,6 +199,7 @@ export const router = createRouter({
       gridRoute,
       agentsRoute,
       usageRoute,
+      healthRoute,
       ticketsRoute,
       ticketRoute,
       docsRoute,
