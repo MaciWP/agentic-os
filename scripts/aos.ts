@@ -26,7 +26,7 @@ const USAGE = `usage:
   aos events --after <revision> [--timeout-ms <n>]
   aos notes search <words> [--limit <n>] [--source <id>] | read <id>
   aos mail profile | inbox | decisions <work|personal>
-  aos mail outside personal [--page <token>]
+  aos mail outside <work|personal> [--filed] [--page <token>] | size personal
   aos mail propose <work|personal> --input-file <json|->
   aos transcript show <id> | propose <id> --input-file <json|->
   aos trace health [--since 24h] [--vs 7d] | errors [--since 1h] | <trace-or-request-id>
@@ -37,9 +37,11 @@ Notes search prints one line per note (id, title, what it is about); read prints
 Prepare freezes the batch; the user approves it in Agents → Consultations. No automatic retries.
 Mail: work is Outlook, personal is Gmail. profile prints where the user files mail; inbox prints
 the inbox with each mail's id; decisions prints what the user kept and unticked before;
-outside prints 100 mails out of the inbox under no label, and the token of the next page.
+outside prints 100 mails out of the inbox under no label, and the token of the next page;
+--filed reads all mail out of the inbox, with the labels on each; size counts threads exactly.
+For work, outside reads every mail in the user's Outlook folders at once, with its folder.
 Proposal JSON: {items:[{id,op:"move"|"trash"|"archive",folder?,newFolder?,reason}]};
-archive and newFolder are Gmail only.
+archive and newFolder are Gmail only; in Outlook the user creates folders.
 The server checks it and keeps it for the user, who reviews and applies it in Home.
 Transcript: show prints a recording's text, one line per utterance; propose sends
 {summary,items:[{kind:"decision"|"action"|"memory",text,owner?,dueOn?,at?}]} for the user to
@@ -69,6 +71,7 @@ const OPTIONS = {
   lines: { type: "string" },
   limit: { type: "string" },
   page: { type: "string" },
+  filed: { type: "boolean" },
   source: { type: "string" },
   plain: { type: "boolean" },
   text: { type: "string" },
@@ -289,13 +292,13 @@ async function dispatch(
       // propose. Nothing here changes mail: only the user applies, from Home.
       const account = extra[0];
       if (extra.length !== 1 || (account !== "work" && account !== "personal"))
-        throw new Usage("mail profile|inbox|outside|decisions|propose <work|personal>");
+        throw new Usage("mail profile|inbox|outside|size|decisions|propose <work|personal>");
       const work = account === "work";
       // A cold read of every Outlook folder, or the Gmail profile within its quota, takes minutes.
       // The inbox is read fresh: the server's kept copy may be from before Home was closed,
       // and the proposal is checked against the copy this read leaves.
       const read = async (path: string) => {
-        const data = (await api("GET", path, undefined, 150_000)) as { disabled?: boolean };
+        const data = (await api("GET", path, undefined, 300_000)) as { disabled?: boolean };
         if (data.disabled) throw new Failed(`${work ? "Outlook" : "Google"} is off in Agentic OS`);
         return data;
       };
@@ -303,8 +306,16 @@ async function dispatch(
         print(await read(work ? "/api/mac/outlook/folders" : "/api/google/cleanup/profile"));
         return 0;
       }
+      if (id === "size") {
+        print(await read(`/api/mail/${account}/size`));
+        return 0;
+      }
       if (id === "outside") {
-        const query = v.page ? `?${new URLSearchParams({ page: v.page })}` : "";
+        const params = new URLSearchParams({
+          ...(v.page && { page: v.page }),
+          ...(v.filed && { filed: "1" }),
+        });
+        const query = params.size > 0 ? `?${params}` : "";
         const { threads, next, total } = (await read(`/api/mail/${account}/outside${query}`)) as {
           threads: {
             id: string;
@@ -312,6 +323,7 @@ async function dispatch(
             subject: string | null;
             at: string;
             unread: boolean;
+            labels: string[];
           }[];
           next: string | null;
           total: number;
@@ -319,12 +331,13 @@ async function dispatch(
         print({
           total,
           next,
-          mails: threads.map(({ id, from, subject, at, unread }) => ({
+          mails: threads.map(({ id, from, subject, at, unread, labels }) => ({
             id,
             from,
             subject,
             at,
             unread,
+            ...((v.filed || work) && { labels }),
           })),
         });
         return 0;
@@ -400,7 +413,7 @@ async function dispatch(
         });
         return 0;
       }
-      throw new Usage("mail profile|inbox|outside|decisions|propose <work|personal>");
+      throw new Usage("mail profile|inbox|outside|size|decisions|propose <work|personal>");
     }
     case "transcript": {
       // A meeting's review: read the text, then propose. The user decides each item in the tile.

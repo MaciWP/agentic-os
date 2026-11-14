@@ -61,7 +61,7 @@ test("a shell that ends while the user looks elsewhere chimes, shows Next, blink
       "Deck · 1 needs you",
     );
     // Its Deck's card says why it waits.
-    await expect(rail.getByRole("tab", { name: /^Deck 1\s*(Finished|Failed)$/ })).toBeVisible();
+    await expect(rail.getByRole("tab", { name: /^Deck 1\s*(Done|Error)$/ })).toBeVisible();
     // Nothing covers the page: "Next" in the top bar names it, the tile says why it waits.
     const next = page.getByRole("button", { name: /^Next: Shell · .+, finished/ });
     await expect(next).toBeVisible();

@@ -172,11 +172,16 @@ export class AgentTracker {
         } else if (t.harness === "grok") next = { ...kept, sessionId: grok.get(t.pid) ?? null };
         else {
           const rollout = this.codexRollout(t.id, held.get(t.pid) ?? []);
-          if (rollout)
+          if (rollout) {
+            const doing = await this.read(t.id, rollout.path, codexDoing);
+            // Its turn is still running while a question waits, but it waits on the user.
             next = asked(
-              { sessionId: rollout.id, state: await codexState(rollout.path) },
-              await this.read(t.id, rollout.path, codexDoing),
+              doing.question
+                ? { sessionId: rollout.id, state: "needs_you", asks: "question" }
+                : { sessionId: rollout.id, state: await codexState(rollout.path) },
+              doing,
             );
+          }
         }
       }
       if (same(prev, next)) continue;

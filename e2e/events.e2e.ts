@@ -21,15 +21,20 @@ async function shell(page: Page) {
   };
 }
 
-const items = (page: Page) =>
-  page.getByRole("list", { name: /^Running terminals/ }).getByRole("listitem");
-const running = (page: Page) => page.getByRole("button", { name: /^Stop Shell in / });
+// The status bar's "N/20 terminals": the running count every page shows from md.
+const load = (page: Page) => page.locator("body footer").getByText(/^\d+\/\d+ terminals$/);
+const running = async (page: Page) => Number((await load(page).innerText()).split("/")[0]);
 
-// Requests the page makes after the first load, the held event stream aside.
+// The reads polled on purpose: the top bar's system figures, each agent's cost and word
+// (monitor/queries.ts) and the machine switch. Every list comes through the stream.
+const POLLED = /\/api\/(system|agents|machines)$/;
+
+// Requests the page makes after the first load, the held event stream and the polled reads aside.
 function countRequests(page: Page) {
   const seen: string[] = [];
   page.on("request", (r) => {
-    if (!r.url().endsWith("/api/events")) seen.push(`${r.method()} ${r.url()}`);
+    const path = new URL(r.url()).pathname;
+    if (path !== "/api/events" && !POLLED.test(path)) seen.push(`${r.method()} ${r.url()}`);
   });
   return seen;
 }
@@ -38,27 +43,22 @@ function countRequests(page: Page) {
 async function settled(page: Page) {
   const stream = page.waitForResponse((r) => r.url().endsWith("/api/events"));
   await page.goto("/");
-  await expect(page.getByText("No terminals yet.").or(items(page).first())).toBeVisible();
+  await expect(load(page)).toBeVisible();
   await stream;
   await page.waitForTimeout(1000);
 }
 
-test("a terminal started, stopped and removed elsewhere shows within a second", async ({
-  page,
-}) => {
+test("a terminal started and stopped elsewhere shows within a second", async ({ page }) => {
   await settled(page);
-  const before = await items(page).count();
-  const runningBefore = await running(page).count();
+  const before = await running(page);
   const t = await shell(page);
-  await expect(items(page)).toHaveCount(before + 1, { timeout: 1000 });
-  await expect(running(page)).toHaveCount(runningBefore + 1, { timeout: 1000 });
+  await expect.poll(() => running(page), { timeout: 1000 }).toBe(before + 1);
   await t.stop();
-  await expect(running(page)).toHaveCount(runningBefore, { timeout: 3000 });
-  await t.remove();
-  await expect(items(page)).toHaveCount(before, { timeout: 1000 });
+  await expect.poll(() => running(page), { timeout: 3000 }).toBe(before);
+  await expect.poll(async () => (await t.remove()).ok(), { timeout: 5000 }).toBe(true);
 });
 
-test("an idle dashboard makes no requests, and its stream outlives the server's idle timeout", async ({
+test("an idle dashboard polls no list, and its stream outlives the server's idle timeout", async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -66,9 +66,9 @@ test("an idle dashboard makes no requests, and its stream outlives the server's 
   const seen = countRequests(page);
   await page.waitForTimeout(25_000);
   expect(seen).toEqual([]);
-  const before = await items(page).count();
+  const before = await running(page);
   const t = await shell(page);
-  await expect(items(page)).toHaveCount(before + 1, { timeout: 1000 });
+  await expect.poll(() => running(page), { timeout: 1000 }).toBe(before + 1);
   await t.stop();
   await expect.poll(async () => (await t.remove()).ok(), { timeout: 5000 }).toBe(true);
 });
@@ -81,9 +81,9 @@ test("a stream refused once is opened again by the page", async ({ page }) => {
   });
   await settled(page);
   await expect.poll(() => refused).toBeGreaterThan(1);
-  const before = await items(page).count();
+  const before = await running(page);
   const t = await shell(page);
-  await expect(items(page)).toHaveCount(before + 1, { timeout: 3000 });
+  await expect.poll(() => running(page), { timeout: 3000 }).toBe(before + 1);
   await t.stop();
   await expect.poll(async () => (await t.remove()).ok(), { timeout: 5000 }).toBe(true);
 });

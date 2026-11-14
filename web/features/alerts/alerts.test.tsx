@@ -16,7 +16,7 @@ import {
   terminalAlert,
 } from "./alerts.ts";
 import { faviconSvg } from "./favicon.ts";
-import { pending, queueOf, tuneFor, tuneOf } from "./signals.tsx";
+import { pending, tuneFor, tuneOf } from "./signals.tsx";
 
 const job = (over: Partial<JobSummary>): JobSummary => ({
   id: "j1",
@@ -170,17 +170,8 @@ describe("signals", () => {
     expect(tuneOf([ok])).toBe("done");
   });
 
-  test("The Next button goes by kind, then the one waiting longest; a finished job is not pending", () => {
-    // The store keeps the newest first.
-    const store = [ok, turn, asks, ended, fail];
-    expect(queueOf(store).map((a) => a.key)).toEqual([
-      fail.key,
-      asks.key,
-      ended.key,
-      turn.key,
-      ok.key,
-    ]);
-    expect(pending(store)).toBe(4);
+  test("a finished job is not pending", () => {
+    expect(pending([ok, turn, asks, ended, fail])).toBe(4);
   });
 
   test("within a burst only a more pressing tune sounds again", () => {

@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   StoredWorkSession,
@@ -31,6 +32,16 @@ const pruned = (file: File): File => {
     answers: file.answers.filter((a) => a.at >= since),
   };
 };
+
+// Each agent's workboard republishes its session on every refresh, a few seconds apart, and
+// almost always unchanged: only a change past `updatedAt` tells the listeners, or every open
+// page reads the terminal list again each time.
+const unchanged = (a: StoredWorkSession[], b: StoredWorkSession[]) =>
+  a.length === b.length &&
+  a.every((s) => {
+    const o = b.find((x) => x.sessionId === s.sessionId);
+    return o !== undefined && isDeepStrictEqual({ ...s, updatedAt: 0 }, { ...o, updatedAt: 0 });
+  });
 
 // One server writer; serialized read/modify/atomic-rename prevents lost panel responses.
 // This is local state, not a new database schema or a provider credential store.
@@ -78,8 +89,9 @@ export class WorkboardStore {
       const tmp = `${this.path}.${crypto.randomUUID()}.tmp`;
       await writeFile(tmp, JSON.stringify(file), { mode: 0o600 });
       await rename(tmp, this.path);
+      const same = unchanged(file.sessions, this.sessions);
       this.sessions = file.sessions;
-      this.listeners.notify();
+      if (!same) this.listeners.notify();
       return file.sessions;
     });
     this.tail = task.catch(() => undefined);

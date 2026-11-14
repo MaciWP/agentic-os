@@ -45,6 +45,8 @@ export const MessageRecord = MessageInput.extend({
   error: z.string().nullable(),
 });
 export type CoordMessage = z.infer<typeof MessageRecord>;
+// Why a session's bridge gives a claimed message back: nothing was queued.
+export const ReleaseInput = z.object({ reason: text(500) });
 export const Reservation = z.object({
   id,
   owner: id,

@@ -22,7 +22,7 @@ import { setFavicon } from "./favicon.ts";
 
 // What needs the user, said without covering the page: a chime per kind, the system's
 // notification while the app is behind, the count in the tab's title and icon, and in the top
-// bar a "Next" button that opens the most pressing one. Where each waits shows in the
+// bar a "Next" button that opens the newest one. Where each waits shows in the
 // Decks and tiles themselves (features/terminals). Mounted once, in the Shell.
 
 const VISIBLE = 3;
@@ -36,11 +36,6 @@ export const tuneFor = (a: Alert): Tune =>
 // The loudest of a burst.
 export const tuneOf = (alerts: Alert[]): Tune =>
   TUNES.find((t) => alerts.some((a) => tuneFor(a) === t)) ?? "done";
-
-// The order "Next" goes through them: the most pressing kind first, and within a kind the
-// one waiting longest (the store keeps the newest first).
-export const queueOf = (alerts: readonly Alert[]): Alert[] =>
-  [...alerts].reverse().sort((a, b) => TUNES.indexOf(tuneFor(a)) - TUNES.indexOf(tuneFor(b)));
 
 // What waits on the user: every alert but a finished env command, which goes by itself.
 export const pending = (alerts: readonly Alert[]) => alerts.filter((a) => a.tone !== "ok").length;
@@ -137,8 +132,8 @@ export function Signals() {
 export function NextWaiting() {
   const alerts = useAlerts();
   const go = useGo();
-  const queue = queueOf(alerts);
-  const next = queue[0];
+  // The newest, whatever its kind (his call 2026-10-27): the store keeps the newest first.
+  const next = alerts[0];
   // The tab's count: a finished env command is reachable from here but waits on nobody.
   const count = pending(alerts);
   // Pulses three times again each time one more waits.

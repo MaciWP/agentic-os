@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { plural } from "../../format.ts";
-import { PageBar } from "../../page-bar.tsx";
-import { ErrorState, errorText, InlineError, SkeletonRows } from "../../ui.tsx";
+import { PageBar, PageTitle } from "../../page-bar.tsx";
+import { ErrorState, errorText, InfoTip, InlineError, SkeletonRows } from "../../ui.tsx";
 import { CoordinationPage, type CoordinationSection } from "../coordination/page.tsx";
 import { places, useProjects } from "../projects/queries.ts";
 import { activeDeck, useDecks } from "../terminals/decks.ts";
@@ -104,7 +104,7 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
       : [
           `${counts.working} working`,
           `${counts.waiting} waiting`,
-          plural(counts.ended, "finished", "finished"),
+          plural(counts.ended, "closed", "closed"),
           plural(counts.failed, "failed", "failed"),
           ...(counts.unknown > 0 ? [`${counts.unknown} no data`] : []),
           ...(shown.length < all.length ? [`${shown.length} of ${all.length}`] : []),
@@ -134,11 +134,25 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
     act: (r, a) => action.mutate({ id: r.t.id, action: a }),
   };
   const View = search.v === "lanes" ? Lanes : Board;
+  // Every source that failed, on one line: what is missing and why.
+  const failures = [
+    ...(action.isError
+      ? [
+          `${action.variables?.action === "remove" ? "Remove" : "Stop"} (${errorText(action.error)})`,
+        ]
+      : []),
+    ...(agents.isError ? [`usage and last state (${errorText(agents.error)})`] : []),
+    ...(placeless ? [`projects, so the project filter is off (${errorText(projects.error)})`] : []),
+    ...(activity.isError
+      ? [`model calls, so each strip shows only when it wrote (${errorText(activity.error)})`]
+      : []),
+  ];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <h1 className="font-semibold">Agents</h1>
+        <PageTitle>Agents</PageTitle>
+        <InfoTip>{STATE_NOTE}</InfoTip>
         {/* It gives way before the bar wraps: a second row would push the page down. */}
         <p
           className="min-w-0 flex-1 basis-0 truncate text-[12px] text-ink-2 tabular-nums"
@@ -189,23 +203,8 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
         </span>
       </PageBar>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-        {action.isError && (
-          <InlineError className="text-[12px]">{errorText(action.error)}</InlineError>
-        )}
-        {agents.isError && (
-          <InlineError className="text-[12px]">
-            No usage or last state: {errorText(agents.error)}
-          </InlineError>
-        )}
-        {placeless && (
-          <InlineError className="text-[12px]">
-            No projects, so the project filter does not apply: {errorText(projects.error)}
-          </InlineError>
-        )}
-        {activity.isError && (
-          <InlineError className="text-[12px]">
-            No model calls; each strip shows only when it wrote: {errorText(activity.error)}
-          </InlineError>
+        {failures.length > 0 && (
+          <InlineError className="text-[12px]">Failed: {failures.join(" · ")}</InlineError>
         )}
         {terminals.isPending || placing ? (
           <SkeletonRows count={4} />
@@ -223,7 +222,6 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
             <View v={view} />
           </>
         )}
-        <p className="max-w-[860px] text-[11px] text-ink-2">{STATE_NOTE}</p>
       </div>
     </div>
   );

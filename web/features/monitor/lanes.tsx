@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { clockTime } from "../../format.ts";
 import { LOCALE } from "../../locale.ts";
+import { GroupHead } from "../../ui.tsx";
 import { sessionLabel } from "../sessions/panel.tsx";
 import { HarnessChip } from "../terminals/harness.tsx";
 import { shortPath } from "../terminals/panel.tsx";
@@ -8,6 +9,7 @@ import { HARNESS_LABEL } from "../terminals/queries.ts";
 import {
   AgentActions,
   type AgentsView,
+  BUCKET_FILL,
   costFacts,
   OUTSIDE_FIRST,
   OutsideState,
@@ -17,20 +19,12 @@ import {
   timeFacts,
   usageText,
 } from "./parts.tsx";
-import type { Bucket } from "./queries.ts";
 
 // Lanes: one lane per terminal on the same clock. The bar runs from its start to its end (or
 // now), solid while it wrote and pale since it went quiet, so a stuck agent shows as a long pale
 // tail and a crash as a red cap. The sessions outside the app follow, thinner, on that clock.
 
 const HOUR = 3_600_000;
-const BAR: Record<Bucket, string> = {
-  working: "bg-ok",
-  waiting: "bg-warn",
-  failed: "bg-bad",
-  unknown: "bg-ink-2",
-  ended: "bg-ink-2",
-};
 // Who, the lane, and the actions; every row is a subgrid of it, so the lanes line up.
 const COLS = "grid lg:grid-cols-[240px_minmax(0,1fr)_200px]";
 const ROW = "grid lg:col-span-3 lg:grid-cols-subgrid border-t border-line";
@@ -113,7 +107,7 @@ export function Lanes({ v }: { v: AgentsView }) {
                     <span
                       className={cn(
                         "absolute inset-y-0 left-0 rounded-l-full",
-                        BAR[r.state.bucket],
+                        BUCKET_FILL[r.state.bucket],
                         r.state.bucket === "ended" && "opacity-50",
                       )}
                       style={{ width: share(solid, end - start) }}
@@ -121,7 +115,7 @@ export function Lanes({ v }: { v: AgentsView }) {
                     <span
                       className={cn(
                         "absolute inset-y-0 right-0 rounded-r-full opacity-25",
-                        BAR[r.state.bucket],
+                        BUCKET_FILL[r.state.bucket],
                       )}
                       style={{ left: share(solid, end - start) }}
                     />
@@ -145,12 +139,11 @@ export function Lanes({ v }: { v: AgentsView }) {
         </ul>
       </div>
       <section aria-label="Outside the app" className="flex flex-col gap-2">
-        <h2 className="flex items-baseline gap-2 text-[13px] font-semibold">
-          Outside the app
-          {v.snapshot.data && (
-            <span className="font-normal text-ink-2 tabular-nums">{v.outside.length}</span>
-          )}
-        </h2>
+        <GroupHead
+          as="h2"
+          title="Outside the app"
+          count={v.snapshot.data ? v.outside.length : undefined}
+        />
         <OutsideState v={v}>
           {(list) => (
             <ul aria-label="Sessions outside the app" className={COLS}>

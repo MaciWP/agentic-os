@@ -6,6 +6,7 @@ import { writeMembership } from "../terminals/decks.ts";
 import type { TerminalInfo } from "../terminals/queries.ts";
 import { terminal } from "../terminals/test-fixtures.ts";
 import { AgentsPage, type AgentsSearch } from "./page.tsx";
+import { STATE_NOTE } from "./parts.tsx";
 import {
   activityOptions,
   agentState,
@@ -47,7 +48,7 @@ describe("agent state", () => {
   test("an ended terminal says how it ended, never that it waits", () => {
     expect(agentState(terminal({ state: "exited", activity: "idle" }), "idle")).toMatchObject({
       bucket: "ended",
-      label: "finished",
+      label: "closed",
     });
     expect(agentState(terminal({ state: "lost" }), null)).toMatchObject({
       bucket: "failed",
@@ -194,11 +195,11 @@ describe("agents page", () => {
     expect(first).toContain('aria-label="Stop Shell in src/alpha"');
     expect(second).toContain("waiting on you");
     expect(second).toContain("313 MB");
-    expect(third).toContain("finished");
+    expect(third).toContain("closed");
     expect(third).toContain("ran 12 min");
     expect(third).toContain('aria-label="Remove Codex in work/repo"');
     expect(third).not.toContain("CPU");
-    expect(html).toContain("1 working · 1 waiting · 1 finished · 0 failed");
+    expect(html).toContain("1 working · 1 waiting · 1 closed · 0 failed");
   });
 
   test("a terminal the snapshot has not reached yet shows a dash, not zero", async () => {
@@ -261,7 +262,7 @@ describe("agents page", () => {
       failQuery(["projects"], undefined, "envs slow"),
     );
     expect(noPlaces).not.toContain("No terminal matches the filter.");
-    expect(noPlaces).toContain("No projects, so the project filter does not apply: envs slow");
+    expect(noPlaces).toContain("Failed: projects, so the project filter is off (envs slow)");
     // Projects still loading: no place is known yet, so nothing can be said not to match.
     const placing = await renderWith(<AgentsPage search={{ p: "wt:alpha:fix" }} />, [
       [["terminals"], { terminals: [sh, cl], locations: [] }],
@@ -288,7 +289,7 @@ describe("agents page", () => {
       },
     );
     expect(rows(html)).toHaveLength(1);
-    expect(html).toContain("No usage or last state: ps failed");
+    expect(html).toContain("Failed: usage and last state (ps failed)");
   });
 
   test("sessions outside the app show their usage and who has no data", async () => {
@@ -365,7 +366,7 @@ describe("agents page views and activity", () => {
     const [shell] = rows(html).filter((r) => r.includes("Shell"));
     expect(claude).toContain("3 calls · 2 h");
     expect(shell).toContain("last 2 h");
-    expect(html).not.toContain("No model calls");
+    expect(html).not.toContain("Failed: ");
   });
 
   test("a failed activity read says so and the strips fall back to the span, never to zero", async () => {
@@ -383,9 +384,36 @@ describe("agents page views and activity", () => {
           .setState({ status: "error", error: new Error("ingest failed"), fetchStatus: "idle" });
       },
     );
-    expect(html).toContain("No model calls; each strip shows only when it wrote: ingest failed");
+    expect(html).toContain(
+      "Failed: model calls, so each strip shows only when it wrote (ingest failed)",
+    );
     expect(rows(html)[0]).toContain("last 2 h");
     expect(rows(html)[0]).not.toContain("calls · 2 h");
+  });
+
+  test("every failed source is named on one error line, and the state note sits behind its icon", async () => {
+    const html = await renderWith(
+      <AgentsPage search={{}} />,
+      [
+        [["projects"], projects()],
+        [["terminals"], { terminals: [cl], locations: [] }],
+      ],
+      (client) => {
+        for (const [key, message] of [
+          ["agents", "ps failed"],
+          ["agents-activity", "ingest failed"],
+        ] as const)
+          client
+            .getQueryCache()
+            .build(client, { queryKey: [key] })
+            .setState({ status: "error", error: new Error(message), fetchStatus: "idle" });
+      },
+    );
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    expect(html).toMatch(
+      /Failed: usage and last state \(ps failed\) · model calls, .*\(ingest failed\)/,
+    );
+    expect(html).toContain(`aria-label="${STATE_NOTE}"`);
   });
 });
 

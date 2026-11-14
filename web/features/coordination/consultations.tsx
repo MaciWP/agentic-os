@@ -1,54 +1,98 @@
-import { useState } from "react";
-import { Consultation, type Participant } from "../../../shared/coordination.ts";
+import { cn } from "cn";
+import { type CSSProperties, useState } from "react";
+import { type Attempt, Consultation, type Participant } from "../../../shared/coordination.ts";
 import { HARNESS_CAPABILITIES } from "../../../shared/harness-capabilities.ts";
-import { ErrorState, InlineError, SkeletonRows } from "../../ui.tsx";
+import { relativeTime } from "../../format.ts";
+import { LOCALE } from "../../locale.ts";
+import { ErrorState, GroupHead, InfoTip, InlineError, SkeletonRows } from "../../ui.tsx";
+import { duration } from "../monitor/queries.ts";
+import { HarnessLogo } from "../terminals/logos.tsx";
 import { HARNESS_LABEL, useTerminals } from "../terminals/queries.ts";
 import {
   field,
   STATE,
   type Summary,
+  usageFacts,
   useCapabilities,
   useConsultation,
   useCoordAction,
 } from "./queries.ts";
 
+type Listed = Summary["consultations"][number];
+
+// A consultation's state as a dot: amber while it waits on the user, green while it runs, red
+// when it failed, grey once over. The word sits beside it.
+const DOT: Record<Listed["state"], string> = {
+  preparing: "bg-ink-2",
+  pending: "bg-warn",
+  approved: "bg-warn",
+  running: "bg-ok",
+  finished: "bg-ink-2",
+  cancelled: "bg-ink-2",
+  failed: "bg-bad",
+};
+
 export function Consultations({ data }: { data: Summary }) {
   const [selected, select] = useState("");
   const [creating, create] = useState(false);
   const active = selected || data.consultations[0]?.id || "";
+  const now = Date.now();
   return (
     <div className="grid min-h-0 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <section aria-label="Consultations" className="min-w-0">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-semibold">Consultations</h2>
+      <section aria-label="Consultations" className="flex min-w-0 flex-col gap-1">
+        <div className="flex items-center gap-1">
+          <GroupHead as="h2" title="Consultations" count={data.consultations.length} />
+          <InfoTip>
+            Independent opinions on the same snapshot of the code. Each batch needs your approval.
+          </InfoTip>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary ml-auto"
             onClick={() => create(!creating)}
             aria-expanded={creating}
           >
             New consultation
           </button>
         </div>
-        <p className="mb-3 text-[12px] text-ink-2">
-          Independent opinions on the same snapshot of the code. Each batch needs your approval.
-        </p>
-        {data.consultations.length === 0 && <p className="text-ink-2">No consultations yet.</p>}
-        <ul className="space-y-1">
+        {data.consultations.length === 0 && (
+          <p className="text-[12px] text-ink-2">No consultations yet.</p>
+        )}
+        <ul className="flex flex-col gap-0.5">
           {data.consultations.map((q) => (
             <li key={q.id}>
               <button
                 type="button"
-                className={`w-full rounded-md border border-line px-3 py-2 text-left hover:bg-hover ${q.id === active ? "bg-selected" : ""}`}
+                className={cn(
+                  "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--hover)]",
+                  q.id === active && "bg-[var(--selected)]",
+                )}
                 aria-pressed={q.id === active}
                 onClick={() => {
                   select(q.id);
                   create(false);
                 }}
               >
-                <span className="block break-words font-medium">{q.prompt}</span>
-                <span className="text-[12px] text-ink-2">
-                  {STATE[q.state]} · {q.attempts.length} answers
+                <span className="flex min-w-0 items-center gap-2">
+                  <span aria-hidden className={cn("size-2 shrink-0 rounded-full", DOT[q.state])} />
+                  <span className="min-w-0 flex-1 truncate text-[13px]" title={q.prompt}>
+                    {q.prompt}
+                  </span>
+                </span>
+                <span className="flex min-w-0 items-center gap-1.5 pl-4 text-[11px] text-ink-2">
+                  {[...new Set(q.attempts.map((a) => a.participant.harness))].map((h) => (
+                    <span key={h} className="inline-flex">
+                      <HarnessLogo kind={h} size={12} />
+                      <span className="sr-only">{HARNESS_LABEL[h]}</span>
+                    </span>
+                  ))}
+                  <span className="truncate">{STATE[q.state]}</span>
+                  <time
+                    dateTime={q.createdAt}
+                    title={new Date(q.createdAt).toLocaleString(LOCALE)}
+                    className="ml-auto shrink-0 tabular-nums"
+                  >
+                    {relativeTime(q.createdAt, now)}
+                  </time>
                 </span>
               </button>
             </li>
@@ -109,7 +153,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         );
       }}
     >
-      <h2 className="font-semibold">Prepare consultation</h2>
+      <h2 className="text-[15px] font-semibold">Prepare consultation</h2>
       <label className="block">
         Project
         <select name="location" required className={`${field} mt-1`}>
@@ -185,18 +229,20 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
           className={`${field} mt-1`}
         />
       </label>
-      <p className="text-[12px] text-ink-2">
-        Local changes and non-ignored files will be saved. You can review the batch before launching
-        it. There are no automatic retries.
-      </p>
       {action.isError && <ErrorState error={action.error} />}
-      <button
-        type="submit"
-        className="btn btn-primary"
-        disabled={action.isPending || Object.values(models).filter((m) => m.trim()).length < 2}
-      >
-        {action.isPending ? "Capturing code…" : "Prepare batch"}
-      </button>
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={action.isPending || Object.values(models).filter((m) => m.trim()).length < 2}
+        >
+          {action.isPending ? "Capturing code…" : "Prepare batch"}
+        </button>
+        <InfoTip>
+          Local changes and non-ignored files will be saved. You can review the batch before
+          launching it. There are no automatic retries.
+        </InfoTip>
+      </div>
     </form>
   );
 }
@@ -209,10 +255,14 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
   const q = query.data,
     queued = q.attempts.filter((a) => a.state === "queued");
   const closed = ["finished", "cancelled", "failed"].includes(q.state);
+  const opinions = q.attempts.filter((a) => a.kind === "opinion");
+  const syntheses = q.attempts.filter((a) => a.kind === "synthesis");
   return (
     <div className="space-y-4">
       <div className="rounded-md border border-line p-4">
-        <h2 className="whitespace-pre-wrap break-words font-semibold">{q.input.prompt}</h2>
+        <h2 className="whitespace-pre-wrap break-words text-[15px] font-semibold">
+          {q.input.prompt}
+        </h2>
         <p className="mt-2 text-[12px] text-ink-2">
           {STATE[q.state]} · {q.input.location} · {q.input.timeoutMs / 60_000} min per answer
         </p>
@@ -357,44 +407,76 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
         </details>
       )}
       {action.isError && <ErrorState error={action.error} />}
-      <div className="grid gap-3 xl:grid-cols-2">
-        {q.attempts.map((a) => (
-          <article key={a.id} className="min-w-0 rounded-md border border-line p-4">
-            <h3 className="font-semibold">
-              {HARNESS_LABEL[a.participant.harness]} · {a.participant.model}
-              {a.kind === "synthesis" ? " · Synthesis" : ""}
-            </h3>
-            <p className="mt-1 text-[12px] text-ink-2">{STATE[a.state]}</p>
-            {a.result && (
-              <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-[13px]">
-                {a.result}
-              </pre>
-            )}
-            {a.error && <p className="mt-2 break-words text-bad">{a.error}</p>}
-            {a.usage && (
-              <details className="mt-2 text-[12px] text-ink-2">
-                <summary>Recorded usage</summary>
-                <pre className="whitespace-pre-wrap">{JSON.stringify(a.usage, null, 2)}</pre>
-              </details>
-            )}
-            {closed && ["failed", "timed_out", "interrupted", "cancelled"].includes(a.state) && (
-              <button
-                type="button"
-                className="btn mt-3"
-                disabled={action.isPending}
-                onClick={() =>
-                  action.mutate({
-                    path: `/consultations/${id}/followup`,
-                    body: { kind: "retry", attempt: a.id },
-                  })
-                }
-              >
-                Prepare retry
-              </button>
-            )}
-          </article>
+      {syntheses.map((a) => (
+        <Answer key={a.id} a={a} closed={closed} id={id} />
+      ))}
+      <div
+        className="grid gap-3 lg:grid-cols-[repeat(var(--n),minmax(0,1fr))]"
+        style={{ "--n": Math.max(1, opinions.length) } as CSSProperties}
+      >
+        {opinions.map((a) => (
+          <Answer key={a.id} a={a} closed={closed} id={id} />
         ))}
       </div>
     </div>
+  );
+}
+
+// One answer as a column: a head in its harness's colour, as a Deck tile's, then the answer, its
+// error, and what it cost and took when the harness said so.
+function Answer({ a, closed, id }: { a: Attempt; closed: boolean; id: string }) {
+  const action = useCoordAction();
+  const facts = [
+    ...usageFacts(a.usage),
+    ...(a.startedAt && a.endedAt
+      ? [duration(Date.parse(a.endedAt) - Date.parse(a.startedAt))]
+      : []),
+  ];
+  return (
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line bg-panel">
+      <header
+        data-harness={a.participant.harness}
+        className="flex h-9 shrink-0 items-center gap-1.5 border-b border-white/10 bg-[color-mix(in_oklab,var(--h,var(--term-header))_24%,var(--term-header))] px-2 text-[12px] text-term-ink"
+      >
+        <HarnessLogo kind={a.participant.harness} size={13} />
+        <h3 className="min-w-0 truncate font-semibold" title={a.participant.model}>
+          {HARNESS_LABEL[a.participant.harness]} · {a.participant.model}
+          {a.kind === "synthesis" ? " · Synthesis" : ""}
+        </h3>
+        {a.participant.effort && <span className="shrink-0">{a.participant.effort}</span>}
+        <span className="ml-auto shrink-0">{STATE[a.state]}</span>
+      </header>
+      <div className="flex min-w-0 flex-col gap-2 p-3">
+        {a.result && (
+          <pre className="whitespace-pre-wrap break-words font-sans text-[13px]">{a.result}</pre>
+        )}
+        {a.error && <InlineError className="break-words text-[12px]">{a.error}</InlineError>}
+        {facts.length > 0 && (
+          <p className="text-[12px] text-ink-2 tabular-nums">{facts.join(" · ")}</p>
+        )}
+        {a.usage && (
+          <details className="text-[12px] text-ink-2">
+            <summary className="cursor-pointer">Recorded usage</summary>
+            <pre className="whitespace-pre-wrap">{JSON.stringify(a.usage, null, 2)}</pre>
+          </details>
+        )}
+        {closed && ["failed", "timed_out", "interrupted", "cancelled"].includes(a.state) && (
+          <button
+            type="button"
+            className="btn self-start"
+            disabled={action.isPending}
+            onClick={() =>
+              action.mutate({
+                path: `/consultations/${id}/followup`,
+                body: { kind: "retry", attempt: a.id },
+              })
+            }
+          >
+            Prepare retry
+          </button>
+        )}
+        {action.isError && <ErrorState error={action.error} />}
+      </div>
+    </article>
   );
 }

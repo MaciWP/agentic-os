@@ -74,6 +74,16 @@ export class CoordinationStore {
   getMessage(id: string) {
     return this.get("message", id, MessageRecord);
   }
+  // Messages not yet handed over, oldest first.
+  pendingMessages() {
+    return this.db
+      .query<{ body: string }, []>(
+        `SELECT body FROM coordination_records
+         WHERE kind='message' AND json_extract(body,'$.status')='pending' ORDER BY rowid`,
+      )
+      .all()
+      .map((r) => MessageRecord.parse(JSON.parse(r.body)));
+  }
   getConsultation(id: string) {
     return this.get("consultation", id, Consultation);
   }
@@ -157,6 +167,27 @@ export class CoordinationStore {
       if (m.status !== "pending") return false;
       this.save("message", { ...m, status: "delivering" });
       return true;
+    });
+  }
+  // The recipient's bridge settles a message it claimed: delivered once its turn started, or
+  // back to pending with the reason when nothing was queued.
+  settleClaim(
+    id: string,
+    to: string,
+    status: "delivered" | "pending",
+    error: string | null = null,
+  ) {
+    return this.transaction(() => {
+      const m = this.getMessage(id);
+      if (m.to !== to)
+        throw new CoordinationError("not_recipient", "only the recipient takes a message", 403);
+      if (m.status === "answered" && status === "delivered") return m;
+      // A restart marks a claim in flight uncertain; the bridge that still held it knows better.
+      if (m.status !== "delivering" && !(m.status === "uncertain" && status === "delivered"))
+        throw new CoordinationError("not_claimed", "the message is not claimed", 409);
+      const next = { ...m, status, error };
+      this.save("message", next);
+      return next;
     });
   }
   updateMessage(id: string, status: CoordMessage["status"], error: string | null = null) {

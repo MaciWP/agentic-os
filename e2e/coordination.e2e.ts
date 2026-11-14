@@ -127,11 +127,15 @@ test("real isolated API reservation appears in Agents and releases with confirma
   const [reservation] = await acquired.json();
   try {
     await page.goto(`${origin}/agents?s=reservations`);
-    const row = page.getByRole("listitem").filter({ hasText: reservation.path });
-    await expect(row).toBeVisible();
+    // The list shows the path under its project; the release history may name it too, so the
+    // row is found by its own button.
+    const name = reservation.path.split("/").at(-1);
+    const release = page.getByRole("button", { name: `Release ${name} in `, exact: false });
+    await expect(release).toBeVisible();
     page.once("dialog", (dialog) => dialog.accept());
-    await row.getByRole("button", { name: "Release" }).click();
-    await expect(row).toHaveCount(0);
+    await release.click();
+    await expect(release).toHaveCount(0);
+    await expect(page.locator("summary", { hasText: "History" })).toBeVisible();
   } finally {
     await request.delete(`/api/coordination/reservations/${reservation.id}`, { headers, data: {} });
   }

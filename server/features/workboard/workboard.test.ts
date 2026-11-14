@@ -6,7 +6,13 @@ import { Hono } from "hono";
 import type { WorkSession } from "../../../shared/workboard.ts";
 import { errorHandler } from "../../errors.ts";
 import { localGuard } from "../../local-guard.ts";
-import { ticketMatches, workboardActor, workboardReleased } from "./context.ts";
+import {
+  SCAN_TTL_MS,
+  ticketMatches,
+  workboardActor,
+  workboardContext,
+  workboardReleased,
+} from "./context.ts";
 import { workboardRoutes } from "./routes.ts";
 import { WorkboardStore } from "./store.ts";
 
@@ -306,4 +312,84 @@ test("a terminal's plan counts the tasks of the session its agent runs, publishe
   const again = new WorkboardStore(path);
   await again.list();
   expect(again.plan(term)).toEqual({ done: 2, total: 2 });
+});
+
+test("a session republished unchanged tells nobody; a change or a new session does", async () => {
+  const { store } = await fixture();
+  await store.list();
+  let changes = 0;
+  store.subscribe(() => changes++);
+  try {
+    setSystemTime(new Date("2026-10-27T10:00:00Z"));
+    await store.publish("actor", session());
+    expect(changes).toBe(1);
+    // A later refresh with the same content only moves updatedAt.
+    setSystemTime(new Date("2026-10-27T10:00:15Z"));
+    await store.publish("actor", session());
+    expect(changes).toBe(1);
+    expect((await store.list())[0]?.updatedAt).toBe(Date.parse("2026-10-27T10:00:15Z"));
+    await store.publish("actor", { ...session(), working: false });
+    expect(changes).toBe(2);
+    // A new session after a long idle replaces this one.
+    setSystemTime(new Date("2026-12-27T10:00:00Z"));
+    await store.publish("actor", { ...session(), sessionId: "next" });
+    expect((await store.list()).map((s) => s.sessionId)).toEqual(["next"]);
+    expect(changes).toBe(3);
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("an unchanged republish that prunes an idle session still tells the listeners", async () => {
+  const { store } = await fixture();
+  await store.list();
+  try {
+    setSystemTime(new Date("2026-10-20T10:00:00Z"));
+    await store.publish("other", { ...session(), sessionId: "old" });
+    setSystemTime(new Date("2026-10-27T09:00:00Z"));
+    await store.publish("actor", session());
+    let changes = 0;
+    store.subscribe(() => changes++);
+    // Seven days after "old": the same "session" again, but "old" falls out of the window.
+    setSystemTime(new Date("2026-10-27T10:00:01Z"));
+    await store.publish("actor", session());
+    expect((await store.list()).map((s) => s.sessionId)).toEqual(["session"]);
+    expect(changes).toBe(1);
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("sessions asking for context share one worktree scan until it is SCAN_TTL_MS old", async () => {
+  let scans = 0;
+  let failing = false;
+  let at = 0;
+  const scan = async () => {
+    scans++;
+    return {
+      repos: [{ id: "app", main: null, worktrees: [], error: failing ? "git failed" : undefined }],
+      envCheckouts: new Map(),
+    };
+  };
+  const context = workboardContext(
+    { envs: null, repos: [] } as never,
+    { env: Promise.resolve({}), list: async () => [] } as never,
+    { get: async () => ({ envs: [] }) } as never,
+    scan as never,
+    () => at,
+  );
+  await Promise.all([context(null, "/repo"), context(null, "/repo"), context("ABC-1", "/other")]);
+  expect(scans).toBe(1);
+  at = SCAN_TTL_MS - 1;
+  await context(null, "/repo");
+  expect(scans).toBe(1);
+  at = SCAN_TTL_MS;
+  await context(null, "/repo");
+  expect(scans).toBe(2);
+  // A failing repo is never kept: every call scans again and shows the error.
+  failing = true;
+  at = 3 * SCAN_TTL_MS;
+  expect((await context(null, "/repo")).errors).toEqual(["app: git failed"]);
+  expect((await context(null, "/repo")).errors).toEqual(["app: git failed"]);
+  expect(scans).toBe(4);
 });

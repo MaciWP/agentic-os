@@ -17,5 +17,7 @@ export const TOPICS = [
   "mac",
   // A file to open in the code tile, asked for from outside the page (server/features/code/reveal.ts).
   "reveal",
+  // The machines list, probed again behind a read past its 15 s (server/machines.ts).
+  "machines",
 ] as const;
 export type Topic = (typeof TOPICS)[number];

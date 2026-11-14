@@ -534,6 +534,44 @@ describe("what the agent last said and asks", () => {
     expect((await codexDoing(path)).lastMessage).toBe("Ready. Tests green.");
   });
 
+  test("Codex: an unanswered request_user_input in the running turn is a question it waits on", async () => {
+    const path = rollout(`2026-10-27T10-00-00-${ID_A}`, {});
+    const line = (o: unknown) => appendFileSync(path, `${JSON.stringify(o)}\n`);
+    const call = (type: string, call_id: string) =>
+      line({
+        type: "response_item",
+        payload: {
+          type,
+          call_id,
+          ...(type === "function_call"
+            ? {
+                name: "request_user_input",
+                arguments: JSON.stringify({ questions: [{ id: "p", question: "Which plan?" }] }),
+              }
+            : { output: "{}" }),
+        },
+      });
+    line({ type: "event_msg", payload: { type: "task_started" } });
+    call("function_call", "c1");
+    expect((await codexDoing(path)).question).toBe("Which plan?");
+    const t = term({ harness: "codex" });
+    const { agents } = tracker([t], new Map([[101, [path]]]));
+    await agents.kick(true);
+    expect(agents.decorate(t).agent).toMatchObject({
+      state: "needs_you",
+      asks: "question",
+      question: "Which plan?",
+    });
+    call("function_call_output", "c1");
+    await agents.kick(false);
+    expect(agents.decorate(t).agent).toMatchObject({ state: "working" });
+    expect(agents.decorate(t).agent?.asks).toBeUndefined();
+    // A question left behind by an interrupted turn waits on nothing.
+    call("function_call", "c2");
+    line({ type: "event_msg", payload: { type: "turn_aborted" } });
+    expect((await codexDoing(path)).question).toBeUndefined();
+  });
+
   test("the tracker shows the question only while Claude waits on one; an ended agent keeps its last words", async () => {
     transcript("s-101", [text("Asking you."), ask("Delete the branch?")]);
     const list = [term({})];

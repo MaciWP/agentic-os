@@ -6,7 +6,7 @@ import { scanBackwards } from "./discovery.ts";
 
 // What an agent works on: the title its harness gave the session and the last prompt.
 // `lastMessage`: the start of the last thing it said; `question`: what an AskUserQuestion it
-// has not had answered asks (Claude only). `decides`: its last message ends the turn waiting on
+// has not had answered asks (Claude), or Codex's open `request_user_input`. `decides`: its last message ends the turn waiting on
 // the user's decision (see asksDecision).
 export type Doing = {
   title?: string;
@@ -123,11 +123,24 @@ const CodexTurnEnd = z.looseObject({
   }),
 });
 
+const CodexCall = z.looseObject({
+  type: z.literal("response_item"),
+  payload: z.looseObject({
+    type: z.literal("function_call"),
+    name: z.literal("request_user_input"),
+    call_id: z.string(),
+    arguments: z.string(),
+  }),
+});
+const CALL_ID = /"call_id":"([^"]+)"/;
+
 // Codex keeps no session title; the last message the user typed says what it works on. The
-// end of the turn it started carries the agent's last message.
+// end of the turn it started carries the agent's last message. A `request_user_input` call in
+// the turn still running, with no output after it, is the question it waits on.
 export async function codexDoing(path: string): Promise<Doing> {
   const doing: Doing = {};
   let ended = false;
+  const answered = new Set<string>();
   await scanBackwards(
     path,
     (line) => {
@@ -137,6 +150,19 @@ export async function codexDoing(path: string): Promise<Doing> {
         const text = r.success ? (r.data.payload.last_agent_message ?? "") : "";
         if (text.trim()) doing.lastMessage = said(text);
         if (asksDecision(text)) doing.decides = true;
+        return false;
+      }
+      if (line.includes('"turn_aborted"')) ended = true;
+      if (!ended && !doing.question && line.includes('"function_call')) {
+        // Outputs can be large: only their call id is read.
+        const output = line.includes('"function_call_output"') && CALL_ID.exec(line)?.[1];
+        if (output) answered.add(output);
+        else if (line.includes('"request_user_input"')) {
+          const r = CodexCall.safeParse(jsonOrNull(line));
+          const input = AskInput.safeParse(jsonOrNull(r.data?.payload.arguments ?? ""));
+          if (r.success && input.success && !answered.has(r.data.payload.call_id))
+            doing.question = askText(input.data);
+        }
         return false;
       }
       if (!line.includes('"UserMessage"')) return false;

@@ -7,6 +7,7 @@ import {
   ContextRef,
   MessageInput,
   Participant,
+  ReleaseInput,
   ReserveInput,
 } from "../../../shared/coordination.ts";
 import { DATA_DIR, onGithub } from "../../config.ts";
@@ -19,6 +20,7 @@ import { resolveAnyLocation } from "../projects/locations.ts";
 import { listLocations } from "../terminals/harness.ts";
 import { reviewPrompt, ticketPrompt } from "../terminals/ticket-prompt.ts";
 import { capabilities, consultationArgs } from "./adapters.ts";
+import { deliveryText } from "./messages.ts";
 import { newAttempt } from "./runner.ts";
 import { captureSnapshot } from "./snapshot.ts";
 import { CoordinationError, reservePaths } from "./store.ts";
@@ -51,8 +53,15 @@ export function coordinationRoutes(
           state: "failed",
           error: "Server restarted during snapshot preparation. Prepare a new request.",
         }));
+    // A message held behind an agent's dialog goes once a terminal change shows it closed.
+    const resume = () =>
+      void messenger
+        .resume()
+        .catch((err) => log("coordination").error("message delivery failed", { err }));
+    resume();
     return terminals.subscribe(() => {
       bus.publish("coordination");
+      resume();
       void reconcile().catch((err) =>
         log("coordination").error("reservation reconciliation failed", { err }),
       );
@@ -176,6 +185,34 @@ export function coordinationRoutes(
       return c.json({ text: await contextText(refs), locations: listLocations(config) });
     })
     .get("/messages/:id", (c) => c.json(store.getMessage(c.req.param("id"))))
+    .get("/inbox", async (c) => {
+      // A session's bridge (the Claude mod) takes its own messages: it reads its inbox, claims
+      // one, and acks once its turn started or releases it when nothing was queued.
+      const to = await actor(c);
+      if (to === "user")
+        throw new CoordinationError("unknown_agent", "the inbox belongs to a managed agent", 403);
+      messenger.seen(to);
+      const mine = store.pendingMessages().filter((m) => m.to === to);
+      return c.json({ messages: mine.map((m) => ({ ...m, prompt: deliveryText(m) })) });
+    })
+    .post("/messages/:id/claim", async (c) => {
+      const to = await actor(c),
+        id = c.req.param("id");
+      if (store.getMessage(id).to !== to)
+        throw new CoordinationError("not_recipient", "only the recipient takes a message", 403);
+      messenger.seen(to);
+      if (!store.claimMessage(id))
+        throw new CoordinationError("taken", "the message was already taken or settled", 409);
+      return c.json(store.getMessage(id));
+    })
+    .post("/messages/:id/ack", async (c) =>
+      c.json(store.settleClaim(c.req.param("id"), await actor(c), "delivered")),
+    )
+    .post("/messages/:id/release", async (c) => {
+      const to = await actor(c),
+        input = await body(c, ReleaseInput);
+      return c.json(store.settleClaim(c.req.param("id"), to, "pending", input.reason));
+    })
     .post("/messages", async (c) => {
       const from = await actor(c),
         input = await body(c, MessageInput);
@@ -186,9 +223,11 @@ export function coordinationRoutes(
           throw new CoordinationError("unknown_recipient", "Select a managed harness", 400);
       }
       const m = store.message(from, input);
-      void messenger
+      const delivery = messenger
         .deliver(m.id)
         .catch((err) => log("coordination").error("message delivery failed", { err }));
+      // Here the answer says whether it was sent or waits, and why; another machine answers later.
+      if (!m.to.includes("@")) await delivery;
       return c.json(store.getMessage(m.id), 202);
     })
     .post("/reservations", async (c) => {

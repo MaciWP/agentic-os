@@ -1,6 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import type { WorkSession } from "../../../shared/workboard.ts";
+import { cached } from "../../cache.ts";
 import type { Config } from "../../config.ts";
 import { onGithub } from "../../config.ts";
 import { errorMessage } from "../../error-message.ts";
@@ -13,10 +14,27 @@ export const ticketMatches = (branch: string | null, ticket: string) =>
     `(^|[^A-Za-z0-9])${ticket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`,
     "i",
   ).test(branch ?? "");
-export function workboardContext(config: Config, terminals: Terminals, envs: EnvCache) {
+// Every Claude session's workboard asks for this every 15 s, and each scan runs one `git worktree
+// list` per repo (8 per call, ~400k a day before this). The scan does not depend on the caller,
+// so all of them share one, kept SCAN_TTL_MS. A scan with a failing repo is not kept, so the next
+// call scans again and still shows that repo's error.
+export const SCAN_TTL_MS = 30_000;
+
+export function workboardContext(
+  config: Config,
+  terminals: Terminals,
+  envs: EnvCache,
+  scanAll: typeof scanRepos = scanRepos,
+  now: () => number = Date.now,
+) {
+  const scans = cached(async () => scanAll(config, await terminals.env), {
+    ttlMs: SCAN_TTL_MS,
+    keep: (s) => s.repos.every((r) => !r.error),
+    now,
+  });
   return async (ticket: string | null, cwd: string) => {
     const [scan, live, envList] = await Promise.all([
-      scanRepos(config, await terminals.env),
+      scans.get(),
       terminals.list(),
       envs
         .get()

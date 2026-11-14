@@ -6,7 +6,7 @@ import { relativeTime } from "../../format.ts";
 import { SkeletonRows } from "../../ui.tsx";
 import { deckSearch, ownerOf, readDecks } from "../terminals/decks.ts";
 import { MAX_TILES } from "../terminals/grid-state.ts";
-import { shortPath } from "../terminals/panel.tsx";
+import { goesAhead, shortPath } from "../terminals/panel.tsx";
 import { HARNESS_LABEL, nodeKey, type TerminalInfo } from "../terminals/queries.ts";
 import {
   type AgentsSnapshot,
@@ -48,8 +48,17 @@ export const BUCKETS: { id: Bucket; title: string }[] = [
   { id: "working", title: "Working" },
   { id: "unknown", title: "No data" },
   { id: "failed", title: "Failed" },
-  { id: "ended", title: "Finished" },
+  { id: "ended", title: "Closed" },
 ];
+
+// Each state's colour as a fill: the dot by a column's title, the bar of a lane.
+export const BUCKET_FILL: Record<Bucket, string> = {
+  working: "bg-ok",
+  waiting: "bg-warn",
+  failed: "bg-bad",
+  unknown: "bg-ink-2",
+  ended: "bg-ink-2",
+};
 
 // One terminal, as the rows of either view need it: TerminalInfo and the agent from the poll.
 type Run = { t: TerminalInfo; a?: AppAgent | undefined };
@@ -201,7 +210,9 @@ export function AgentActions({
           type="button"
           className="btn-ghost"
           aria-label={`Stop ${r.where}`}
-          onClick={() => onAction("stop")}
+          onClick={() =>
+            goesAhead(r.state.bucket === "working", "stop the agent") && onAction("stop")
+          }
         >
           Stop
         </button>

@@ -1,13 +1,12 @@
 // The tab's icon: the app's mark, with the number of things waiting on the user in an amber
 // badge, so a tab among many still says it. Drawn as SVG; there is no icon file to ship.
 
-// "Orbit" on the brand gradient, as `.brand-mark` in tokens.css draws it (in hex: a data URL
-// sees no CSS variables, so the tab keeps the brand colours, not the block accent).
+// "Orbit" on the violet, shaded as `.brand-mark` in tokens.css draws it (in hex: a data URL sees
+// no CSS variables, so the tab keeps the default accent, not the block accent).
 const MARK =
-  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a87fd"/><stop offset="1" stop-color="#b740b1"/></linearGradient>' +
-  '<radialGradient id="h" cx="0.2" cy="0" r="0.75"><stop offset="0" stop-color="#b6b3ff"/><stop offset="1" stop-color="#b6b3ff" stop-opacity="0"/></radialGradient></defs>' +
-  '<rect width="32" height="32" rx="9" fill="url(#g)"/><rect width="32" height="32" rx="9" fill="url(#h)"/>' +
-  '<g transform="translate(4 4)" fill="#fff"><circle cx="12" cy="12.6" r="6.6" fill="none" stroke="#fff" stroke-width="1.8" opacity="0.6"/>' +
+  '<defs><linearGradient id="m" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#a9a7ff"/><stop offset="0.5" stop-color="#8a87fd"/><stop offset="1" stop-color="#6b69c6"/></linearGradient></defs>' +
+  '<rect width="32" height="32" rx="9" fill="url(#m)"/>' +
+  '<g transform="translate(4 4)" fill="#16161c"><circle cx="12" cy="12.6" r="6.6" fill="none" stroke="#16161c" stroke-width="1.8" opacity="0.6"/>' +
   '<circle cx="12" cy="6" r="2.9"/><circle cx="6.3" cy="15.9" r="2.9"/><circle cx="17.7" cy="15.9" r="2.9"/></g>';
 
 export function faviconSvg(count: number): string {

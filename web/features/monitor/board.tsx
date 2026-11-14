@@ -1,14 +1,16 @@
 import { cn } from "cn";
 import { relativeTime } from "../../format.ts";
 import { LOCALE } from "../../locale.ts";
+import { GroupHead } from "../../ui.tsx";
 import { sessionLabel } from "../sessions/panel.tsx";
 import { HarnessChip } from "../terminals/harness.tsx";
-import { shortPath } from "../terminals/panel.tsx";
+import { countKinds, shortPath, waitKindOf, waitWords } from "../terminals/panel.tsx";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import {
   ActivityStrip,
   AgentActions,
   type AgentsView,
+  BUCKET_FILL,
   BUCKETS,
   costFacts,
   OUTSIDE_FIRST,
@@ -49,10 +51,27 @@ export function Board({ v }: { v: AgentsView }) {
               !rows.length && "lg:w-[150px] lg:min-w-0 lg:flex-none",
             )}
           >
-            <h2 className="flex h-10 shrink-0 items-center gap-2 px-3 text-[13px] font-semibold">
-              {b.title}
-              <span className="font-normal text-ink-2 tabular-nums">{rows.length}</span>
-            </h2>
+            <div className="px-3 py-1.5">
+              <GroupHead
+                as="h2"
+                title={b.title}
+                count={rows.length}
+                action={
+                  b.id === "waiting" &&
+                  rows.length > 0 && (
+                    <span className="text-[11px] text-ink-2 tabular-nums">
+                      {waitWords(countKinds(rows.map((r) => waitKindOf(r.t))))}
+                    </span>
+                  )
+                }
+                mark={
+                  <span
+                    aria-hidden
+                    className={cn("size-1.5 shrink-0 rounded-full", BUCKET_FILL[b.id])}
+                  />
+                }
+              />
+            </div>
             {rows.length > 0 && (
               <ul aria-label={b.title} className="flex flex-col gap-2 px-2 pb-2">
                 {rows.map((r) => (
@@ -106,12 +125,13 @@ export function Board({ v }: { v: AgentsView }) {
         aria-label="Outside the app"
         className={cn(COLUMN, "border border-dashed border-line")}
       >
-        <h2 className="flex h-10 shrink-0 items-center gap-2 px-3 text-[13px] font-semibold">
-          Outside the app
-          {v.snapshot.data && (
-            <span className="font-normal text-ink-2 tabular-nums">{v.outside.length}</span>
-          )}
-        </h2>
+        <div className="px-3 py-1.5">
+          <GroupHead
+            as="h2"
+            title="Outside the app"
+            count={v.snapshot.data ? v.outside.length : undefined}
+          />
+        </div>
         <div className="flex flex-col gap-2 px-2 pb-2">
           <OutsideState v={v}>
             {(list) => (

@@ -22,6 +22,23 @@ aos reservations
 aos release <reservation-id>
 ```
 
+A message to an agent with a question or permission open is never typed into that dialog: it
+stays `pending`, with the reason in `error`, and goes once the dialog closes, in the order the
+messages were sent. `aos message send` answers with that state. Claude records every dialog and
+Codex its questions (`request_user_input`); Grok records none, so it still gets messages at once.
+Right after the server starts, a message also waits until the app has read each agent's state.
+A message to an agent that ends while it waits is `failed`.
+
+A Claude session with the Poneglyph `courier` mod takes its own messages. The mod reads
+`GET /api/coordination/inbox`, claims a message (`POST /api/coordination/messages/:id/claim`),
+starts a turn with it once the session is free, after any open dialog, and then confirms with
+`ack`, or gives it back with `release` and the reason when nothing was queued. While that bridge
+has read its inbox in the last minute, the server never pastes into the session. Both paths
+claim first, so a message is typed or submitted once at most. A claim whose session ends before
+the `ack` is `uncertain`. These routes answer only on the machine itself.
+Codex gets messages through `codex queue`, which the session picks up at its next idle moment.
+They are still held while a question is open, and the paste is used when Codex refuses one.
+The first `codex queue` may start Codex's app-server daemon. Grok still gets the held paste.
 Reuse the same request id when checking a message request after a network failure.
 Do not create a new id to retry an uncertain delivery: inspect the terminal first.
 A reply can come only from the recorded recipient. `user` is the human recipient.

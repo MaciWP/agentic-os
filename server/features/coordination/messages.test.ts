@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openDb } from "../../db.ts";
-import { Messenger } from "./messages.ts";
+import { BRIDGED, HELD, Messenger, UNREAD } from "./messages.ts";
 import { CoordinationStore } from "./store.ts";
 
 test("concurrent messages serialize text/enter and duplicate requests never type twice", async () => {
@@ -47,4 +47,211 @@ test("a write followed by transport failure is uncertain and is not repeated", a
   await messenger.deliver(m.id);
   expect(store.getMessage(m.id).status).toBe("uncertain");
   expect(calls).toBe(2);
+});
+
+// A recipient whose agent state the test sets, recording what is typed into it.
+function recipient(
+  agent: { state: string | null; asks?: string; sessionId?: string } | null,
+  harness = "claude",
+) {
+  const t = { state: "running", harness, agent };
+  const writes: string[] = [];
+  return {
+    t,
+    writes,
+    target: {
+      get: async () => ({ ...t }),
+      write: async (_id: string, data: string) => {
+        writes.push(data);
+        return true;
+      },
+    },
+  };
+}
+
+test("a message to an agent with a dialog open waits, then goes once the dialog closes", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "needs_you", asks: "question" });
+  const messenger = new Messenger(store, r.target, 0);
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.deliver(m.id);
+  expect(r.writes).toEqual([]);
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: HELD });
+  await messenger.resume();
+  expect(r.writes).toEqual([]);
+  r.t.agent = { state: "working" };
+  await messenger.resume();
+  expect(r.writes).toHaveLength(2);
+  expect(r.writes[0]).toContain("Hello");
+  expect(store.getMessage(m.id)).toMatchObject({ status: "delivered", error: null });
+});
+
+test("held messages go in the order they were sent, ahead of a newer one", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "needs_you", asks: "permission" });
+  const messenger = new Messenger(store, r.target, 0);
+  for (const [requestId, text] of [
+    ["1", "First"],
+    ["2", "Second"],
+  ] as const)
+    await messenger.deliver(store.message("a", { requestId, to: "b", text }).id);
+  expect(r.writes).toEqual([]);
+  // The one queued behind the held message shows the same reason to its sender.
+  expect(store.pendingMessages().map((m) => m.error)).toEqual([HELD, HELD]);
+  r.t.agent = { state: "needs_you" };
+  // The dialog closed and a third message comes in before the terminals change is seen.
+  await messenger.deliver(store.message("a", { requestId: "3", to: "b", text: "Third" }).id);
+  const typed = r.writes.filter((w) => w !== "\r");
+  expect(typed.map((w) => w.match(/\n(\w+)\n/)?.[1])).toEqual(["First", "Second", "Third"]);
+  expect(store.pendingMessages()).toEqual([]);
+});
+
+test("messages waiting for a terminal that ends fail with the reason", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "needs_you", asks: "question" });
+  const messenger = new Messenger(store, r.target, 0);
+  const a = store.message("a", { requestId: "1", to: "b", text: "First" });
+  const b = store.message("a", { requestId: "2", to: "b", text: "Second" });
+  await Promise.all([messenger.deliver(a.id), messenger.deliver(b.id)]);
+  r.t.state = "exited";
+  await messenger.resume();
+  expect(r.writes).toEqual([]);
+  for (const id of [a.id, b.id])
+    expect(store.getMessage(id)).toMatchObject({
+      status: "failed",
+      error: "recipient is not a running managed agent",
+    });
+});
+
+test("an agent at its prompt, or one whose harness records no state, gets the message at once", async () => {
+  for (const agent of [{ state: "needs_you" }, { state: "working" }, { state: null }]) {
+    const store = new CoordinationStore(openDb(":memory:"));
+    const r = recipient(agent);
+    const messenger = new Messenger(store, r.target, 0);
+    const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+    await messenger.deliver(m.id);
+    expect(r.writes).toHaveLength(2);
+    expect(store.getMessage(m.id).status).toBe("delivered");
+  }
+});
+
+test("an agent not read yet, as on a fresh server start, waits for its first read", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient(null);
+  const messenger = new Messenger(store, r.target, 0);
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.resume();
+  await messenger.deliver(m.id);
+  expect(r.writes).toEqual([]);
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: UNREAD });
+  r.t.agent = { state: "needs_you", asks: "question" };
+  await messenger.resume();
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: HELD });
+  r.t.agent = { state: "needs_you" };
+  await messenger.resume();
+  expect(store.getMessage(m.id).status).toBe("delivered");
+});
+
+test("a session whose bridge reads its inbox gets no paste, and a claim and a paste never both happen", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "idle" });
+  const messenger = new Messenger(store, r.target, 0);
+  messenger.seen("b");
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.deliver(m.id);
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: BRIDGED });
+  // The bridge claims it; a later pass of the messenger finds nothing left to type.
+  expect(store.claimMessage(m.id)).toBe(true);
+  await messenger.resume();
+  await messenger.deliver(m.id);
+  expect(r.writes).toEqual([]);
+  expect(store.settleClaim(m.id, "b", "delivered").status).toBe("delivered");
+  // The other way round: a message the messenger typed can no longer be claimed.
+  const other = new Messenger(store, r.target, 0);
+  const n = store.message("a", { requestId: "2", to: "b", text: "Pasted" });
+  await other.deliver(n.id);
+  expect(r.writes[0]).toContain("Pasted");
+  expect(store.claimMessage(n.id)).toBe(false);
+  // A race the messenger cannot see (no bridge known, as after a restart): the bridge claims
+  // while the messenger reads the terminal, and nothing is typed.
+  const race = store.message("a", { requestId: "3", to: "b", text: "Raced" });
+  const racer = new Messenger(
+    store,
+    {
+      ...r.target,
+      get: async () => {
+        store.claimMessage(race.id);
+        return { ...r.t };
+      },
+    },
+    0,
+  );
+  await racer.deliver(race.id);
+  expect(r.writes.join("")).not.toContain("Raced");
+  expect(store.getMessage(race.id).status).toBe("delivering");
+});
+
+test("a bridge that goes quiet leaves its messages to the paste", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "idle" });
+  const messenger = new Messenger(store, r.target, 0, undefined, { bridgeMs: 20 });
+  messenger.seen("b");
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.deliver(m.id);
+  expect(r.writes).toEqual([]);
+  await Bun.sleep(60);
+  expect(r.writes[0]).toContain("Hello");
+  expect(store.getMessage(m.id).status).toBe("delivered");
+});
+
+test("a released message waits again with its reason; a claim whose session ended is uncertain", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "idle" });
+  const messenger = new Messenger(store, r.target, 0);
+  messenger.seen("b");
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  expect(() => store.settleClaim(m.id, "b", "delivered")).toThrow("not claimed");
+  store.claimMessage(m.id);
+  expect(() => store.settleClaim(m.id, "c", "delivered")).toThrow("only the recipient");
+  store.settleClaim(m.id, "b", "pending", "the prompt was removed from the queue before it ran");
+  expect(store.getMessage(m.id)).toMatchObject({
+    status: "pending",
+    error: "the prompt was removed from the queue before it ran",
+  });
+  store.claimMessage(m.id);
+  r.t.state = "exited";
+  await messenger.resume();
+  expect(store.getMessage(m.id)).toMatchObject({
+    status: "uncertain",
+    error: "the session ended before it confirmed",
+  });
+  expect(r.writes).toEqual([]);
+});
+
+test("Codex gets messages through its own queue once no question is open, and the paste when Codex refuses", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "needs_you", asks: "question", sessionId: "thread-1" }, "codex");
+  const queued: [string, string][] = [];
+  let accept = true;
+  const messenger = new Messenger(store, r.target, 0, undefined, {
+    codexQueue: async (thread, text) => {
+      queued.push([thread, text]);
+      return accept;
+    },
+  });
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.deliver(m.id);
+  expect(queued).toEqual([]);
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: HELD });
+  r.t.agent = { state: "idle", sessionId: "thread-1" };
+  await messenger.resume();
+  expect(queued[0]?.[0]).toBe("thread-1");
+  expect(queued[0]?.[1]).toContain("Hello");
+  expect(r.writes).toEqual([]);
+  expect(store.getMessage(m.id).status).toBe("delivered");
+  accept = false;
+  const n = store.message("a", { requestId: "2", to: "b", text: "Refused" });
+  await messenger.deliver(n.id);
+  expect(r.writes[0]).toContain("Refused");
+  expect(store.getMessage(n.id).status).toBe("delivered");
 });

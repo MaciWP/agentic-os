@@ -151,7 +151,7 @@ test.describe("agent monitor", () => {
     await row(page)
       .getByRole("button", { name: /^Stop / })
       .click();
-    await expect(row(page)).toContainText("finished", { timeout: 8000 });
+    await expect(row(page)).toContainText("closed", { timeout: 8000 });
     await expect(row(page)).not.toContainText("waiting");
     await row(page)
       .getByRole("button", { name: /^Remove / })

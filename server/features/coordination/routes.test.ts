@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { SERVER_ERRORS } from "../../app-errors.ts";
 import { ConfigSchema } from "../../config.ts";
+import { APP_ROOT } from "../../config-host.ts";
 import { openDb } from "../../db.ts";
 import { errorHandler } from "../../errors.ts";
 import { localGuard } from "../../local-guard.ts";
@@ -188,4 +189,39 @@ test("a retried message replays its record after the recipient is gone", async (
   expect((await changed.json()).error).toBe("request_conflict");
   const fresh = await request("/messages", "POST", { ...input, requestId: "new" }, "a");
   expect((await fresh.json()).error).toBe("unknown_recipient");
+});
+test("a bridge takes only its own messages: inbox, one claim, then ack or release", async () => {
+  expect((await request("/inbox")).status).toBe(403);
+  expect((await request("/inbox", "GET", undefined, "b")).status).toBe(200);
+  const sent = await request(
+    "/messages",
+    "POST",
+    { requestId: "bridge-1", to: "b", text: "Hi" },
+    "a",
+  );
+  const m = await sent.json();
+  expect(m).toMatchObject({ status: "pending" });
+  const inbox = await (await request("/inbox", "GET", undefined, "b")).json();
+  expect(inbox.messages.map((x: { id: string }) => x.id)).toContain(m.id);
+  // The prompt names aos by its absolute path: a harness may replace the terminal's PATH.
+  const prompt = inbox.messages.find((x: { id: string }) => x.id === m.id).prompt;
+  expect(prompt).toContain(`${join(APP_ROOT, "bin", "aos")} message reply ${m.id} --agent b`);
+  expect((await request(`/messages/${m.id}/claim`, "POST", {}, "a")).status).toBe(403);
+  expect(
+    (await request(`/messages/${m.id}/claim`, "POST", {}, "b", "https://evil.invalid")).status,
+  ).toBe(403);
+  expect(await (await request(`/messages/${m.id}/claim`, "POST", {}, "b")).json()).toMatchObject({
+    status: "delivering",
+  });
+  expect((await request(`/messages/${m.id}/claim`, "POST", {}, "b")).status).toBe(409);
+  expect((await request(`/messages/${m.id}/ack`, "POST", {}, "a")).status).toBe(403);
+  const released = await request(`/messages/${m.id}/release`, "POST", { reason: "dropped" }, "b");
+  expect(await released.json()).toMatchObject({ status: "pending", error: "dropped" });
+  await request(`/messages/${m.id}/claim`, "POST", {}, "b");
+  expect(await (await request(`/messages/${m.id}/ack`, "POST", {}, "b")).json()).toMatchObject({
+    status: "delivered",
+  });
+  expect((await request(`/messages/${m.id}/release`, "POST", { reason: "x" }, "b")).status).toBe(
+    409,
+  );
 });
