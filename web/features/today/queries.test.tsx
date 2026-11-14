@@ -24,8 +24,10 @@ const inbox = (subject: string): MailInbox => ({
   total: 1,
 });
 
+let readAgain: () => unknown = () => {};
 function Probe() {
   const q = useMail();
+  readAgain = q.refetch;
   return (
     <Section title="Personal" q={q} count={() => ""}>
       {(d) => <p>{d.threads[0]?.subject}</p>}
@@ -66,6 +68,27 @@ describe("the inbox this browser kept", () => {
     answer = { disabled: true };
     await read();
     expect(JSON.parse(storage.data.get(KEY) ?? "null")).toEqual(inbox("Fresh"));
+  });
+
+  test("reading again asks the server for a fresh inbox; the poll never does", async () => {
+    storage = memoryStorage("local");
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      urls.push(String(url instanceof Request ? url.url : url));
+      return Response.json(inbox("Fresh"));
+    }) as unknown as typeof fetch;
+    let client: QueryClient | undefined;
+    await renderWith(<Probe />, [], (c) => {
+      client = c;
+    });
+    // The poll's read, by hand as above (nothing fetches in a static render), then the user's.
+    await client
+      ?.getQueryCache()
+      .find({ queryKey: ["google", "inbox"] })
+      ?.fetch();
+    await readAgain();
+    expect(urls.some((u) => u.includes("fresh=1"))).toBe(true);
+    expect(urls[0]).not.toContain("fresh=1");
   });
 
   test("a read that fails shows the failure, never the kept list", async () => {

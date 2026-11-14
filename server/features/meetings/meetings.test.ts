@@ -42,6 +42,26 @@ test("a sync keeps the user's close and follows the calendar's title and time", 
   expect(again?.closedAt).not.toBeNull();
 });
 
+test("near answers true from the lead before a timed meeting until its end, never for an all-day one", () => {
+  const store = new MeetingStore(openDb(":memory:"));
+  store.sync({
+    ...DAY,
+    sources: ["outlook"],
+    events: [
+      event("A", "2026-10-16T09:00:00Z"),
+      event("day", "2026-10-16T00:00:00Z", { allDay: true, end: "2026-10-17T00:00:00Z" }),
+    ],
+  });
+  const at = (iso: string) => Date.parse(iso);
+  const lead = 5 * 60_000;
+  expect(store.near(at("2026-10-16T08:54:00Z"), lead)).toBe(false);
+  expect(store.near(at("2026-10-16T08:55:00Z"), lead)).toBe(true);
+  expect(store.near(at("2026-10-16T09:30:00Z"), lead)).toBe(true);
+  expect(store.near(at("2026-10-16T10:00:00Z"), lead)).toBe(true);
+  expect(store.near(at("2026-10-16T10:00:01Z"), lead)).toBe(false);
+  expect(store.near(at("2026-10-16T20:00:00Z"), lead)).toBe(false);
+});
+
 test("a series repeats its id: each occurrence is its own meeting", () => {
   const store = new MeetingStore(openDb(":memory:"));
   const out = store.sync({

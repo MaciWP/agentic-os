@@ -5,13 +5,17 @@
 // reaches the scripts as Apple Event parameters, never spliced into their source.
 //
 //   events <fromISO> <toISO>   the Exchange events in [from, to)
-//   inbox                      the Exchange inbox: newest 200 messages and the total
+//   inbox                      the Exchange inbox: newest 1000 messages and the total
+//   filed                      every message in the user's own folders, each with its folder
 //   stamp                      a hash of the inbox's ids, read and flag marks: what `inbox`
 //                              prints changes only when it does, at a fraction of its cost
 //   message <id>               one inbox message as plain text
 //   folders                    every folder of the account, its size and its frequent senders
-//   apply <file.json>          moves inbox messages to folders or to the account's trash, after
-//                              the user confirms the batch in a native dialog
+//   apply <file.json>          moves messages from the inbox or a folder to folders or to the
+//                              account's trash, after the user confirms the batch in a native
+//                              dialog. It never creates a folder: one Mail makes in an Exchange
+//                              account stays local, and Exchange puts back what moves into it
+//                              (tried 2026-11-04)
 //   confirm <file.json>        the same dialog for a Gmail batch, which the server then applies;
 //                              it touches no mail
 //   grant                      asks for Calendars and Mail automation (the user starts it)
@@ -27,11 +31,11 @@ import EventKit
 import Foundation
 
 let MAX_BODY = 64 * 1024
-// ponytail: newest 200 of the inbox, page when an inbox over 200 needs the rest.
-let INBOX_MAX = 200
+// ponytail: newest 1000 of the inbox (Home lists them all), page when an inbox over 1000 needs the rest.
+let INBOX_MAX = 1000
 // Senders read per folder to learn where mail goes: the newest, the way the user files today.
 let FOLDER_SAMPLE = 100
-let APPLY_MAX = 500
+let APPLY_MAX = 5000
 let TEAMS = try! NSRegularExpression(pattern: #"https://teams\.microsoft\.com/l/meetup-join/[^\s"<>]+"#)
 
 func emit(_ envelope: [String: Any]) -> Never {
@@ -245,8 +249,50 @@ on folderrows(sample)
   return out
 end folderrows
 
--- One result per item: "ok", "not_found" (no longer in the inbox), "no_folder" or "error <n>".
-on applybatch(mids, ops, folders)
+-- The account's special folders (inbox, trash, junk, sent, drafts) that exist.
+on specialboxes(acc)
+  set out to {}
+  repeat with r in {"inbox", "trash", "junk", "sent", "drafts"}
+    set b to accountbox(acc, contents of r)
+    if b is not missing value then set end of out to b
+  end repeat
+  return out
+end specialboxes
+
+-- Every message in the user's own folders, a column per property and a row per folder:
+-- {path, ids, message ids, subjects, senders, dates, read marks, flags}.
+on filedrows()
+  set acc to exchangeaccount()
+  set specials to specialboxes(acc)
+  set out to {}
+  repeat with f in folderpaths(acc)
+    set mb to item 2 of f
+    set special to false
+    repeat with s in specials
+      if mb is (contents of s) then set special to true
+    end repeat
+    if not special then
+      tell application "Mail"
+        if (count of messages of mb) > 0 then
+          set end of out to {item 1 of f, id of every message of mb, message id of every message of mb, subject of every message of mb, sender of every message of mb, date received of every message of mb, read status of every message of mb, flagged status of every message of mb}
+        end if
+      end tell
+    end if
+  end repeat
+  return out
+end filedrows
+
+-- The folder at a path, or missing value.
+on boxat(paths, p)
+  repeat with f in paths
+    if item 1 of f is p then return item 2 of f
+  end repeat
+  return missing value
+end boxat
+
+-- One result per item: "ok", "not_found" (no longer where it was read), "no_folder" or
+-- "error <n>". `sources`: the folder path each message is in, "" for the inbox.
+on applybatch(mids, ops, folders, sources)
   set acc to exchangeaccount()
   set box to accountbox(acc, "inbox")
   set binbox to accountbox(acc, "trash")
@@ -259,16 +305,18 @@ on applybatch(mids, ops, folders)
     if op is "trash" then
       set target to binbox
     else
-      repeat with f in paths
-        if item 1 of f is (item i of folders) then set target to item 2 of f
-      end repeat
+      set target to boxat(paths, item i of folders)
     end if
+    set src to box
+    if (item i of sources) is not "" then set src to boxat(paths, item i of sources)
     if target is missing value then
       set end of results to "no_folder"
+    else if src is missing value then
+      set end of results to "not_found"
     else
       try
         tell application "Mail"
-          set m to first message of box whose message id is mid
+          set m to first message of src whose message id is mid
           move m to target
         end tell
         set end of results to "ok"
@@ -407,16 +455,41 @@ func folders() {
   emit(["ok": true, "data": ["folders": rows]])
 }
 
+func filed() {
+  requireMail()
+  var rows: [[String: Any]] = []
+  for folder in list(call("filedrows")) {
+    let f = list(folder)
+    let path = f[0].stringValue ?? ""
+    let cols = f.dropFirst().map(list)
+    for i in 0..<cols[0].count {
+      rows.append([
+        "id": String(cols[0][i].int32Value),
+        "messageId": cols[1][i].stringValue ?? "",
+        "subject": text(cols[2][i]),
+        "from": cols[3][i].stringValue ?? "",
+        "at": iso.string(from: cols[4][i].dateValue ?? .distantPast),
+        "unread": !cols[5][i].booleanValue,
+        "flagged": cols[6][i].booleanValue,
+        "folder": path,
+      ])
+    }
+  }
+  emit(["ok": true, "data": ["messages": rows]])
+}
+
 struct Item {
   let messageId: String
   let op: String
   let folder: String
+  // The folder the message is in, "" for the inbox.
+  let source: String
 }
 
 // The batch arrives as a file of data. Nothing in it runs: the handler matches folder paths
 // against the account's own folders and messages by id.
 func readBatch(_ path: String) -> [Item] {
-  guard let data = FileManager.default.contents(atPath: path), data.count <= 1 << 20,
+  guard let data = FileManager.default.contents(atPath: path), data.count <= 4 << 20,
     let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
     !raw.isEmpty, raw.count <= APPLY_MAX
   else { fail("bad_input") }
@@ -426,7 +499,7 @@ func readBatch(_ path: String) -> [Item] {
     else { fail("bad_input") }
     let folder = r["folder"] as? String ?? ""
     if op == "move" && folder.isEmpty { fail("bad_input") }
-    return Item(messageId: mid, op: op, folder: folder)
+    return Item(messageId: mid, op: op, folder: folder, source: r["source"] as? String ?? "")
   }
 }
 
@@ -453,6 +526,7 @@ func apply(_ path: String) {
   guard confirm(items, "Outlook") else { fail("cancelled") }
   let results = list(call("applybatch", [
     strings(items.map(\.messageId)), strings(items.map(\.op)), strings(items.map(\.folder)),
+    strings(items.map(\.source)),
   ]))
   let out: [[String: Any]] = zip(items, results).map { item, r in
     ["messageId": item.messageId, "result": r.stringValue ?? "error"]
@@ -473,6 +547,7 @@ let args = Array(CommandLine.arguments.dropFirst())
 let deadline: Double = switch args.first {
 case "grant", "apply", "confirm": 120
 case "folders": 60
+case "filed": 240
 default: 15
 }
 DispatchQueue.main.asyncAfter(deadline: .now() + deadline) { fail("timeout") }
@@ -496,6 +571,9 @@ case "message":
 case "folders":
   guard args.count == 1 else { fail("bad_input") }
   DispatchQueue.main.async { folders() }
+case "filed":
+  guard args.count == 1 else { fail("bad_input") }
+  DispatchQueue.main.async { filed() }
 case "apply":
   guard args.count == 2, args[1].hasPrefix("/") else { fail("bad_input") }
   DispatchQueue.main.async { apply(args[1]) }

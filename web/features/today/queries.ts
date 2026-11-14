@@ -57,13 +57,24 @@ function keptInbox<T extends object>(
   };
 }
 
+// The poll reads the server's kept inbox; `refetch`, the user's "Read again" or "Retry",
+// asks it for a fresh one.
+const gmailInbox = serverCachedQuery(["google", "inbox"], async (query) =>
+  unwrap(await api.api.google.inbox.$get({ query })),
+);
+const outlookInbox = serverCachedQuery(["mac", "outlook", "inbox"], async (query) =>
+  unwrap(await api.api.mac.outlook.inbox.$get({ query })),
+);
+
 export function useMail() {
-  return useQuery({
+  const client = useQueryClient();
+  const q = useQuery({
     ...HOME,
-    queryKey: ["google", "inbox"],
-    ...keptInbox(gmailCopy, async () => unwrap(await api.api.google.inbox.$get())),
+    queryKey: gmailInbox.query.queryKey,
+    ...keptInbox(gmailCopy, gmailInbox.query.queryFn),
     refetchInterval: pollEvery(EVERY_MS),
   });
+  return { ...q, refetch: () => gmailInbox.refresh(client) };
 }
 
 // A thread is read only once it is opened.
@@ -98,12 +109,14 @@ export function useOutlookAgenda() {
 }
 
 export function useOutlookInbox() {
-  return useQuery({
+  const client = useQueryClient();
+  const q = useQuery({
     ...HOME,
-    queryKey: ["mac", "outlook", "inbox"],
-    ...keptInbox(outlookCopy, async () => unwrap(await api.api.mac.outlook.inbox.$get())),
+    queryKey: outlookInbox.query.queryKey,
+    ...keptInbox(outlookCopy, outlookInbox.query.queryFn),
     refetchInterval: pollEvery(EVERY_MS),
   });
+  return { ...q, refetch: () => outlookInbox.refresh(client) };
 }
 
 // "Give permission": macOS's Calendars prompt on the Mac, or the Settings list when it does not ask.
@@ -192,8 +205,13 @@ export function useSortActions() {
   };
   return {
     // Opens the dialog on the Mac and waits for the click, up to two minutes.
-    apply: (id: number, keep: string[]) =>
-      after(mutate<{ proposal: Proposal }>(`/api/mail/proposals/${id}/apply`, "POST", { keep })),
+    apply: (id: number, keep: string[], partial = false) =>
+      after(
+        mutate<{ proposal: Proposal }>(`/api/mail/proposals/${id}/apply`, "POST", {
+          keep,
+          ...(partial && { partial }),
+        }),
+      ),
     discard: (id: number) =>
       after(mutate<{ proposal: Proposal }>(`/api/mail/proposals/${id}/discard`, "POST")),
   };

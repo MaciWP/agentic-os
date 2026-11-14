@@ -24,6 +24,7 @@ const mail: MailItem = {
 
 const read = (over: object) => ({
   isPending: false,
+  isFetching: false,
   isError: false,
   error: null,
   data: undefined,
@@ -54,7 +55,7 @@ describe("a mail column", () => {
     expect(html).toContain('aria-current="true"');
     expect(html).toContain("(no subject)");
     expect(html).toContain("Flagged");
-    expect(html).toContain("1 of 300");
+    expect(html).toContain("1 unread of 300");
     expect(html).toContain("Create task: (no subject)");
   });
 
@@ -62,6 +63,19 @@ describe("a mail column", () => {
     const html = await column({ data: { items: [mail], total: 1 } }, ["abc@example.test"]);
     expect(html).toContain("In Today");
     expect(html).not.toContain("Create task");
+  });
+
+  test("“All work mail” sits under the list that scrolls, never inside it", async () => {
+    const html = await column({ data: { items: [mail], total: 1 } });
+    expect(html).toMatch(/lg:overflow-y-auto">.*<\/ol><\/div><button[^>]*>All work mail</s);
+  });
+
+  test("the inbox can be read again, and says so while it reads", async () => {
+    const idle = await column({ data: { items: [mail], total: 1 } });
+    expect(idle).toContain('aria-label="Read Work again"');
+    const reading = await column({ data: { items: [mail], total: 1 }, isFetching: true });
+    expect(reading).toContain('aria-label="Reading Work…"');
+    expect(reading).toContain("animate-spin");
   });
 
   test("a closed Mail is named, never an empty inbox", async () => {
@@ -123,7 +137,6 @@ describe("“Today”", () => {
       <TodayList
         day={day}
         mailOf={(t) => (t.source === "mail:outlook" ? "moved" : null)}
-        onLanes={() => {}}
         onNote={() => {}}
       />,
       [
@@ -147,12 +160,48 @@ describe("“Today”", () => {
   test("meetings and timed tasks by the clock, the rest by priority, and what earlier days left", async () => {
     const html = await render([[["google", "agenda"], { events: [event] }]]);
     expect(html.indexOf("Sprint review")).toBeLessThan(html.indexOf("Call Luis"));
-    expect(html).toContain('href="https://meet.example/x"');
-    expect(html.indexOf("Send offer")).toBeLessThan(html.indexOf("Reply to Ana"));
-    expect(html).toContain("overdue");
+    // The block carries no actions: Join lives in the meeting's note.
+    expect(html).toMatch(
+      /title="Sprint review, [^"]+, Google(, now)?\. Its note opens once the meeting is saved\."/,
+    );
     expect(html).toContain("Mail moved");
-    expect(html).toContain("Yesterday committee");
-    expect(html).toContain("Close those from earlier days");
+    // What earlier days left sits under today's tasks: the meeting, then the overdue task.
+    const carried = html.indexOf(">Carried over<");
+    expect(html.indexOf("Reply to Ana")).toBeLessThan(carried);
+    expect(carried).toBeLessThan(html.indexOf("Yesterday committee"));
+    expect(html.indexOf("Yesterday committee")).toBeLessThan(html.indexOf("Send offer"));
+    expect(html).toMatch(/\d+ days overdue/);
+    // One meeting left open closes on its own row; the bulk close shows from two.
+    expect(html).not.toContain("Close those from earlier days");
+    // With no note and no recording the meeting is just its row: nothing to open.
+    expect(html).not.toContain("aria-expanded");
+  });
+
+  test("a task done today is folded at the end, after what earlier days left", async () => {
+    const html = await render([
+      [
+        ["objectives", "tasks", day.from],
+        {
+          tasks: [
+            task(1, { title: "Open one" }),
+            task(2, { title: "Done one", closedAt: day.from }),
+            task(3, { title: "Late one", dueOn: "2020-01-01" }),
+          ],
+        },
+      ],
+    ]);
+    expect(html).toContain("<details");
+    expect(html.indexOf("Late one")).toBeLessThan(html.indexOf("Done one"));
+    expect(html.indexOf("<details")).toBeLessThan(html.indexOf("Done one"));
+    expect(html.indexOf("Open one")).toBeLessThan(html.indexOf("<details"));
+  });
+
+  test("a meeting with a recording or a note opens in place", async () => {
+    const html = await render([
+      [["meetings", "open", day.from], { meetings: [{ ...yesterday, noteId: "notes:a.md" }] }],
+      [["transcripts"], { recordings: [] }],
+    ]);
+    expect(html).toContain('aria-expanded="false"');
   });
 
   test("a calendar that failed says so with its retry; one that is off says nothing", async () => {

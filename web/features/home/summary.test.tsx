@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgendaEvent } from "../../../server/features/google/client.ts";
-import type { MailThread } from "../../../shared/mail-inbox.ts";
 import { renderWith } from "../../test-render.tsx";
-import { nextMeeting, type SummaryInput, SummaryView } from "./summary.tsx";
+import { mailText, nextMeeting, type SummaryInput, SummaryView } from "./summary.tsx";
 
 const now = Date.parse("2026-10-14T10:00:00Z");
 const event = (id: string, start: string, end: string, over: Partial<AgendaEvent> = {}) =>
@@ -17,22 +16,23 @@ const event = (id: string, start: string, end: string, over: Partial<AgendaEvent
     link: `l/${id}`,
     ...over,
   }) as AgendaEvent;
-const mailThread = (unread: boolean, starred: boolean) => ({ unread, starred }) as MailThread;
 const ok = <T,>(data: T) => ({ isPending: false, isError: false, data });
-const none = { failed: 0, asks: 0, review: 0 };
 
 const render = (over: Partial<SummaryInput>) =>
   renderWith(
     <SummaryView
       agenda={ok({ events: [] })}
-      mail={ok({ threads: [] })}
-      needs={{ complete: true, byUrgency: none }}
+      asking={0}
+      mail={[
+        { name: "Work", unread: 0 },
+        { name: "Personal", unread: 0 },
+      ]}
       now={now}
       {...over}
     />,
   );
 
-describe("day summary", () => {
+describe("Home's bar line", () => {
   test("the meeting going on wins; an all-day or ended event never counts", () => {
     const events = [
       event("allday", "2026-10-14", "2026-10-15", { allDay: true }),
@@ -45,28 +45,44 @@ describe("day summary", () => {
     expect(nextMeeting(events.slice(0, 2), now)).toBeNull();
   });
 
-  test("says what waits by kind and the mail counts", async () => {
+  test("says the next meeting, who is asking and the unread mail", async () => {
     const html = await render({
-      needs: { complete: true, byUrgency: { failed: 1, asks: 2, review: 0 } },
-      mail: ok({ threads: [mailThread(true, true), mailThread(true, false)] }),
+      agenda: ok({ events: [event("Daily sync", "2026-10-14T10:45:00Z", "2026-10-14T11:00:00Z")] }),
+      asking: 1,
+      mail: [
+        { name: "Work", unread: 2 },
+        { name: "Personal", unread: 1 },
+      ],
     });
-    expect(html).toContain("2 agents are asking you · 1 terminal failed");
-    expect(html).not.toContain("PR");
-    expect(html).toContain("1 starred · 2 unread");
-    expect(html).toContain("No more meetings today");
+    expect(html).toContain("Next ");
+    expect(html).toContain("Daily sync");
+    expect(html).toContain("1 asking");
+    expect(html).toContain("3 unread");
   });
 
   test("a source not read is said, never a zero", async () => {
     const html = await render({
       agenda: { isPending: false, isError: true },
-      mail: ok({ disabled: true as const }),
-      needs: { complete: false, byUrgency: { failed: 0, asks: 1, review: 0 } },
+      asking: "failed",
+      mail: [
+        { name: "Work", unread: "failed" },
+        { name: "Personal", unread: 4 },
+      ],
     });
     expect(html).toContain("Agenda: could not be read");
-    expect(html).toContain("Mail: not connected");
-    expect(html).toContain("at least 1 agent is asking you");
-    expect(html).not.toContain("No more meetings");
-    const quiet = await render({ needs: { complete: false, byUrgency: none } });
-    expect(quiet).toContain("Data missing to know what awaits you");
+    expect(html).toContain("Agents: could not be read");
+    expect(html).toContain("4 unread · Work mail could not be read");
+    expect(html).not.toContain("0 asking");
+  });
+
+  test("the mail says it is reading, failed, or nothing when both inboxes are off", () => {
+    expect(mailText([{ name: "Work", unread: "reading" }])).toBe("Mail: reading…");
+    expect(
+      mailText([
+        { name: "Work", unread: "failed" },
+        { name: "Personal", unread: "off" },
+      ]),
+    ).toBe("Mail: could not be read");
+    expect(mailText([{ name: "Work", unread: "off" }])).toBeNull();
   });
 });

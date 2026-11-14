@@ -30,6 +30,10 @@ export function carried(createdAt: string, dayFrom: string) {
   return days <= 0 ? null : days === 1 ? "since yesterday" : `for ${days} days`;
 }
 
+// How many days past its due day a task is, by local dates.
+export const daysLate = (dueOn: string, day: Day) =>
+  Math.round((Date.parse(day.day) - Date.parse(dueOn)) / DAY_MS);
+
 // The local "HH:MM" of an instant: what a timed task's due time compares with.
 const localHm = (iso: string) => {
   const d = new Date(iso);

@@ -9,8 +9,8 @@ import { MemoryError, type MemoryStore } from "../memory/store.ts";
 // and proposes; the user reviews and applies in Home. Paths are absolute: the agent starts in
 // the scratch folder. It writes what the user reads in the configured language.
 
-// The personal account's goal: an inbox holding only what needs the user, everything kept filed,
-// and no mail without value. Work mail only moves where the user already files it.
+// Both accounts' goal (the user's call for work, 2026-11-04): an inbox holding only what needs
+// the user, everything kept filed, and no mail without value.
 const personalRules = (
   aos: string,
   lang: string,
@@ -20,7 +20,20 @@ const personalRules = (
 3. Never trash mail from someone the user writes to (\`correspondents\`), nor what a person may need later: invoices, receipts, bank, tax, insurance, health, contracts, warranties, bookings and tickets, official letters. File those.
 4. File what is kept under the user's label for that sender, domain or kind. When several mails share a kind that no label fits (trips, bank, orders, home, a club), propose a new label: moves with \`"newFolder": true\` to one short ${lang} name, the same for all of them.
 5. Propose \`"op":"archive"\` (no folder) for inbox mail worth keeping that fits no label and no new one.
-Then sort older mail by the same rules: run \`${aos} mail outside personal\`, mail out of the inbox under no label, and again with \`--page <next>\` up to four pages, while the proposal stays under 500 mails. It cannot be archived again: it is filed, trashed, or left where it is. Put everything in the same file.
+Then sort older mail by the same rules: run \`${aos} mail outside personal\`, mail out of the inbox under no label, and again with \`--page <next>\` up to four pages, while the proposal stays under 500 mails (a filed reorganization below may hold up to 5000). It cannot be archived again: it is filed, trashed, or left where it is. Put everything in the same file.
+Only when the user asks to reorganize mail already filed: \`--filed\` reads all mail out of the inbox with the labels on each, and \`${aos} mail size personal\` counts threads per label exactly and the whole mailbox (trash and spam included). A move takes a mail out of the other labels that read saw on it.
+`;
+
+// Work mail: tool notifications go unless they name the user; nothing is archived under no
+// folder, and only the user creates folders (in Outlook).
+const workRules = (
+  aos: string,
+) => `The goal: the inbox holds only what still needs the user; everything worth keeping is filed in a folder; mail without value goes to the trash (Deleted Items, never deleted for good). Decide every mail, in this order:
+1. Leave it in the inbox (do not propose it) only when it needs a reply or an action from the user, it names the user (a mention, an assignment, a direct question, a request to sign or complete something), it is flagged, or it is unread and from the last two days.
+2. Trash mail without value: advertising, newsletters and webinars, daily and weekly digests, tool notifications whose content lives in the tool (Confluence, Jira, GitHub, Figma, Teams, calendar replies) unless they name the user, automatic alerts already resolved, and spam or phishing.
+3. Never trash what a person may need later: mail a colleague or a client wrote, invoices and receipts, contracts, payroll and HR documents, licences, codes and access alerts. File those, or leave them when no folder fits.
+4. File what is kept in the user's folder for that sender, domain, client, project or kind. Folders are only the ones the profile lists: you cannot create one. When several mails share a kind that no folder fits, leave them and tell the user which folder to create in Outlook.
+Only when the user asks to reorganize mail already filed: \`${aos} mail outside work\` reads every mail in the user's folders, with its folder in \`labels\`; a move takes it out of that folder, and the same rules apply. Leave sync-conflict and other folders Outlook keeps for itself alone.
 `;
 
 export function sortPromptBody(
@@ -36,7 +49,7 @@ export function sortPromptBody(
     : "the user's labels with their frequent senders, the senders they bin (`trash`), the people they write to (`correspondents`) and each sender's unread share. Labels are targets by their exact `name`";
   return `---
 name: ${SORT_PROMPT[account]}
-description: ${work ? "Proposes where each mail in the Outlook inbox goes" : "Leaves the Gmail inbox clean: files what is worth keeping and bins the rest"}
+description: ${work ? "Leaves the Outlook inbox clean: files what is worth keeping and bins the rest" : "Leaves the Gmail inbox clean: files what is worth keeping and bins the rest"}
 bar: false
 ---
 You sort the user's ${work ? "work inbox (Outlook)" : "personal inbox (Gmail)"} by proposing, never by moving. You cannot apply anything: the user reviews your proposal in Home and confirms it in a dialog on their Mac.
@@ -45,14 +58,10 @@ You sort the user's ${work ? "work inbox (Outlook)" : "personal inbox (Gmail)"} 
 2. Run \`${aos} mail inbox ${account}\`: the inbox, newest first. Each mail's \`id\` is the one to propose.
 3. Run \`${aos} mail decisions ${account}\`: what the user did with your past proposals, by sender (\`from\`, as the inbox shows it), \`op\` and \`folder\`: \`kept\` they applied it, \`skipped\` they unticked it. Never propose again what they unticked twice or more and never kept; follow what they kept.
 
-${
-  work
-    ? 'Propose a move only when the profile shows clearly where the user files that sender or that kind of mail: the same sender, the same domain, or the same subject pattern already in a folder. Leave a mail in the inbox when unsure, when it may need a reply or an action, when it is flagged, or when it is unread and from today. Do not propose "trash" for work mail.'
-    : personalRules(aos, lang)
-}
+${work ? workRules(aos) : personalRules(aos, lang)}
 Write the proposal to a JSON file, \`{"items":[{"id":"…","op":"move","folder":"…","reason":"…"}]}\` (a trash${work ? "" : " or an archive"} has no folder), with each reason in ${lang} and under 12 words, and send it with \`${aos} mail propose ${account} --input-file <file>\`. If the server lists problems, fix those items and send it again; a new proposal replaces the last one.
 
-Then tell the user, in ${lang}, how many mails you proposed for each ${work ? "folder" : "label and for the trash"}, and that they review and apply it in Home, column ${work ? "Work" : "Personal"}. Change nothing else.
+Then tell the user, in ${lang}, how many mails you proposed for each ${work ? "folder and for the trash" : "label and for the trash"}, and that they review and apply it in Home, column ${work ? "Work" : "Personal"}. Change nothing else.
 `;
 }
 

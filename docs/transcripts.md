@@ -32,7 +32,12 @@ Mac. Code: `server/features/transcripts/`; tables in `migrations/014_transcripts
 
 ## Calls start and stop it
 
-The server polls `AgenticAudio probe` (a direct run, 0.1 s) on each tick. When the meeting app
+The server polls `AgenticAudio probe` (a direct run, 0.1 s) on its 5 s tick while a call, a
+recording or the minute after the last microphone signal is live; otherwise every 15 s from 5
+minutes before a timed calendar meeting until its scheduled end, and every 2 minutes outside
+those windows. The calendar is the local `meetings` table, which only fills when Home syncs in a
+browser; without it the 2-minute pace applies, so an unplanned call is seen up to 2 minutes
+late. The paces live in `CALL_TIMING` (`server/features/transcripts/calls.ts`). When the meeting app
 (`bundle`) holds the microphone for 5 s and no recording runs or started during that call, it
 starts one; when the app lets go for 10 s, it stops the one running since before (two meetings back to back leave it free for under a minute, so a longer wait joins them). Each change is logged (`call: microphone taken|released`). A recording
 is linked to the calendar meeting that overlaps its start (at most 10 minutes early), now or

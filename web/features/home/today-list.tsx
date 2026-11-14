@@ -1,30 +1,22 @@
-import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import { GoalTitle, type Task } from "../../../shared/objectives.ts";
 import { type ChipKind, parseTask } from "../../../shared/task-parse.ts";
 import { useAccess } from "../../access.ts";
 import { ApiError } from "../../api.ts";
 import { clockTime } from "../../format.ts";
+import { Icon } from "../../icons.tsx";
 import { LANGUAGE, LOCALE } from "../../locale.ts";
-import { DisabledState, ErrorState, errorText, isOff, SkeletonRows } from "../../ui.tsx";
+import { ErrorState, errorText, GroupHead, InlineError, SkeletonRows } from "../../ui.tsx";
 import { useObjectiveActions, useTasks } from "../objectives/queries.ts";
-import { useTickets } from "../tickets/queries.ts";
-import {
-  grantCalendar,
-  useAgenda,
-  useMeetingActions,
-  useMeetingSync,
-  useOpenMeetings,
-  useOutlookAgenda,
-} from "../today/queries.ts";
-import { Action } from "./actions.tsx";
-import { casesOf, SourceProblems, State } from "./cases.tsx";
-import { useInboxData } from "./data.ts";
+import { Quiet } from "../today/parts.tsx";
+import { grantCalendar, useAgenda, useMeetingSync, useOutlookAgenda } from "../today/queries.ts";
+import { CarriedOver } from "./carried-over.tsx";
+import { dayPlan, hmMinutes, type Span, wallMinutes } from "./day-plan.ts";
 import { macTitle } from "./mail-column.tsx";
-import { MeetingActions } from "./meeting-note.tsx";
-import { Who } from "./parts.tsx";
+import { type Join, MeetingActions, SOURCE_NAME } from "./meeting-note.tsx";
+import { type MailLink, type Run, TaskItem } from "./task-row.tsx";
 import {
   calendarsOf,
   type Day,
@@ -34,63 +26,61 @@ import {
   moved,
   placedBefore,
   syncBody,
-  TASK_DRAG,
   type TaskRow,
+  type TimedRow,
   taskFromMail,
-  ticketOrder,
   timedRows,
   untimedRows,
 } from "./today-model.ts";
 
-// "Today", the center of Home: what to do today, in one list. Meetings and timed tasks by the
-// clock, then what waits on the user, then the tasks by priority and order, then what earlier
-// days left open, then the assigned tickets. Nothing leaves on its own: a task stays until it is
-// ticked, a meeting until it is closed.
+// "Today", Home's main column: the day as a compact time line from its first thing (or now) to
+// 20:00 (meetings as blocks, timed tasks at their time, long empty stretches folded to one row
+// and labelled when free, a "now" line), then the tasks with no time, what earlier days left
+// ("Carried over") and the done ones folded. Nothing leaves on its own: a task stays until it
+// is ticked, a meeting until it is closed.
 
-// Where a task's mail is: openable, gone from the inbox, or not known yet.
-export type MailLink = { open: () => void } | "moved" | null;
-
-const SOURCE_NAME = { google: "Google", outlook: "Outlook" } as const;
+export type { MailLink };
 
 export function TodayList({
   day,
   mailOf,
-  onLanes,
   onNote,
+  agenda = true,
 }: {
   day: Day;
   mailOf: (task: Task) => MailLink;
-  // Opens a meeting's note in the center, made the first time with these attendees.
-  onNote: (meeting: Meeting, attendees: string[]) => void;
-  // Opens "Ticket by ticket" in the center: each ticket with its agents and PR.
-  onLanes: () => void;
+  // Opens a meeting's note in the column, made the first time with these attendees.
+  onNote: (meeting: Meeting, attendees: string[], join?: Join | null) => void;
+  // From 2400px the agenda has a column of its own: false leaves it out of "Today".
+  agenda?: boolean;
 }) {
-  const google = useAgenda();
-  const outlook = useOutlookAgenda();
-  const calendars = calendarsOf(google, outlook);
-  // One sync once every calendar answered or failed, not one per calendar as each arrives.
-  const sync = useMeetingSync(syncBody(day, calendars), !google.isPending && !outlook.isPending);
-  const earlier = useOpenMeetings(day.from);
   const tasks = useTasks(day);
   const act = useObjectiveActions();
-  const meet = useMeetingActions();
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
+  // Ticked here since the page opened: kept in place, struck through, to be taken back.
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
+  const tick = (id: number) => setTicked((s) => new Set([...s, id]));
   const run = (p: Promise<unknown>) => {
     setError(null);
     p.catch((err) => setError(errorText(err)));
   };
 
-  const events = [...(calendars.google ?? []), ...(calendars.outlook ?? [])];
-  const taskList = tasks.data?.tasks ?? [];
-  const timed = timedRows(day, events, sync.data?.meetings ?? [], taskList);
-  const untimed = untimedRows(day, taskList);
+  const untimed = untimedRows(day, tasks.data?.tasks ?? []);
+  const overdue = untimed.filter((r) => r.note === "overdue");
+  const current = untimed.filter(
+    (r) => r.note !== "overdue" && (!isDone(r.task, day) || ticked.has(r.task.id)),
+  );
+  const done = untimed.filter((r) => isDone(r.task, day) && !ticked.has(r.task.id));
 
   return (
     <section
       aria-label="Today"
       className={cn(
-        "flex flex-col gap-6 rounded-lg outline-2 outline-offset-4 outline-transparent",
+        "flex flex-col gap-1 rounded-lg px-4 pt-4 pb-6 outline-2 -outline-offset-4 outline-transparent",
+        // With the agenda in it, "Today" takes the column's height for the day by the clock;
+        // without it, only its tasks' height, so nothing gapes under them.
+        agenda && "lg:flex-1",
         over && "outline-dashed outline-primary",
       )}
       onDragOver={(e) => {
@@ -110,135 +100,423 @@ export function TodayList({
         run(act.create(taskFromMail(JSON.parse(raw))));
       }}
     >
-      <AddTask onAdd={(p) => act.create(p)} onError={setError} />
-      {error && (
-        <p role="alert" className="px-1 text-[12px] text-bad">
-          {error}
-        </p>
-      )}
+      {error && <InlineError className="px-1 text-[12px]">{error}</InlineError>}
 
-      <Block title="Agenda" count={timed.length}>
-        <CalendarState name="Google" q={google} />
-        <CalendarState name="Outlook" q={outlook} grantable />
-        {sync.isError && (
-          <p role="alert" className="px-1 text-[12px] text-bad">
-            Could not save the meetings: {errorText(sync.error)}
-          </p>
-        )}
-        {timed.length === 0 ? (
-          <Quiet>No meetings or timed tasks today.</Quiet>
-        ) : (
-          <ol className="flex flex-col">
-            {timed.map((r) =>
-              r.kind === "meeting" ? (
-                <MeetingItem
-                  key={r.key}
-                  r={r}
-                  run={run}
-                  onNote={(m) => onNote(m, r.event?.attendees ?? [])}
+      {agenda && <Agenda day={day} mailOf={mailOf} onNote={onNote} />}
+
+      <section aria-label="Tasks" className="flex flex-col gap-1">
+        <GroupHead
+          as="h2"
+          title="Tasks"
+          count={current.filter((r) => !isDone(r.task, day)).length}
+        />
+        {/* relative: what is drawn out of flow (sr-only) stays inside the list, not the page. */}
+        <div className="relative flex flex-col">
+          {tasks.isPending ? (
+            <SkeletonRows count={2} />
+          ) : tasks.isError ? (
+            <ErrorState error={tasks.error} onRetry={() => tasks.refetch()} />
+          ) : current.length === 0 ? (
+            <Quiet>Nothing for today.</Quiet>
+          ) : (
+            <TaskOrder rows={current} day={day} mailOf={mailOf} run={run} onTick={tick} />
+          )}
+          <CarriedOver
+            day={day}
+            overdue={overdue}
+            mailOf={mailOf}
+            run={run}
+            onNote={(m) => onNote(m, [])}
+          />
+          {done.length > 0 && (
+            <details className="group/done mt-2">
+              <summary className="flex h-7 cursor-pointer list-none items-center gap-2 rounded-md text-[12px] font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+                <Icon
+                  name="chevron"
+                  size={14}
+                  className="transition-transform duration-150 ease-out group-open/done:rotate-90"
                 />
-              ) : (
-                <TaskItem key={r.key} r={r} day={day} mail={mailOf(r.task)} run={run} at={r.at} />
-              ),
-            )}
-          </ol>
-        )}
-      </Block>
-
-      <Waiting />
-
-      <Block title="Tasks" count={untimed.filter((r) => !isDone(r.task, day)).length}>
-        {tasks.isPending ? (
-          <SkeletonRows count={2} />
-        ) : tasks.isError ? (
-          <ErrorState error={tasks.error} onRetry={() => tasks.refetch()} />
-        ) : untimed.length === 0 ? (
-          <Quiet>Nothing written down.</Quiet>
-        ) : (
-          <TaskOrder rows={untimed} day={day} mailOf={mailOf} run={run} />
-        )}
-      </Block>
-
-      {earlier.isError ? (
-        <ErrorState error={earlier.error} onRetry={() => earlier.refetch()} />
-      ) : (
-        (earlier.data?.meetings.length ?? 0) > 0 && (
-          <Block
-            title="Not closed"
-            count={earlier.data?.meetings.length ?? 0}
-            action={
-              <button
-                type="button"
-                className="btn-ghost text-[12px]"
-                onClick={() => run(meet.closeBefore(day.from))}
-              >
-                Close those from earlier days
-              </button>
-            }
-          >
-            <ol className="flex flex-col">
-              {earlier.data?.meetings.map((m) => (
-                <li
-                  key={m.id}
-                  className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-[var(--selected)]"
-                >
-                  <span className="w-[86px] shrink-0 text-[12px] text-ink-2 tabular-nums">
-                    {shortDay(m.start)}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[13px]">
-                    {m.title ?? "(untitled)"}
-                  </span>
-                  <span className="shrink-0 text-[11px] text-ink-2">{SOURCE_NAME[m.source]}</span>
-                  <MeetingActions
-                    meeting={m}
-                    title={m.title ?? "(untitled)"}
-                    onNote={() => onNote(m, [])}
-                    run={run}
-                  />
-                </li>
-              ))}
-            </ol>
-          </Block>
-        )
-      )}
-
-      <Tickets onLanes={onLanes} />
+                Done
+                <span className="font-normal text-[11px] tabular-nums">{done.length}</span>
+              </summary>
+              <ol className="flex flex-col">
+                {done.map((r) => (
+                  <TaskItem key={r.key} r={r} day={day} mail={mailOf(r.task)} run={run} />
+                ))}
+              </ol>
+            </details>
+          )}
+        </div>
+      </section>
+      {/* A child of "Today", which starts at the column's top, so from lg it sticks to the
+          column's bottom whatever height the agenda takes, until "Today" is scrolled past. */}
+      <AddTask onAdd={(p) => act.create(p)} />
     </section>
   );
 }
 
-const shortDay = (iso: string) =>
-  new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short" }).format(
-    new Date(iso),
-  );
-
-const Quiet = ({ children }: { children: ReactNode }) => (
-  <p className="px-1 py-1 text-[13px] text-ink-2">{children}</p>
-);
-
-function Block({
-  title,
-  count,
-  action,
-  children,
+// The agenda: what the calendars say about themselves, the all-day rows and the day by the
+// clock. Inside "Today" below 2400px; from there, Home's middle column.
+export function Agenda({
+  day,
+  mailOf,
+  onNote,
+  fill = false,
 }: {
-  title: string;
-  count?: number;
-  action?: ReactNode;
-  children: ReactNode;
+  day: Day;
+  mailOf: (task: Task) => MailLink;
+  onNote: (meeting: Meeting, attendees: string[], join?: Join | null) => void;
+  // Alone in its column: the hours grow past `HOUR_PX.max` to fill its height.
+  fill?: boolean;
 }) {
+  const google = useAgenda();
+  const outlook = useOutlookAgenda();
+  const calendars = calendarsOf(google, outlook);
+  // One sync once every calendar answered or failed, not one per calendar as each arrives.
+  const sync = useMeetingSync(syncBody(day, calendars), !google.isPending && !outlook.isPending);
+  const tasks = useTasks(day);
+  const [error, setError] = useState<string | null>(null);
+  const run = (p: Promise<unknown>) => {
+    setError(null);
+    p.catch((err) => setError(errorText(err)));
+  };
+
+  const events = [...(calendars.google ?? []), ...(calendars.outlook ?? [])];
+  const timed = timedRows(day, events, sync.data?.meetings ?? [], tasks.data?.tasks ?? []);
+  // A timed meeting that began before today or ends after it sits with the all-day ones, as a
+  // calendar puts it: on the line it would start the day at midnight and push the rest aside.
+  const inBand = (r: TimedRow): r is MeetingRow =>
+    r.kind === "meeting" &&
+    (r.allDay ||
+      Date.parse(r.start) < Date.parse(day.from) ||
+      Date.parse(r.end) > Date.parse(day.to));
+  const allDay = timed.filter(inBand);
+  // The meetings are counted, and now is brought into view, once every calendar that is on
+  // has answered.
+  const known = !google.isPending && !outlook.isPending && !google.isError && !outlook.isError;
+
+  // Takes the height its column has left; the line fits its hours into it.
   return (
-    <section aria-label={title} className="flex flex-col gap-2">
-      <header className="flex items-baseline gap-2 px-1">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
-        {count !== undefined && count > 0 && (
-          <span className="text-[12px] text-ink-2 tabular-nums">{count}</span>
-        )}
-        <span className="flex-1" />
-        {action}
-      </header>
-      {children}
+    <section aria-label="Agenda" className="mb-3 flex flex-1 flex-col gap-1">
+      {/* Counted once every calendar answered: a calendar reading or failing is not 0. */}
+      <GroupHead
+        as="h2"
+        title="Agenda"
+        count={known ? timed.filter((r) => r.kind === "meeting").length : undefined}
+      />
+      {error && <InlineError className="px-1 text-[12px]">{error}</InlineError>}
+      <CalendarState name="Google" q={google} />
+      <CalendarState name="Outlook" q={outlook} grantable />
+      {sync.isError && (
+        <InlineError className="px-1 text-[12px]">
+          Could not save the meetings: {errorText(sync.error)}
+        </InlineError>
+      )}
+      {allDay.length > 0 && (
+        <ol aria-label="All day" className="flex flex-col">
+          {allDay.map((r) => (
+            <MeetingItem
+              key={r.key}
+              r={r}
+              day={day}
+              run={run}
+              onNote={(m) => onNote(m, r.event?.attendees ?? [])}
+            />
+          ))}
+        </ol>
+      )}
+      <Timeline
+        day={day}
+        rows={timed.filter((r) => !inBand(r))}
+        known={known}
+        fill={fill}
+        render={(r, style, px) =>
+          r.kind === "meeting" ? (
+            style && px !== undefined ? (
+              <MeetingBlock
+                key={r.key}
+                r={r}
+                day={day}
+                style={style}
+                px={px}
+                onOpen={
+                  r.meeting
+                    ? () => r.meeting && onNote(r.meeting, r.event?.attendees ?? [], joinOf(r))
+                    : null
+                }
+              />
+            ) : (
+              <MeetingItem
+                key={r.key}
+                r={r}
+                day={day}
+                run={run}
+                onNote={(m) => onNote(m, r.event?.attendees ?? [])}
+              />
+            )
+          ) : (
+            <TaskItem
+              key={r.key}
+              r={r}
+              day={day}
+              mail={mailOf(r.task)}
+              run={run}
+              at={r.at}
+              style={style}
+            />
+          )
+        }
+      />
     </section>
+  );
+}
+
+// The size a time line has on screen, read before its first paint (so an overlap never shows
+// under "At the same time" for a frame) and again as it changes.
+function useSize(el: HTMLElement | null) {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    if (!el) return;
+    setSize({ width: el.clientWidth, height: el.clientHeight });
+    const observer = new ResizeObserver(([entry]) =>
+      setSize({ width: entry?.contentRect.width ?? 0, height: entry?.contentRect.height ?? 0 }),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return size;
+}
+
+// The nearest ancestor that scrolls: the column from lg, the page below it.
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
+}
+
+// The minute now, moved on once a minute while the page is open.
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+// An hour's height, as in a calendar's day view: the whole range fits the height the agenda
+// has, never shorter than `min` (the column scrolls then) nor taller than `max` (the blocks
+// stay small on a tall screen).
+const HOUR_PX = { min: 40, max: 64 };
+// The shortest a block is drawn, one line of its title; a block that starts later is drawn
+// over what it covers, as a calendar does.
+const MIN_BLOCK_PX = 16;
+// A timed task keeps its row's full height (a checkbox and its ghost buttons).
+const MIN_TASK_PX = 28;
+// A block this tall or taller puts its time under its title.
+const STACKED_PX = 36;
+// The narrowest a block side by side can be and still show some of its title.
+const LANE_PX = 140;
+// The hour gutter left of the blocks (`left-14`).
+const GUTTER_PX = 56;
+// An hour label this close to now (px), above or below, gives way to now's: both are centred on
+// their lines, so they collide within about a label's height either way.
+const NOW_LABEL_PX = { above: 16, below: 16 };
+// The box's room above and below the line (`top-1.5` and the last rule's 2px).
+const LINE_INSET_PX = 8;
+// How much of the day under now stays in view when the column brings now in.
+const BELOW_NOW_PX = 64;
+
+// Every time on the line in the page's clock (`clockTime`, the user's locale), from a wall
+// minute of the day: "09:30", or "09:30 AM" where the locale counts to 12. An hour in the gutter
+// is "9 AM" there, which fits it.
+const HOUR = new Intl.DateTimeFormat(LOCALE, { hour: "numeric" });
+const TWELVE = HOUR.resolvedOptions().hour12 === true;
+function dateAt(day: Day, minute: number) {
+  const [y = 0, m = 1, d = 1] = day.day.split("-").map(Number);
+  return new Date(y, m - 1, d, 0, minute);
+}
+const clockAt = (day: Day, minute: number) => clockTime(dateAt(day, minute).getTime());
+// The gutter writes only the hour, as a calendar does: "9 AM", or "9" where the clock runs to 24.
+const hourAt = (day: Day, minute: number) =>
+  TWELVE ? HOUR.format(dateAt(day, minute)) : String(Math.floor(minute / 60));
+// Now in the gutter: "1:46 PM" there, as narrow as the gutter's hours.
+const NOW = new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit" });
+const nowAt = (day: Day, minute: number) =>
+  TWELVE ? NOW.format(dateAt(day, minute)) : clockAt(day, minute);
+// The gutter's labels end 16px before the rules; "11:08 AM" now needs 8px of that.
+const LABEL_W = TWELVE ? "w-14" : "w-12";
+
+// The day by the clock, as a calendar's day view: 08:00 to 20:00 (wider when something falls
+// outside), every hour the same height, a solid rule on the hour and a dashed one on the half.
+// Rows sit at their real time, side by side only where their times overlap, as many as fit the
+// width; the rest are listed under it as rows. The line fits the height its box has left
+// (`HOUR_PX`); it never scrolls itself: the column does, showing now.
+function Timeline({
+  day,
+  rows,
+  known,
+  fill,
+  render,
+}: {
+  day: Day;
+  rows: TimedRow[];
+  // Every calendar answered: only then is now brought into view.
+  known: boolean;
+  fill: boolean;
+  // Without a style, the row as a plain list row; with one, a block `px` tall.
+  render: (r: TimedRow, style?: CSSProperties, px?: number) => ReactNode;
+}) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const { width, height } = useSize(box);
+  const fit = width ? Math.max(1, Math.floor((width - GUTTER_PX) / LANE_PX)) : 1;
+  const now = useMinute();
+  const today = now >= Date.parse(day.from) && now < Date.parse(day.to);
+  const spans: Span[] = rows.map((r) =>
+    r.kind === "meeting"
+      ? { key: r.key, start: wallMinutes(r.start, day), end: wallMinutes(r.end, day) }
+      : { key: r.key, start: hmMinutes(r.at), end: hmMinutes(r.at) },
+  );
+  const nowMinute = today ? wallMinutes(new Date(now).toISOString(), day) : null;
+  const plan = dayPlan(spans, { now: nowMinute });
+  const hourPx = Math.min(
+    fill ? Number.POSITIVE_INFINITY : HOUR_PX.max,
+    Math.max(HOUR_PX.min, (height - LINE_INSET_PX) / plan.hours || 0),
+  );
+  const total = Math.round(plan.hours * hourPx);
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const nearNow = (top: number) => {
+    if (plan.now === null) return false;
+    const px = (plan.now - top) * total;
+    return px > -NOW_LABEL_PX.above && px < NOW_LABEL_PX.below;
+  };
+  const placed = plan.items.filter((p) => p.lane < fit);
+  const rest = plan.items.filter((p) => p.lane >= fit).sort((a, b) => a.start - b.start);
+
+  return (
+    <>
+      {/* The box takes the height the column leaves (never less than the range at HOUR_PX.min);
+          the line inside is drawn out of flow, so its height never feeds back into the box. */}
+      <div
+        ref={setBox}
+        className="relative flex-1"
+        style={{
+          minHeight: plan.hours * HOUR_PX.min + LINE_INSET_PX,
+          // Past the tallest hour the box stops growing, so no empty band hangs under the day.
+          maxHeight: fill ? undefined : plan.hours * HOUR_PX.max + LINE_INSET_PX,
+        }}
+      >
+        <div
+          className="absolute inset-x-0 top-1.5"
+          style={{ height: total }}
+          // The column brings now into view once every calendar answered and from lg, where
+          // the column scrolls on its own; a day that fits stays put, and the user's scroll too.
+          ref={(el) => {
+            if (!el || el.dataset.placed || plan.now === null || !known || !height) return;
+            el.dataset.placed = "1";
+            const line = el.querySelector("[data-now]");
+            const scroller = scrollerOf(el);
+            if (!line || !scroller || !matchMedia("(min-width: 1024px)").matches) return;
+            const below =
+              line.getBoundingClientRect().bottom +
+              BELOW_NOW_PX -
+              scroller.getBoundingClientRect().bottom;
+            if (below > 0) scroller.scrollTop += below;
+          }}
+        >
+          {plan.rules.map((h) => (
+            <div
+              key={h.minute}
+              aria-hidden
+              // Zero high, its label level with the rule as a calendar writes it; the last hour has
+              // none, and neither has one now's label would cover.
+              className="pointer-events-none absolute right-0 left-0 h-0"
+              style={{ top: h.top * total }}
+            >
+              {h.minute < plan.to && !nearNow(h.top) && (
+                <span
+                  className={cn(
+                    "absolute top-0 left-0 -translate-y-1/2 pr-2 text-right text-[11px] whitespace-nowrap text-ink-2 tabular-nums",
+                    LABEL_W,
+                  )}
+                >
+                  {hourAt(day, h.minute)}
+                </span>
+              )}
+              <span className="absolute right-0 left-14 h-px bg-line" />
+            </div>
+          ))}
+          {plan.halves.map((h) => (
+            <span
+              key={h.minute}
+              aria-hidden
+              className="pointer-events-none absolute right-0 left-14 h-0 border-t border-dashed border-line/50"
+              style={{ top: h.top * total }}
+            />
+          ))}
+          {/* In time order, each later block drawn over an earlier one it reaches. */}
+          <ol aria-label="The day by the clock" className="absolute inset-0 left-14">
+            {placed.map((p) => {
+              const r = byKey.get(p.key);
+              if (!r) return null;
+              const lanes = Math.min(p.lanes, fit);
+              const px = Math.round(
+                Math.max(r.kind === "task" ? MIN_TASK_PX : MIN_BLOCK_PX, p.size * total),
+              );
+              return render(
+                r,
+                {
+                  position: "absolute",
+                  top: Math.round(p.top * total),
+                  height: px,
+                  // A block that grows past its time never gets shorter.
+                  minHeight: px,
+                  // 2px of air on each side and 1px under, as a calendar leaves between blocks.
+                  left: `calc(${(p.lane / lanes) * 100}% + 2px)`,
+                  width: `calc(${100 / lanes}% - 4px)`,
+                  paddingBottom: 1,
+                },
+                px,
+              );
+            })}
+          </ol>
+          {plan.now !== null && nowMinute !== null && (
+            <div
+              aria-hidden
+              data-now
+              className="pointer-events-none absolute right-0 left-0 z-[1] h-0"
+              style={{ top: plan.now * total }}
+            >
+              {/* The time now in the gutter, in place of an hour it would cover, as a calendar
+                  marks it. The line keeps an edge of the background, so it still shows where it
+                  crosses a block filled with the same accent. */}
+              <span
+                className={cn(
+                  "absolute left-0 -translate-y-1/2 bg-bg pr-2 text-right text-[11px] font-medium whitespace-nowrap text-primary tabular-nums",
+                  LABEL_W,
+                )}
+              >
+                {nowAt(day, nowMinute)}
+              </span>
+              <span className="absolute right-0 left-14 h-px bg-primary shadow-[0_0_0_1px_var(--bg)]">
+                <span className="absolute -top-[3px] -left-[3px] size-[7px] rounded-full bg-primary shadow-[0_0_0_1px_var(--bg)]" />
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+      {rest.length > 0 && (
+        <section aria-label="At the same time" className="flex shrink-0 flex-col">
+          <GroupHead title="At the same time" count={rest.length} />
+          <ol className="flex flex-col">
+            {rest.map((p) => {
+              const r = byKey.get(p.key);
+              return r ? render(r) : null;
+            })}
+          </ol>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -250,7 +528,7 @@ type Read = {
   refetch: () => unknown;
 };
 
-// A calendar that is not answering says so above the list, so a quiet day is never a failed
+// A calendar that is not answering says so above the line, so a quiet day is never a failed
 // read. One that is off says nothing: it was never part of the day. `grantable`: a missing
 // Calendars grant (Outlook through the Mac) offers "Give permission".
 function CalendarState({
@@ -262,29 +540,38 @@ function CalendarState({
   q: Read;
   grantable?: boolean;
 }) {
-  if (q.isPending) return <Quiet>{name}: reading…</Quiet>;
-  if (!q.isError) return null;
   const code = q.error instanceof ApiError ? q.error.code : null;
+  // A calendar that asked for permission keeps asking until it is read: a read again (another
+  // tab, the event stream) passes through "reading…" and must not drop what "Give permission"
+  // said, so it stays mounted in the same place until then.
+  const [needsGrant, setNeedsGrant] = useState(false);
+  if (grantable && (code === "not_granted" || code === "denied") && !needsGrant)
+    setNeedsGrant(true);
+  if (!q.isError && q.data !== undefined && needsGrant) setNeedsGrant(false);
+  if (!q.isPending && !q.isError && !needsGrant) return null;
   return (
-    <div role="alert" className="flex flex-col gap-1 px-1 text-[12px]">
-      <p className="flex items-center gap-2 text-bad">
-        <span className="min-w-0 flex-1">
-          {name}:{" "}
-          {code === "reconnect_required"
-            ? "not connected"
-            : (macTitle(q.error) ?? errorText(q.error))}
-        </span>
-        <button
-          type="button"
-          className="btn-ghost shrink-0 text-[12px]"
-          onClick={() => q.refetch()}
-        >
-          Retry
-        </button>
-      </p>
-      {grantable && (code === "not_granted" || code === "denied") && (
-        <GrantCalendar onGranted={() => q.refetch()} />
+    <div className="flex flex-col gap-1 px-1 text-[12px]">
+      {q.isError ? (
+        <InlineError as="div" className="flex items-center gap-2">
+          <span className="min-w-0 flex-1">
+            {name}:{" "}
+            {code === "reconnect_required"
+              ? "not connected"
+              : (macTitle(q.error) ?? errorText(q.error))}
+          </span>
+          <button
+            type="button"
+            className="btn-ghost shrink-0 text-[12px] text-ink"
+            onClick={() => q.refetch()}
+          >
+            Retry
+          </button>
+        </InlineError>
+      ) : (
+        // As tall as the error line with its Retry, so what sits under it does not move.
+        <p className="flex h-6 items-center text-ink-2">{name}: reading…</p>
       )}
+      {needsGrant && <GrantCalendar onGranted={() => q.refetch()} />}
     </div>
   );
 }
@@ -334,28 +621,29 @@ function GrantCalendar({ onGranted }: { onGranted: () => void }) {
   );
 }
 
-// The typed line and what the rules read in it, as chips the user can take back.
+// The typed line and what the rules read in it, as chips the user can take back. From lg it sticks
+// to the bottom of the scrolling column, so a long day never takes the input out of view; its
+// error stays under it, in view with it.
 function AddTask({
   onAdd,
-  onError,
 }: {
   onAdd: (
     goal: Parameters<ReturnType<typeof useObjectiveActions>["create"]>[0],
   ) => Promise<unknown>;
-  onError: (message: string | null) => void;
 }) {
   const [text, setText] = useState("");
   const [drop, setDrop] = useState<ReadonlySet<ChipKind>>(new Set());
+  const [error, setError] = useState<string | null>(null);
   const parsed = text.trim() ? parseTask(text, new Date(), drop, LANGUAGE) : null;
   return (
     <form
-      className="flex flex-col gap-1"
+      className="flex shrink-0 flex-col gap-1 bg-bg lg:sticky lg:bottom-0 lg:z-10 lg:py-1"
       onSubmit={(e) => {
         e.preventDefault();
         if (!parsed) return;
         const title = GoalTitle.safeParse(parsed.title);
-        if (!title.success) return onError("Write the task: up to 200 characters.");
-        onError(null);
+        if (!title.success) return setError("Write the task: up to 200 characters.");
+        setError(null);
         onAdd({
           title: title.data,
           dueOn: parsed.dueOn,
@@ -367,7 +655,7 @@ function AddTask({
             setText("");
             setDrop(new Set());
           })
-          .catch((err) => onError(errorText(err)));
+          .catch((err) => setError(errorText(err)));
       }}
     >
       <input
@@ -375,7 +663,7 @@ function AddTask({
         placeholder="Add… (tomorrow 4pm, friday, urgent, ABC-12)"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        className="w-full rounded border border-line bg-panel px-2 py-1.5 text-[13px]"
+        className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[13px] placeholder:text-ink-2"
       />
       {parsed && parsed.chips.length > 0 && (
         <ul aria-label="Read from the task" className="flex flex-wrap gap-1 px-1">
@@ -393,16 +681,109 @@ function AddTask({
           ))}
         </ul>
       )}
+      {error && <InlineError className="px-1 text-[12px]">{error}</InlineError>}
     </form>
   );
 }
 
+// A meeting's time in the line's own clock, the one its hours are written in. A meeting that
+// runs past either end of the day (in the all-day rows) says which end is today's.
+function timeOf(r: MeetingRow, day: Day) {
+  const from =
+    Date.parse(r.start) >= Date.parse(day.from) && clockAt(day, wallMinutes(r.start, day));
+  const to = Date.parse(r.end) <= Date.parse(day.to) && clockAt(day, wallMinutes(r.end, day));
+  return r.allDay || (!from && !to)
+    ? "All day"
+    : !from
+      ? `Until ${to}`
+      : !to
+        ? `From ${from}`
+        : `${from}–${to}`;
+}
+
+// Where a meeting is joined, if its event says.
+function joinOf(r: MeetingRow): Join | null {
+  if (r.event?.meet) return { href: r.event.meet, meet: true };
+  return r.event?.link ? { href: r.event.link, meet: false } : null;
+}
+
+// A meeting on the line, as a calendar draws it: filled with the accent and written in its
+// contrast ink, the title first and its time after it (under it when the block is tall);
+// live, it is ringed; closed, it keeps only an accent edge on the panel, struck through, in
+// the second ink (4.5:1). No actions on it: a click or Enter opens its note, which holds Join,
+// Close and Reopen. Not saved yet (the sync has not answered), it opens nothing and says so.
+function MeetingBlock({
+  r,
+  day,
+  style,
+  px,
+  onOpen,
+}: {
+  r: MeetingRow;
+  day: Day;
+  style: CSSProperties;
+  // Its drawn height.
+  px: number;
+  onOpen: (() => void) | null;
+}) {
+  const now = Date.now();
+  const live = Date.parse(r.start) <= now && now < Date.parse(r.end);
+  const closed = r.meeting?.closedAt != null;
+  const title = r.title ?? "(untitled)";
+  const time = timeOf(r, day);
+  const name = [title, time, SOURCE_NAME[r.source], live && "now", closed && "closed"]
+    .filter(Boolean)
+    .join(", ");
+  const look = cn(
+    "flex size-full min-w-0 overflow-hidden rounded px-2 text-left text-[12px] leading-4",
+    px >= STACKED_PX ? "flex-col py-1" : "items-start gap-1.5 py-px",
+    closed ? "border border-primary bg-panel text-ink-2" : "bg-primary text-[var(--on-accent)]",
+    live && "ring-2 ring-ink/70",
+  );
+  const body = (
+    <>
+      <span className={cn("truncate font-semibold", closed && "line-through")}>{title}</span>
+      <span className={cn("shrink-0 whitespace-nowrap tabular-nums", !closed && "opacity-80")}>
+        {time}
+      </span>
+    </>
+  );
+  return (
+    <li style={style}>
+      {onOpen ? (
+        <button
+          type="button"
+          aria-label={name}
+          title={name}
+          onClick={onOpen}
+          className={cn(
+            look,
+            closed
+              ? "hover:bg-[var(--hover)]"
+              : "hover:bg-[color-mix(in_oklab,var(--accent)_88%,var(--ink))]",
+          )}
+        >
+          {body}
+        </button>
+      ) : (
+        <div title={`${name}. Its note opens once the meeting is saved.`} className={look}>
+          {body}
+        </div>
+      )}
+    </li>
+  );
+}
+
+// A meeting as a row: the all-day ones, and those the line has no lane for. The time first,
+// then the title and its actions.
 function MeetingItem({
   r,
+  day,
   run,
   onNote,
 }: {
   r: MeetingRow;
+  day: Day;
   run: Run;
   onNote: (m: Meeting) => void;
 }) {
@@ -414,18 +795,22 @@ function MeetingItem({
   return (
     <li
       className={cn(
-        "flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-[var(--selected)]",
+        "flex items-center gap-2 rounded-md px-2 py-1 hover:bg-[var(--selected)] has-[[role=status]]:flex-wrap",
         closed && "opacity-55",
       )}
     >
-      <span className="w-[86px] shrink-0 text-[12px] text-ink-2 tabular-nums">
-        {r.allDay ? "All day" : `${clockTime(r.start)}–${clockTime(r.end)}`}
+      <span className="flex h-6 shrink-0 items-center text-[12px] whitespace-nowrap text-ink-2 tabular-nums">
+        {timeOf(r, day)}
       </span>
-      <span className={cn("min-w-0 flex-1 truncate text-[13px]", closed && "line-through")}>
-        {title}
+      <span className="flex h-6 min-w-0 flex-1 items-center" title={title}>
+        <span className={cn("truncate text-[13px]", closed && "line-through")}>{title}</span>
       </span>
-      {live && <span className="text-[11px] font-medium text-primary">now</span>}
-      <span className="shrink-0 text-[11px] text-ink-2">{SOURCE_NAME[r.source]}</span>
+      {live && (
+        <span className="flex h-6 items-center text-[11px] font-medium text-primary">now</span>
+      )}
+      <span className="flex h-6 shrink-0 items-center text-[11px] text-ink-2">
+        {SOURCE_NAME[r.source]}
+      </span>
       {join && (
         <a
           href={join}
@@ -449,19 +834,19 @@ function MeetingItem({
   );
 }
 
-type Run = (p: Promise<unknown>) => void;
-
 // The tasks with no time, in the user's order: drag a row onto another, or Alt+↑/↓ on it.
 function TaskOrder({
   rows,
   day,
   mailOf,
   run,
+  onTick,
 }: {
   rows: TaskRow[];
   day: Day;
   mailOf: (task: Task) => MailLink;
   run: Run;
+  onTick: (id: number) => void;
 }) {
   const act = useObjectiveActions();
   const tasks = rows.map((r) => r.task);
@@ -480,6 +865,7 @@ function TaskOrder({
           day={day}
           mail={mailOf(r.task)}
           run={run}
+          onTick={onTick}
           onKeyDown={(e) => {
             if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
             e.preventDefault();
@@ -494,192 +880,5 @@ function TaskOrder({
         />
       ))}
     </ol>
-  );
-}
-
-function TaskItem({
-  r,
-  day,
-  mail,
-  run,
-  at,
-  onKeyDown,
-  onDropTask,
-}: {
-  r: TaskRow;
-  day: Day;
-  mail: MailLink;
-  run: Run;
-  at?: string;
-  onKeyDown?: (e: KeyboardEvent) => void;
-  onDropTask?: (id: number) => void;
-}) {
-  const act = useObjectiveActions();
-  const t = r.task;
-  // A tick shows at once; it is dropped when the list is read again, or the write failed.
-  const [ticking, setTicking] = useState<boolean | null>(null);
-  const done = ticking ?? isDone(t, day);
-  const toggle = () => {
-    setTicking(!done);
-    run((done ? act.reopen(t.id) : act.close(t.id)).finally(() => setTicking(null)));
-  };
-  const [target, setTarget] = useState(false);
-  const draggable = onDropTask !== undefined && !done;
-  return (
-    <li
-      draggable={draggable}
-      onKeyDown={onKeyDown}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData(TASK_DRAG, String(t.id));
-      }}
-      onDragOver={(e) => {
-        if (!onDropTask || !e.dataTransfer.types.includes(TASK_DRAG)) return;
-        e.preventDefault();
-        setTarget(true);
-      }}
-      onDragLeave={() => setTarget(false)}
-      onDrop={(e) => {
-        setTarget(false);
-        const id = Number(e.dataTransfer.getData(TASK_DRAG));
-        if (!onDropTask || !id) return;
-        e.preventDefault();
-        e.stopPropagation();
-        onDropTask(id);
-      }}
-      className={cn(
-        "flex items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-[var(--selected)]",
-        target && "shadow-[inset_0_2px_0_var(--color-primary)]",
-      )}
-    >
-      {at !== undefined && (
-        <span className="w-[86px] shrink-0 text-[12px] text-ink-2 tabular-nums">{at}</span>
-      )}
-      <label
-        className={cn("flex min-w-0 flex-1 items-center gap-2", done && "text-ink-2 line-through")}
-      >
-        <input type="checkbox" checked={done} onChange={toggle} />
-        <span className="min-w-0 flex-1 truncate">{t.title}</span>
-      </label>
-      {r.note && (
-        <span
-          className={cn("shrink-0 text-[11px]", r.note === "overdue" ? "text-bad" : "text-ink-2")}
-        >
-          {r.note}
-        </span>
-      )}
-      {t.about && (
-        <Link
-          to="/tickets/$key"
-          params={{ key: t.about }}
-          className="btn-ghost shrink-0 font-mono text-[11px]"
-        >
-          {t.about}
-        </Link>
-      )}
-      {mail === "moved" ? (
-        <span className="shrink-0 text-[11px] text-ink-2">Mail moved</span>
-      ) : (
-        mail && (
-          <button
-            type="button"
-            className="btn-ghost shrink-0 text-[11px]"
-            aria-label={`Open the mail for ${t.title}`}
-            onClick={mail.open}
-          >
-            Mail
-          </button>
-        )
-      )}
-      {!done && (
-        <button
-          type="button"
-          className={cn(
-            "btn-ghost shrink-0 px-1.5 text-[12px] font-semibold",
-            t.priority ? "text-warn" : "text-ink-2 opacity-50 hover:opacity-100",
-          )}
-          aria-pressed={t.priority === 1}
-          aria-label={`Priority: ${t.title}`}
-          onClick={() => run(act.patch(t.id, { priority: t.priority ? 0 : 1 }))}
-        >
-          !
-        </button>
-      )}
-    </li>
-  );
-}
-
-// What waits on the user from the rest of the app: an agent asking, a failed terminal, a PR
-// to review. A source that was not read says so above.
-function Waiting() {
-  const data = useInboxData();
-  const cases = casesOf(data).filter(
-    (c) => c.level === "failed" || c.level === "asks" || c.level === "review",
-  );
-  return (
-    <Block title="Waiting for you" count={cases.length}>
-      <SourceProblems data={data} />
-      {cases.length === 0 ? (
-        data.coverage.needs.complete && <Quiet>Nothing is waiting for you.</Quiet>
-      ) : (
-        <ol className="flex flex-col">
-          {cases.map((c) => (
-            <li
-              key={c.id}
-              className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-[var(--selected)]"
-            >
-              <State c={c} />
-              <Who s={c.s} />
-              <span className="min-w-0 flex-1 truncate">{c.s.title}</span>
-              <Action c={c} />
-            </li>
-          ))}
-        </ol>
-      )}
-    </Block>
-  );
-}
-
-// The tickets assigned to the user, last: in progress first. "Ticket by ticket" opens the lanes,
-// which also hold the agents and goals with no ticket, so it shows whatever Jira answered.
-function Tickets({ onLanes }: { onLanes: () => void }) {
-  const q = useTickets();
-  const rows = q.data && !isOff(q.data) ? ticketOrder(q.data.tickets) : [];
-  return (
-    <Block
-      title="Tickets"
-      count={rows.length}
-      action={
-        <button type="button" className="btn-ghost text-[12px]" onClick={onLanes}>
-          Ticket by ticket
-        </button>
-      }
-    >
-      {q.isPending ? (
-        <SkeletonRows count={2} />
-      ) : q.isError ? (
-        <ErrorState error={q.error} provider="jira" onRetry={() => q.refetch()} />
-      ) : q.data && isOff(q.data) ? (
-        <DisabledState provider="Jira" />
-      ) : rows.length === 0 ? (
-        <Quiet>No open tickets assigned.</Quiet>
-      ) : (
-        <ol className="flex flex-col">
-          {rows.map((t) => (
-            <li key={t.key}>
-              <Link
-                to="/tickets/$key"
-                params={{ key: t.key }}
-                className="flex items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-[var(--selected)]"
-              >
-                <span className="shrink-0 font-mono text-[12px] text-ink-2">{t.key}</span>
-                <span className="min-w-0 flex-1 truncate">{t.summary}</span>
-                <span className="shrink-0 text-[11px] text-ink-2">{t.status.name}</span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Block>
   );
 }

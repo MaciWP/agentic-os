@@ -10,14 +10,17 @@ import { GoogleReconnect, getAccessToken, googleConnection } from "./oauth.ts";
 const GOOGLE = { provider: "google", label: "Google", getAccessToken };
 
 // What the inbox shows: the whole inbox, newest first. A first read costs 40 quota units per
-// thread (~18 s for 50 within Gmail's 6,000 a minute); later reads only fetch changed threads.
-// ponytail: newest 50 and Gmail's estimate of the rest; page when the column needs more.
+// thread (~4 min for 500 within Gmail's 6,000 a minute); later reads only fetch changed threads.
+// 500 is one sorting pass of the inbox; the route holds the request open for a cold read.
+// ponytail: newest 500 and Gmail's estimate of the rest; page when the column needs more.
 const INBOX_QUERY = "in:inbox";
-const INBOX_MAX = 50;
+const INBOX_MAX = 500;
 // Mail out of the inbox that no label of the user's holds, and that they never answered: what
 // the categorizer sorts beyond the inbox. 100 threads at 40 units fit in a minute of quota.
 const OUTSIDE_QUERY = "-in:inbox -in:trash -in:spam -in:sent -in:chats -in:drafts has:nouserlabels";
 const OUTSIDE_PAGE = 100;
+// Everything filed away, under a label or none: what a reorganization of the old mail reads.
+const FILED_QUERY = "-in:inbox -in:trash -in:spam -in:sent -in:chats -in:drafts";
 
 const When = z.looseObject({ dateTime: z.string().optional(), date: z.string().optional() });
 const Events = z.looseObject({
@@ -106,6 +109,7 @@ const Labels = z.looseObject({
 });
 
 const Sorted = z.looseObject({ id: z.string() });
+const Counted = z.looseObject({ threadsTotal: z.number() });
 
 // Gmail thread ids are hex; nothing else reaches the URL.
 export const THREAD_ID = /^[0-9a-f]{1,32}$/;
@@ -436,6 +440,10 @@ export const overQuota = (err: unknown) =>
 // Waits before each retry over quota: Gmail asks for exponential backoff from 1 s.
 const BACKOFF_MS = [2_000, 8_000, 30_000];
 
+// A thread read outside the inbox, with the names of the user's labels on it and whether the
+// user wrote in it: the search matches a thread by any one message, so replies come through.
+export type FiledThread = MailThread & { labels: string[]; sent: boolean };
+
 const newestFirst = (a: MailThread, b: MailThread) => b.at.localeCompare(a.at);
 
 // The inbox as last read, kept on disk (`copy`): a restarted server answers it at once, and
@@ -529,34 +537,69 @@ export function googleClient(
     const meta = "format=metadata&metadataHeaders=Subject&metadataHeaders=From";
     if (knownFor !== email) known = new Map();
     knownFor = email;
-    const read = await Promise.all(
-      list.threads.map(async (t) => {
-        const seen = known.get(t.id);
-        if (seen?.historyId === t.historyId) return [t.id, seen] as const;
-        const raw = await gmail(COST.thread, Thread, `${base}/${t.id}?${meta}`, "/gmail/thread");
-        return [t.id, { historyId: t.historyId, thread: toThread(raw, email) }] as const;
-      }),
-    );
+    // A few at a time, so a thread the user opens meanwhile does not wait behind them all.
+    const read = await mapLimit(list.threads, 8, async (t) => {
+      const seen = known.get(t.id);
+      if (seen?.historyId === t.historyId) return [t.id, seen] as const;
+      const raw = await gmail(COST.thread, Thread, `${base}/${t.id}?${meta}`, "/gmail/thread");
+      return [t.id, { historyId: t.historyId, thread: toThread(raw, email) }] as const;
+    });
     known = new Map(read);
     const total = Math.max(list.resultSizeEstimate, read.length);
     copy?.write({ email, total, threads: read.map(([, r]) => r) });
     return { threads: read.map(([, r]) => r.thread).sort(newestFirst), total };
   }
 
-  // One page of mail outside the inbox under no label, newest first; `next` reads on.
+  // One page of mail outside the inbox under no label (or, `filed`, all of it), newest first,
+  // each thread with the user's labels on it; `next` reads on.
   async function outside(
     page?: string,
-  ): Promise<{ threads: MailThread[]; next: string | null; total: number }> {
+    filed = false,
+  ): Promise<{ threads: FiledThread[]; next: string | null; total: number }> {
     const { email } = account();
     const base = "https://gmail.googleapis.com/gmail/v1/users/me/threads";
-    const params = new URLSearchParams({ q: OUTSIDE_QUERY, maxResults: String(OUTSIDE_PAGE) });
+    const params = new URLSearchParams({
+      q: filed ? FILED_QUERY : OUTSIDE_QUERY,
+      maxResults: String(OUTSIDE_PAGE),
+    });
     if (page) params.set("pageToken", page);
-    const list = await gmail(COST.threads, ThreadList, `${base}?${params}`, "/gmail/threads");
+    const [list, own] = await Promise.all([
+      gmail(COST.threads, ThreadList, `${base}?${params}`, "/gmail/threads"),
+      labels(),
+    ]);
+    const names = new Map(own.map((l) => [l.id, l.name]));
     const meta = "format=metadata&metadataHeaders=Subject&metadataHeaders=From";
-    const threads = await mapLimit(list.threads, 8, async (t) =>
-      toThread(await gmail(COST.thread, Thread, `${base}/${t.id}?${meta}`, "/gmail/thread"), email),
-    );
+    const threads = await mapLimit(list.threads, 8, async (t) => {
+      const raw = await gmail(COST.thread, Thread, `${base}/${t.id}?${meta}`, "/gmail/thread");
+      const on = new Set(raw.messages.flatMap((m) => m.labelIds));
+      return {
+        ...toThread(raw, email),
+        labels: [...on].flatMap((id) => names.get(id) ?? []),
+        sent: on.has("SENT"),
+      };
+    });
     return { threads, next: list.nextPageToken ?? null, total: list.resultSizeEstimate };
+  }
+
+  // Exact thread counts, unlike a search's estimate: the whole mailbox (inbox, spam and trash
+  // included, so an upper bound of what `--filed` reads) and each label of the user's, one quota
+  // unit a call.
+  async function size(): Promise<{ threads: number; labels: { name: string; threads: number }[] }> {
+    account();
+    const me = "https://gmail.googleapis.com/gmail/v1/users/me";
+    const [all, own] = await Promise.all([
+      gmail(COST.labels, Counted, `${me}/profile`, "/gmail/profile"),
+      labels(),
+    ]);
+    const counted = await mapLimit(own, 4, async (l) => ({
+      name: l.name,
+      threads: (await gmail(COST.labels, Counted, `${me}/labels/${l.id}`, "/gmail/label"))
+        .threadsTotal,
+    }));
+    return {
+      threads: all.threadsTotal,
+      labels: counted.sort((a, b) => a.name.localeCompare(b.name)),
+    };
   }
 
   // The stored inbox, while it belongs to the connected account: what a restarted server
@@ -670,11 +713,12 @@ export function googleClient(
     return made.id;
   }
 
-  // Files an inbox thread under a label, out of the inbox, archives it under no label, or moves
-  // it to the trash (Gmail empties it after 30 days). Nothing else: no send, no delete for good.
+  // Files an inbox thread under a label, out of the inbox (and out of the labels in `drop`),
+  // archives it under no label, or moves it to the trash (Gmail empties it after 30 days).
+  // Nothing else: no send, no delete for good.
   async function sortThread(
     id: string,
-    to: { trash: true } | { labelId: string } | { archive: true },
+    to: { trash: true } | { labelId: string; drop?: string[] } | { archive: true },
   ) {
     if (!THREAD_ID.test(id)) throw new Error(`invalid thread id ${id}`);
     account();
@@ -686,7 +730,7 @@ export function googleClient(
         method: "POST",
         body: JSON.stringify({
           addLabelIds: "labelId" in to ? [to.labelId] : [],
-          removeLabelIds: ["INBOX"],
+          removeLabelIds: ["INBOX", ...("drop" in to ? (to.drop ?? []) : [])],
         }),
       });
   }
@@ -700,6 +744,7 @@ export function googleClient(
     labels,
     createLabel,
     outside,
+    size,
     sortThread,
     connection: () => googleConnection(db),
   };

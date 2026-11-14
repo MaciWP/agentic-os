@@ -14,7 +14,7 @@ export const SORT_PROMPT: Record<MailAccount, string> = {
 export const sortPromptId = (account: MailAccount) => `prompts:${SORT_PROMPT[account]}.md`;
 
 // The helper's batch limit (scripts/mac/AgenticMac.swift APPLY_MAX).
-export const MAX_PROPOSAL = 500;
+export const MAX_PROPOSAL = 5000;
 
 // One mail by the account's own id for it: Outlook's RFC Message-ID, Gmail's thread id.
 const MailId = z.string().trim().min(1).max(998);
@@ -84,8 +84,10 @@ export const ProposalItem = z.strictObject({
   folder: z.string().nullable(),
   // Proposals saved before new folders existed have none.
   newFolder: z.boolean().default(false),
-  // Read outside the inbox, under no folder (Gmail only).
+  // Read outside the inbox (Gmail only).
   outside: z.boolean().default(false),
+  // The other labels the read saw on a filed mail, which a move takes it out of (Gmail only).
+  drop: z.array(z.string()).default([]),
   reason: z.string(),
   from: z.string(),
   subject: z.string().nullable(),
@@ -112,4 +114,8 @@ export type Decision = {
 };
 
 // The ids the user kept ticked; the rest are skipped.
-export const ApplyBody = z.strictObject({ keep: z.array(MailId).min(1).max(MAX_PROPOSAL) });
+export const ApplyBody = z.strictObject({
+  keep: z.array(MailId).min(1).max(MAX_PROPOSAL),
+  // One group of the proposal: the rest stays pending.
+  partial: z.boolean().optional(),
+});

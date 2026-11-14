@@ -88,6 +88,19 @@ export class ProposalStore {
     return proposalOf(row);
   }
 
+  // What a long apply has done so far, saved after each batch; the proposal stays pending, so
+  // a second apply after a crash sends only the rest. One no longer pending throws, which
+  // stops the moves left.
+  save(id: number, items: ProposalItem[]): void {
+    const { changes } = this.db.run(
+      "UPDATE mail_proposals SET items = ? WHERE id = ? AND status = 'pending'",
+      [JSON.stringify(items), id],
+    );
+    if (changes === 0)
+      throw new MailSortError("not_pending", `mail proposal ${id} is ${this.get(id).status}`);
+    this.changed();
+  }
+
   // Applied, with what became of each mail.
   finish(id: number, items: ProposalItem[]): Proposal {
     return this.leave(id, "applied", items);

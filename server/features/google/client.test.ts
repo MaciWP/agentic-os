@@ -495,3 +495,67 @@ describe("quota", () => {
     expect(performance.now() - start).toBeGreaterThanOrEqual(95);
   });
 });
+
+describe("filed mail", () => {
+  // The URLs and bodies Gmail was sent, behind the routes above.
+  function recording() {
+    const sent: { url: string; body: unknown }[] = [];
+    const routed = globalThis.fetch;
+    globalThis.fetch = (async (input: string, init?: RequestInit) => {
+      sent.push({ url: input, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return routed(input);
+    }) as typeof fetch;
+    return sent;
+  }
+  const LABELS = {
+    labels: [
+      { id: "Label_1", name: "Facturas", type: "user" },
+      { id: "Label_2", name: "Viejas", type: "user" },
+      { id: "SENT", name: "SENT", type: "system" },
+    ],
+  };
+
+  test("a filed page reads all mail out of the inbox, with the user's labels and any reply", async () => {
+    routes["/gmail/v1/users/me/labels"] = LABELS;
+    routes["/gmail/v1/users/me/threads"] = { threads: [{ id: "f1", historyId: "1" }] };
+    routes["/gmail/v1/users/me/threads/f1"] = {
+      id: "f1",
+      messages: [message(1_000, ["Label_1"], "ana@x.com"), message(2_000, ["SENT"], "me")],
+    };
+    const sent = recording();
+    const { threads } = await googleClient(connected()).outside(undefined, true);
+    expect(threads.map((t) => [t.id, t.labels, t.sent])).toEqual([["f1", ["Facturas"], true]]);
+    const q = new URL(sent.find((s) => s.url.includes("threads?"))?.url ?? "").searchParams.get(
+      "q",
+    );
+    expect(q).toContain("-in:inbox");
+    expect(q).not.toContain("has:nouserlabels");
+  });
+
+  test("size counts the mailbox and each user label exactly, and a missing count is an error", async () => {
+    routes["/gmail/v1/users/me/labels"] = LABELS;
+    routes["/gmail/v1/users/me/profile"] = { threadsTotal: 42 };
+    routes["/gmail/v1/users/me/labels/Label_1"] = { threadsTotal: 7 };
+    routes["/gmail/v1/users/me/labels/Label_2"] = { threadsTotal: 0 };
+    expect(await googleClient(connected()).size()).toEqual({
+      threads: 42,
+      labels: [
+        { name: "Facturas", threads: 7 },
+        { name: "Viejas", threads: 0 },
+      ],
+    });
+    routes["/gmail/v1/users/me/profile"] = {};
+    await expect(googleClient(connected()).size()).rejects.toBeInstanceOf(ProviderError);
+  });
+
+  test("a move out of other labels names them, with the inbox, and never the target", async () => {
+    routes["/gmail/v1/users/me/threads/f1/modify"] = { id: "f1" };
+    const sent = recording();
+    await googleClient(connected()).sortThread("f1", { labelId: "Label_1", drop: ["Label_2"] });
+    await googleClient(connected()).sortThread("f1", { labelId: "Label_1" });
+    expect(sent.map((s) => s.body)).toEqual([
+      { addLabelIds: ["Label_1"], removeLabelIds: ["INBOX", "Label_2"] },
+      { addLabelIds: ["Label_1"], removeLabelIds: ["INBOX"] },
+    ]);
+  });
+});

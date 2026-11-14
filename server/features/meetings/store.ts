@@ -95,6 +95,18 @@ export class MeetingStore {
       .map(meetingOf);
   }
 
+  // Whether a meeting with a time starts within `leadMs` of `at` or is on at `at`: what the
+  // call watcher reads, so it asks the microphone more often around the calendar.
+  near(at: number, leadMs: number): boolean {
+    return (
+      this.db
+        .query(
+          "SELECT 1 FROM meetings WHERE all_day = 0 AND starts_at <= ? AND ends_at >= ? LIMIT 1",
+        )
+        .get(new Date(at + leadMs).toISOString(), new Date(at).toISOString()) !== null
+    );
+  }
+
   // Meetings started before `before` (today's midnight) and never closed: the carry-over.
   open(before: string): Meeting[] {
     return this.db

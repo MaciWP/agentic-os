@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { ItemResult, ProposalItem } from "../../../shared/mail-sort.ts";
+import {
+  ApplyBody,
+  type ItemResult,
+  MAX_PROPOSAL,
+  NewProposal,
+  type ProposalItem,
+} from "../../../shared/mail-sort.ts";
 import { SERVER_ERRORS } from "../../app-errors.ts";
 import { ConfigSchema } from "../../config.ts";
 import { openDb } from "../../db.ts";
@@ -12,7 +18,7 @@ import { MacError, type MacRunner } from "../mac/run.ts";
 import { MemoryError } from "../memory/store.ts";
 import { seedSortPrompts, sortPromptBody } from "./prompt.ts";
 import { mailRoutes } from "./routes.ts";
-import { gmailSide, mailSorter, outlookSide, type Side } from "./sort.ts";
+import { APPLY_BATCH, gmailSide, mailSorter, outlookSide, type Side } from "./sort.ts";
 import { ProposalStore } from "./store.ts";
 
 const INBOX = new Map([
@@ -27,7 +33,8 @@ function side(over: Partial<Side> = {}) {
   let inbox = INBOX;
   const s: Side = {
     ids: "ids are thread ids",
-    extras: true,
+    archive: true,
+    newFolder: true,
     inbox: async () => inbox,
     folders: async () => ["Facturas", "Clientes/ACME"],
     apply: async (items) => {
@@ -66,6 +73,7 @@ describe("a proposal", () => {
         ...move("b@x.test"),
         newFolder: false,
         outside: false,
+        drop: [],
         from: "Luis",
         subject: null,
         result: null,
@@ -76,6 +84,7 @@ describe("a proposal", () => {
         folder: null,
         newFolder: false,
         outside: false,
+        drop: [],
         reason: "spam",
         from: "Promo",
         subject: "Oferta",
@@ -103,7 +112,11 @@ describe("a proposal", () => {
   test("names mail read outside the inbox, which is never archived again nor taken as gone", async () => {
     const OLD = new Map([["o1", { from: "Banco", subject: "Extracto" }]]);
     const { store, sorter, applied, setInbox } = setup({
-      outside: { read: async () => ({ threads: [], next: null, total: 0 }), seen: () => OLD },
+      outside: {
+        read: async () => ({ threads: [], next: null, total: 0 }),
+        seen: () => OLD,
+        size: async () => ({ threads: 0, labels: [] }),
+      },
     });
     const err = await sorter
       .propose("personal", { items: [{ id: "o1", op: "archive", reason: "r" }] })
@@ -124,7 +137,52 @@ describe("a proposal", () => {
     await expect(sorter.outside("work", undefined)).resolves.toBeDefined();
   });
 
-  test("a new folder must not exist yet, and only an account with extras archives or creates", async () => {
+  test("a filed mail moves only to a label it is not under alone; a proposal holds 5000", async () => {
+    const FILED = new Map([
+      ["f1", { from: "CSFloat", subject: "Venta", labels: ["Facturas"] }],
+      ["f2", { from: "CSFloat", subject: "Venta", labels: ["Facturas", "Clientes/ACME"] }],
+      ["f3", { from: "Ana", subject: "Re: piso", labels: [], sent: true }],
+    ]);
+    const { sorter, applied, setInbox } = setup({
+      outside: {
+        read: async () => ({ threads: [], next: null, total: 0 }),
+        seen: () => FILED,
+        size: async () => ({ threads: 0, labels: [] }),
+      },
+    });
+    const err = await sorter
+      .propose("personal", { items: [move("f1"), { id: "f3", op: "trash", reason: "r" }] })
+      .catch((e) => e);
+    expect(err.message).toContain('items[0]: f1 is already under "Facturas" alone');
+    expect(err.message).toContain("items[1]: f3 holds a reply of the user's");
+    const p = await sorter.propose("personal", {
+      items: [move("f1", "Clientes/ACME"), move("f2")],
+    });
+    // A move takes a filed mail out of the other labels the read saw on it, and nothing else.
+    expect(p.items.map((i) => [i.id, i.outside, i.drop])).toEqual([
+      ["f1", true, ["Facturas"]],
+      ["f2", true, ["Clientes/ACME"]],
+    ]);
+    // Back in the inbox by the click: sorted as inbox mail, its labels left alone.
+    setInbox(new Map([...INBOX, ["f2", { from: "CSFloat", subject: "Venta" }]]));
+    const done = await sorter.apply(p.id, ["f1", "f2"]);
+    expect(applied[0]?.map((i) => [i.id, i.drop])).toEqual([
+      ["f1", ["Facturas"]],
+      ["f2", []],
+    ]);
+    // The stored record says what happened, not what was proposed.
+    expect(done.items.map((i) => i.drop)).toEqual([["Facturas"], []]);
+    const many = (n: number) => ({
+      items: Array.from({ length: n }, (_, i) => move(`t${i}`)),
+    });
+    expect(NewProposal.safeParse(many(MAX_PROPOSAL)).success).toBe(true);
+    expect(NewProposal.safeParse(many(MAX_PROPOSAL + 1)).success).toBe(false);
+    const keep = (n: number) => ({ keep: Array.from({ length: n }, (_, i) => `t${i}`) });
+    expect(ApplyBody.safeParse(keep(MAX_PROPOSAL)).success).toBe(true);
+    expect(ApplyBody.safeParse(keep(MAX_PROPOSAL + 1)).success).toBe(false);
+  });
+
+  test("a new folder must not exist yet, and an account archives or creates only when it can", async () => {
     const { sorter } = setup();
     const p = await sorter.propose("personal", {
       items: [
@@ -141,13 +199,19 @@ describe("a proposal", () => {
       .catch((e) => e);
     expect(err.message).toContain('items[0]: the folder "Facturas" exists; drop newFolder');
     const plain = mailSorter(new ProposalStore(openDb(":memory:")), {
-      work: side({ extras: false }).side,
+      work: side({ archive: false, newFolder: false }).side,
       personal: side().side,
     });
     const refused = await plain
-      .propose("work", { items: [{ id: "a@x.test", op: "archive", reason: "r" }] })
+      .propose("work", {
+        items: [
+          { id: "a@x.test", op: "archive", reason: "r" },
+          { ...move("b@x.test", "Viajes"), newFolder: true },
+        ],
+      })
       .catch((e) => e);
-    expect(refused.message).toContain("items[0]: this account takes no archive and no new folder");
+    expect(refused.message).toContain("items[0]: this account takes no archive");
+    expect(refused.message).toContain("items[1]: this account takes no new folder");
   });
 });
 
@@ -164,6 +228,36 @@ describe("applying", () => {
     expect(done.items.map((i) => i.result)).toEqual(["ok", "gone", "skipped"]);
     expect(store.pending("personal")).toBeNull();
     await expect(sorter.apply(p.id, ["a@x.test"])).rejects.toMatchObject({ code: "not_pending" });
+  });
+
+  test("one group at a time: the rest waits, never unticked, until nothing is left", async () => {
+    const { store, sorter, applied } = setup();
+    const p = await sorter.propose("personal", {
+      items: [move("a@x.test"), move("b@x.test"), { id: "c@x.test", op: "trash", reason: "spam" }],
+    });
+    const first = await sorter.apply(p.id, ["a@x.test"], true);
+    expect(first.status).toBe("pending");
+    expect(first.items.map((i) => i.result)).toEqual(["ok", null, null]);
+    expect(store.pending("personal")?.id).toBe(p.id);
+    // The last group closes it.
+    const last = await sorter.apply(p.id, ["b@x.test", "c@x.test"], true);
+    expect(applied.map((items) => items.map((i) => i.id))).toEqual([
+      ["a@x.test"],
+      ["b@x.test", "c@x.test"],
+    ]);
+    expect(last.status).toBe("applied");
+    expect(last.items.map((i) => i.result)).toEqual(["ok", "ok", "ok"]);
+  });
+
+  test("“Apply all” after a group closes it: what is unticked then reads as skipped", async () => {
+    const { sorter } = setup();
+    const p = await sorter.propose("personal", {
+      items: [move("a@x.test"), move("b@x.test"), { id: "c@x.test", op: "trash", reason: "spam" }],
+    });
+    await sorter.apply(p.id, ["a@x.test"], true);
+    const done = await sorter.apply(p.id, ["b@x.test"]);
+    expect(done.status).toBe("applied");
+    expect(done.items.map((i) => i.result)).toEqual(["ok", "ok", "skipped"]);
   });
 
   test("teaches what the user kept and unticked, by sender, op and folder", async () => {
@@ -214,6 +308,86 @@ describe("applying", () => {
     click();
     expect((await first).status).toBe("applied");
   });
+
+  test("while it applies, no new proposal replaces it and it is not discarded", async () => {
+    let click = () => {};
+    const { store, sorter } = setup({
+      apply: (items) =>
+        new Promise((resolve) => {
+          click = () => resolve(new Map(items.map((i) => [i.id, "ok" as ItemResult])));
+        }),
+    });
+    const p = await sorter.propose("work", { items: [move("a@x.test")] });
+    const first = sorter.apply(p.id, ["a@x.test"]);
+    await Bun.sleep(0);
+    await expect(sorter.propose("work", { items: [move("b@x.test")] })).rejects.toMatchObject({
+      code: "busy",
+    });
+    expect(() => sorter.discard(p.id)).toThrow(expect.objectContaining({ code: "busy" }));
+    expect(store.pending("work")?.id).toBe(p.id);
+    click();
+    expect((await first).status).toBe("applied");
+    const next = await sorter.propose("work", { items: [move("b@x.test")] });
+    expect(sorter.discard(next.id).status).toBe("discarded");
+  });
+
+  test("a proposal still reading when an apply starts does not replace the one applied", async () => {
+    let release = () => {};
+    let click = () => {};
+    let hold = false;
+    const { store, sorter } = setup({
+      inbox: () =>
+        hold ? new Promise((resolve) => (release = () => resolve(INBOX))) : Promise.resolve(INBOX),
+      apply: (items) =>
+        new Promise((resolve) => {
+          click = () => resolve(new Map(items.map((i) => [i.id, "ok" as ItemResult])));
+        }),
+    });
+    const p = await sorter.propose("work", { items: [move("a@x.test")] });
+    hold = true;
+    const second = sorter.propose("work", { items: [move("b@x.test")] }).catch((e) => e);
+    await Bun.sleep(0);
+    hold = false;
+    const first = sorter.apply(p.id, ["a@x.test"]);
+    release();
+    expect(await second).toMatchObject({ code: "busy" });
+    click();
+    expect((await first).status).toBe("applied");
+    expect(store.get(p.id).items[0]?.result).toBe("ok");
+  });
+
+  test("saving the progress of a proposal no longer pending throws", async () => {
+    const { store, sorter } = setup();
+    const p = await sorter.propose("work", { items: [move("a@x.test")] });
+    store.discard(p.id);
+    expect(() => store.save(p.id, p.items)).toThrow(
+      expect.objectContaining({ code: "not_pending" }),
+    );
+  });
+
+  test("a batch's results are saved as it goes; after a crash only the rest is sent", async () => {
+    const sent: string[][] = [];
+    let crash = true;
+    const { store, sorter } = setup({
+      apply: async (items, saved) => {
+        sent.push(items.map((i) => i.id));
+        if (!crash) return new Map(items.map((i) => [i.id, "ok" as ItemResult]));
+        saved?.(new Map([["a@x.test", "ok" as ItemResult]]));
+        throw new Error("server stopped");
+      },
+    });
+    const p = await sorter.propose("work", {
+      items: [move("a@x.test"), move("b@x.test"), move("c@x.test")],
+    });
+    await expect(sorter.apply(p.id, ["a@x.test", "b@x.test"])).rejects.toThrow("server stopped");
+    const cut = store.get(p.id);
+    expect(cut.status).toBe("pending");
+    expect(cut.items.map((i) => i.result)).toEqual(["ok", null, "skipped"]);
+    crash = false;
+    const done = await sorter.apply(p.id, ["a@x.test", "b@x.test"]);
+    expect(sent).toEqual([["a@x.test", "b@x.test"], ["b@x.test"]]);
+    expect(done.items.map((i) => i.result)).toEqual(["ok", "ok", "skipped"]);
+  });
 });
 
 const outlookMail = (messageId: string, id = "1") => ({
@@ -244,6 +418,7 @@ const item = (id: string, op: ProposalItem["op"] = "move"): ProposalItem => ({
   folder: op === "move" ? "Facturas" : null,
   newFolder: false,
   outside: false,
+  drop: [],
   reason: "r",
   from: "Ana",
   subject: "s",
@@ -276,6 +451,79 @@ describe("the Outlook side", () => {
     expect(results.get("a@x.test")).toBe("error");
   });
 
+  test("reads every filed mail with its folder, and moves it out of that folder", async () => {
+    const { side, inputs } = outlook((args) =>
+      args[0] === "filed"
+        ? {
+            messages: [
+              { ...outlookMail("f1@x.test"), folder: "OLD/RRHH" },
+              { ...outlookMail("f2@x.test"), folder: "OLD/Otros", flagged: true },
+            ],
+          }
+        : args[0] === "inbox"
+          ? { total: 0, messages: [] }
+          : { results: [{ messageId: "f1@x.test", result: "ok" }] },
+    );
+    const page = await side.outside?.read();
+    expect(page?.next).toBeNull();
+    expect(page?.threads.map((t) => [t.id, t.labels, t.starred])).toEqual([
+      ["f1@x.test", ["OLD/RRHH"], false],
+      ["f2@x.test", ["OLD/Otros"], true],
+    ]);
+    expect(side.outside?.seen().get("f1@x.test")).toEqual({
+      from: "Ana",
+      subject: "s",
+      labels: ["OLD/RRHH"],
+    });
+    expect(side.outside?.size).toBeUndefined();
+    await side.apply([
+      {
+        ...item("f1@x.test"),
+        folder: "RRHH/Nóminas",
+        outside: true,
+        drop: ["OLD/RRHH"],
+      },
+      item("a@x.test", "trash"),
+    ]);
+    expect(inputs).toEqual([
+      [
+        {
+          messageId: "f1@x.test",
+          op: "move",
+          folder: "RRHH/Nóminas",
+          source: "OLD/RRHH",
+        },
+        { messageId: "a@x.test", op: "trash", folder: "" },
+      ],
+    ]);
+  });
+
+  test("a sorter takes filed Outlook mail, refuses new folders, and counts no mailbox", async () => {
+    const reads = macReads(async (args) => {
+      if (args[0] === "stamp") throw new MacError("bad_input");
+      return args[0] === "filed"
+        ? { messages: [{ ...outlookMail("f1@x.test"), folder: "OLD/RRHH" }] }
+        : args[0] === "folders"
+          ? {
+              folders: [
+                { path: "OLD/RRHH", role: null, total: 1, senders: [] },
+                { path: "RRHH", role: null, total: 0, senders: [] },
+              ],
+            }
+          : { total: 0, messages: [] };
+    });
+    const store = new ProposalStore(openDb(":memory:"));
+    const sorter = mailSorter(store, { work: outlookSide(reads), personal: side().side });
+    await sorter.outside("work");
+    const made = await sorter
+      .propose("work", { items: [{ ...move("f1@x.test", "Nueva"), newFolder: true }] })
+      .catch((e) => e);
+    expect(made.message).toContain("items[0]: this account takes no new folder");
+    const p = await sorter.propose("work", { items: [move("f1@x.test", "RRHH")] });
+    expect(p.items.map((i) => [i.outside, i.drop])).toEqual([[true, ["OLD/RRHH"]]]);
+    await expect(sorter.size("work")).rejects.toMatchObject({ code: "not_found" });
+  });
+
   test("a timeout reads the inbox again: what left it is unknown, and if none did, it failed", async () => {
     let inbox = [outlookMail("b@x.test")];
     const { side } = outlook((args) =>
@@ -285,12 +533,19 @@ describe("the Outlook side", () => {
     expect(Object.fromEntries(results)).toEqual({ "a@x.test": "unknown", "b@x.test": "error" });
     inbox = [outlookMail("a@x.test"), outlookMail("b@x.test", "2")];
     await expect(side.apply([item("a@x.test")])).rejects.toMatchObject({ code: "timeout" });
+    // Filed mail is not read again: it may have moved.
+    const filed = await side.apply([item("a@x.test"), { ...item("f@x.test"), outside: true }]);
+    expect(Object.fromEntries(filed)).toEqual({ "a@x.test": "error", "f@x.test": "unknown" });
   });
 });
 
 describe("the Gmail side", () => {
   const MODIFY = "https://www.googleapis.com/auth/gmail.modify";
-  function gmail(scopes: string, sort: (id: string, to: object) => Promise<void> = async () => {}) {
+  function gmail(
+    scopes: string,
+    sort: (id: string, to: object) => Promise<void> = async () => {},
+    stored?: Record<string, unknown>,
+  ) {
     const db = openDb(":memory:");
     saveConnection(db, "google", { accountId: "me@x.test", displayName: "me", scopes });
     const calls: { confirm: unknown[]; sorted: [string, object][]; created: string[] } = {
@@ -300,7 +555,23 @@ describe("the Gmail side", () => {
     };
     const reads = {
       client: {
-        labels: async () => [{ id: "Label_1", name: "Facturas" }],
+        labels: async () => [
+          { id: "Label_1", name: "Facturas" },
+          { id: "Label_2", name: "Viejas" },
+        ],
+        outside: async (_page?: string, filed?: boolean) => ({
+          threads: [
+            {
+              id: filed ? "f1" : "o1",
+              from: "Banco",
+              subject: "Extracto",
+              labels: [],
+              sent: false,
+            },
+          ],
+          next: null,
+          total: 1,
+        }),
         createLabel: async (name: string) => {
           calls.created.push(name);
           if (name === "Roto") throw new ProviderError("google", 400, "invalid label name");
@@ -315,7 +586,16 @@ describe("the Gmail side", () => {
     const confirm = async (batch: unknown) => {
       calls.confirm.push(batch);
     };
-    return { side: gmailSide(reads, confirm, db), calls };
+    const kept: unknown[] = [];
+    const copy = {
+      read: () => (stored ? { at: 1, value: stored } : undefined),
+      write: (v: unknown) => kept.push(v),
+    };
+    return {
+      side: gmailSide(reads, confirm, db, copy as unknown as Parameters<typeof gmailSide>[3]),
+      calls,
+      kept,
+    };
   }
 
   test("without gmail.modify it asks for a reconnect before any dialog", async () => {
@@ -373,6 +653,64 @@ describe("the Gmail side", () => {
     expect(Object.fromEntries(results)).toEqual({ t1: "ok", t2: "ok", t3: "ok", t4: "no_folder" });
   });
 
+  test("a nested target gets its missing parents first, and its mail leaves them even if the read predates", async () => {
+    const { side, calls } = gmail(`x ${MODIFY}`);
+    await side.apply([
+      { ...item("t1"), folder: "Casa/Luz", newFolder: true },
+      // Read before an apply put it under "Facturas": the read saw no labels.
+      { ...item("o1"), folder: "Facturas/Agua", newFolder: true, outside: true },
+    ]);
+    expect(calls.created).toEqual(["Casa", "Casa/Luz", "Facturas/Agua"]);
+    expect(calls.sorted).toEqual([
+      ["t1", { labelId: "Label_new_Casa/Luz", drop: ["Label_new_Casa"] }],
+      ["o1", { labelId: "Label_new_Facturas/Agua", drop: ["Label_1"] }],
+    ]);
+  });
+
+  test("a filed mail leaves only the labels its read saw, and the dialog says so; reads are kept", async () => {
+    const { side, calls, kept } = gmail(`x ${MODIFY}`);
+    await side.apply([{ ...item("o1"), outside: true, drop: ["Viejas", "Borrada"] }, item("t1")]);
+    expect(calls.confirm).toEqual([
+      [
+        { messageId: "o1", op: "move", folder: "Facturas (out of its other labels)" },
+        { messageId: "t1", op: "move", folder: "Facturas" },
+      ],
+    ]);
+    expect(calls.sorted).toEqual([
+      ["o1", { labelId: "Label_1", drop: ["Label_2"] }],
+      ["t1", { labelId: "Label_1" }],
+    ]);
+    await side.outside?.read(undefined, true);
+    await side.outside?.read();
+    expect([...(side.outside?.seen().keys() ?? [])].sort()).toEqual(["f1", "o1"]);
+    expect(kept).toEqual([{ f1: { from: "Banco", subject: "Extracto", labels: [], sent: false } }]);
+  });
+
+  test("a restarted server still knows the filed mail it read before", () => {
+    const { side } = gmail(MODIFY, undefined, { f9: { from: "Renfe", subject: null } });
+    expect(side.outside?.seen().get("f9")).toEqual({ from: "Renfe", subject: null });
+  });
+
+  test("one dialog for the lot, then saved after every batch of APPLY_BATCH but the last", async () => {
+    const { side, calls } = gmail(`x ${MODIFY}`);
+    const saves: number[] = [];
+    const items = Array.from({ length: APPLY_BATCH * 2 + 1 }, (_, i) => item(`t${i}`));
+    const results = await side.apply(items, (done) => saves.push(done.size));
+    expect(calls.confirm).toHaveLength(1);
+    expect(calls.sorted).toHaveLength(items.length);
+    expect(saves).toEqual([APPLY_BATCH, APPLY_BATCH * 2]);
+    expect(results.size).toBe(items.length);
+  });
+
+  test("a scope Gmail refuses stops the apply after the first batch", async () => {
+    const { side, calls } = gmail(MODIFY, async () => {
+      throw new ProviderError("google", 403, "no", "insufficientPermissions");
+    });
+    const items = Array.from({ length: APPLY_BATCH + 1 }, (_, i) => item(`t${i}`));
+    await expect(side.apply(items)).rejects.toMatchObject({ provider: "google" });
+    expect(calls.sorted).toHaveLength(APPLY_BATCH);
+  });
+
   test("Gmail refusing every move for its scope is a reconnect, not a list of errors", async () => {
     const { side } = gmail(MODIFY, async () => {
       throw new ProviderError("google", 403, "no", "insufficientPermissions");
@@ -382,6 +720,33 @@ describe("the Gmail side", () => {
 });
 
 describe("the routes", () => {
+  test("outside passes its page and filed=1 on; size answers the count", async () => {
+    const asked: [string | undefined, boolean | undefined][] = [];
+    const { sorter } = setup({
+      outside: {
+        read: async (page, filed) => {
+          asked.push([page, filed]);
+          return { threads: [], next: null, total: 0 };
+        },
+        seen: () => new Map(),
+        size: async () => ({ threads: 3, labels: [{ name: "Facturas", threads: 1 }] }),
+      },
+    });
+    const routes = mailRoutes({
+      config: ConfigSchema.parse({ providers: { outlook: true, google: true } }),
+      proposals: new ProposalStore(openDb(":memory:")),
+      sorter,
+    }).onError(errorHandler(SERVER_ERRORS));
+    await routes.request("/personal/outside?filed=1&page=p2");
+    await routes.request("/personal/outside");
+    expect(asked).toEqual([
+      ["p2", true],
+      [undefined, false],
+    ]);
+    const size = await routes.request("/personal/size");
+    expect(await size.json()).toEqual({ threads: 3, labels: [{ name: "Facturas", threads: 1 }] });
+  });
+
   function app(providers = { outlook: true, google: true }) {
     const { store, sorter } = setup();
     const config = ConfigSchema.parse({ providers });
@@ -482,7 +847,9 @@ describe("the categorizer prompts", () => {
     const work = docs.get(WORK)?.body;
     expect(work).toContain('"/app/bin/aos" mail propose work --input-file');
     expect(work).toContain('"/app/bin/aos" mail decisions work');
-    expect(work).toContain('Do not propose "trash"');
+    expect(work).toContain("unless they name the user");
+    expect(work).toContain('"/app/bin/aos" mail outside work');
+    expect(work).not.toContain('"op":"archive"');
     expect(work).toMatch(/\nseeded: [0-9a-f]{16}\n---\n/);
     expect(sortPromptBody("personal", "/app")).toContain("correspondents");
   });

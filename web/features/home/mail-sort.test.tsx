@@ -1,7 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import type { Proposal, ProposalItem } from "../../../shared/mail-sort.ts";
+import { ApiError } from "../../api.ts";
 import { renderWith } from "../../test-render.tsx";
-import { ProposalView, proposalGroups, resultLine, SortActions } from "./mail-sort.tsx";
+import {
+  agentState,
+  applyError,
+  applyLabel,
+  firstTicked,
+  ProposalView,
+  proposalGroups,
+  resultLine,
+  SortActions,
+  shouldAutoSort,
+  toSend,
+} from "./mail-sort.tsx";
 
 const item = (id: string, over: Partial<ProposalItem> = {}): ProposalItem => ({
   id,
@@ -9,6 +21,7 @@ const item = (id: string, over: Partial<ProposalItem> = {}): ProposalItem => ({
   folder: "Invoices",
   newFolder: false,
   outside: false,
+  drop: [],
   reason: "You always file their invoices here",
   from: "Ana",
   subject: `Subject ${id}`,
@@ -82,9 +95,13 @@ describe("the review", () => {
     expect(html).toContain("Sort Personal");
     expect(html).toContain("→ Trash");
     expect(html).toContain("Spam: you never open it");
-    expect(html).toContain("Apply 3");
+    expect(html).toContain("Apply all 3");
+    // One per group too, with its ticked mail.
+    expect(html.match(/>Apply 1</g)?.length).toBe(3);
     expect(html).toContain("A dialog will appear on the Mac");
     expect(html.match(/checked=""/g)?.length).toBe(6);
+    // And one per mail.
+    expect(html.match(/>Apply</g)?.length).toBe(3);
   });
 
   test("from another device it cannot apply: the dialog is on the Mac", async () => {
@@ -93,6 +110,94 @@ describe("the review", () => {
       access(false),
     ]);
     expect(html).toContain("Applied from the Mac");
+  });
+
+  test("after an apply cut short, what moved shows sorted and what was unticked stays so", async () => {
+    const cut: Proposal = {
+      ...proposal,
+      items: [
+        item("t1", { result: "ok" }),
+        item("t2", { result: "skipped" }),
+        item("t3"),
+        item("t4", { folder: "Travel", result: "ok" }),
+      ],
+    };
+    const html = await renderWith(<ProposalView account="personal" onClose={() => {}} />, [
+      [["mail", "proposal", "personal"], { proposal: cut }],
+      access(true),
+    ]);
+    expect(html).toContain("2 mails are already sorted");
+    expect(html).toContain("Apply all 1");
+    expect(html.match(/>Sorted</g)?.length).toBe(2);
+    // Travel is all sorted: no group button; Invoices offers its one left.
+    expect(html.match(/>Apply \d+</g)?.length).toBe(1);
+    // Sorted rows offer nothing: only t2 and t3 can still be applied alone.
+    expect(html.match(/>Apply</g)?.length).toBe(2);
+    expect(html).toContain("1 de 2 · 1 sorted");
+    // t3 and the Invoices group, half ticked; Travel's group has nothing left to tick.
+    expect(html.match(/checked=""/g)?.length).toBe(1);
+    expect(html.match(/type="checkbox"/g)?.length).toBe(4);
+  });
+
+  test("a retry sends only what did not move, and leaves out what the user unticks now", () => {
+    const items = [
+      item("t1", { result: "ok" }),
+      item("t2", { result: "skipped" }),
+      item("t3", { result: "error" }),
+      item("t4"),
+    ];
+    const kept = firstTicked(items);
+    expect([...kept]).toEqual(["t3", "t4"]);
+    // A batch saved while applying turns t3 "ok": it is not sent again.
+    const later = items.map((i) => (i.id === "t3" ? { ...i, result: "ok" as const } : i));
+    expect(toSend(later, kept)).toEqual(["t4"]);
+    expect(toSend(items, new Set(["t1", "t4"]))).toEqual(["t4"]);
+  });
+
+  test("the button asks for the Mac until a batch lands, then counts against what was sent", () => {
+    expect(applyLabel(3, 2, null)).toBe("Apply all 3");
+    // A retry: 2 sorted before, 3 sent; nothing new yet, so the dialog still waits.
+    expect(applyLabel(3, 2, { sorted: 2, total: 5 })).toBe("Confirm on the Mac…");
+    expect(applyLabel(3, 4, { sorted: 2, total: 5 })).toBe("Sorting… 4 of 5");
+  });
+
+  test("a busy proposal says it is being applied, never that a dialog is open", () => {
+    const text = applyError(new ApiError(409, "busy", "mail proposal 7 is being applied"));
+    expect(text).toContain("already being applied");
+    expect(text).not.toContain("dialog is already open");
+  });
+
+  test("the background agent runs until a proposal newer than its start lands", () => {
+    const agent = { startedAt: "2026-10-29T10:00:00.000Z", endedAt: null, agent: null };
+    expect(agentState(agent, null)).toBe("running");
+    // The proposal already pending at the click is not its own.
+    expect(agentState(agent, { createdAt: "2026-10-29T09:00:00.000Z" })).toBe("running");
+    expect(agentState(agent, { createdAt: "2026-10-29T10:05:00.000Z" })).toBe("done");
+    expect(agentState({ ...agent, endedAt: "2026-10-29T10:02:00.000Z" }, null)).toBe("gone");
+    // Its turn ended with no proposal: it waits on the user, and the button frees up.
+    const waits = { ...agent, agent: { sessionId: null, state: "needs_you" as const } };
+    expect(agentState(waits, null)).toBe("stopped");
+    expect(agentState(waits, { createdAt: "2026-10-29T10:05:00.000Z" })).toBe("done");
+    expect(agentState(undefined, null)).toBe("gone");
+  });
+
+  test("new mail starts the agent on its own, once, and never over a proposal or a run", () => {
+    const base = {
+      newest: "2026-11-05T09:00:00.000Z",
+      last: "2026-11-05T08:00:00.000Z",
+      pending: false,
+      agent: null,
+      launching: false,
+    };
+    expect(shouldAutoSort(base)).toBe(true);
+    expect(shouldAutoSort({ ...base, last: "" })).toBe(true);
+    expect(shouldAutoSort({ ...base, agent: "gone" })).toBe(true);
+    expect(shouldAutoSort({ ...base, last: base.newest })).toBe(false);
+    expect(shouldAutoSort({ ...base, pending: true })).toBe(false);
+    expect(shouldAutoSort({ ...base, agent: "running" })).toBe(false);
+    expect(shouldAutoSort({ ...base, agent: "stopped" })).toBe(false);
+    expect(shouldAutoSort({ ...base, launching: true })).toBe(false);
+    expect(shouldAutoSort({ ...base, newest: null })).toBe(false);
   });
 
   test("nothing pending says how to get a proposal", async () => {

@@ -56,9 +56,31 @@ const Folders = z.object({
 });
 export type OutlookFolders = z.infer<typeof Folders>;
 
+// Every message in the user's own Outlook folders, each with the folder it is in.
+const Filed = z.object({
+  messages: z.array(
+    z.object({
+      messageId: z.string(),
+      subject: z.string().nullable(),
+      from: z.string(),
+      at: z.string(),
+      unread: z.boolean(),
+      flagged: z.boolean(),
+      folder: z.string(),
+    }),
+  ),
+});
+export type OutlookFiled = z.infer<typeof Filed>;
+
 // A batch for `apply` and `confirm`, read by the helper as data. `messageId`: Outlook's RFC
 // Message-ID for `apply`; for `confirm`, whatever id the account uses (a Gmail thread).
-export type MacBatchItem = { messageId: string; op: "move" | "trash"; folder: string };
+// `source`: the folder an Outlook mail is in, absent for the inbox.
+export type MacBatchItem = {
+  messageId: string;
+  op: "move" | "trash";
+  folder: string;
+  source?: string;
+};
 
 const Applied = z.object({
   results: z.array(
@@ -73,6 +95,11 @@ const Granted = z.object({ calendar: z.enum(["granted", "denied"]), mail: z.stri
 
 // Over the helper's own 120 s, which also counts the time its dialog waits for the click.
 const ASK_MS = 130_000;
+// What one Outlook move may take on top: Mail finds each message by Message-ID in its folder.
+// ponytail: a ceiling, not a measure; lower it once a large batch has been timed.
+export const MOVE_MS = 2000;
+// The helper's own 240 s to read every folder, and a little more.
+const FILED_MS = 250_000;
 // How long "Give permission" waits for macOS's prompt to be answered. A prompt that never shows
 // (an app macOS stopped asking about) would otherwise hold the page for the helper's 120 s.
 const GRANT_MS = 30_000;
@@ -172,10 +199,14 @@ export function outlookClient(
     async folders(): Promise<OutlookFolders> {
       return parsed(Folders, await withMail(() => run(["folders"], 65_000)));
     },
-    // Moves inbox mail after the user confirms the batch in a native dialog: one result per
-    // mail ("ok", "not_found", "no_folder", "error <n>"). A cancel is MacError "cancelled".
+    async filed(): Promise<OutlookFiled> {
+      return parsed(Filed, await withMail(() => run(["filed"], FILED_MS)));
+    },
+    // Moves mail after the user confirms the batch in a native dialog: one result per mail
+    // ("ok", "not_found", "no_folder", "error <n>"). A cancel is MacError "cancelled".
     async apply(batch: MacBatchItem[]) {
-      return parsed(Applied, await withMail(() => run(["apply"], ASK_MS, batch))).results;
+      const ms = ASK_MS + batch.length * MOVE_MS;
+      return parsed(Applied, await withMail(() => run(["apply"], ms, batch))).results;
     },
     // macOS's Calendars prompt, asked in the foreground because the user pressed for it. No
     // answer in GRANT_MS is "unanswered"; the helper keeps the prompt up until its own deadline.

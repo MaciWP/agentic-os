@@ -48,7 +48,18 @@ export function mailRoutes({
       const to = account(c);
       if (!(to === "work" ? config.providers.outlook : config.providers.google))
         throw new MailSortError("provider_disabled", "Google is off");
-      return c.json(await sorter.outside(to, c.req.query("page") || undefined));
+      // A page of 100 threads waits on the quota for about 40 seconds.
+      holdOpen(c.env, c.req.raw);
+      return c.json(
+        await sorter.outside(to, c.req.query("page") || undefined, c.req.query("filed") === "1"),
+      );
+    })
+    .get("/:account/size", async (c) => {
+      const to = account(c);
+      if (!(to === "work" ? config.providers.outlook : config.providers.google))
+        throw new MailSortError("provider_disabled", "Google is off");
+      holdOpen(c.env, c.req.raw);
+      return c.json(await sorter.size(to));
     })
     .post("/:account/proposals", async (c) => {
       const to = account(c);
@@ -61,7 +72,7 @@ export function mailRoutes({
       if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
       return c.json({ proposal: await sorter.propose(to, body.data) });
     })
-    .post("/proposals/:id/discard", (c) => c.json({ proposal: proposals.discard(proposalId(c)) }))
+    .post("/proposals/:id/discard", (c) => c.json({ proposal: sorter.discard(proposalId(c)) }))
     .post("/proposals/:id/apply", async (c) => {
       // Attribution, not authentication: the real gate is the dialog only the user can click.
       if (c.req.header("x-aos-agent-id"))
@@ -72,9 +83,11 @@ export function mailRoutes({
       const n = proposalId(c);
       const body = ApplyBody.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      // A fresh inbox read, then up to two minutes for the click: past Bun's idle timeout the
-      // page would report a failure while the click still moves mail.
+      // A fresh inbox read, up to two minutes for the click, then up to ten for 5000 moves: past
+      // Bun's idle timeout the page would report a failure while the click still moves mail.
       holdOpen(c.env, c.req.raw);
-      return c.json({ proposal: await sorter.apply(n, body.data.keep) });
+      return c.json({
+        proposal: await sorter.apply(n, body.data.keep, body.data.partial === true),
+      });
     });
 }

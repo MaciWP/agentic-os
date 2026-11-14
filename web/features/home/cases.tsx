@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { RefreshCwIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { errorText } from "../../ui.tsx";
+import { errorText, InlineError } from "../../ui.tsx";
 import { duration } from "../monitor/queries.ts";
 import type { InboxData } from "./data.ts";
 import { type InboxItem, interrupts, type NeedItem } from "./inbox.ts";
@@ -116,6 +116,38 @@ export function SourceProblems({ data, className }: { data: InboxData; className
         )}
       </div>
     </div>
+  );
+}
+
+// The same problems in one line, in Home's left column under "Today": each says what failed in words,
+// a failed read keeps its Retry.
+export function SourceLine({ data }: { data: InboxData }) {
+  const shown = data.sources.filter((s) => s.state !== "ok");
+  if (shown.length === 0 && !data.coverage.needs.codexBlind) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-ink-2">
+      {shown.map((s) =>
+        s.state === "error" ? (
+          <InlineError key={s.id} as="span" className="flex items-center gap-1">
+            <span title={errorText(s.error)}>Could not read {SOURCE_WORD[s.id]}</span>
+            <button type="button" className="btn-ghost text-[12px] text-ink" onClick={s.retry}>
+              Retry
+            </button>
+          </InlineError>
+        ) : (
+          <span key={s.id} className={s.state === "partial" ? "text-warn" : undefined}>
+            {s.state === "partial"
+              ? `${s.label} arrived incomplete: ${s.problems.join(" · ")}`
+              : s.state === "off"
+                ? `${s.label} is turned off`
+                : `Loading ${SOURCE_WORD[s.id]}…`}
+          </span>
+        ),
+      )}
+      {data.coverage.needs.codexBlind && (
+        <span>Codex does not warn when it asks permission: check it in the Deck</span>
+      )}
+    </p>
   );
 }
 

@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import { clockTime } from "../../format.ts";
 import { LOCALE } from "../../locale.ts";
-import { ErrorState, errorText, SkeletonRows } from "../../ui.tsx";
+import { ErrorState, errorText, InlineError, SkeletonRows } from "../../ui.tsx";
 import { Editor } from "../memory/editor.tsx";
 import { docQuery, useMemoryDoc } from "../memory/queries.ts";
 import { tasksBySource, useObjectiveActions, useTasksBySource } from "../objectives/queries.ts";
@@ -14,15 +14,21 @@ import { checklist, noteSource, pendingLines, tasksFromNote } from "./today-mode
 // things a meeting ends in: its `- [ ]` lines passed to tasks, and its close. Closing with
 // lines not passed asks first and lets the user close anyway.
 
-const SOURCE_NAME = { google: "Google", outlook: "Outlook" } as const;
+export const SOURCE_NAME = { google: "Google", outlook: "Outlook" } as const;
+
+// Where a meeting is joined: its video call (`meet`), or else its event's own page.
+export type Join = { href: string; meet: boolean };
 
 export function MeetingNoteView({
   meeting,
   noteId,
+  join = null,
   onBack,
 }: {
   meeting: Meeting;
   noteId: string;
+  // The block on the line carries no actions, so its link is offered here.
+  join?: Join | null;
   onBack: () => void;
 }) {
   const doc = useMemoryDoc(noteId);
@@ -83,6 +89,11 @@ export function MeetingNoteView({
         </p>
       </header>
       <div className="flex flex-wrap items-center gap-2">
+        {join && (
+          <a href={join.href} target="_blank" rel="noreferrer" className="btn text-[12px]">
+            {join.meet ? "Join" : "Open in calendar"}
+          </a>
+        )}
         <button
           type="button"
           className="btn text-[12px]"
@@ -119,7 +130,7 @@ export function MeetingNoteView({
         )}
       </div>
       {warn && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-[12px]">
+        <div role="status" className="flex flex-wrap items-center gap-2 text-[12px]">
           <span className="text-warn">
             {pending.length === 1
               ? "1 line not yet moved to tasks."
@@ -152,14 +163,14 @@ export function MeetingNoteView({
           </button>
         </div>
       )}
-      {message && (
-        <p
-          role={message.ok ? "status" : "alert"}
-          className={`text-[12px] ${message.ok ? "text-ok" : "text-bad"}`}
-        >
-          {message.text}
-        </p>
-      )}
+      {message &&
+        (message.ok ? (
+          <p role="status" className="text-[12px] text-ok">
+            {message.text}
+          </p>
+        ) : (
+          <InlineError className="text-[12px]">{message.text}</InlineError>
+        ))}
       {doc.isPending ? (
         <SkeletonRows count={6} />
       ) : doc.isError ? (
@@ -168,9 +179,9 @@ export function MeetingNoteView({
         <Editor key={doc.data.doc.id} doc={doc.data.doc} onDeleted={onBack} />
       )}
       {made.isError && (
-        <p role="alert" className="text-[12px] text-bad">
+        <InlineError className="text-[12px]">
           Could not read the tasks of this meeting: {errorText(made.error)}
-        </p>
+        </InlineError>
       )}
     </article>
   );
@@ -210,7 +221,8 @@ export function MeetingActions({
 
   if (left !== null)
     return (
-      <span role="alert" className="flex shrink-0 items-center gap-1 text-[12px]">
+      // Wraps where the row is too narrow for its three parts: the row grows, nothing is cut.
+      <span role="status" className="flex min-w-0 flex-wrap items-center gap-1 text-[12px]">
         <span className="text-warn">{left} not moved</span>
         <button type="button" className="btn-ghost text-[12px]" onClick={onNote}>
           Open note

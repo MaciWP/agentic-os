@@ -1,13 +1,16 @@
 import { cn } from "cn";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ApiError } from "../../api.ts";
 import { plural, relativeTime } from "../../format.ts";
-import { Section } from "../today/parts.tsx";
+import { Icon } from "../../icons.tsx";
+import { Quiet, Section } from "../today/parts.tsx";
 import { MAIL_DRAG, type MailItem } from "./today-model.ts";
 
-// One inbox beside "Today": Work (Outlook through the Mac) on the left, Personal (Gmail) on
-// the right. A row opens the mail in the center; dragged to "Today", or with "Task", it becomes
-// a task linked to it. Nothing here changes the mail.
+// One inbox in Home's Mail group: Work (Outlook through the Mac) and Personal (Gmail). Folded,
+// it lists the unread mails only, in a list that scrolls on its own from lg; "All work mail"
+// unfolds the whole inbox in place and stays under the list, in view. A row opens the mail in
+// the main column; dragged to "Today", or with "Task", it becomes a task linked to it. Nothing
+// here changes the mail.
 
 // What AgenticMac's reasons mean to the user (server/features/mac/run.ts): a closed Mail or a
 // missing grant is something to fix, never an empty inbox.
@@ -26,6 +29,7 @@ export const macTitle = (error: unknown) =>
 
 type Read<T> = {
   isPending: boolean;
+  isFetching: boolean;
   isError: boolean;
   error: unknown;
   data?: T | { disabled: true };
@@ -57,15 +61,32 @@ export function MailColumn<T>({
   footer?: ReactNode;
 }) {
   const now = Date.now();
+  const [all, setAll] = useState(false);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2 lg:min-h-0">
       <Section
+        className="lg:min-h-0"
         title={label}
         q={q}
         provider={provider}
         errorTitle={errorTitle}
+        action={
+          <button
+            type="button"
+            className="btn-ghost"
+            aria-label={q.isFetching ? `Reading ${label}…` : `Read ${label} again`}
+            title={q.isFetching ? "Reading…" : "Read the inbox again"}
+            disabled={q.isFetching}
+            onClick={() => q.refetch()}
+          >
+            <span className={cn("grid", q.isFetching && "motion-safe:animate-spin")}>
+              <Icon name="refresh" size={14} />
+            </span>
+          </button>
+        }
         count={(d) => {
           const { items, total } = read(d);
+          if (!all) return `${items.filter((m) => m.unread).length} unread of ${total}`;
           return items.length < total
             ? `${items.length} of ${total}`
             : plural(total, "mail", "mails");
@@ -73,22 +94,42 @@ export function MailColumn<T>({
       >
         {(d) => {
           const { items } = read(d);
-          return items.length === 0 ? (
-            <p className="px-1 py-2 text-[13px] text-ink-2">The inbox is empty.</p>
-          ) : (
-            <ol className="flex flex-col">
-              {items.map((m) => (
-                <MailRow
-                  key={m.id}
-                  m={m}
-                  now={now}
-                  open={m.id === open}
-                  linked={linked.has(m.key)}
-                  onOpen={onOpen}
-                  onTask={onTask}
-                />
-              ))}
-            </ol>
+          const shown = all ? items : items.filter((m) => m.unread);
+          const more = (
+            <button
+              type="button"
+              className="btn-ghost self-start text-[12px]"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+            >
+              {all ? `Unread ${label.toLowerCase()} mail only` : `All ${label.toLowerCase()} mail`}
+            </button>
+          );
+          if (items.length === 0) return <Quiet>The inbox is empty.</Quiet>;
+          // The list scrolls on its own; the toggle stays under it, always in view.
+          return (
+            <>
+              <div className="relative flex flex-col lg:min-h-0 lg:overflow-y-auto">
+                {shown.length === 0 ? (
+                  <Quiet>No unread mail.</Quiet>
+                ) : (
+                  <ol className="flex flex-col">
+                    {shown.map((m) => (
+                      <MailRow
+                        key={m.id}
+                        m={m}
+                        now={now}
+                        open={m.id === open}
+                        linked={linked.has(m.key)}
+                        onOpen={onOpen}
+                        onTask={onTask}
+                      />
+                    ))}
+                  </ol>
+                )}
+              </div>
+              {more}
+            </>
           );
         }}
       </Section>
@@ -134,7 +175,7 @@ function MailRow({
         data-thread={m.id}
         aria-current={open ? "true" : undefined}
         onClick={() => onOpen(m)}
-        className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-1.5 text-left"
+        className="flex min-w-0 flex-1 flex-col px-2 py-1 text-left"
       >
         <span className="flex w-full items-center gap-2 text-[13px]">
           {m.unread && <span className="size-1.5 shrink-0 rounded-full bg-primary" />}
@@ -147,17 +188,20 @@ function MailRow({
               <span className="sr-only">Flagged</span>
             </span>
           )}
-          <span className="shrink-0 text-[12px] text-ink-2">{relativeTime(m.at, now)}</span>
+          <span className="shrink-0 text-[11px] text-ink-2 tabular-nums">
+            {relativeTime(m.at, now)}
+          </span>
         </span>
-        <span className="w-full truncate text-[13px] text-ink">{subject}</span>
-        {m.snippet && <span className="w-full truncate text-[12px] text-ink-2">{m.snippet}</span>}
+        <span className="w-full truncate text-[12px]" title={subject}>
+          {subject}
+        </span>
       </button>
       {linked ? (
         <span className="shrink-0 px-2 py-1.5 text-[11px] text-ink-2">In Today</span>
       ) : (
         <button
           type="button"
-          className="btn-ghost mt-1 shrink-0 px-1.5 text-[11px] opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
+          className="btn-ghost mt-1 shrink-0 px-1.5 text-[11px] group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0"
           aria-label={`Create task: ${subject}`}
           onClick={() => onTask(m)}
         >

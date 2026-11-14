@@ -23,6 +23,20 @@ export function useRecording(id: string) {
   });
 }
 
+// Every recording, with the meeting it belongs to: how Home finds a meeting's review. Read
+// again while one is still capturing or transcribing.
+export function useRecordings(enabled = true) {
+  return useQuery({
+    queryKey: ["transcripts"],
+    queryFn: async () => unwrap(await api.api.transcripts.$get()),
+    enabled,
+    refetchInterval: (q) =>
+      q.state.data?.recordings.some((r) => r.status !== "ready" && r.status !== "failed")
+        ? REC_POLL_MS
+        : false,
+  });
+}
+
 export function useProposals(id: string) {
   return useQuery({
     queryKey: ["transcripts", id, "proposals"],

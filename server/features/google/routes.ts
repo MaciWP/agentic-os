@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cached, cachedBy } from "../../cache.ts";
+import { holdOpen } from "../../deadline.ts";
 import type { Deps } from "../../deps.ts";
 import { fileCopy } from "../../json-file.ts";
 import { consumeState, createState, oauthPage, pkce, saveConnection } from "../../oauth.ts";
@@ -92,11 +93,12 @@ export function googleRoutes({ config, db }: Deps, reads = googleReads(db)) {
       if (!at) return c.json({ error: "invalid_day", detail: "day is YYYY-MM-DD" }, 400);
       return c.json({ events: await agendaOn.of(day, () => client.agenda(at)).get() });
     })
-    .get("/inbox", async (c) =>
-      config.providers.google
-        ? c.json(await inbox.get({ fresh: c.req.query("fresh") === "1" }))
-        : c.json(off()),
-    )
+    .get("/inbox", async (c) => {
+      if (!config.providers.google) return c.json(off());
+      // A cold read of 500 threads waits on the quota for about four minutes.
+      holdOpen(c.env, c.req.raw);
+      return c.json(await inbox.get({ fresh: c.req.query("fresh") === "1" }));
+    })
     .get("/cleanup/profile", async (c) =>
       config.providers.google
         ? c.json(await profile.get({ fresh: c.req.query("fresh") === "1" }))

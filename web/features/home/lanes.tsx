@@ -31,7 +31,7 @@ const rank = (u: Urgency | null) => (u === null ? 4 : RANK[u]);
 
 // A count read from sources that did not all answer is a floor, and a zero from them says
 // nothing: "at least 2 …" or the gap, never "0 …".
-export const known = (complete: boolean, n: number, one: string, many: string, gap: string) =>
+const known = (complete: boolean, n: number, one: string, many: string, gap: string) =>
   complete ? plural(n, one, many) : n === 0 ? gap : `at least ${plural(n, one, many)}`;
 
 type Lane = {
@@ -95,7 +95,7 @@ export function Lanes({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[1360px] flex-col gap-6 px-6 pt-6 pb-28">
         <header>
-          <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Ticket by ticket</h1>
+          <h1 className="text-[20px] font-semibold tracking-[-0.01em]">Ticket by ticket</h1>
           <p className="mt-1 text-ink-2">
             {known(
               data.coverage.running.complete,
@@ -225,7 +225,7 @@ function LaneRow({
               </span>
               <JiraStatus status={ticket.status} className={STATUS} />
             </div>
-            <p className="line-clamp-2 text-[14px] leading-snug font-medium" title={ticket.summary}>
+            <p className="line-clamp-2 text-[13px] leading-snug font-medium" title={ticket.summary}>
               {ticket.summary}
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">
@@ -238,7 +238,7 @@ function LaneRow({
         ) : goal ? (
           <>
             <span className="text-[12px] text-ink-2">Goal</span>
-            <p className="line-clamp-2 text-[14px] leading-snug font-medium" title={goal.title}>
+            <p className="line-clamp-2 text-[13px] leading-snug font-medium" title={goal.title}>
               {goal.title}
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">
@@ -257,7 +257,7 @@ function LaneRow({
         ) : (
           <>
             <span className="text-[12px] text-ink-2">No ticket</span>
-            <p className="text-[14px] leading-snug font-medium">
+            <p className="text-[13px] leading-snug font-medium">
               Agents and PRs that name none of your tickets
             </p>
           </>

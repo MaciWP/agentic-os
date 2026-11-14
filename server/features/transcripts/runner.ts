@@ -42,6 +42,8 @@ export type Settings = {
   pollMs: number;
   // How long a recording may go without the helper's first state.json.
   graceMs: number;
+  // Whether a calendar meeting is near (calls.ts); absent, the idle pace everywhere.
+  expected?: (at: number) => boolean;
   now: () => number;
   id: () => string;
   // How long a call must last for the keep-audio file to keep its audio (KEEP_AUDIO).
@@ -179,12 +181,13 @@ export class Transcripts {
   private callWatcher(): CallWatcher | null {
     const inCall = this.ports.inCall;
     if (!inCall || this.settings.missing()) return null;
-    const running = () => this.store.list().find((r) => r.status === "recording") ?? null;
+    const running = () => this.store.unfinished().find((r) => r.status === "recording") ?? null;
     return new CallWatcher(
       {
         inCall,
         running,
         recordedSince: (at) => this.store.list().some((r) => Date.parse(r.createdAt) >= at),
+        expected: this.settings.expected,
         start: async () => {
           const rec = await this.start({});
           logger.info(`call detected: recording ${rec.id}`);

@@ -68,6 +68,7 @@ writes the live tables otherwise.
 | `data/pty-host.log` | Host output | Opened by the server when it spawns the host (`server/host/launch.ts` (`connectHost`)) |
 | `data/server.log` | Server and supervisor output | `scripts/start-agentic-os.command` (shell redirect) |
 | `data/supervisor.pid` | Supervisor pid | `scripts/supervise.ts` (`supervise`) |
+| `data/check-green.json` | The last green `bun run check`: its tree key, time and file hashes (always the repo's `data/`, never `DATA_DIR`) | `scripts/check.ts` |
 | `data/workboard-sessions.json` | Workboard sessions and answers; each terminal's `plan` (done/total) in the terminal list is derived from it, kept in memory and refreshed on every write | `server/features/workboard/store.ts` (`WorkboardStore.plan`), decorated onto the list in `server/deps.ts` |
 | `data/inbox-gmail.json`, `data/inbox-outlook.json` | Last inbox read (Gmail with its history ids, Outlook with its stamp), answered at once after a restart (0600) | `server/json-file.ts` (`fileCopy`) from `server/features/google/client.ts` and `server/features/mac/outlook.ts` |
 | `data/notes/`, `data/memory/`, `data/prompts/` | The app's Markdown docs (the truth for `memory_docs`) | `server/features/memory/store.ts`; the user and agents may also edit the files |
@@ -157,6 +158,7 @@ per-browser cache of the user's choices: losing it loses a preference, never dat
 | `aos.terminal-font-size` | local | Touch font size (was `terminal-font-size`) | `web/features/terminals/mobile.tsx` |
 | `aos.terminal-renderer` | local | Renderer choice (Auto/GPU/CPU) (was `terminal-renderer`) | `web/features/terminals/renderer.ts` |
 | `aos.inicio.mail.gmail`, `aos.inicio.mail.outlook` | local | Last inbox Home read, drawn at once on a reopen and read again behind it | `web/features/today/queries.ts` |
+| `aos.sort-agent:<account>`, `aos.sort-auto:<account>` | local | The "Categorize" agent started for each account, and when the inbox was last handed to it on its own, so a reload or a second tab never starts another | `web/features/home/mail-sort.tsx` |
 
 ## TanStack Query cache
 

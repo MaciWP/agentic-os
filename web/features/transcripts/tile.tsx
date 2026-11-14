@@ -9,7 +9,7 @@ import { type ProposalView, useProposals, useRecording, useRecordingActions } fr
 // review agent proposes (accepted or discarded here, one by one), the voices to name and the
 // text. The server puts it in the "System" block when a recording starts.
 
-const STATUS: Record<string, string> = {
+export const STATUS: Record<string, string> = {
   recording: "Recording",
   transcribing: "Transcribing",
   diarizing: "Separating voices",
@@ -162,7 +162,7 @@ function Recording({
   );
 }
 
-function Review({ id }: { id: string }) {
+export function Review({ id }: { id: string }) {
   const q = useProposals(id);
   const act = useRecordingActions(id);
   const again = (
