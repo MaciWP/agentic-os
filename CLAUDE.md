@@ -12,7 +12,7 @@ Private local context, when present: docs/private/context/user-profile.md.
 | `bun run dev` | Server on `127.0.0.1:4317` + Vite dev server with `/api` proxied. The user's call only; see "One server" |
 | `bun run build` | Builds the SPA into `dist/` in place; sessions use `refresh` |
 | `bun run start` | Production-like single origin on `http://localhost:4317` |
-| `bun run check` | Types + Biome + unit tests. Must be green before any "done" |
+| `bun run check` | Types + Biome + unit tests. Must be green before any "done". Skips when no file changed since the last green; `--force` runs it |
 | `bun run e2e` | Playwright against the real running server |
 | `bun run refresh` | Rebuilds `dist/` for the user's server in one step (no restart needed) |
 | `bun run e2e:isolated <files> --project main` | Playwright on the shared throwaway server (4318) |
@@ -42,14 +42,6 @@ of them.
   restart itself: the user presses it. The server stays under `scripts/supervise.ts`, which
   also restarts it after a crash. Details: [docs/remote-workspace.md](docs/remote-workspace.md).
 
-## Layout
-
-- `server/` — Hono app; `server/features/<feature>/` holds routes, client, logic and tests.
-- `shared/contracts.ts` — zod schemas shared by client and server.
-- `web/` — React SPA; `web/features/<feature>/` mirrors the server.
-- `migrations/` — numbered SQL files, applied at startup.
-- `data/` — gitignored: `config.json`, SQLite DB, notes folder default.
-
 ## Rules
 
 1. **Real data only.** No mock data source in shipped code; fakes live inside unit tests.
@@ -63,6 +55,20 @@ of them.
 9. **No company data in git.** Project keys, field ids, repos and sites live in `data/config.json`.
 10. English in code and docs; tests next to the code they test (`*.test.ts`).
 11. **Every API route** is classified `remote` or `desktop` in `server/remote-routes.ts`; an unclassified one is refused remotely and fails `check`.
+
+## Frontend work
+
+Load the skill before the work, not after. Product rules: [PRODUCT.md](PRODUCT.md); design
+rules and tokens: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
+
+| When | Skill |
+|---|---|
+| Any change to how a screen looks or reads | `impeccable` (critique, audit, polish) |
+| Adding or changing a shadcn component | `shadcn` |
+| Adding, fixing or reviewing motion | `improve-animations`, then `review-animations` |
+| Before calling a UI change done | `web-design-guidelines` on the touched files |
+| A view that shows lists, names or counts | `break-ui` |
+| Contrast, focus, keyboard or screen reader questions | `accessibility-review` |
 
 ## Vendor docs
 

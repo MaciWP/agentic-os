@@ -17,4 +17,5 @@ dist.lock/
 
 # Private, local only: agent plans and work context never leave this machine.
 .claude/
+.agents/
 docs/private/

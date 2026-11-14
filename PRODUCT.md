@@ -47,7 +47,8 @@ which local agent is waiting on which ticket's worktree.
 - Agent runs are read-only by default and follow a fixed tool list.
 - Secrets live in the OS keychain only.
 - Dark scheme only.
-- Interface copy is Spanish (es-ES); code and docs are English.
+- Interface copy, code and docs are English, so others can run the app. Agents talk to the
+  user in Spanish.
 - Keyboard: a command palette reaches any page, ticket, PR, note or prompt; no other global
   shortcuts (Notas has its own page keys: `/`, `j`/`k`, `e`).
 
@@ -57,7 +58,7 @@ which local agent is waiting on which ticket's worktree.
 - Voice: short, clear, direct, plain words; tables or plain lists; no box-drawing separators.
 - Each agent harness keeps its own colour (Claude, Codex, Grok, shell, env commands) as its
   identity cue.
-- Text must never read like generic AI output:.
+- Text must never read like generic AI output.
 
 ## Evidence on Hand
 
