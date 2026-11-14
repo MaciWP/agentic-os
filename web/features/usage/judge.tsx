@@ -137,10 +137,8 @@ function FitBars({ rows }: { rows: { name: string; fit: Fit }[] }) {
 export function EffortFit({ j, floor }: { j: JudgeReport; floor: string | null }) {
   const applied = fitShare(j.effort.applied);
   return (
-    <section aria-label="Does it pick the effort well?" className="flex min-w-0 flex-col gap-2">
-      <Label>
-        Does it pick the effort well? · the mod's level against the one the judge would set
-      </Label>
+    <section aria-label="Effort fit" className="flex min-w-0 flex-col gap-2">
+      <Label>Effort fit · the mod's level against the judge's</Label>
       {j.judged === 0 ? (
         <p className="text-[12px] text-ink-2">No judge verdicts in this period.</p>
       ) : (
@@ -219,8 +217,8 @@ export function LevelSignals({ r }: { r: LogPoseReport }) {
               num: true,
               cell: (l) => (l.priced > 0 ? usd(l.usd / l.priced) : "—"),
             },
-            { head: "Short?", num: true, cell: (l) => l.under },
-            { head: "Over?", num: true, cell: (l) => l.over },
+            { head: "Short", num: true, cell: (l) => l.under },
+            { head: "Over", num: true, cell: (l) => l.over },
           ]}
         />
       </Box>
@@ -250,8 +248,8 @@ export function AdvisorFit({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
     CANNOT[g.gauge] === key ? "—" : g[key];
   const judged = fitTotal(j.gauge);
   return (
-    <section aria-label="Does it ask for the advisor well?" className="flex min-w-0 flex-col gap-2">
-      <Label>Does it ask for the advisor well? · calls per turn against what the gauge asks</Label>
+    <section aria-label="Advisor gauge fit" className="flex min-w-0 flex-col gap-2">
+      <Label>Advisor gauge fit · calls per turn against what the gauge asks</Label>
       <Box>
         <Table
           label="Gauge against the advisor"
@@ -306,7 +304,7 @@ export function Dictation({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
   const judged = j.fixes.ok + j.fixes.wrong;
   return (
     <section aria-label="Dictation" className="flex min-w-0 flex-col gap-2">
-      <Label>Dictation · does it fix what the microphone mishears?</Label>
+      <Label>Dictation · fixes to what the microphone mishears</Label>
       <p className="text-[12px]">
         {d.total} fixes in {d.prompts} of {r.classified} classified prompts.
       </p>

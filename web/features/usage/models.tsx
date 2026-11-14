@@ -56,12 +56,12 @@ export function Models({ r, L, children }: { r: UsageReport; L: Ledger; children
     <Section
       id="usage-models"
       title="Models"
-      hint="who spends on each one, what it would cost on another, and at what effort level"
+      hint="who spends on each, its price elsewhere, its effort level"
     >
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
         <Panel
           title="Who uses each model"
-          question="Does the session, its subagents or the advisor spend it?"
+          hint="the session, its subagents or the advisor"
           why="if subagents or the advisor weigh too much, the cut is there"
           rows={uses.length}
           chart={(n) => <UseBars uses={uses.slice(0, n)} fmt={L.fmt} />}
@@ -156,15 +156,12 @@ function WhatIf({ r, keys }: { r: UsageReport; keys: string[] }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Panel
-        title="What if it were another model?"
-        question="estimate: the same tokens at another model’s price"
+        title="On another model"
+        hint="estimate: the same tokens at another model’s price"
         why="how much changing the default model would save"
         rows={rows.length}
         chart={(n) => (
-          <ul
-            aria-label="What if it were another model?"
-            className="flex flex-col gap-1 py-2 text-[12px]"
-          >
+          <ul aria-label="On another model" className="flex flex-col gap-1 py-2 text-[12px]">
             {rows.slice(0, n).map((x) => (
               <li key={x.model} className="flex items-center gap-2 px-4 py-1">
                 <span className="w-[38%] min-w-0 shrink-0 truncate font-mono" title={x.model}>

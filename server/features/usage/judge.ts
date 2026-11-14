@@ -510,6 +510,34 @@ const fitOf = (level: string, judged: string): keyof Fit | null => {
 };
 const zero = (): Fit => ({ under: 0, ok: 0, over: 0 });
 
+// The judge's verdict on a turn's level, chosen or applied, and on its gauge; null when the
+// turn has no level, or no gauge call.
+export const levelFit = (level: string, v: Verdict) => fitOf(level, v.effort);
+export const gaugeFitOf = (t: Turn, v: Verdict): keyof Fit | null =>
+  t.call && t.gauge !== null
+    ? t.gauge < v.gauge
+      ? "under"
+      : t.gauge > v.gauge
+        ? "over"
+        : "ok"
+    : null;
+
+// The turns with a step in [cut.from, cut.to), each with the judge's verdict when it has one.
+export function judgedTurns(
+  store: JudgeStore | null,
+  logs: LogPoseLogs,
+  cut: Cut,
+): { turn: Turn; v: Verdict | null }[] {
+  const from = Date.parse(cut.from);
+  const to = Date.parse(cut.to);
+  const verdicts = store?.verdicts(cut.from, cut.to) ?? new Map<string, Verdict>();
+  return logs.files.flatMap((file) =>
+    turnsOf(file)
+      .filter((t) => t.at >= from && t.at < to && t.steps > 0)
+      .map((turn) => ({ turn, v: verdicts.get(turnKey(turn.sid, turn.at)) ?? null })),
+  );
+}
+
 export type JudgeReport = {
   // The period it reads, which a pass from the page judges.
   span: Cut;
@@ -556,9 +584,6 @@ export async function judgeReport(
   available: boolean,
   auto = false,
 ): Promise<JudgeReport> {
-  const from = Date.parse(cut.from);
-  const to = Date.parse(cut.to);
-  const verdicts = store?.verdicts(cut.from, cut.to) ?? new Map<string, Verdict>();
   const r: JudgeReport = {
     span: { from: cut.from, to: cut.to },
     turns: 0,
@@ -577,34 +602,28 @@ export async function judgeReport(
   const byChosen = new Map<string, Fit>();
   const missed = new Map<string, number>();
   const far: { turn: Turn; v: Verdict; gap: number }[] = [];
-  for (const file of logs.files) {
-    for (const t of turnsOf(file)) {
-      if (t.at < from || t.at >= to || t.steps === 0) continue;
-      r.turns++;
-      const v = verdicts.get(turnKey(t.sid, t.at));
-      if (!v) continue;
-      r.judged++;
-      const chosen = fitOf(t.chosen, v.effort);
-      if (chosen) {
-        r.effort.chosen[chosen]++;
-        const row = byChosen.get(t.chosen) ?? zero();
-        row[chosen]++;
-        byChosen.set(t.chosen, row);
-      }
-      const applied = fitOf(t.applied, v.effort);
-      if (applied) r.effort.applied[applied]++;
-      if (t.call && t.gauge !== null) {
-        const d = t.gauge - v.gauge;
-        r.gauge[d < 0 ? "under" : d > 0 ? "over" : "ok"]++;
-      }
-      for (const f of v.fixes) r.fixes[f.ok ? "ok" : "wrong"]++;
-      for (const w of v.missed) {
-        r.fixes.missed++;
-        missed.set(w, (missed.get(w) ?? 0) + 1);
-      }
-      const gap = Math.abs(rank(t.chosen || t.applied) - rank(v.effort));
-      if (gap > 0 && rank(t.chosen || t.applied) >= 0) far.push({ turn: t, v, gap });
+  for (const { turn: t, v } of judgedTurns(store, logs, cut)) {
+    r.turns++;
+    if (!v) continue;
+    r.judged++;
+    const chosen = levelFit(t.chosen, v);
+    if (chosen) {
+      r.effort.chosen[chosen]++;
+      const row = byChosen.get(t.chosen) ?? zero();
+      row[chosen]++;
+      byChosen.set(t.chosen, row);
     }
+    const applied = levelFit(t.applied, v);
+    if (applied) r.effort.applied[applied]++;
+    const gauge = gaugeFitOf(t, v);
+    if (gauge) r.gauge[gauge]++;
+    for (const f of v.fixes) r.fixes[f.ok ? "ok" : "wrong"]++;
+    for (const w of v.missed) {
+      r.fixes.missed++;
+      missed.set(w, (missed.get(w) ?? 0) + 1);
+    }
+    const gap = Math.abs(rank(t.chosen || t.applied) - rank(v.effort));
+    if (gap > 0 && rank(t.chosen || t.applied) >= 0) far.push({ turn: t, v, gap });
   }
   r.byChosen = [...byChosen]
     .map(([effort, fit]) => ({ effort, ...fit }))

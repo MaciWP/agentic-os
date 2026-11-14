@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, closeSync, existsSync, openSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { SeriesPoint } from "../../shared/telemetry-health.ts";
 import { emptyHisto, type Histo, merge, quantile } from "./histogram.ts";
 
 // One file per writing process (the server's `telemetry.db`, the PTY host's own), apart from
@@ -332,25 +333,97 @@ export function slowest(
   since: number,
   limit = 15,
   by: "p95" | "total" = "p95",
+  // Rows a reader leaves out, before the cut, so the list still holds `limit` rows.
+  keep: (row: { metric: string; key: string }) => boolean = () => true,
 ): SlowRow[] {
   const worst = db.query<{ trace_id: string }, [string, number]>(
     "SELECT trace_id FROM roots WHERE name = ? AND kept != '' AND start_ms >= ? ORDER BY dur_ms DESC LIMIT 1",
   );
-  return [...measured(db, since).values()]
-    .filter(({ key }) => key !== "start")
-    .map(({ metric, key, h }) => ({
-      metric,
-      key,
-      n: h.n,
-      errors: h.errors,
-      p50: quantile(h, 0.5),
-      p95: quantile(h, 0.95),
-      max: h.max,
-      total: h.sum,
-      trace: metric === "route" ? (worst.get(key, since)?.trace_id ?? null) : null,
-    }))
-    .sort((a, b) => (by === "total" ? b.total - a.total : b.p95 - a.p95))
-    .slice(0, limit);
+  return (
+    [...measured(db, since).values()]
+      .filter((row) => row.key !== "start" && keep(row))
+      .map(({ metric, key, h }) => ({
+        metric,
+        key,
+        n: h.n,
+        errors: h.errors,
+        p50: quantile(h, 0.5),
+        p95: quantile(h, 0.95),
+        max: h.max,
+        total: h.sum,
+      }))
+      .sort((a, b) => (by === "total" ? b.total - a.total : b.p95 - a.p95))
+      .slice(0, limit)
+      // The worst trace is one lookup per row, so only the rows that are shown pay for it.
+      .map((row) => ({
+        ...row,
+        trace: row.metric === "route" ? (worst.get(row.key, since)?.trace_id ?? null) : null,
+      }))
+  );
+}
+
+// Routes that hold the line until something happens (a message, a terminal's state): their time
+// is the wait they were asked for, so a latency chart leaves them out and still counts them.
+export const LONG_POLLS = new Set(["POST /api/coordination/wait", "POST /api/terminals/:id/wait"]);
+// The spans those routes wrap their wait in (`traced` in terminals/routes.ts), as long as them.
+export const LONG_POLL_OPS = new Set(["terminal wait"]);
+
+// The route traffic of [from, to) in steps of `stepMin` minutes: the requests, failures and
+// p95 of every route, long polls out of the p95. `requests` and `errors` are null while the
+// server was down (no event-loop reading in the step), so a stop shows as a gap and not as a
+// quiet hour.
+// - Steps count back from the last minute that has closed, so the last bar is never half full;
+//   they move a minute with each read.
+// - They start at the oldest minute stored: before it there is no telemetry, not a stop. The
+//   first step starts there when it falls inside it, so it can hold fewer minutes than the rest.
+export function series(db: Database, from: number, to: number, stepMin: number): SeriesPoint[] {
+  const oldest = db
+    .query<{ m: number | null }, []>("SELECT min(minute) AS m FROM histo_minute")
+    .get()?.m;
+  if (oldest == null) return [];
+  const end = Math.floor(to / 60_000);
+  const first = Math.max(Math.floor(from / 60_000), oldest);
+  const start = end - Math.ceil((end - first) / stepMin) * stepMin;
+  const steps = new Map<number, { up: boolean; n: number; errors: number; h: Histo }>();
+  for (let at = start; at < end; at += stepMin)
+    steps.set(at, { up: false, n: 0, errors: 0, h: emptyHisto() });
+  const rows = db
+    .query<
+      {
+        minute: number;
+        metric: string;
+        key: string;
+        n: number;
+        errors: number;
+        sum: number;
+        max: number;
+        buckets: string;
+      },
+      [number, number]
+    >(
+      `SELECT minute, metric, key, n, errors, sum, max, buckets FROM histo_minute
+       WHERE minute >= ? AND minute < ?
+         AND (metric = 'route' OR (metric = 'process' AND key = 'event loop p99'))`,
+    )
+    .all(start, end);
+  for (const r of rows) {
+    const step = steps.get(start + Math.floor((r.minute - start) / stepMin) * stepMin);
+    if (!step) continue;
+    if (r.metric === "process") {
+      step.up = true;
+      continue;
+    }
+    step.n += r.n;
+    step.errors += r.errors;
+    if (!LONG_POLLS.has(r.key)) merge(step.h, fromRow(r));
+  }
+  return [...steps].map(([at, { up, n, errors, h }]) => ({
+    at: Math.max(at, oldest) * 60_000,
+    // A step with calls was up, whatever the gauge says.
+    requests: up || n > 0 ? n : null,
+    errors: up || n > 0 ? errors : null,
+    p95: h.n > 0 ? quantile(h, 0.95) : null,
+  }));
 }
 
 // A trace id, or a request id that leads to one.

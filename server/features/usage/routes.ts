@@ -12,15 +12,16 @@ import type { UsageIngest } from "./ingest.ts";
 import { type EffortJudge, JUDGE_MODEL, judgeReport } from "./judge.ts";
 import { effortCalls, logPoseReport, pricedCalls, readLogPose } from "./logpose.ts";
 import { periodCut, usagePeriod } from "./period.ts";
+import { poneglyphHooks, poneglyphWeeks } from "./poneglyph-weeks.ts";
 import { priceOf } from "./pricing.ts";
 import type { Cut } from "./report.ts";
 import { usageReport } from "./report.ts";
 import { type RouterLogs, readRouterLogs, routerLogFiles, routerReport } from "./router.ts";
 import type { LogPoseView } from "./types.ts";
+import { baselineCut, usageWeeks } from "./weeks.ts";
 
 // Log Pose classifies with Sonnet; its router log carries tokens, not dollars.
 const LOG_POSE_MODEL = "claude-sonnet-5-5";
-const BASELINE_MS = 28 * 86_400_000;
 // A read older than this runs again before a report, so the page shows the turn just ended.
 export const FRESH_MS = 60_000;
 // The activity strips in Agents are polled, so their read can be staler only by half a minute.
@@ -93,10 +94,7 @@ export function usageRoutes(
     const first = mod[0]?.at;
     if (first === undefined) return null;
     const pose = await readLogPose(home);
-    const before = {
-      from: new Date(first - BASELINE_MS).toISOString(),
-      to: new Date(first).toISOString(),
-    };
+    const before = baselineCut(first);
     const hook = logs.runs.filter((r) => r.engine === "hook");
     return {
       report: logPoseReport(
@@ -163,6 +161,22 @@ export function usageRoutes(
         const last = ingest.last;
         if (!last || Date.now() - Date.parse(last.startedAt) > FRESH_MS) await ingest.run();
         return c.json(usagePeriod(db, config, query.data, await weekly(), objectives.sessions()));
+      })
+      // The last quota weeks side by side, for the chart at the foot of General.
+      .get("/weeks", async (c) => {
+        const last = ingest.last;
+        if (!last || Date.now() - Date.parse(last.startedAt) > FRESH_MS) await ingest.run();
+        const logs = await readRouterLogs(await routerLogFiles(db, home));
+        const pose = await readLogPose(home);
+        return c.json(
+          await usageWeeks(db, config, judge?.store ?? null, pose, logs, await weekly()),
+        );
+      })
+      // What Poneglyph costs and changes over the same weeks, for its tab.
+      .get("/poneglyph", async (c) => {
+        const last = ingest.last;
+        if (!last || Date.now() - Date.parse(last.startedAt) > FRESH_MS) await ingest.run();
+        return c.json(await poneglyphWeeks(db, config, poneglyphHooks(home), await weekly()));
       })
       .get("/activity", async (c) => {
         const last = ingest.last;

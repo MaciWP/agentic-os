@@ -1,45 +1,17 @@
 import { plural } from "../../format.ts";
 import { LOCALE } from "../../locale.ts";
 import { PCT0, pct, share } from "./charts.tsx";
+import { healthGoals, healthOf, unreadOf } from "./goals.ts";
 import { Stat, StatStrip } from "./kit.tsx";
-import { ALL, amountOf, unitOf } from "./ledger.ts";
 import type { UsageReport } from "./queries.ts";
 import { TARGETS } from "./targets.ts";
 
 // Whether Poneglyph works as a configuration layer, read from what the harnesses did: is any
 // part of it broken, and do its skills get used.
 
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const NUM = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 export const seconds = (ms: number) =>
   ms < 60_000 ? `${NUM.format(ms / 1000)} s` : `${NUM.format(ms / 60_000)} min`;
-
-export type Health = {
-  sessions: number;
-  hooks: { runs: number; blocks: number; failures: number; ms: number; worst: string[] };
-  skills: { share: number; loads: number; distinct: number };
-};
-
-export function healthOf(r: UsageReport): Health {
-  const unit = unitOf(r);
-  const amount = amountOf(r.total, unit);
-  const hooks = r.events.hooks;
-  return {
-    sessions: r.tickets[ALL]?.sessionCount ?? 0,
-    hooks: {
-      runs: sum(hooks.map((h) => h.ok + h.block + h.error + h.timeout)),
-      blocks: sum(hooks.map((h) => h.block)),
-      failures: sum(hooks.map((h) => h.error + h.timeout)),
-      ms: sum(hooks.map((h) => h.totalMs)),
-      worst: hooks.filter((h) => h.error + h.timeout > 0).map((h) => h.name),
-    },
-    skills: {
-      share: share(sum(r.bySkill.map((l) => amountOf(l, unit))), amount),
-      loads: sum(r.events.skills.map((s) => s.count)),
-      distinct: new Set(r.events.skills.map((s) => s.name)).size,
-    },
-  };
-}
 
 const perSession = (n: number, sessions: number) => (sessions > 0 ? NUM.format(n / sessions) : "—");
 
@@ -51,13 +23,6 @@ export const hooksValue = (hooks: { runs: number; failures: number }) =>
       ? "No failures"
       : plural(hooks.failures, "failure", "failures");
 
-// Files of the period the page could not read: transcripts, router lines and Log Pose rows.
-const unreadOf = (r: UsageReport) =>
-  r.ingest.errors.length + (r.router?.unreadable ?? 0) + (r.logPose?.report?.unreadable ?? 0);
-
-// What is plainly broken, for the mark on the Health tab: failed hook runs and unread files.
-export const healthFaults = (r: UsageReport) => healthOf(r).hooks.failures + unreadOf(r);
-
 // What is broken: hooks that fail, a router that does not answer, models with no price and
 // files the page could not read. Each one makes a figure above less true.
 export function HealthStats({ r }: { r: UsageReport }) {
@@ -66,6 +31,7 @@ export function HealthStats({ r }: { r: UsageReport }) {
   const router = r.router;
   const o = router?.outcomes;
   const failed = o ? o.error + o["bad-output"] + o.timeout : 0;
+  const g = healthGoals(r);
   const pose = r.logPose?.report;
   const unpriced =
     r.unpriced.length === 0
@@ -75,9 +41,9 @@ export function HealthStats({ r }: { r: UsageReport }) {
   return (
     <StatStrip label="Health in this period" cols={5}>
       <Stat
-        label="Hooks · does any fail or slow things down?"
+        label="Hooks"
         value={hooksValue(hooks)}
-        goal={{ value: hooks.runs === 0 ? null : hooks.failures, target: TARGETS.hookFailures }}
+        goal={{ value: g.hookFailures, target: TARGETS.hookFailures }}
         why="which hook to fix"
         sub={
           <>
@@ -98,12 +64,9 @@ export function HealthStats({ r }: { r: UsageReport }) {
         }
       />
       <Stat
-        label="Router · does it answer in time?"
+        label="Router answers"
         value={!router || router.runs === 0 ? "—" : pct(share(failed, router.runs))}
-        goal={{
-          value: router && router.runs > 0 ? failed / router.runs : null,
-          target: TARGETS.failed,
-        }}
+        goal={{ value: g.failed, target: TARGETS.failed }}
         why="if it rises, go back to the hook or review the classifying model"
         sub={
           o && router ? (
@@ -123,9 +86,9 @@ export function HealthStats({ r }: { r: UsageReport }) {
         }
       />
       <Stat
-        label="Cache breaks · does changing level break it?"
+        label="Cache breaks"
         value={pose ? String(pose.cacheBreaks) : "—"}
-        goal={{ value: pose ? pose.cacheBreaks : null, target: TARGETS.cacheBreaks }}
+        goal={{ value: g.cacheBreaks, target: TARGETS.cacheBreaks }}
         why="two in a row switch Log Pose to notify only (steer)"
         sub={
           <span>
@@ -136,10 +99,10 @@ export function HealthStats({ r }: { r: UsageReport }) {
         }
       />
       <Stat
-        label="No price · what is missing from the cost?"
+        label="No price"
         value={r.unpriced.length === 0 ? "None" : String(r.unpriced.length)}
         tone={r.unpriced.length > 0 ? "warn" : undefined}
-        why="a model with no price leaves its spend out of the € figures"
+        why="a model with no price leaves its spend out of the cost"
         sub={
           <span className="truncate font-mono" title={unpriced}>
             {unpriced}
@@ -147,7 +110,7 @@ export function HealthStats({ r }: { r: UsageReport }) {
         }
       />
       <Stat
-        label="Unreadable · is anything lost in reading?"
+        label="Unreadable"
         value={unread === 0 ? "None" : String(unread)}
         tone={unread > 0 ? "warn" : undefined}
         why="what is not read is missing from every figure"
@@ -169,13 +132,13 @@ export function SkillReach({ r }: { r: UsageReport }) {
   return (
     <StatStrip label="Skill reach" cols={2}>
       <Stat
-        label="Skill reach · what share of spend runs with a skill?"
+        label="Skill reach"
         value={PCT0.format(skills.share)}
         why="if it drops, the skills do not cover the daily work"
         sub={<span>of usage, with a skill active</span>}
       />
       <Stat
-        label="Loads · how many skills are used?"
+        label="Loads"
         value={perSession(skills.loads, h.sessions)}
         why="few distinct ones point to skills nobody loads: check the Inventory to see which"
         sub={

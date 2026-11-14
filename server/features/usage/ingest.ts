@@ -5,13 +5,24 @@ import { jsonOrNull } from "../../json.ts";
 import { keptSince, USAGE_KEEP_MS } from "../../retention.ts";
 import { failed, traced } from "../../telemetry/span.ts";
 import { ClaudeState, claudeLines } from "./claude.ts";
-import { CodexState, codexLines } from "./codex.ts";
+import { CodexState, codexLines, originatorOf } from "./codex.ts";
 import { GrokUsage, grokLines, grokUsage } from "./grok.ts";
+import { grokHookLines, hookRunLines } from "./hook-runs.ts";
 import type { Parsed } from "./parsed.ts";
-import { claudeSources, codexSources, grokSources, type Source } from "./sources.ts";
+
+const OPEN_TURN_MS = 86_400_000;
+
+import {
+  claudeSources,
+  codexSources,
+  grokSources,
+  hookRunSources,
+  type Source,
+} from "./sources.ts";
 
 // Reads the transcripts each harness keeps into agent_usage and agent_events (ADR 0008):
-// Claude's sessions and subagents, Codex's rollouts and Grok's `grok usage`. Every row carries
+// Claude's sessions and subagents, Codex's rollouts and Grok's `grok usage`, and the records
+// of hook runs (hook-runs.ts). Every row carries
 // the harness's own id, so a file read twice, or read again after it shrank, never counts a
 // call twice. Only counters and names are kept, never the text of a conversation.
 
@@ -22,6 +33,14 @@ export const USAGE_EVERY_MS = 5 * 60_000;
 type Reader = { state: unknown; read: (lines: string[]) => Parsed; sessionId: () => string };
 
 function readerFor(source: Source, saved: unknown): Reader {
+  if (source.reader === "runs")
+    return { state: null, read: hookRunLines, sessionId: () => source.sessionId };
+  if (source.reader === "grok-hooks")
+    return {
+      state: null,
+      read: (lines) => grokHookLines(lines, source.cwd ?? ""),
+      sessionId: () => source.sessionId,
+    };
   if (source.harness === "codex") {
     const state = CodexState.catch({
       sessionId: "",
@@ -101,6 +120,7 @@ export class UsageIngest {
       ...(await claudeSources(home)),
       ...(await codexSources(home)),
       ...(await grokSources(home)),
+      ...(await hookRunSources(home)),
     ];
     run.files = sources.length;
     for (const source of sources) {
@@ -114,10 +134,32 @@ export class UsageIngest {
       // Let requests through between files.
       await Bun.sleep(0);
     }
+    await this.originators(run);
     await this.prune(sources);
     run.ms = Date.now() - started;
     this.last = run;
     return run;
+  }
+
+  // Rollouts read before the reader kept who started them get it from their first line, once.
+  private async originators(run: IngestRun): Promise<void> {
+    const { db } = this.deps;
+    const rows = db
+      .query<{ path: string; state: string }, []>(
+        `SELECT path, state FROM agent_sources WHERE harness = 'codex' AND state IS NOT NULL
+           AND json_extract(state, '$.originator') IS NULL`,
+      )
+      .all();
+    const save = db.query("UPDATE agent_sources SET state = ? WHERE path = ?");
+    for (const { path, state } of rows) {
+      try {
+        const originator = await originatorOf(path);
+        save.run(JSON.stringify({ ...(jsonOrNull(state) as object), originator }), path);
+      } catch (err) {
+        run.errors.push(`${path}: ${errorMessage(err)}`);
+      }
+      await Bun.sleep(0);
+    }
   }
 
   // Calls and events older than USAGE_KEEP_MS leave, and the places none of the rest cites. A
@@ -141,6 +183,13 @@ export class UsageIngest {
            AND id NOT IN (SELECT place_id FROM agent_events)`,
       );
       for (const path of gone) forget.run(path);
+      // A transcript quiet for a day keeps no open turn: its texts would wait in the state for a
+      // line that may never come.
+      db.run(
+        `UPDATE agent_sources SET state = json_remove(state, '$.turn')
+         WHERE harness = 'claude' AND mtime < ? AND json_extract(state, '$.turn') IS NOT NULL`,
+        [Date.now() - OPEN_TURN_MS],
+      );
     })();
     // A place written again gets a new id.
     this.places.clear();
@@ -162,7 +211,7 @@ export class UsageIngest {
     const reader = readerFor(source, begin > 0 && row?.state ? jsonOrNull(row.state) : null);
     const save = (pos: number) =>
       this.saveSource({ ...source, sessionId: reader.sessionId() }, pos, s, reader.state);
-    if (source.harness === "grok") {
+    if (source.harness === "grok" && !source.reader) {
       const parsed = await this.readGrok(source, begin, s.size);
       this.write("grok", parsed, () => save(s.size));
       return s.size - begin;
@@ -233,8 +282,8 @@ export class UsageIngest {
     );
     const event = db.query(
       `INSERT OR REPLACE INTO agent_events (harness, id, kind, session_id, place_id, agent, name,
-         detail, ms, at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         detail, ms, at, size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const drop = db.query("DELETE FROM agent_usage WHERE harness = ? AND id = ?");
     const check = db.query(
@@ -263,7 +312,7 @@ export class UsageIngest {
         );
       for (const e of parsed.events)
         event.run(
-          harness,
+          e.harness ?? harness,
           e.id,
           e.kind,
           e.sessionId,
@@ -273,6 +322,7 @@ export class UsageIngest {
           e.detail,
           e.ms,
           e.at,
+          e.size ?? null,
         );
       // In file order: the last count read is the one kept.
       for (const c of parsed.checks)

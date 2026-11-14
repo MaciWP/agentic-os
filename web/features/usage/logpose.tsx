@@ -1,18 +1,10 @@
 import { cn } from "cn";
-import type { RouterReport } from "../../../server/features/usage/router.ts";
 import type { LogPoseView } from "../../../server/features/usage/types.ts";
 import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
 import { pct, share, widthOf } from "./charts.tsx";
-import {
-  AdvisorFit,
-  Dictation,
-  EffortFit,
-  fitShare,
-  fitTotal,
-  JudgeNote,
-  LevelSignals,
-} from "./judge.tsx";
+import { logPoseGoals, routerFailed } from "./goals.ts";
+import { AdvisorFit, Dictation, EffortFit, fitTotal, JudgeNote, LevelSignals } from "./judge.tsx";
 import { Goal, Label, Note, Section, Stat, StatStrip, Table } from "./kit.tsx";
 import { seconds } from "./poneglyph.tsx";
 import { TARGETS, type Target } from "./targets.ts";
@@ -50,8 +42,6 @@ const levelRank = (e: string) => {
 };
 
 const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
-const failedOf = (r: RouterReport) =>
-  ratio(r.outcomes.error + r.outcomes["bad-output"] + r.outcomes.timeout, r.runs);
 const USD = new Intl.NumberFormat(LOCALE, {
   style: "currency",
   currency: "USD",
@@ -124,8 +114,8 @@ export function compareOf(v: LogPoseView): CompareRow[] {
     {
       name: "No answer or error",
       why: "prompts left without help",
-      before: failedOf(b),
-      after: failedOf(m),
+      before: routerFailed(b),
+      after: routerFailed(m),
       better: "down",
       kind: "share",
     },
@@ -189,7 +179,7 @@ export function LogPose({ v }: { v: LogPoseView | null | undefined }) {
     <Section
       id="usage-logpose"
       title="Log Pose"
-      hint="is the mod worth it against the hook? It picks each turn’s effort and warns about the advisor"
+      hint="picks each turn’s effort and the advisor gauge"
     >
       {v == null ? (
         <p className="max-w-[90ch] text-[12px] text-ink-2">
@@ -206,6 +196,7 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
   const r = v.report;
   const j = v.judge;
   const rows = compareOf(v);
+  const goals = logPoseGoals(v);
   const gauged = r.gauges.reduce((n, g) => n + g.turns, 0);
   const followed = r.gauges.reduce((n, g) => n + g.ok, 0);
   const effort = fitTotal(j.effort.chosen);
@@ -231,13 +222,9 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
       <JudgeNote j={j} />
       <StatStrip label="Log Pose in this period" cols={5}>
         <Stat
-          label="Opus corrects the level · is the matrix right?"
-          value={
-            ratio(r.overrides.length, r.classified) === null
-              ? "—"
-              : pct(share(r.overrides.length, r.classified))
-          }
-          goal={{ value: ratio(r.overrides.length, r.classified), target: TARGETS.overrides }}
+          label="Opus level fixes"
+          value={goals.overrides === null ? "—" : pct(goals.overrides)}
+          goal={{ value: goals.overrides, target: TARGETS.overrides }}
           why="if it rises, the effort matrix is wrong"
           sub={
             <span>
@@ -246,9 +233,9 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
           }
         />
         <Stat
-          label="Effort hit rate · would the judge set the same level?"
+          label="Effort hit rate"
           value={effort === 0 ? "—" : pct(share(j.effort.chosen.ok, effort))}
-          goal={{ value: fitShare(j.effort.chosen), target: TARGETS.effortFit }}
+          goal={{ value: goals.effortFit, target: TARGETS.effortFit }}
           why="if it drops, review the effort matrix"
           sub={
             <span>
@@ -259,9 +246,9 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
           }
         />
         <Stat
-          label="Gauge followed · is the advisor called as often as it asks?"
+          label="Gauge followed"
           value={gauged === 0 ? "—" : pct(share(followed, gauged))}
-          goal={{ value: ratio(followed, gauged), target: TARGETS.gaugeFollowed }}
+          goal={{ value: goals.gaugeFollowed, target: TARGETS.gaugeFollowed }}
           why="if it drops, change the gauge text"
           sub={
             <span>
@@ -270,9 +257,9 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
           }
         />
         <Stat
-          label="Gauge well set · would the judge ask for the same?"
+          label="Gauge well set"
           value={fitTotal(j.gauge) === 0 ? "—" : pct(share(j.gauge.ok, fitTotal(j.gauge)))}
-          goal={{ value: fitShare(j.gauge), target: TARGETS.gaugeFit }}
+          goal={{ value: goals.gaugeFit, target: TARGETS.gaugeFit }}
           why="if it drops, review the gauge rule"
           sub={
             <span>
@@ -283,9 +270,9 @@ function LogPoseBody({ v }: { v: LogPoseView }) {
           }
         />
         <Stat
-          label="Dictation well fixed · does the judge accept the fixes?"
+          label="Dictation fixes"
           value={fixes === 0 ? "—" : pct(share(j.fixes.ok, fixes))}
-          goal={{ value: ratio(j.fixes.ok, fixes), target: TARGETS.fixesRight }}
+          goal={{ value: goals.fixesRight, target: TARGETS.fixesRight }}
           why="if it drops, review the glossary"
           sub={
             <span>
@@ -407,7 +394,7 @@ function Balance({
   );
   return (
     <section aria-label="Log Pose balance" className="flex flex-col gap-2">
-      <Label>Balance of the period · does what it gives outweigh what it costs?</Label>
+      <Label>Balance of the period · what it gives against what it costs</Label>
       <div className="grid grid-cols-2 gap-6 border-y border-line py-3">
         {column("Gives", gives, "text-ok")}
         {column("Costs", costs, "text-warn")}
@@ -432,7 +419,7 @@ function Levels({ levels }: { levels: LogPoseView["report"]["levels"] }) {
   );
   return (
     <section aria-label="Levels by difficulty" className="flex flex-col gap-2">
-      <Label>Levels it decides · does the hard go higher than the easy?</Label>
+      <Label>Levels it decides · by how hard the prompt is</Label>
       {keys.length === 0 ? (
         <p className="text-[12px] text-ink-2">No prompts in this period.</p>
       ) : (

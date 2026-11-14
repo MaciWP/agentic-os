@@ -10,29 +10,106 @@ import type {
   UsageSession,
 } from "../../../server/features/usage/types.ts";
 import { dayOf, daysBefore } from "../../../shared/days.ts";
+import { ISSUE_KEY } from "../../../shared/envs.ts";
+import { GOAL_KEY } from "../../../shared/objectives.ts";
+import { PoneglyphWeeks } from "../../../shared/usage-poneglyph.ts";
+import { UsageWeeks } from "../../../shared/usage-weeks.ts";
 import { api, mutate, unwrap } from "../../api.ts";
 import { LOCALE } from "../../locale.ts";
 import { pollEvery } from "../../poll.ts";
+import type { ColorBy, Filters, Scope, Unit } from "./period-view.ts";
 
 export type { HookLine, JiraBrief, TicketUsage, UsageLine, UsagePeriod, UsageReport, UsageSession };
 export { dayOf, daysBefore };
 
 // The period the whole page reads: a quota week or a calendar month, `offset` back from the
 // current one. `ticket`: the one open in the detail, "none" for the work with no ticket; none
-// for every ticket at once. `tab`: the topic shown under the chart; none for spend.
-export const USAGE_TABS = ["spend", "models", "logpose", "router", "health", "inventory"] as const;
+// for every ticket at once. `tab`: the open topic; none for its default (`tabOf`). The filters
+// of the page bar ride along: `scope`, the harnesses left out (`hide`, comma-separated), the
+// unit and what colours the chart. Each one is left out at its default, so a link stays short.
+export const USAGE_TABS = [
+  "general",
+  "spend",
+  "models",
+  "logpose",
+  "router",
+  "poneglyph",
+  "health",
+  "inventory",
+] as const;
 export type UsageTab = (typeof USAGE_TABS)[number];
 export type UsageSearch = {
   kind?: UsagePeriod["kind"];
   offset?: number;
   ticket?: string;
   tab?: UsageTab;
+  scope?: Exclude<Scope, "all">;
+  hide?: string;
+  unit?: Exclude<Unit, "money">;
+  color?: Exclude<ColorBy, "origin">;
 };
 export type PeriodPick = { kind: UsagePeriod["kind"]; offset: number };
 export const periodOf = (search: UsageSearch): PeriodPick => ({
   kind: search.kind ?? "week",
   offset: search.offset ?? 0,
 });
+
+// A link to a ticket opens on the tab that shows it; any other on General.
+export const tabOf = (search: UsageSearch): UsageTab =>
+  search.tab ?? (search.ticket ? "spend" : "general");
+
+// The bar's filters as the period view reads them; the series picked in the chart is General's.
+export const filtersOf = (search: UsageSearch): Omit<Filters, "focus"> => ({
+  scope: search.scope ?? "all",
+  hidden: new Set(search.hide ? search.hide.split(",") : []),
+  colorBy: search.color ?? "origin",
+  unit: search.unit ?? "money",
+});
+
+// What a part of the page cannot cut by the bar's filters, said in one line so it never looks
+// filtered: the report behind the tabs other than General holds no ticket or harness split,
+// and shows its amounts in its own unit. `shown` is that unit, or null with no amounts.
+export function notSplitBy(f: Omit<Filters, "focus">, shown: Unit | null): string | null {
+  const cuts = [f.scope !== "all" && "ticket", f.hidden.size > 0 && "harness"].filter(Boolean);
+  const unit = shown !== null && f.unit !== shown ? (shown === "money" ? "US$" : "tokens") : null;
+  if (cuts.length > 0)
+    return `Not split by ${cuts.join(" or ")}${unit ? `; amounts in ${unit}` : ""}.`;
+  return unit ? `Amounts in ${unit} only.` : null;
+}
+
+const SCOPES = ["ticket", "none"] as const;
+const COLORS = ["project", "model", "harness"] as const;
+const HARNESS_ID = /^[a-z][a-z0-9-]{0,31}$/;
+const word = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+
+// The search string as the page reads it: anything unknown or at its default is dropped, so
+// a hand-edited or old link opens clean. The route and every move on the page go through it.
+export function usageSearchOf(search: Record<string, unknown>): UsageSearch {
+  const offset = Number(search.offset);
+  const ticket = word(search.ticket);
+  const picked =
+    ticket && (ticket === "none" || ISSUE_KEY.test(ticket) || GOAL_KEY.test(ticket))
+      ? ticket
+      : undefined;
+  const tab = USAGE_TABS.find((t) => t === search.tab);
+  const hide = [...new Set((word(search.hide) ?? "").split(","))]
+    .filter((h) => HARNESS_ID.test(h))
+    .sort()
+    .slice(0, 8)
+    .join(",");
+  const scope = SCOPES.find((s) => s === search.scope);
+  const color = COLORS.find((c) => c === search.color);
+  return {
+    ...(search.kind === "month" && { kind: "month" as const }),
+    ...(Number.isInteger(offset) && offset > 0 && offset <= 120 && { offset }),
+    ...(picked && { ticket: picked }),
+    ...(tab && tab !== tabOf({ ticket: picked }) && { tab }),
+    ...(scope && { scope }),
+    ...(hide && { hide }),
+    ...(search.unit === "tokens" && { unit: "tokens" as const }),
+    ...(color && { color }),
+  };
+}
 
 // The server reads new transcript lines before answering when its last read is a minute old.
 export const USAGE_POLL_MS = 60_000;
@@ -68,6 +145,27 @@ export const usePeriod = (kind: UsagePeriod["kind"], offset: number) =>
       unwrap(await api.api.usage.period.$get({ query: { kind, offset: String(offset) } })),
     refetchInterval: pollEvery(USAGE_POLL_MS),
     placeholderData: (before) => before,
+  });
+
+// The last quota weeks side by side, for the chart at the foot of General. Weeks move slowly
+// and the server reads every one (about a second), so it polls every ten minutes; a judge pass
+// refreshes it with the rest of "usage".
+export const WEEKS_POLL_MS = 10 * 60_000;
+export const useUsageWeeks = () =>
+  useQuery({
+    queryKey: ["usage", "weeks"],
+    queryFn: async () => UsageWeeks.parse(await unwrap(await api.api.usage.weeks.$get())),
+    refetchInterval: pollEvery(WEEKS_POLL_MS),
+    staleTime: WEEKS_POLL_MS,
+  });
+
+// What Poneglyph costs and changes over the same weeks, for its tab: polled like the weeks.
+export const usePoneglyphWeeks = () =>
+  useQuery({
+    queryKey: ["usage", "poneglyph"],
+    queryFn: async () => PoneglyphWeeks.parse(await unwrap(await api.api.usage.poneglyph.$get())),
+    refetchInterval: pollEvery(WEEKS_POLL_MS),
+    staleTime: WEEKS_POLL_MS,
   });
 
 // A pass of the effort judge over a span: it runs on in the server, and the page's poll reads

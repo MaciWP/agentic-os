@@ -2,15 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { failQuery, renderWith } from "../../test-render.tsx";
 import { skillRows, subagentRows } from "./columns.tsx";
 import { effortsOf } from "./effort.tsx";
+import { goalsOf, offByTab } from "./goals.ts";
 import { UsagePage } from "./page.tsx";
 import {
   type TicketUsage,
   tokenText,
   type UsageLine,
+  type UsagePeriod,
   type UsageReport,
   type UsageSearch,
   type UsageSession,
 } from "./queries.ts";
+import { usageWeeks } from "./test-fixtures.ts";
 
 const line = (key: string, over: Partial<UsageLine> = {}): UsageLine => ({
   key,
@@ -112,7 +115,8 @@ const BRIEFS = {
   },
 };
 
-const WEEK: UsageSearch = {};
+// Most cases read a topic of the report; General has its own case.
+const WEEK: UsageSearch = { tab: "spend" };
 const KEY = ["usage", "week", 0];
 const render = (r: UsageReport, search: UsageSearch = WEEK, jira: unknown = BRIEFS) =>
   renderWith(<UsagePage search={search} />, [
@@ -120,42 +124,98 @@ const render = (r: UsageReport, search: UsageSearch = WEEK, jira: unknown = BRIE
     [["usage-jira", ["ABC-1033"]], jira],
   ]);
 
+const PERIOD: UsagePeriod = {
+  kind: "week",
+  offset: 0,
+  anchor: "plan",
+  start: "2026-10-09T18:00:00.000Z",
+  end: "2026-10-16T18:00:00.000Z",
+  now: "2026-10-14T12:00:00.000Z",
+  hours: 168,
+  elapsed: 114,
+  rows: [],
+  previous: {
+    start: "2026-10-02T18:00:00.000Z",
+    end: "2026-10-09T18:00:00.000Z",
+    hours: 168,
+    rows: [],
+  },
+  quota: [],
+  history: null,
+  coverage: null,
+  goals: {},
+  unpriced: [],
+};
+
 describe("usage page", () => {
-  test("one tab per topic: spend opens, the rest are one click away", async () => {
+  test("General opens first, the weekly chart at its foot; a tab with a goal off is marked", async () => {
+    const r = report();
+    const html = await renderWith(<UsagePage search={{}} />, [
+      [KEY, r],
+      [["usage-period", "week", 0], PERIOD],
+      [["usage", "weeks"], usageWeeks()],
+    ]);
+    expect(html).toMatch(/aria-selected="true"[^>]*>.*?General/s);
+    expect(html.indexOf("How you use AI, week by week")).toBeGreaterThan(
+      html.indexOf('aria-label="Cumulative spend by hour"'),
+    );
+    expect(html).toContain("Skill routing: Log Pose against the hook");
+    // The advisor took 32 % of the spend, past its 11.5 % alarm: one goal off on Spend.
+    expect(html).toContain('aria-label="1 goal off"');
+    // One count per tab: Health's 6 failed runs, which hold its goal off, named in full.
+    expect(html).toContain('aria-label="6 failures, 1 goal off"');
+    expect(html.match(/role="img" aria-label="[^"]*(failure|goal off)/g)).toHaveLength(2);
+    // No filter on: the chart says nothing about cuts.
+    expect(html).not.toContain("Not split by");
+    const cut = await renderWith(<UsagePage search={{ scope: "ticket" }} />, [
+      [KEY, r],
+      [["usage-period", "week", 0], PERIOD],
+      [["usage", "weeks"], usageWeeks()],
+    ]);
+    expect(cut).toContain("Not split by ticket.");
+    expect(offByTab(goalsOf(r, PERIOD))).toEqual({ spend: 1, health: 1 });
+  });
+
+  test("a tab whose report has no such cut says so instead of looking filtered", async () => {
+    const html = await render(report(), { tab: "spend", hide: "codex", unit: "tokens" });
+    expect(html).toContain("Not split by harness; amounts in US$.");
+    const health = await render(report(), { tab: "health", unit: "tokens" });
+    expect(health).not.toContain("Amounts in");
+  });
+
+  test("one tab per topic: each opens its own panel, the rest are one click away", async () => {
     const html = await render(report());
     expect(html).toContain("1.25");
     expect(html).toMatch(/aria-current="true"[^>]*>.*?All tickets/s);
     expect(html).toContain("Broken login");
     expect(html).toContain("No ticket");
-    // Six topics in order, spend selected; only its panel is in the page.
+    // Eight topics in order, spend selected; only its panel is in the page.
     const tabs = [...html.matchAll(/role="tab"[^>]*>(.*?)<\/button>/gs)].map((m) =>
       (m[1] ?? "").replace(/<[^>]+>/g, ""),
     );
     expect(tabs.map((t) => t.replace(/\d+$/, ""))).toEqual([
+      "General",
       "Spend and tickets",
       "Models",
       "Log Pose",
       "Router and skills",
-      "Health",
+      "Poneglyph",
+      "Tooling",
       "Inventory",
     ]);
     expect(html).toMatch(/aria-selected="true"[^>]*>.*?Spend and tickets/s);
     // Radix keeps every panel's box; the closed ones are hidden and empty.
     const panels = [...html.matchAll(/<div[^>]*role="tabpanel"[^>]*>/g)].map((m) => m[0]);
-    expect(panels).toHaveLength(6);
+    expect(panels).toHaveLength(8);
     expect(panels.filter((p) => !/\shidden/.test(p))).toHaveLength(1);
     expect(html).not.toContain('aria-label="Hooks"');
-    // What is broken shows on the Health tab from any other: the hook's 6 failed runs.
-    expect(html).toContain('aria-label="6 failures"');
+    // What is broken shows on the Tooling tab from any other: the hook's 6 failed runs.
+    expect(html).toContain('aria-label="6 failures, 1 goal off"');
     // No emoji stands in for an icon.
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
 
     const models = await render(report(), { tab: "models" });
-    for (const panel of [
-      "Who uses each model",
-      "What if it were another model?",
-      "Spend by effort level",
-    ])
+    for (const panel of ["Who uses each model", "On another model", "Spend by effort level"])
       expect(models).toContain(`aria-label="${panel}"`);
     // The advisor's share of a model is its own part of the bar.
     expect(models).toMatch(/title="Advisor: [^"]*0.50/);
@@ -178,7 +238,7 @@ describe("usage page", () => {
       expect(inventory).toContain(`aria-label="${panel}"`);
   });
 
-  test("a clean period leaves the Health tab unmarked", async () => {
+  test("a clean period leaves the Tooling tab unmarked", async () => {
     const html = await render(report({ events: { ...report().events, hooks: [] } }));
     expect(html).not.toMatch(/aria-label="\d+ failures?"/);
   });
@@ -193,7 +253,7 @@ describe("usage page", () => {
     expect(section).toMatch(/50\s?%/);
     expect(section).toContain("1 call no level");
     // 32 % of the spend is past the advisor's alarm of 15 %.
-    expect(section).toMatch(/off goal<\/span><span[^>]*>· goal ≤ 10 %/);
+    expect(section).toMatch(/off goal<\/span><span[^>]*>· goal ≤ 9.2 %/);
     expect(
       effortsOf([line(""), line("xhigh"), line("new"), line("low")]).map((l) => l.key),
     ).toEqual(["low", "xhigh", "new", ""]);
@@ -209,6 +269,17 @@ describe("usage page", () => {
     expect(kept).toContain("Broken login");
     const blank = await renderWith(<UsagePage search={WEEK} />, [], failQuery(KEY));
     expect(blank).toContain("Could not load the data");
+    // General's weekly chart: a failed read is an error, never empty lanes.
+    const general = await renderWith(
+      <UsagePage search={{}} />,
+      [
+        [KEY, report()],
+        [["usage-period", "week", 0], PERIOD],
+      ],
+      failQuery(["usage", "weeks"]),
+    );
+    expect(general).toContain("Could not load the data");
+    expect(general).not.toContain("Your decisions");
   });
 
   test("skills and subagents join what was started with what was spent", () => {

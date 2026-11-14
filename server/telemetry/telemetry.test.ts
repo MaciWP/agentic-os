@@ -28,11 +28,14 @@ import {
 import { markError, pathTemplate, traced, traceId } from "./span.ts";
 import {
   errorGroups,
+  measured,
   openTelemetry,
   prune,
   type RootRow,
   routeHistos,
+  type SlowRow,
   type SpanRow,
+  series,
   since,
   slowest,
   summary,
@@ -681,5 +684,148 @@ describe("store", () => {
     writeBatch(db, [], [], [{ minute: 1, metric: "route", key: "GET /a", h }]);
     writeBatch(db, [], [], [{ minute: 1, metric: "route", key: "GET /a", h }]);
     expect(routeHistos(db, 0).get("GET /a")?.n).toBe(2);
+  });
+
+  describe("series", () => {
+    const at = (minute: number, ms: number[], key = "GET /a", metric = "route", err = 0) => {
+      const h = emptyHisto();
+      ms.forEach((m, i) => {
+        record(h, m, i < err);
+      });
+      return { minute, metric, key, h };
+    };
+    const MIN = 60_000;
+
+    test("whole steps up to the last closed minute: a stop is a gap, an idle step a zero", () => {
+      writeBatch(
+        db,
+        [],
+        [],
+        [
+          // Steps of 5 minutes back from minute 16: [1,6) busy, [6,11) up but idle, [11,16) down.
+          // Minute 1 is before `from` and still belongs to the first step.
+          at(1, [10, 10, 10], "GET /a", "route", 1),
+          at(3, [10, 1_000], "GET /b"),
+          at(1, [1], "event loop p99", "process"),
+          at(7, [1], "event loop p99", "process"),
+          // Outside calls are not route traffic; minute 0 is before the first step and
+          // minute 16 has not closed yet.
+          at(2, [500], "op", "op"),
+          at(0, [5]),
+          at(16, [5]),
+        ],
+      );
+      const points = series(db, 2 * MIN, 16.5 * MIN, 5);
+      expect(points.map((p) => p.at)).toEqual([1 * MIN, 6 * MIN, 11 * MIN]);
+      expect(points[0]).toMatchObject({ requests: 5, errors: 1 });
+      expect(points[0]?.p95).toBeGreaterThan(500);
+      expect(points[1]).toEqual({ at: 6 * MIN, requests: 0, errors: 0, p95: null });
+      expect(points[2]).toEqual({ at: 11 * MIN, requests: null, errors: null, p95: null });
+    });
+
+    test("starts at the oldest minute stored, so no telemetry is never read as a stop", () => {
+      expect(series(db, 0, 60 * MIN, 5)).toEqual([]);
+      writeBatch(db, [], [], [at(42, [10]), at(42, [1], "event loop p99", "process")]);
+      const points = series(db, 0, 50 * MIN, 5);
+      // The first step is [40,45) but the telemetry starts at 42, and so does the step.
+      expect(points.map((p) => p.at)).toEqual([42 * MIN, 45 * MIN]);
+      expect(points[0]).toMatchObject({ requests: 1 });
+    });
+
+    test("counts long polls as requests and leaves their wait out of the p95", () => {
+      writeBatch(
+        db,
+        [],
+        [],
+        [
+          at(1, [40, 40, 40]),
+          at(2, [20_000, 25_000], "POST /api/coordination/wait", "route", 1),
+          at(3, [90_000], "POST /api/terminals/:id/wait"),
+          at(1, [1], "event loop p99", "process"),
+        ],
+      );
+      const [step] = series(db, 0, 5 * MIN, 5);
+      expect(step).toMatchObject({ requests: 6, errors: 1 });
+      expect(step?.p95).toBeLessThan(100);
+    });
+  });
+
+  test("slowest answers as the version that looked up every row's trace, order included", () => {
+    const at = (minute: number, key: string, ms: number[], metric = "route") => {
+      const h = emptyHisto();
+      for (const m of ms) record(h, m, false);
+      return { minute, metric, key, h };
+    };
+    const kept = (name: string, start_ms: number, dur_ms: number, trace_id: string): RootRow => ({
+      trace_id,
+      request_id: null,
+      name,
+      proc: "server",
+      start_ms,
+      dur_ms,
+      status: 200,
+      error: null,
+      kept: "slow",
+    });
+    const SINCE = 10 * 60_000;
+    writeBatch(
+      db,
+      [],
+      [
+        kept("GET /r1", SINCE + 1, 50, "r1-fast"),
+        kept("GET /r1", SINCE + 2, 900, "r1-worst"),
+        kept("GET /r2", SINCE + 3, 70, "r2-only"),
+        // Before the window, so it is no trace of this one.
+        kept("GET /r3", SINCE - 1, 5_000, "r3-old"),
+        // Kept as nothing: a dropped sample.
+        { ...kept("GET /r4", SINCE + 4, 80, "r4-dropped"), kept: "" },
+      ],
+      [
+        at(11, "GET /r1", [100, 900]),
+        at(11, "GET /r2", [70, 70, 70, 70, 70, 70]),
+        at(12, "GET /r3", [400]),
+        at(12, "GET /r4", [80, 80]),
+        // Same figures as r2: a tie, which only a stable sort keeps in order.
+        at(12, "GET /r5", [70, 70, 70, 70, 70, 70]),
+        at(13, "GET /r6", [30]),
+        at(13, "GET /r7", [5, 5, 5]),
+        // Not a route, so it has no trace; and the "start" row is not a call.
+        at(13, "git status", [600, 700], "op"),
+        at(13, "start", [1], "process"),
+      ],
+    );
+    // The previous body, kept here as the reference: a trace lookup for every row, then sort.
+    const reference = (limit: number, by: "p95" | "total"): SlowRow[] => {
+      const worst = db.query<{ trace_id: string }, [string, number]>(
+        "SELECT trace_id FROM roots WHERE name = ? AND kept != '' AND start_ms >= ? ORDER BY dur_ms DESC LIMIT 1",
+      );
+      return [...measured(db, SINCE).values()]
+        .filter(({ key }) => key !== "start")
+        .map(({ metric, key, h }) => ({
+          metric,
+          key,
+          n: h.n,
+          errors: h.errors,
+          p50: quantile(h, 0.5),
+          p95: quantile(h, 0.95),
+          max: h.max,
+          total: h.sum,
+          trace: metric === "route" ? (worst.get(key, SINCE)?.trace_id ?? null) : null,
+        }))
+        .sort((a, b) => (by === "total" ? b.total - a.total : b.p95 - a.p95))
+        .slice(0, limit);
+    };
+    for (const by of ["p95", "total"] as const) {
+      // Fewer rows than there are, as many, and more.
+      for (const limit of [1, 3, 5, 8, 50]) {
+        expect(slowest(db, SINCE, limit, by)).toEqual(reference(limit, by));
+      }
+    }
+    const rows = slowest(db, SINCE, 50, "total");
+    expect(rows.find((r) => r.key === "GET /r1")?.trace).toBe("r1-worst");
+    expect(rows.find((r) => r.key === "GET /r3")?.trace).toBeNull();
+    expect(rows.find((r) => r.key === "GET /r4")?.trace).toBeNull();
+    expect(rows.find((r) => r.key === "git status")?.trace).toBeNull();
+    expect(rows.some((r) => r.key === "start")).toBe(false);
   });
 });

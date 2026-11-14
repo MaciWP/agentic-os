@@ -20,8 +20,21 @@ export type Usage = {
   effort?: string;
 };
 
-type EventKind = "skill" | "command" | "subagent" | "tool" | "hook";
+// context and skill_text: text that entered the prompt; turn: the rules one turn kept;
+// nudge: one kind of nudge turn-nudges gave.
+type EventKind =
+  | "skill"
+  | "command"
+  | "subagent"
+  | "tool"
+  | "hook"
+  | "context"
+  | "skill_text"
+  | "turn"
+  | "nudge";
 type AgentEvent = {
+  // The harness that ran it, when a source holds more than one; else the source's.
+  harness?: "claude" | "codex" | "grok";
   id: string;
   kind: EventKind;
   sessionId: string;
@@ -32,6 +45,8 @@ type AgentEvent = {
   detail: string;
   ms: number | null;
   at: string;
+  // The bytes of the text it stands for; absent for none.
+  size?: number;
 };
 
 // The cost a harness counted for a whole session, to check ours against.

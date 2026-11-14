@@ -93,7 +93,7 @@ export function Head({ L, t, whole = false }: { L: Ledger; t: TicketCost; whole?
       </div>
       <div className="flex shrink-0 items-start gap-5">
         <div className="flex flex-col items-end gap-1">
-          <span className="text-[22px] leading-none font-semibold tracking-[-0.01em] tabular-nums">
+          <span className="text-[18px] leading-none font-semibold tracking-[-0.01em] tabular-nums">
             {L.fmt(t.amount)}
           </span>
           <DeltaText d={t.delta} className="text-[12px]" />

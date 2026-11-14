@@ -10,6 +10,8 @@ export type Source = {
   agent?: string;
   // Grok: the session folder's cwd, from its encoded name.
   cwd?: string;
+  // A record of hook runs rather than a transcript: Poneglyph's run log, or Grok's updates.
+  reader?: "runs" | "grok-hooks";
 };
 
 async function list(dir: string): Promise<string[]> {
@@ -76,7 +78,18 @@ export async function grokSources(home: string): Promise<Source[]> {
     for (const id of await list(join(root, folder))) {
       const path = join(root, folder, id, "events.jsonl");
       if (await Bun.file(path).exists()) out.push({ path, harness: "grok", sessionId: id, cwd });
+      const updates = join(root, folder, id, "updates.jsonl");
+      if (await Bun.file(updates).exists())
+        out.push({ path: updates, harness: "grok", sessionId: id, cwd, reader: "grok-hooks" });
     }
   }
   return out;
+}
+
+// Poneglyph's hooks log one line per run here, whichever harness ran them.
+export async function hookRunSources(home: string): Promise<Source[]> {
+  const root = join(home, ".claude", "learned", "hook-runs");
+  return (await list(root))
+    .filter((name) => /^\d{4}-\d{2}\.jsonl$/.test(name))
+    .map((name) => ({ path: join(root, name), harness: "claude", sessionId: "", reader: "runs" }));
 }

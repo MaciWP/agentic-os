@@ -1,5 +1,6 @@
 import { LOCALE } from "../../locale.ts";
 import { BarList, pct, share } from "./charts.tsx";
+import { advisorShareOf } from "./goals.ts";
 import { Panel, Stat, StatStrip, Table } from "./kit.tsx";
 import { amountOf } from "./ledger.ts";
 import type { Ledger } from "./ledger-view.ts";
@@ -33,12 +34,9 @@ export function SpendStats({ r, L }: { r: UsageReport; L: Ledger }) {
   return (
     <StatStrip label="Spend in this period" cols={3}>
       <Stat
-        label="Advisor · how much of the spend is it?"
+        label="Advisor"
         value={L.fmt(advisorAmount)}
-        goal={{
-          value: L.o.amount > 0 ? advisorAmount / L.o.amount : null,
-          target: TARGETS.advisorShare,
-        }}
+        goal={{ value: advisorShareOf(r), target: TARGETS.advisorShare }}
         why="if it spikes, the Log Pose meter does not hold it back"
         sub={
           <>
@@ -55,7 +53,7 @@ export function SpendStats({ r, L }: { r: UsageReport; L: Ledger }) {
         }
       />
       <Stat
-        label="Spend at high effort · how much goes to high or above?"
+        label="Spend at high effort"
         value={said.length === 0 ? "No data" : pct(share(highAmount, saidAmount))}
         why="if high or above eats the spend, review the effort matrix"
         sub={
@@ -66,7 +64,7 @@ export function SpendStats({ r, L }: { r: UsageReport; L: Ledger }) {
         }
       />
       <Stat
-        label="Cache savings · how much does the cache save me?"
+        label="Cache savings"
         value={L.o.saved === null ? "—" : money(L.o.saved)}
         why="if it drops suddenly, something breaks the cache and the spend rises"
         sub={<span>{pct(L.o.cacheShare)} of tokens are read from cache, which is cheaper</span>}
@@ -82,7 +80,7 @@ export function EffortPanel({ r, L }: { r: UsageReport; L: Ledger }) {
   return (
     <Panel
       title="Spend by effort level"
-      question="What level does Claude work at, and what does each cost?"
+      hint="Claude's calls by the level they ran at"
       why="if high or above eats the spend, lower the default level or the Log Pose matrix"
       rows={levels.length}
       chart={(n) => (

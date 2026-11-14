@@ -1,7 +1,10 @@
 import type { RouterReport, RouterWeek } from "../../../server/features/usage/router.ts";
+import type { LogPoseView } from "../../../server/features/usage/types.ts";
+import { PHASE_SKILLS } from "../../../shared/usage-weeks.ts";
 import { plural } from "../../format.ts";
 import { LOCALE } from "../../locale.ts";
 import { BarList, pct, share, widthOf } from "./charts.tsx";
+import { routerGoals, routerVerdicts } from "./goals.ts";
 import { Panel, Section, Stat, StatStrip, Table } from "./kit.tsx";
 import { TARGETS } from "./targets.ts";
 
@@ -19,35 +22,52 @@ export const trendOf = (r: RouterReport) => {
   return first < 0 ? [] : r.trend.slice(first);
 };
 
-const share0 = (part: number, whole: number) => (whole > 0 ? part / whole : null);
-
-export function Router({ r }: { r: RouterReport | null }) {
+// `pose`: Log Pose in the period, whose own hits and misses are judged against the hook's.
+export function Router({ r, pose }: { r: RouterReport | null; pose: LogPoseView | null }) {
   return (
     <Section
       id="usage-router"
       title="Skill router"
-      hint="do its suggestions help? It reads each prompt, suggests skills and fixes the dictation"
+      hint="reads each prompt, suggests skills, fixes the dictation"
     >
       {r === null || (r.runs === 0 && r.errors.length === 0) ? (
         <p className="max-w-[90ch] text-[12px] text-ink-2">
           The router has not read any prompt in this period.
         </p>
       ) : (
-        <RouterBody r={r} />
+        <RouterBody r={r} pose={pose} />
       )}
     </Section>
   );
 }
 
-function RouterBody({ r }: { r: RouterReport }) {
+// The judged counts, said apart when the period also holds hook runs.
+function JudgedOn({
+  counts,
+  of: all,
+}: {
+  counts: readonly [number, number] | null;
+  of: [number, number];
+}) {
+  if (!counts || (counts[0] === all[0] && counts[1] === all[1])) return null;
+  return (
+    <span>
+      Judged on Log Pose's own: {counts[0]} of {counts[1]}
+    </span>
+  );
+}
+
+function RouterBody({ r, pose }: { r: RouterReport; pose: LogPoseView | null }) {
   const weeks = trendOf(r);
+  const g = routerGoals(r);
+  const j = routerVerdicts(pose);
   return (
     <>
       <StatStrip label="The router in this period" cols={3}>
         <Stat
-          label="Hit rate · are its suggestions used?"
+          label="Hit rate"
           value={of(r.accepted, r.suggested)}
-          goal={{ value: share0(r.accepted, r.suggested), target: TARGETS.accepted }}
+          goal={j.accepted}
           why="if it drops, review the rubric or the skill catalog"
           sub={
             <>
@@ -55,24 +75,32 @@ function RouterBody({ r }: { r: RouterReport }) {
                 {r.accepted} of {r.suggested} suggestions were loaded before the next prompt
               </span>
               {r.early > 0 && <span>{r.early} the model had already loaded on its own</span>}
+              <JudgedOn counts={j.accepted.counts} of={[r.accepted, r.suggested]} />
             </>
           }
         />
         <Stat
-          label="Missed · what does it not suggest?"
+          label="Missed skills"
           value={of(r.missed, r.loads)}
-          goal={{ value: share0(r.missed, r.loads), target: TARGETS.missed }}
+          goal={j.missed}
           why="which skills to add to the catalog or to its memory"
           sub={
-            <span>
-              {r.missed} of {r.loads} skills loaded in a turn it read, without suggesting them
-            </span>
+            <>
+              <span>
+                {r.missed} of {r.loads} skills loaded in a turn it read, without suggesting them
+              </span>
+              <span>
+                Leaves out {[...PHASE_SKILLS].join(" and ")}: Log Pose asks for them before a tool
+                call, so no router suggests them
+              </span>
+              <JudgedOn counts={j.missed.counts} of={[r.missed, r.loads]} />
+            </>
           }
         />
         <Stat
-          label="Arrives on time · does the note arrive while the turn is live?"
+          label="Notes on time"
           value={of(r.delivered, r.notes)}
-          goal={{ value: share0(r.delivered, r.notes), target: TARGETS.delivered }}
+          goal={{ value: g.delivered, target: TARGETS.delivered }}
           why="a note that arrives late is read by no one"
           sub={
             <span>
@@ -85,7 +113,7 @@ function RouterBody({ r }: { r: RouterReport }) {
       <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
         <Panel
           title="Suggested → loaded"
-          question="which skills does it suggest wrongly?"
+          hint="suggestions and whether the session loaded them"
           why="which skill to rewrite or remove from the router catalog"
           rows={r.bySkill.length}
           chart={(n) => <SkillRatio rows={r.bySkill.slice(0, n)} />}
@@ -106,7 +134,7 @@ function RouterBody({ r }: { r: RouterReport }) {
         />
         <Panel
           title="Missed"
-          question="what did the session load without it suggesting it?"
+          hint="loaded by the session, never suggested"
           why="which skill to add to the router catalog or to its memory"
           rows={r.missedTop.length}
           chart={(n) => (
@@ -125,7 +153,7 @@ function RouterBody({ r }: { r: RouterReport }) {
         />
         <Panel
           title="Week by week"
-          question="is it improving? Hit rate and notes on time, Monday to Sunday"
+          hint="hit rate and notes on time, Monday to Sunday"
           why="see whether a router or Log Pose change improved or worsened the figures"
           rows={weeks.length}
           chart={() => <Trend weeks={weeks} />}
@@ -153,7 +181,7 @@ function RouterBody({ r }: { r: RouterReport }) {
           `${plural(r.agentRuns, "time", "times")} the model launched it as a subagent: that spend goes under Subagents. `}
         {r.unjoined > 0 &&
           `${r.unjoined} prompts with no identifiable session, left out of the hit rate. `}
-        If the router fails or is slow, see Health.
+        If the router fails or is slow, see Tooling.
       </p>
     </>
   );

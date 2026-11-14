@@ -281,6 +281,9 @@ describe("Claude transcript lines", () => {
       ["hook", "skill-activation.ts", "ok", 12, "h1"],
       ["hook", "graphify-nudge.sh", "error", 9, "h2"],
       ["hook", "bash-output-shaper.ts", "timeout", 5764, "h3"],
+      ["context", "PreToolUse:Bash", "hook", null, "h4"],
+      // The slash command is a prompt: its turn, still open, not judged.
+      ["turn", "", "", null, "u1"],
     ]);
     // Lines without cwd or branch keep the last ones seen.
     expect(out.events.every((e) => e.cwd === "/w" && e.branch === "main")).toBe(true);

@@ -52,7 +52,7 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
         </span>
         <span>
           <span aria-hidden className="mr-1.5 inline-block h-0.5 w-3 bg-primary align-middle" />
-          acumulado · {L.fmt(total)}
+          cumulative · {L.fmt(total)}
         </span>
       </figcaption>
       {/* Two plots on one clock, each with its own scale: a day's spend and the running total

@@ -16,6 +16,7 @@ const CodexLine = z.looseObject({
 const SessionMeta = z.looseObject({
   id: z.string().min(1),
   cwd: z.string().min(1),
+  originator: z.string().optional(),
   git: z.looseObject({ branch: z.string().optional() }).nullish(),
 });
 const TurnContext = z.looseObject({ model: z.string().optional(), cwd: z.string().optional() });
@@ -69,6 +70,7 @@ export function codexLines(lines: string[], state: CodexState): Parsed {
         state.sessionId = meta.data.id;
         state.cwd = meta.data.cwd;
         state.branch = meta.data.git?.branch ?? "";
+        state.originator = clip(meta.data.originator ?? "");
       }
       continue;
     }
@@ -136,5 +138,18 @@ export const CodexState = z.object({
   model: z.string(),
   // Per-response records seen: the cumulative total is then never used.
   records: z.boolean(),
+  // What started the session: Codex's own CLI, `codex_exec`, or another tool such as Claude
+  // Code. Absent in a state saved before it was read; "" when the rollout does not say.
+  originator: z.string().optional(),
 });
+
+// The originator of a rollout read before it was kept: its first line, the session_meta.
+export async function originatorOf(path: string): Promise<string> {
+  const head = await Bun.file(path)
+    .slice(0, 1 << 20)
+    .text();
+  const first = CodexLine.safeParse(jsonOrNull(head.split("\n", 1)[0] ?? ""));
+  if (!first.success || first.data.type !== "session_meta") return "";
+  return clip(SessionMeta.safeParse(first.data.payload).data?.originator ?? "");
+}
 export type CodexState = z.infer<typeof CodexState>;

@@ -7,8 +7,10 @@ import {
   parseRouterLine,
   ROUTER_WINDOW_MS,
   readRouterLogs,
+  routerContext,
   routerLogFiles,
   routerReport,
+  routerSpan,
 } from "./router.ts";
 
 const T = Date.parse("2026-10-14T10:00:00.000Z");
@@ -205,6 +207,37 @@ describe("router report", () => {
     ]);
     const r = routerReport(d, logs, CUT);
     expect([r.notes, r.delivered]).toEqual([1, 1]);
+  });
+
+  test("a phase skill counts nowhere: not a suggestion, a load or a miss", async () => {
+    const d = db();
+    const s = "dddddddd-4444";
+    call(d, "claude", s, T);
+    event(d, s, "skill", "prompt-design", T + 2_000);
+    event(d, s, "skill", "natural-writing", T + 3_000);
+    event(d, s, "skill", "dataviz", T + 4_000);
+    const logs = await readLines([
+      line(T + 1_000, "session=dddddddd outcome=ok ms=1000 skills=flow,prompt-design"),
+    ]);
+    const r = routerReport(d, logs, CUT);
+    expect([r.suggested, r.accepted, r.bySkill.map((x) => x.name)]).toEqual([1, 0, ["flow"]]);
+    expect([r.loads, r.missed, r.missedTop]).toEqual([1, 1, [{ name: "dataviz", count: 1 }]]);
+    // Counted apart, as the router counted them before: suggested or not.
+    expect(r.phase).toEqual({ loads: 2, missed: 1 });
+  });
+
+  test("a shared context gives the same report as one read for the period", async () => {
+    const d = db();
+    const s = "eeeeeeee-5555";
+    call(d, "claude", s, T);
+    event(d, s, "tool", "Bash", T + 2_000);
+    event(d, s, "skill", "flow", T + 3_000);
+    const logs = await readLines([
+      line(T + 1_000, "session=eeeeeeee outcome=ok ms=1000 skills=flow"),
+    ]);
+    const span = routerSpan(CUT);
+    const shared = routerContext(d, span.from - 7 * 86_400_000, span.to);
+    expect(routerReport(d, logs, CUT, shared)).toEqual(routerReport(d, logs, CUT));
   });
 
   test("a load past the window is not an acceptance; a run outside the period is left out", async () => {

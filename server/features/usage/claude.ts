@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { jsonOrNull } from "../../json.ts";
+import { humanPrompt, judge, newTurn, Turn, turnAssistant, turnUser } from "./compliance.ts";
 import { clip, n, type Parsed, type Usage } from "./parsed.ts";
 
 const ClaudeTokens = z.looseObject({
@@ -60,6 +61,7 @@ const AttachmentLine = ClaudeLine.extend({
   attachment: z.looseObject({
     type: z.string(),
     hookName: z.string().optional(),
+    content: z.unknown().optional(),
     command: z.string().optional(),
     stderr: z.string().optional(),
     durationMs: z.number().optional(),
@@ -82,11 +84,13 @@ const HOOK_OUTCOME: Record<string, string> = {
   hook_blocking_error: "block",
   hook_cancelled: "timeout",
 };
+// A skill's body, as Claude Code adds it to the prompt when the skill loads.
+const SKILL_BODY = /^Base directory for this skill: \S*?([\w.-]+)\/?\s*$/m;
 const COMMAND = /<command-name>(\/[^<\s]{1,80})<\/command-name>/;
 // "PreToolUse:Bash hook error: [security-gate] …": the hook that blocked a tool call.
 const HOOK_BLOCK = /^(\w+(?::[\w.-]+)?) hook error:\s*(?:\[([\w.-]{1,60})\])?/;
 // Bounded: hook commands can be long shell scripts, and an open `[\w.-]+` backtracks over them.
-const SCRIPT = /(?<![\w.-])([\w-][\w.-]{0,80}\.(?:ts|mts|js|mjs|sh|py))(?![\w.-])/;
+export const SCRIPT = /(?<![\w.-])([\w-][\w.-]{0,80}\.(?:ts|mts|js|mjs|sh|py))(?![\w.-])/;
 
 const SkillInput = z.looseObject({ skill: z.string().min(1) });
 const AgentInput = z.looseObject({
@@ -105,12 +109,28 @@ const textOf = (content: unknown): string => {
 
 // The lines worth parsing: the rest (file snapshots, listings, big tool outputs) are skipped
 // before JSON.parse, which is most of the time spent.
+// A user line without a tool result is a prompt or text Claude Code added; one with a failed
+// result counts for the turn's rules.
 const claudeWanted = (line: string) =>
   line.includes('"type":"assistant"') ||
   line.includes('"type":"cost-state"') ||
   (line.includes('"type":"attachment"') && line.includes('"hook_')) ||
   (line.includes('"type":"user"') &&
-    (line.includes("<command-name>") || line.includes("hook error")));
+    (!line.includes('"tool_result"') ||
+      line.includes('"is_error":true') ||
+      line.includes("<command-name>") ||
+      line.includes("hook error")));
+
+const bytes = (s: string) => Buffer.byteLength(s);
+// Lines of another entrypoint (an SDK run) or a side chain are not an interactive turn.
+const Interactive = z.looseObject({
+  isSidechain: z.boolean().optional(),
+  entrypoint: z.string().optional(),
+});
+const interactive = (json: unknown) => {
+  const i = Interactive.safeParse(json);
+  return i.success && !i.data.isSidechain && (!i.data.entrypoint || i.data.entrypoint === "cli");
+};
 
 export function claudeLines(
   lines: string[],
@@ -124,6 +144,10 @@ export function claudeLines(
     if (d.gitBranch !== undefined) state.branch = d.gitBranch;
     return { ...file, cwd: state.cwd, branch: state.branch, at: d.timestamp };
   };
+  // The turn's rules are read in the main file only: a subagent's turns are not the user's.
+  const turns = !file.agent;
+  const skills = state.skills ?? [];
+  state.skills = skills;
   for (const line of lines) {
     if (!claudeWanted(line)) continue;
     const json = jsonOrNull(line);
@@ -131,10 +155,36 @@ export function claudeLines(
     const type = (json as { type?: unknown } | null)?.type;
     if (type === "assistant") {
       const a = AssistantLine.safeParse(json);
-      if (a.success) claudeAssistant(a.data, at(a.data), out);
+      if (!a.success) continue;
+      claudeAssistant(a.data, at(a.data), out);
+      const turn = state.turn;
+      if (turns && turn && interactive(json)) {
+        const m = a.data.message;
+        const seen = new Set(turn.msg === m.id ? turn.seen : []);
+        turnAssistant(turn, skills, m, seen);
+        turn.msg = m.id;
+        turn.seen = [...seen];
+      }
     } else if (type === "user") {
       const u = UserLine.safeParse(json);
-      if (u.success) claudeUser(u.data, at(u.data), out);
+      if (!u.success) continue;
+      const where = at(u.data);
+      claudeUser(u.data, where, out);
+      const body = skillBody(u.data);
+      if (body) out.events.push({ ...where, ...body });
+      if (!turns || !interactive(json)) continue;
+      if (u.data.uuid && humanPrompt(json) !== null) {
+        if (state.turn) out.events.push(turnEvent(file, state.turn));
+        state.turn = {
+          ...newTurn(skills),
+          id: u.data.uuid,
+          at: where.at,
+          cwd: where.cwd,
+          branch: where.branch,
+          msg: "",
+          seen: [],
+        };
+      } else if (state.turn) turnUser(state.turn, u.data.message.content);
     } else if (type === "cost-state") {
       // A subagent's file is part of its parent's session, whose own file holds the count.
       const c = file.agent ? null : CostState.safeParse(json);
@@ -149,9 +199,24 @@ export function claudeLines(
       });
     } else if (type === "attachment") {
       const a = AttachmentLine.safeParse(json);
-      const outcome = a.success ? HOOK_OUTCOME[a.data.attachment.type] : undefined;
-      if (!a.success || !outcome) continue;
+      if (!a.success) continue;
       const h = a.data.attachment;
+      // The text a hook added to the prompt: its size, never the text.
+      if (h.type === "hook_additional_context") {
+        const text = Array.isArray(h.content) ? h.content.join("\n") : String(h.content ?? "");
+        out.events.push({
+          ...at(a.data),
+          id: a.data.uuid,
+          kind: "context",
+          name: clip(h.hookName ?? "hook"),
+          detail: "hook",
+          ms: null,
+          size: bytes(text),
+        });
+        continue;
+      }
+      const outcome = HOOK_OUTCOME[h.type];
+      if (!outcome) continue;
       const script = SCRIPT.exec(h.command ?? "")?.[1] ?? SCRIPT.exec(h.stderr ?? "")?.[1];
       out.events.push({
         ...at(a.data),
@@ -163,8 +228,50 @@ export function claudeLines(
       });
     }
   }
+  // The open turn is judged as it stands; the next read writes it again under the same id.
+  if (state.turn) out.events.push(turnEvent(file, state.turn));
   return out;
 }
+
+// A turn as an event: its prompt's id and time, the rules it kept as its detail ('' when it was
+// not judged: still running, cut short or on another model).
+function turnEvent(file: { sessionId: string; agent: string }, t: OpenTurn) {
+  const rules = judge(t);
+  return {
+    ...file,
+    cwd: t.cwd,
+    branch: t.branch,
+    at: t.at,
+    id: t.id,
+    kind: "turn" as const,
+    name: clip(t.model),
+    detail: rules ? JSON.stringify(rules) : "",
+    ms: null,
+  };
+}
+
+// A skill's body as it joined the prompt: the skill's folder name and its size.
+function skillBody(line: z.infer<typeof UserLine>) {
+  if (!line.uuid || !(line as { isMeta?: unknown }).isMeta) return null;
+  const c = line.message.content;
+  const text = typeof c === "string" ? c : textOf(c);
+  const name = SKILL_BODY.exec(text.slice(0, 600))?.[1];
+  if (!name) return null;
+  return {
+    id: line.uuid,
+    kind: "skill_text" as const,
+    name: clip(name),
+    detail: "",
+    ms: null,
+    size: bytes(typeof c === "string" ? c : allText(c)),
+  };
+}
+
+const allText = (content: unknown[]) =>
+  content
+    .map((c) => (c as { text?: unknown })?.text)
+    .filter((t): t is string => typeof t === "string")
+    .join("\n");
 
 type Where = Pick<Usage, "sessionId" | "agent" | "cwd" | "branch" | "at">;
 
@@ -271,6 +378,24 @@ function claudeUser(line: z.infer<typeof UserLine>, where: Where, out: Parsed): 
   }
 }
 
-// The state a reader keeps between reads of one file, saved with its offset.
-export const ClaudeState = z.object({ cwd: z.string(), branch: z.string() });
+// The turn still open when a read ends: where and when its prompt was, and the blocks of the last
+// message already counted.
+const OpenTurn = Turn.extend({
+  id: z.string(),
+  at: z.string(),
+  cwd: z.string(),
+  branch: z.string(),
+  msg: z.string(),
+  seen: z.array(z.string()),
+});
+type OpenTurn = z.infer<typeof OpenTurn>;
+
+// The state a reader keeps between reads of one file, saved with its offset. Older states lack
+// the turn and the session's skills: they start empty.
+export const ClaudeState = z.object({
+  cwd: z.string(),
+  branch: z.string(),
+  turn: OpenTurn.optional().catch(undefined),
+  skills: z.array(z.string()).optional().catch(undefined),
+});
 export type ClaudeState = z.infer<typeof ClaudeState>;

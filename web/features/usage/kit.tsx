@@ -2,31 +2,19 @@ import { cn } from "cn";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tip } from "@/components/ui/tooltip";
 import { Icon, type IconName } from "../../icons.tsx";
+import { InfoTip } from "../../ui.tsx";
 import type { UsageTab } from "./queries.ts";
-import { type Target, type Verdict, verdictOf } from "./targets.ts";
+import { hasGoal, type Target, type Verdict, verdictOf } from "./targets.ts";
 
 // The one vocabulary Usage is written in, so every part of the page reads the same way: a
 // section with its title, a strip of figures, a label over a list, a table in a bordered box,
 // and a note.
 
 // What a figure is for: the decision it serves, behind an info icon beside its name, so the
-// page reads as figures and the reason is one hover or one Tab away. The button carries the
-// whole sentence as its name for readers.
+// page reads as figures and the reason is one hover or one Tab away.
 export function Why({ children }: { children: string }) {
-  const text = `What it is for: ${children}`;
-  return (
-    <Tip label={text} className="max-w-72">
-      <button
-        type="button"
-        aria-label={text}
-        className="inline-flex size-4 shrink-0 items-center justify-center self-center rounded-sm text-ink-2 opacity-60 hover:opacity-100 focus-visible:opacity-100"
-      >
-        <Icon name="info" size={13} />
-      </button>
-    </Tip>
-  );
+  return <InfoTip>{`What it is for: ${children}`}</InfoTip>;
 }
 
 export function Section({
@@ -45,8 +33,7 @@ export function Section({
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4">
       <header className="flex min-w-0 items-baseline gap-3">
-        {/* A jump to a section lands below the sticky tab row, not under it. */}
-        <h2 id={id} className="section-title shrink-0 scroll-mt-16">
+        <h2 id={id} className="section-title shrink-0 scroll-mt-4">
           {title}
         </h2>
         {why && <Why>{why}</Why>}
@@ -57,82 +44,72 @@ export function Section({
   );
 }
 
-// The topics under the chart, one tab each: what was spent, by which model, whether Log Pose
-// and the skill router help, what is broken, and what was used. Each keeps its colour on
-// its underline; a panel whose first section does not already ask its question opens with it.
-export const TABS: Record<
-  UsageTab,
-  { label: string; icon: IconName; color: string; question?: string }
-> = {
-  spend: {
-    label: "Spend and tickets",
-    icon: "receipt",
-    color: "var(--cat-4)",
-    question: "Where does the money go, and which ticket took it?",
-  },
-  models: {
-    label: "Models",
-    icon: "cpu",
-    color: "var(--cat-2)",
-  },
-  logpose: {
-    label: "Log Pose",
-    icon: "compass",
-    color: "var(--cat-1)",
-  },
-  router: {
-    label: "Router and skills",
-    icon: "route",
-    color: "var(--cat-1)",
-  },
-  health: {
-    label: "Health",
-    icon: "heart",
-    color: "var(--cat-3)",
-    question: "Is anything broken that makes the figures less certain?",
-  },
-  inventory: {
-    label: "Inventory",
-    icon: "package",
-    color: "var(--ink-2)",
-    question: "What was used? Counts with no goal.",
-  },
+// The page's topics, one tab each: the period at a glance, what was spent, by which model,
+// whether Log Pose and the skill router help, what Poneglyph costs and changes, what is broken,
+// and what was used. Each keeps its colour on its underline.
+export const TABS: Record<UsageTab, { label: string; icon: IconName; color: string }> = {
+  general: { label: "General", icon: "usage", color: "var(--accent)" },
+  spend: { label: "Spend and tickets", icon: "receipt", color: "var(--cat-4)" },
+  models: { label: "Models", icon: "cpu", color: "var(--cat-2)" },
+  logpose: { label: "Log Pose", icon: "compass", color: "var(--cat-1)" },
+  router: { label: "Router and skills", icon: "route", color: "var(--cat-1)" },
+  poneglyph: { label: "Poneglyph", icon: "book", color: "var(--cat-5)" },
+  health: { label: "Tooling", icon: "doctor", color: "var(--cat-3)" },
+  inventory: { label: "Inventory", icon: "package", color: "var(--ink-2)" },
 };
 
-// The row of topics, held under the page's top edge while the panel scrolls; on a phone it
-// wraps to a second line rather than hide a tab past the edge. `badge` marks a
-// tab whose panel holds something broken, so it shows from any other tab.
-export function UsageTabList({ badge }: { badge: Partial<Record<UsageTab, number>> }) {
+// What marks a tab from any other: its goals off, and for Tooling the faults it lists.
+export type TabMarks = Partial<Record<UsageTab, { off?: number; faults?: number }>>;
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+// One count per tab, named in full: the faults when there are any (they hold the goal they
+// break), else the goals off.
+function Mark({ off = 0, faults = 0 }: { off?: number; faults?: number }) {
+  const n = faults || off;
+  if (n === 0) return null;
+  const parts = [
+    faults > 0 && plural(faults, "failure", "failures"),
+    off > 0 && plural(off, "goal off", "goals off"),
+  ].filter(Boolean);
+  const label = parts.join(", ");
   return (
-    <div className="sticky top-0 z-10 -mx-4 border-b border-line bg-bg px-4 md:-mx-8 md:px-8 xl:-mx-10 xl:px-10">
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="rounded-full bg-[color-mix(in_oklch,var(--bad)_18%,transparent)] px-1.5 text-[11px] leading-4 font-semibold text-bad tabular-nums"
+    >
+      {n}
+    </span>
+  );
+}
+
+// The row of topics, between the page bar and the panel, so it never scrolls away; on a
+// phone it wraps to a second line rather than hide a tab past the edge. A switch shows at
+// once: no fade on the label or the underline.
+export function UsageTabList({ marks }: { marks: TabMarks }) {
+  return (
+    <div className="shrink-0 border-b border-line px-4 md:px-8 xl:px-10">
       <TabsList
         variant="line"
         aria-label="Usage topics"
-        className="h-auto flex-wrap justify-start gap-x-6 p-0"
+        className="flex-wrap justify-start gap-x-6 p-0 group-data-horizontal/tabs:h-auto"
       >
         {(Object.keys(TABS) as UsageTab[]).map((id) => {
           const t = TABS[id];
-          const n = badge[id] ?? 0;
           return (
             <TabsTrigger
               key={id}
               value={id}
               style={{ "--tab": t.color } as CSSProperties}
-              className="h-11 flex-none gap-2 rounded-none px-0 text-[13px] font-medium text-ink-2 after:bg-[var(--tab)] group-data-horizontal/tabs:after:-bottom-px hover:text-ink data-active:text-ink [&_svg]:size-auto"
+              className="h-10 flex-none gap-2 rounded-none px-0 text-[13px] font-medium text-ink-2 transition-none after:bg-[var(--tab)] after:transition-none group-data-horizontal/tabs:after:-bottom-px hover:text-ink data-active:text-ink dark:text-ink-2 dark:hover:text-ink dark:data-active:text-ink [&_svg]:size-auto"
             >
               <span className="text-[var(--tab)]">
                 <Icon name={t.icon} size={15} />
               </span>
               {t.label}
-              {n > 0 && (
-                <span
-                  role="img"
-                  aria-label={n === 1 ? "1 failure" : `${n} failures`}
-                  className="ml-0.5 rounded-full bg-[color-mix(in_oklch,var(--bad)_18%,transparent)] px-1.5 text-[10px] leading-4 font-semibold text-bad tabular-nums"
-                >
-                  {n}
-                </span>
-              )}
+              <Mark {...marks[id]} />
             </TabsTrigger>
           );
         })}
@@ -141,23 +118,25 @@ export function UsageTabList({ badge }: { badge: Partial<Record<UsageTab, number
   );
 }
 
-// The topic's question, when its first section does not ask it already.
-export function TabHead({ tab }: { tab: UsageTab }) {
-  const { question } = TABS[tab];
-  return question ? <p className="max-w-[90ch] text-[13px] text-ink-2">{question}</p> : null;
-}
-
-const VERDICTS: Record<Verdict, { icon: IconName; text: string; className: string }> = {
+export const VERDICTS: Record<Verdict, { icon: IconName; text: string; className: string }> = {
   ok: { icon: "done", text: "on goal", className: "text-ok" },
   warn: { icon: "warning", text: "watch", className: "text-warn" },
   bad: { icon: "bad", text: "off goal", className: "text-bad" },
 };
 
 // A figure's target: its verdict in a shape and a word, never colour alone, and the goal.
-export function Goal({ value, target }: { value: number | null; target: Target }) {
-  if (value === null)
-    return <span className="text-[11px] text-ink-2">goal {target.text} · no data</span>;
-  const v = VERDICTS[verdictOf(value, target)];
+// `n`: the count a share is out of, for a target against a measured rate.
+export type GoalOf = { value: number | null; target: Target; n?: number };
+
+export function Goal({ value, target, n }: GoalOf) {
+  const verdict = value === null ? null : verdictOf(value, target, n);
+  if (verdict === null)
+    return (
+      <span className="text-[11px] text-ink-2">
+        {hasGoal(target) ? `goal ${target.text} · no data` : target.text}
+      </span>
+    );
+  const v = VERDICTS[verdict];
   return (
     <span className="flex items-center gap-1.5 text-[11px]">
       <span className={cn("inline-flex", v.className)}>
@@ -224,19 +203,19 @@ export function Stat({
   // The decision the figure serves.
   why?: string;
   // Its target, with the figure as a share or a count to judge.
-  goal?: { value: number | null; target: Target };
+  goal?: GoalOf;
 }) {
-  const verdict = goal && goal.value !== null ? verdictOf(goal.value, goal.target) : null;
+  const verdict = goal && goal.value !== null ? verdictOf(goal.value, goal.target, goal.n) : null;
   const shade = tone ?? (verdict === "ok" || verdict === null ? undefined : verdict);
   return (
-    <div className="flex min-w-0 flex-col gap-2 px-6 py-5" title={title}>
+    <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3" title={title}>
       <div className="flex min-w-0 items-center gap-1.5">
         <Label className="min-w-0">{label}</Label>
         {why && <Why>{why}</Why>}
       </div>
       <span
         className={cn(
-          "text-[22px] leading-none font-semibold tracking-[-0.01em] break-words tabular-nums",
+          "text-[18px] leading-none font-semibold tracking-[-0.01em] break-words tabular-nums",
           shade === "warn" && "text-warn",
           shade === "bad" && "text-bad",
         )}
@@ -328,18 +307,18 @@ export function Box({ children, className }: { children: ReactNode; className?: 
 // Rows a panel shows before "See all".
 export const PANEL_ROWS = 8;
 
-// One chart with the question it answers, its table on demand and, past PANEL_ROWS rows, the
-// rest unfolded in place: never a box that scrolls inside the page.
+// One chart with a short hint, its table on demand and, past PANEL_ROWS rows, the rest
+// unfolded in place: never a box that scrolls inside the page.
 export function Panel({
   title,
-  question,
+  hint,
   rows,
   chart,
   table,
   why,
 }: {
   title: string;
-  question: string;
+  hint: string;
   why?: string;
   // How many rows there are in all.
   rows: number;
@@ -354,8 +333,8 @@ export function Panel({
       <header className="flex min-w-0 items-baseline gap-2">
         <h3 className="shrink-0 text-[13px] font-medium">{title}</h3>
         {why && <Why>{why}</Why>}
-        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2" title={question}>
-          {question}
+        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2" title={hint}>
+          {hint}
         </span>
         {table && (
           <button

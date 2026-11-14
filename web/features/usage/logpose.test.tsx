@@ -7,7 +7,7 @@ test("hook against Log Pose: each row better or worse by its own direction", () 
   const rows = Object.fromEntries(compareOf(view()).map((r) => [r.name, [r.before, r.after]]));
   expect(rows["Latency (median)"]).toEqual([5000, 1800]);
   expect(rows["Skill hits"]).toEqual([0.3, 0.5]);
-  expect(rows["Missed"]).toEqual([0.3, 0.4]);
+  expect(rows.Missed).toEqual([0.3, 0.4]);
   expect(rows["No answer or error"]).toEqual([0.05, 0]);
   // Each by its own rule: the hook's notes with a tool call after them, the mod's answers.
   expect(rows["Arrives on time"]).toEqual([0.9, 1]);
@@ -30,8 +30,8 @@ test("the view: deltas marked better or worse, targets, the balance and a small-
   // The mod is on time by construction: no target of its own, its failures go elsewhere.
   expect(html).toMatch(/Arrives on time.*?by construction/s);
   expect(html).not.toMatch(/Arrives on time[^<]*<[^>]*>[^<]*goal/);
-  // 7 at gauge 0 and 1 at gauge 3 called the advisor as asked: 8 of 12, to watch.
-  expect(html).toMatch(/Gauge followed.*?66.7.*?watch/s);
+  // 7 at gauge 0 and 1 at gauge 3 called the advisor as asked: 8 of 12, with no goal yet.
+  expect(html).toMatch(/Gauge followed.*?66.7.*?no goal yet: nothing before Log Pose/s);
   expect(html).toMatch(/8 of 12<\/dt><dd[^>]*>turns that called the advisor/);
   // No pass of the judge yet: its figures say so, and the button says its price.
   expect(html).toMatch(/Effort hit rate.*?no judge verdicts/s);

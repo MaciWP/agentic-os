@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { PeriodRow, UsagePeriod } from "../../../server/features/usage/types.ts";
 import { renderWith } from "../../test-render.tsx";
-import { PeriodPanel } from "./period.tsx";
+import { GeneralPeriod } from "./period.tsx";
 import {
   cumulative,
   type Filters,
@@ -178,10 +178,9 @@ describe("period panel", () => {
         },
       ],
     });
-    const html = await renderWith(
-      <PeriodPanel pick={{ kind: "week", offset: 0 }} onPick={() => {}} onTicket={() => {}} />,
-      [[["usage-period", "week", 0], p]],
-    );
+    const html = await renderWith(<GeneralPeriod search={{}} onTicket={() => {}} />, [
+      [["usage-period", "week", 0], p],
+    ]);
     expect(html).toContain("Quota week");
     expect(html).toContain("90.00");
     expect(html).toContain("no price: 5 k tokens");
@@ -193,5 +192,23 @@ describe("period panel", () => {
     // $90 of Claude against 30 % of the quota.
     expect(html).toContain("3.00");
     expect(html).toContain("Claude 30 % of the quota");
+  });
+
+  test("the bar's filters reach the chart from the URL; a hide that empties the period is ignored", async () => {
+    const p = period({
+      rows: [row({ h: 2, cost: 30 }), row({ h: 3, harness: "codex", model: "gpt-x", cost: 60 })],
+    });
+    const seed: [unknown[], unknown][] = [[["usage-period", "week", 0], p]];
+    const codexOnly = await renderWith(
+      <GeneralPeriod search={{ hide: "claude" }} onTicket={() => {}} />,
+      seed,
+    );
+    expect(codexOnly).toContain("60.00");
+    expect(codexOnly).not.toContain("90.00");
+    const none = await renderWith(
+      <GeneralPeriod search={{ hide: "claude,codex" }} onTicket={() => {}} />,
+      seed,
+    );
+    expect(none).toContain("90.00");
   });
 });

@@ -1,9 +1,21 @@
 import { type ReactNode, useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tip } from "@/components/ui/tooltip";
 import type { Coverage } from "../../../server/features/usage/types.ts";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
+import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { BarList, DeltaText, harnessName, PCT0, pct, share, widthOf } from "./charts.tsx";
+import { coverageOf } from "./goals.ts";
 import { Box, Label, Section, Stat, StatStrip, Table } from "./kit.tsx";
 import { deltaOf } from "./ledger.ts";
 import { type ChartSeries, PeriodChart, QuotaStrip } from "./period-chart.tsx";
@@ -28,10 +40,12 @@ import {
   unpricedTokens,
 } from "./period-view.ts";
 import {
+  filtersOf,
   money,
-  type PeriodPick,
+  periodOf,
   tokenText,
   type UsagePeriod,
+  type UsageSearch,
   useJiraBriefs,
   usePeriod,
 } from "./queries.ts";
@@ -84,7 +98,7 @@ const ANCHOR: Record<UsagePeriod["anchor"], string> = {
 };
 
 // A group of pressed-or-not buttons, the Agents "View" way.
-function Choice<T extends string>({
+export function Choice<T extends string>({
   label,
   options,
   value,
@@ -96,14 +110,14 @@ function Choice<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <fieldset className="flex items-center gap-1">
+    <fieldset className="flex items-center gap-0.5">
       <legend className="sr-only">{label}</legend>
       {options.map(([v, text]) => (
         <button
           key={v}
           type="button"
           aria-pressed={value === v}
-          className="nav-item"
+          className="nav-item text-[12px]"
           onClick={() => onChange(v)}
         >
           {text}
@@ -113,35 +127,25 @@ function Choice<T extends string>({
   );
 }
 
-// The period is the page's: the sections below read the same one.
-export function PeriodPanel({
-  pick,
-  onPick,
-  onTicket,
+const harnessesOf = (p: UsagePeriod) =>
+  [...new Set([...p.rows, ...p.previous.rows].map((r) => r.harness))].sort();
+
+// The page bar's filters: the period and how its figures are cut. They live in the URL, so
+// every tab reads the same ones and a link keeps them.
+export function UsageFilters({
+  search,
+  go,
 }: {
-  pick: PeriodPick;
-  onPick: (next: PeriodPick) => void;
-  onTicket: (key: string) => void;
+  search: UsageSearch;
+  go: (patch: Partial<UsageSearch>) => void;
 }) {
-  const { kind, offset } = pick;
-  const [f, setF] = useState<Filters>({
-    scope: "all",
-    hidden: new Set(),
-    colorBy: "origin",
-    unit: "money",
-    focus: null,
-  });
-  const q = usePeriod(kind, offset);
-  const p = q.data;
-  const set = (patch: Partial<Filters>) => setF((old) => ({ ...old, ...patch }));
-  const noun = kind === "week" ? "Week" : "Month";
+  const { kind, offset } = periodOf(search);
+  const f = filtersOf(search);
+  const p = usePeriod(kind, offset).data;
+  const noun = kind === "week" ? "week" : "month";
   return (
-    <Section
-      id="usage-period"
-      title={kind === "week" ? "Quota week" : "Month"}
-      hint={p ? `${periodTitle(p)} · ${offset === 0 ? "in progress" : "closed"}` : undefined}
-    >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="flex items-center gap-1">
         <Choice
           label="Period"
           options={[
@@ -149,101 +153,134 @@ export function PeriodPanel({
             ["month", "Month"],
           ]}
           value={kind}
-          onChange={(k) => onPick({ kind: k, offset: 0 })}
+          onChange={(k) => go({ kind: k === "week" ? undefined : k, offset: undefined })}
         />
-        <span className="flex items-center gap-1">
-          <button
-            type="button"
-            className="btn"
-            aria-label={`Previous ${noun.toLowerCase()}`}
-            title={`Previous ${noun.toLowerCase()}`}
-            onClick={() => onPick({ kind, offset: offset + 1 })}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label={`Next ${noun.toLowerCase()}`}
-            title={`Next ${noun.toLowerCase()}`}
-            disabled={offset === 0}
-            onClick={() => onPick({ kind, offset: Math.max(0, offset - 1) })}
-          >
-            ›
-          </button>
-          {offset > 0 && (
+        <button
+          type="button"
+          className="btn px-2"
+          aria-label={`Previous ${noun}`}
+          title={`Previous ${noun}`}
+          onClick={() => go({ offset: offset + 1 })}
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          className="btn px-2"
+          aria-label={`Next ${noun}`}
+          title={`Next ${noun}`}
+          disabled={offset === 0}
+          onClick={() => go({ offset: offset - 1 })}
+        >
+          ›
+        </button>
+        {offset > 0 && (
+          <Tip label={`Back to the current ${noun}`} side="bottom">
             <button
               type="button"
-              className="btn-ghost px-2"
-              onClick={() => onPick({ kind, offset: 0 })}
+              className="btn-ghost px-1.5"
+              aria-label="Back to current"
+              onClick={() => go({ offset: undefined })}
             >
-              Back to current
+              <Icon name="undo" size={14} />
             </button>
-          )}
-        </span>
-        <Choice
-          label="Scope"
-          options={SCOPES}
-          value={f.scope}
-          onChange={(scope) => set({ scope })}
+          </Tip>
+        )}
+      </span>
+      <Choice
+        label="Scope"
+        options={SCOPES}
+        value={f.scope}
+        onChange={(scope) => go({ scope: scope === "all" ? undefined : scope })}
+      />
+      {p && (
+        <HarnessChips
+          present={harnessesOf(p)}
+          hidden={f.hidden}
+          onChange={(hidden) => go({ hide: [...hidden].join(",") || undefined })}
         />
-        {p && <HarnessChips p={p} hidden={f.hidden} onChange={(hidden) => set({ hidden })} />}
-        <label className="flex items-center gap-2 text-[12px] text-ink-2">
-          Color by
-          <select
-            className="btn"
-            value={f.colorBy}
-            onChange={(e) => set({ colorBy: e.target.value as ColorBy, focus: null })}
-          >
-            {COLOR_BY.map(([v, text]) => (
-              <option key={v} value={v}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Choice label="Unit" options={UNITS} value={f.unit} onChange={(unit) => set({ unit })} />
-      </div>
-      {q.isPending ? (
-        <SkeletonRows count={6} />
-      ) : q.isError && !p ? (
-        <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : p ? (
-        <>
-          {q.isError && <StaleNotice error={q.error} onRetry={() => q.refetch()} />}
-          <PeriodBody p={p} f={f} set={set} onTicket={onTicket} />
-        </>
-      ) : null}
-    </Section>
+      )}
+      <ViewMenu
+        unit={f.unit}
+        colorBy={f.colorBy}
+        onUnit={(unit) => go({ unit: unit === "money" ? undefined : unit })}
+        onColor={(color) => go({ color: color === "origin" ? undefined : color })}
+      />
+    </div>
+  );
+}
+
+// Unit and colour in one menu, so the bar keeps to one row; the button names both choices.
+function ViewMenu({
+  unit,
+  colorBy,
+  onUnit,
+  onColor,
+}: {
+  unit: Unit;
+  colorBy: ColorBy;
+  onUnit: (u: Unit) => void;
+  onColor: (c: ColorBy) => void;
+}) {
+  const unitText = UNITS.find(([v]) => v === unit)?.[1];
+  const colorText = COLOR_BY.find(([v]) => v === colorBy)?.[1];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="btn gap-1.5 text-[12px]" title="Unit and color by">
+          <span className="sr-only">View: </span>
+          {unitText} · {colorText}
+          <span aria-hidden="true">▾</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>Unit</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={unit} onValueChange={(v) => onUnit(v as Unit)}>
+          {UNITS.map(([v, text]) => (
+            <DropdownMenuRadioItem key={v} value={v}>
+              {text}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Color by</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={colorBy} onValueChange={(v) => onColor(v as ColorBy)}>
+          {COLOR_BY.map(([v, text]) => (
+            <DropdownMenuRadioItem key={v} value={v}>
+              {text}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 function HarnessChips({
-  p,
+  present,
   hidden,
   onChange,
 }: {
-  p: UsagePeriod;
+  present: string[];
   hidden: Set<string>;
   onChange: (hidden: Set<string>) => void;
 }) {
-  const present = [...new Set([...p.rows, ...p.previous.rows].map((r) => r.harness))].sort();
   if (present.length < 2) return null;
   return (
-    <fieldset className="flex items-center gap-1">
+    <fieldset className="flex items-center gap-0.5">
       <legend className="sr-only">Harness</legend>
       {present.map((h) => (
         <button
           key={h}
           type="button"
           aria-pressed={!hidden.has(h)}
-          className="nav-item"
+          className="nav-item text-[12px]"
           onClick={() => {
             const next = new Set(hidden);
             if (next.has(h)) next.delete(h);
             else next.add(h);
             // Never all off: the chart would say nothing.
-            if (next.size < present.length) onChange(next);
+            if (present.some((x) => !next.has(x))) onChange(next);
           }}
         >
           <span aria-hidden className="harness-dot mr-1.5" data-harness={h} />
@@ -254,15 +291,60 @@ function HarnessChips({
   );
 }
 
+// General: the period at a glance, read with the bar's filters.
+export function GeneralPeriod({
+  search,
+  onTicket,
+}: {
+  search: UsageSearch;
+  onTicket: (key: string) => void;
+}) {
+  const { kind, offset } = periodOf(search);
+  const base = filtersOf(search);
+  // The series picked in "Where it comes from" belongs to the colouring it was picked in.
+  const [picked, setPicked] = useState<{ by: ColorBy; key: string } | null>(null);
+  const focus = picked?.by === base.colorBy ? picked.key : null;
+  const q = usePeriod(kind, offset);
+  const p = q.data;
+  return (
+    <Section
+      id="usage-period"
+      title={kind === "week" ? "Quota week" : "Month"}
+      hint={p ? `${periodTitle(p)} · ${offset === 0 ? "in progress" : "closed"}` : undefined}
+    >
+      {q.isPending ? (
+        <SkeletonRows count={6} />
+      ) : q.isError && !p ? (
+        <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      ) : p ? (
+        <>
+          {q.isError && <StaleNotice error={q.error} onRetry={() => q.refetch()} />}
+          <PeriodBody
+            p={p}
+            // A hide that would leave this period with no harness is ignored, not drawn empty.
+            f={{
+              ...base,
+              hidden: harnessesOf(p).every((h) => base.hidden.has(h)) ? new Set() : base.hidden,
+              focus,
+            }}
+            setFocus={(key) => setPicked(key === null ? null : { by: base.colorBy, key })}
+            onTicket={onTicket}
+          />
+        </>
+      ) : null}
+    </Section>
+  );
+}
+
 function PeriodBody({
   p,
   f,
-  set,
+  setFocus,
   onTicket,
 }: {
   p: UsagePeriod;
   f: Filters;
-  set: (patch: Partial<Filters>) => void;
+  setFocus: (key: string | null) => void;
   onTicket: (key: string) => void;
 }) {
   const [table, setTable] = useState(false);
@@ -413,7 +495,7 @@ function PeriodBody({
             <>
               {" "}
               · only {labelOf(f.focus)}{" "}
-              <button type="button" className="btn-ghost px-1" onClick={() => set({ focus: null })}>
+              <button type="button" className="btn-ghost px-1" onClick={() => setFocus(null)}>
                 Remove
               </button>
             </>
@@ -428,7 +510,7 @@ function PeriodBody({
               label="Where it comes from"
               empty="Nothing spent with these filters."
               picked={f.focus}
-              onPick={(key) => set({ focus: f.focus === key ? null : key })}
+              onPick={(key) => setFocus(f.focus === key ? null : key)}
               bars={sources.slice(0, SHOWN).map(([key, v]) => ({
                 key,
                 label: labelOf(key),
@@ -520,7 +602,7 @@ function CoverageStat({ c }: { c: Coverage | null }) {
   if (!c || c.harnessUsd <= 0)
     return (
       <Stat
-        label="Coverage against Claude Code"
+        label="Coverage"
         value="no data"
         sub="no session in this period carries its own counter yet"
       />
@@ -528,9 +610,9 @@ function CoverageStat({ c }: { c: Coverage | null }) {
   const inside = c.harnessUsd - c.outsideUsd;
   return (
     <Stat
-      label="Coverage against Claude Code"
+      label="Coverage"
       value={pct(c.oursUsd / c.harnessUsd)}
-      goal={{ value: c.oursUsd / c.harnessUsd, target: TARGETS.coverage }}
+      goal={{ value: coverageOf(c), target: TARGETS.coverage }}
       why="if it drops, ingestion loses calls and all spend falls short"
       title="Our cost for each session against the counter Claude Code writes in its transcript"
       sub={
@@ -567,7 +649,7 @@ function Heatmap({ grid, fmt }: { grid: number[][]; fmt: (n: number) => string }
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Label>When you spend · local day and hour</Label>
-      <div className="grid grid-cols-[1rem_repeat(24,minmax(0,1fr))] gap-[2px] text-[10px] text-ink-2">
+      <div className="grid grid-cols-[1rem_repeat(24,minmax(0,1fr))] gap-[2px] text-[11px] text-ink-2">
         {grid.map((day, d) => (
           <Row key={WEEKDAYS[d]} name={WEEKDAYS[d] ?? ""}>
             {day.map((v, h) => (

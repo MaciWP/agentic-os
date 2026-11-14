@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { healthRoutes } from "./health-routes.ts";
 import { activeTelemetry } from "./index.ts";
 import { summary } from "./store.ts";
 
@@ -34,4 +35,5 @@ export const telemetryRoutes = () =>
       const t = activeTelemetry();
       t?.flush();
       return c.json({ on: t !== null });
-    });
+    })
+    .route("/", healthRoutes());

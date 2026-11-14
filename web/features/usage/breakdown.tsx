@@ -97,7 +97,7 @@ export function Hooks({ r }: { r: UsageReport }) {
     <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
       <Panel
         title="Hooks"
-        question="Which ones block or fail?"
+        hint="runs, blocks and failures"
         why="which hook to fix, or remove if it blocks without adding anything"
         rows={r.events.hooks.length}
         chart={(n) => <HookBars hooks={r.events.hooks.slice(0, n)} />}
@@ -159,7 +159,7 @@ export function HarnessUse({ r }: { r: UsageReport }) {
     <div className="grid gap-x-12 gap-y-12 lg:grid-cols-2">
       <Panel
         title="Skills"
-        question="Which are loaded, and how much does the work using them spend?"
+        hint="loads, and the spend of the work using them"
         rows={skills.length}
         chart={(n) => (
           <BarList label="Skills" empty="No skills in this period." bars={skillBars.slice(0, n)} />
@@ -185,7 +185,7 @@ export function HarnessUse({ r }: { r: UsageReport }) {
       />
       <Panel
         title="Subagents"
-        question="What gets delegated, and what does it cost?"
+        hint="what gets delegated, and its cost"
         rows={subagents.length}
         chart={(n) => (
           <BarList
@@ -215,34 +215,24 @@ export function HarnessUse({ r }: { r: UsageReport }) {
       />
       <CountPanel
         title="Commands"
-        question="Which commands do you type?"
+        hint="commands you type"
         head="Command"
         rows={r.events.commands}
       />
-      <CountPanel
-        title="Tools"
-        question="Which tools do the agents call?"
-        head="Tool"
-        rows={r.events.tools}
-      />
-      <CountPanel
-        title="MCP servers"
-        question="Which MCP servers are used?"
-        head="Server"
-        rows={r.events.mcp}
-      />
+      <CountPanel title="Tools" hint="tools the agents call" head="Tool" rows={r.events.tools} />
+      <CountPanel title="MCP servers" hint="MCP servers in use" head="Server" rows={r.events.mcp} />
     </div>
   );
 }
 
 function CountPanel({
   title,
-  question,
+  hint,
   head,
   rows,
 }: {
   title: string;
-  question: string;
+  hint: string;
   head: string;
   rows: { name: string; detail: string; count: number }[];
 }) {
@@ -250,7 +240,7 @@ function CountPanel({
   return (
     <Panel
       title={title}
-      question={question}
+      hint={hint}
       rows={rows.length}
       chart={(n) => <BarList label={title} empty={empty} bars={rows.slice(0, n).map(countBar)} />}
       table={(n) => (

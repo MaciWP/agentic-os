@@ -3,6 +3,7 @@ import { readdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { dayOf, daysBefore, weekOf } from "../../../shared/days.ts";
+import { PHASE_SKILLS } from "../../../shared/usage-weeks.ts";
 import { errorMessage } from "../../error-message.ts";
 import { gitRoot } from "./place-of.ts";
 import type { Cut } from "./report.ts";
@@ -186,6 +187,8 @@ export type RouterReport = {
   loads: number;
   missed: number;
   missedTop: { name: string; count: number }[];
+  // The same for the phase skills, which `loads` and `missed` leave out.
+  phase: { loads: number; missed: number };
   fixes: { runs: number; total: number };
   cost: { usd: number; runs: number; input: number; output: number };
   bySkill: { name: string; suggested: number; accepted: number }[];
@@ -241,19 +244,14 @@ const emptyWeek = (week: string): RouterWeek => ({
   mod: 0,
 });
 
-// The period's runs measured against what their sessions did after them, and the weeks up to
-// the period's end for the trend.
-export function routerReport(db: Database, logs: RouterLogs, cut: Cut): RouterReport {
-  const from = Date.parse(cut.from);
-  const to = Date.parse(cut.to);
-  const weeks = Array.from({ length: TREND_WEEKS }, (_, i) =>
-    weekOf(daysBefore(new Date(to - 1), 7 * (TREND_WEEKS - 1 - i))),
-  );
-  const trendFrom = new Date(`${weeks[0]}T00:00:00`).getTime();
-  const since = Math.min(from, trendFrom);
-  const resolve = sessionResolver(db);
+export type RouterContext = {
+  resolve: ReturnType<typeof sessionResolver>;
+  sessions: Map<string, Session>;
+};
 
-  // The lead's skill loads, all of them (a reload is not a miss), and its tool calls in range.
+// The sessions the runs join to: the lead's skill loads, all of them (a reload is not a miss),
+// and its tool calls in [from, to). Several reports over spans inside it can share one.
+export function routerContext(db: Database, from: number, to: number): RouterContext {
   const sessions = new Map<string, Session>();
   const events = db
     .query<{ id: string; at: string; kind: string; name: string }, [string, string]>(
@@ -261,10 +259,7 @@ export function routerReport(db: Database, logs: RouterLogs, cut: Cut): RouterRe
        WHERE agent = '' AND (kind = 'skill' OR (kind = 'tool' AND at >= ? AND at < ?))
        ORDER BY at`,
     )
-    .all(
-      new Date(since - ROUTER_WINDOW_MS).toISOString(),
-      new Date(to + ROUTER_WINDOW_MS).toISOString(),
-    );
+    .all(new Date(from).toISOString(), new Date(to).toISOString());
   for (const e of events) {
     let s = sessions.get(e.id);
     if (!s) {
@@ -274,6 +269,36 @@ export function routerReport(db: Database, logs: RouterLogs, cut: Cut): RouterRe
     if (e.kind === "skill") s.skills.push({ at: Date.parse(e.at), name: e.name });
     else s.tools.push(Date.parse(e.at));
   }
+  return { resolve: sessionResolver(db), sessions };
+}
+
+// The tool calls a report over `cut` reads: its trend's weeks and the window after its end.
+export function routerSpan(cut: Cut) {
+  const to = Date.parse(cut.to);
+  const weeks = Array.from({ length: TREND_WEEKS }, (_, i) =>
+    weekOf(daysBefore(new Date(to - 1), 7 * (TREND_WEEKS - 1 - i))),
+  );
+  const trendFrom = new Date(`${weeks[0]}T00:00:00`).getTime();
+  return {
+    weeks,
+    from: Math.min(Date.parse(cut.from), trendFrom) - ROUTER_WINDOW_MS,
+    to: to + ROUTER_WINDOW_MS,
+  };
+}
+
+// The period's runs measured against what their sessions did after them, and the weeks up to
+// the period's end for the trend. `ctx` must cover `routerSpan(cut)`.
+export function routerReport(
+  db: Database,
+  logs: RouterLogs,
+  cut: Cut,
+  ctx?: RouterContext,
+): RouterReport {
+  const from = Date.parse(cut.from);
+  const to = Date.parse(cut.to);
+  const span = routerSpan(cut);
+  const { weeks } = span;
+  const { resolve, sessions } = ctx ?? routerContext(db, span.from, span.to);
 
   // Each hook run's turn: from its start to the next run of its session, at most the window.
   type Turn = { run: RouterRun; id: string | null; start: number; end: number; next: number };
@@ -321,6 +346,7 @@ export function routerReport(db: Database, logs: RouterLogs, cut: Cut): RouterRe
     loads: 0,
     missed: 0,
     missedTop: [],
+    phase: { loads: 0, missed: 0 },
     fixes: { runs: 0, total: 0 },
     cost: { usd: 0, runs: 0, input: 0, output: 0 },
     bySkill: [],
@@ -341,6 +367,7 @@ export function routerReport(db: Database, logs: RouterLogs, cut: Cut): RouterRe
     let accepted = 0;
     let early = 0;
     for (const name of run.skills) {
+      if (PHASE_SKILLS.has(name)) continue;
       suggested++;
       const load = s?.skills.find((l) => l.name === name && l.at >= t.start && l.at < t.end);
       if (load) {
@@ -408,6 +435,11 @@ export function routerReport(db: Database, logs: RouterLogs, cut: Cut): RouterRe
       // A turn whose run gave no answer (a timeout, an error) had nothing to suggest.
       if (!t || (t.run.outcome !== "ok" && t.run.outcome !== "empty")) return;
       if (s.skills.slice(0, i).some((l) => l.name === load.name)) return;
+      if (PHASE_SKILLS.has(load.name)) {
+        r.phase.loads++;
+        if (!t.run.skills.includes(load.name)) r.phase.missed++;
+        return;
+      }
       r.loads++;
       if (t.run.skills.includes(load.name)) return;
       r.missed++;

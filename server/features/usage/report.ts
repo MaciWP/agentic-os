@@ -144,7 +144,7 @@ const boundsOf = (from: string, to: string): Cut => ({
   to: new Date(new Date(`${to}T00:00:00`).getTime() + 86_400_000).toISOString(),
 });
 
-function rowsBetween(db: Database, b: Cut): UsageRow[] {
+export function rowsBetween(db: Database, b: Cut): UsageRow[] {
   return db
     .query<UsageRow, [string, string]>(
       `SELECT harness, session_id, place_id, agent, role, effort, skill, model, ${LONG} AS long,
@@ -338,7 +338,7 @@ export async function usageReport(
   const events = db
     .query<EventRow, [string, string]>(
       `SELECT kind, name, detail, count(*) AS n FROM agent_events
-       WHERE kind != 'hook' AND at >= ? AND at < ?
+       WHERE kind IN ('skill', 'command', 'subagent', 'tool') AND at >= ? AND at < ?
        GROUP BY kind, name, detail`,
     )
     .all(b.from, b.to);
@@ -354,13 +354,16 @@ export async function usageReport(
       mcp.set(server, (mcp.get(server) ?? 0) + e.n);
     }
   await Bun.sleep(0);
+  // The hook lines of Claude's transcripts; the run records (`run:`, hook-runs.ts) count the
+  // same runs again, and only since they started.
   const hooks = db
     .query<HookLine, [string, string]>(
       `SELECT name, sum(detail = 'ok') AS ok, sum(detail = 'block') AS block,
          sum(detail = 'error') AS error, sum(detail = 'timeout') AS timeout,
          CAST(round(avg(ms)) AS INTEGER) AS avgMs, max(ms) AS maxMs,
          coalesce(sum(ms), 0) AS totalMs
-       FROM agent_events WHERE kind = 'hook' AND at >= ? AND at < ?
+       FROM agent_events WHERE kind = 'hook' AND +harness = 'claude' AND id NOT LIKE 'run:%'
+         AND at >= ? AND at < ?
        GROUP BY name
        ORDER BY block + error + timeout DESC, ok DESC`,
     )
