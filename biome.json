@@ -7,6 +7,7 @@
       "!**/dist",
       "!**/data",
       "!**/.claude",
+      "!**/.agents",
       "!**/test-results",
       "!**/playwright-report",
       "!**/docs/evidence"

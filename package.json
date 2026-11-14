@@ -16,7 +16,7 @@
     "dev": "bun scripts/dev.ts",
     "build": "vite build",
     "start": "NODE_ENV=production bun server/index.ts",
-    "check": "tsc --noEmit && biome check . && bun test",
+    "check": "bun scripts/check.ts",
     "e2e": "playwright test",
     "e2e:isolated": "bun scripts/e2e-isolated.ts",
     "refresh": "bun scripts/refresh.ts",

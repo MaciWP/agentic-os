@@ -126,6 +126,8 @@ try {
     JSON.stringify(
       {
         ...config,
+        // The specs read English dates, notes and dictation, whatever the user's language.
+        language: "en",
         port: PORT,
         images,
         remote: { enabled: false },
