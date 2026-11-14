@@ -40,7 +40,8 @@ export const MAX_CLIENT_BUFFER = 4 * 1024 * 1024;
 
 // "needs_you": it asked for a permission or finished its turn; either way it waits for the
 // user. null: its harness records no state (Grok) or the record was not found. `asks`: it
-// waits mid-turn on a permission or on a question, which only Claude records.
+// waits mid-turn on a permission or on a question: Claude records both, Codex only a question
+// (`request_user_input`).
 export type AgentState = "working" | "needs_you";
 export type AgentAsk = "permission" | "question";
 // `title` and `prompt`: what it works on, the session title and the last prompt its harness

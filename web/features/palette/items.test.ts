@@ -21,6 +21,7 @@ describe("palette items", () => {
       "page:/terminals",
       "page:/agents",
       "page:/usage",
+      "page:/health",
       "page:/tickets",
       "page:/docs",
       "t:t1",
@@ -64,7 +65,7 @@ describe("palette items", () => {
   test("a terminal says where it runs, its ticket and its state; a node keeps the tree's label", () => {
     const byKey = new Map(items.map((it) => [it.key, it]));
     expect(byKey.get("t:t1")?.hint).toBe("alpha/main · running");
-    expect(byKey.get("t:t2")?.hint).toBe("Agentic OS · ABC-101 · finished");
+    expect(byKey.get("t:t2")?.hint).toBe("Agentic OS · ABC-101 · closed");
     expect(byKey.get("n:env:env-a/p-backend")?.label).toBe("env-a/p-backend");
     expect(byKey.get("n:wt:alpha:fix")?.label).toBe("alpha/fix");
   });

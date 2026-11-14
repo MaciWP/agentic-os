@@ -21,14 +21,17 @@ export type RestartDeps = {
   // must not start a host of its own once the old one goes.
   quiesce: () => void;
   hostPid: () => number | null;
+  // Whether the running host's code differs from the code on disk now, so only a full restart
+  // loads it. Read live: the server's own `stale` is fixed when it starts.
+  hostStale: () => boolean;
   isHostPid: (pid: number) => Promise<boolean>;
   // Asks the host to stop what runs and exit, leaving it for the next host to resume; false
   // when it refused (an older host on Windows), so nobody waits for it.
   stopHost: (pid: number) => Promise<boolean>;
   sleep: (ms: number) => Promise<void>;
   // Builds the page from the current code into dist/, unless dist/ already is: whether it
-  // built, or why it could not. Only a full restart asks for it, so "Restart everything" leaves
-  // nothing of the old code running.
+  // built, or why it could not. Every restart asks for it, so "Restart the server" alone
+  // leaves no old page either.
   rebuildWeb: () => Promise<{ built: boolean } | { failed: string }>;
   // Closes the listeners, releases the lock and exits 0.
   exit: () => Promise<void>;
@@ -55,6 +58,15 @@ export class Restarter {
       : "the server does not run under the supervisor: nobody would start it again";
   }
 
+  // An unreadable host build counts as stale: offering the full restart is the safe side.
+  hostStale(): boolean {
+    try {
+      return this.deps.hostStale();
+    } catch {
+      return true;
+    }
+  }
+
   // Null once the restart is under way; otherwise why it was refused, with nothing touched.
   async start(scope: RestartScope): Promise<string | null> {
     if (this.pending) return "a restart is already running";
@@ -77,19 +89,19 @@ export class Restarter {
 
   private async run(scope: RestartScope) {
     const { deps } = this;
-    deps.log(`restart: ${scope === "all" ? "server and PTY host" : "server"}`);
+    // Whether the host was stale tells, later, whether stopping the terminals was needed.
+    const stale = this.hostStale() ? "stale" : "current";
+    deps.log(`restart: ${scope === "all" ? "server and PTY host" : "server"} (host ${stale})`);
     const host = scope === "all" ? deps.hostPid() : null;
-    if (scope === "all") {
-      // While it still serves: a failed build keeps the old page, never a half-built one.
-      const outcome = await deps.rebuildWeb().catch((err: Error) => ({ failed: err.message }));
-      deps.log(
-        "failed" in outcome
-          ? `restart: web not rebuilt, the old one stays: ${outcome.failed}`
-          : outcome.built
-            ? "restart: web rebuilt"
-            : "restart: web already current",
-      );
-    }
+    // While it still serves: a failed build keeps the old page, never a half-built one.
+    const outcome = await deps.rebuildWeb().catch((err: Error) => ({ failed: err.message }));
+    deps.log(
+      "failed" in outcome
+        ? `restart: web not rebuilt, the old one stays: ${outcome.failed}`
+        : outcome.built
+          ? "restart: web rebuilt"
+          : "restart: web already current",
+    );
     deps.quiesce();
     if (host !== null && (await deps.isHostPid(host))) {
       // The server comes back anyway: it keeps a live host as stale, and stays reachable.

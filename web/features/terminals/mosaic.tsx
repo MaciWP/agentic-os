@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { arrowFocus } from "./arrow-focus.ts";
-import { byBlock } from "./deck-blocks.ts";
+import { byBlock, groupByState } from "./deck-blocks.ts";
 import {
   DeckMeta,
   DeckStatus,
@@ -20,8 +20,9 @@ import { kindLabel } from "./queries.ts";
 const CELL_REST = "border-[color-mix(in_oklab,var(--line)_70%,transparent)] bg-[var(--panel)]";
 const CELL_WAITS = WAIT_TINT;
 
-// Every Deck as a 62 px cell, a row per block. The cells keep the list's order, so a Deck
-// stays where it was; its colour says when it waits. Enter or a click opens it.
+// Every Deck as a 62 px cell, a row per block. Inside a block the most pressing go first, as in
+// the rail (`groupByState`), the list's order on ties; its colour says when it waits. Enter or a
+// click opens it.
 export function Mosaic({
   summaries,
   workspace,
@@ -31,7 +32,10 @@ export function Mosaic({
   workspace: Workspace;
   onOpen: (deck: string) => void;
 }) {
-  const bands = byBlock(summaries, workspace);
+  const bands = byBlock(
+    groupByState(summaries, (v) => v.rank).flatMap((g) => g.items),
+    workspace,
+  );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: arrows only move the focus between the cells, which are the buttons
     <div
@@ -108,7 +112,7 @@ function Cell({
       <span className="flex w-full min-w-0 items-center gap-1.5 pl-[18px] text-[11px] text-ink-2">
         {v.deck.ids.length ? <DeckMeta v={v} age={age} /> : "No terminals"}
       </span>
-      <PlanBar plan={v.plan} className="ml-[18px] w-[calc(100%-18px)]" />
+      <PlanBar plan={v.plan} harness={v.planBy} className="ml-[18px] w-[calc(100%-18px)]" />
     </button>
   );
 }

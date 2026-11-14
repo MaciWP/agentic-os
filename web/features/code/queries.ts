@@ -1,12 +1,12 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { api, unwrap } from "../../api.ts";
 import { pollEvery } from "../../poll.ts";
-import { GIT_POLL_MS } from "../git/queries.ts";
 
 // The code tile's reads (server/features/code). Agents edit behind the app, so while the page
-// is visible the open file is asked for again every few seconds, like the git tile (an
-// unchanged file answers 304 from its ETag), and each open folder every fifteen.
+// is visible the open file is asked for again every five seconds (an unchanged file answers
+// 304 from its ETag), and each open folder every fifteen.
 const CODE = ["code"] as const;
+const CODE_POLL_MS = 5000;
 
 export const codeTreeQuery = (location: string, dir: string) => ({
   queryKey: [...CODE, "tree", location, dir],
@@ -36,12 +36,12 @@ export type Definition = Awaited<
 >["hits"][number];
 
 export const useCodeTree = (location: string, dir: string) =>
-  useQuery({ ...codeTreeQuery(location, dir), refetchInterval: pollEvery(GIT_POLL_MS * 3) });
+  useQuery({ ...codeTreeQuery(location, dir), refetchInterval: pollEvery(CODE_POLL_MS * 3) });
 export const useCodeFile = (location: string, path: string) =>
   useQuery({
     ...codeFileQuery(location, path),
     enabled: Boolean(path),
-    refetchInterval: pollEvery(GIT_POLL_MS),
+    refetchInterval: pollEvery(CODE_POLL_MS),
   });
 export const useCodeFiles = (location: string, on: boolean) =>
   useQuery({ ...codeFilesQuery(location), enabled: on, staleTime: 30_000 });

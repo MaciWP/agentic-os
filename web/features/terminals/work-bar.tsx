@@ -189,13 +189,13 @@ function RitualChip({
       }}
       aria-label={`Ritual ${b.label ?? b.title}: double click or Enter to view and edit what it sends`}
       title={`${b.description ?? b.title}. Double click to view and edit what it sends; drag it to a free agent to send it.`}
-      className="group/chip inline-flex h-7 cursor-grab items-center gap-1 rounded-md pr-2 pl-1 text-[12px] text-ink-2 whitespace-nowrap hover:bg-[var(--hover)] hover:text-ink focus-visible:outline-2 focus-visible:outline-primary active:cursor-grabbing"
+      className="group/chip inline-flex h-7 max-w-full cursor-grab items-center gap-1 rounded-md pr-2 pl-1 text-[12px] text-ink-2 whitespace-nowrap hover:bg-[var(--hover)] hover:text-ink focus-visible:outline-2 focus-visible:outline-primary active:cursor-grabbing"
     >
       <span
         aria-hidden
         className="drag-grip opacity-0 group-hover/chip:opacity-60 group-focus-visible/chip:opacity-60"
       />
-      {b.label ?? b.title}
+      <span className="min-w-0 truncate">{b.label ?? b.title}</span>
     </button>
   );
 }
@@ -211,8 +211,9 @@ export function WorkBar() {
   const [shown, setShown] = useState(Number.POSITIVE_INFINITY);
   const buttons = q.data?.buttons;
   // The list wraps inside a one-line box: the chips that fell to a second line are hidden and
-  // go to "⋯". Measured after every render (a renamed chip changes its width) and when the
-  // bar changes size; the same count does not render again.
+  // go to "⋯"; a chip too long for the bar truncates its name. Measured after every render (a
+  // renamed chip changes its width) and when the bar changes size; the same count does not
+  // render again.
   const measure = useCallback(() => {
     const items = [...(list.current?.children ?? [])] as HTMLElement[];
     const top = items[0]?.offsetTop ?? 0;
@@ -250,7 +251,7 @@ export function WorkBar() {
           >
             {buttons.map((b, i) => (
               // A chip on the hidden second line is out of the tab order and the tree.
-              <li key={b.id} className="shrink-0" inert={i >= shown}>
+              <li key={b.id} className="max-w-full shrink-0" inert={i >= shown}>
                 <RitualChip button={b} onOpen={setOpen} />
               </li>
             ))}

@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../../icons.tsx";
-import { PageBar } from "../../page-bar.tsx";
+import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { useOpen } from "../../ui.tsx";
 import { useDeckBridge, usePalette } from "../palette/palette.tsx";
 import { RailSources } from "../projects/rail-sources.tsx";
@@ -401,7 +401,7 @@ function DeckPage({
           onOpenTerminal={openTile}
           bar={
             <PageBar>
-              <h1 className="font-semibold">Deck</h1>
+              <PageTitle>Deck</PageTitle>
               <ViewSwitch view="terminals" onView={onView} />
               {back && (
                 <button

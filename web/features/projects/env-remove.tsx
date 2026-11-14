@@ -123,6 +123,9 @@ export function RemoveEnv({
           type="button"
           className="btn-ghost px-1"
           disabled={busy}
+          // Keeps the row's hover strip shown while the modal is open, so closing it can give
+          // the focus back here (tree-node.tsx).
+          data-open={open || undefined}
           aria-label="Delete environment…"
           // A disabled button shows no tooltip, so it says why in its title.
           title={busy ? "Wait for the current action to finish" : undefined}

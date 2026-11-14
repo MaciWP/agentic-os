@@ -1,7 +1,10 @@
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { Tip } from "@/components/ui/tooltip";
 import { ticketBranch } from "../../../shared/envs.ts";
-import { PageBar } from "../../page-bar.tsx";
+import type { Harness } from "../../../shared/harness-capabilities.ts";
+import { Icon } from "../../icons.tsx";
+import { PageBar, PageTitle } from "../../page-bar.tsx";
 import {
   DisabledState,
   ErrorState,
@@ -16,10 +19,14 @@ import { KickoffButton, useKickoffs } from "../kickoff/kickoff.tsx";
 import { ticketEnv, useProjects } from "../projects/queries.ts";
 import { TicketEnv } from "../projects/ticket-env.tsx";
 import { usePullRequests } from "../prs/panel.tsx";
+import { useTerminals } from "../terminals/queries.ts";
+import { type ColumnAge, readAges } from "./age.ts";
+import { AgeMap } from "./age-map.tsx";
 import {
   Board,
   type BoardFacts,
   BoardSwitch,
+  columnsOf,
   shownBy,
   type TeamRead,
   type TicketsSearch,
@@ -27,10 +34,12 @@ import {
 } from "./board.tsx";
 import { TicketDetail } from "./detail.tsx";
 import type { TicketRow } from "./groups.ts";
-import { useBoard, useTickets } from "./queries.ts";
+import { useBoard, useBoardAges, useTickets } from "./queries.ts";
 import { Review } from "./review.tsx";
 
 const SECTION = "section-title";
+// The harnesses whose terminal on a ticket rings its dot in the age map.
+const AI = new Set<string>(["claude", "codex", "grok"]);
 
 // Flow: one Jira board as Jira shows it (data/config.json copies its columns), the first
 // board by default. The user's own tickets on it by default, the whole team's or one person's
@@ -45,10 +54,12 @@ export function TicketsPage() {
   const prs = usePullRequests();
   const projects = useProjects();
   const kickoffs = useKickoffs();
+  const terminals = useTerminals();
 
   const mineList = mine.data && !isOff(mine.data) ? mine.data.tickets : undefined;
   const boardData = board.data && !isOff(board.data) ? board.data : undefined;
   const me = boardData?.me ?? null;
+  const agesRead = useBoardAges(b, boardData?.tickets);
   // The boards to switch between, kept while another board loads.
   const [boards, setBoards] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -58,6 +69,24 @@ export function TicketsPage() {
   const isMine = (t: Pick<TicketRow, "key" | "assignee">) =>
     mineKeys.has(t.key) || (me !== null && t.assignee?.accountId === me);
   const prList = prs.data && !isOff(prs.data) ? prs.data.prs : [];
+  // The ages come apart from the board: loading, failed (an error, never zero days), or read.
+  const ages: Record<string, ColumnAge> | Error | "loading" = agesRead.isError
+    ? new Error(errorText(agesRead.error))
+    : !agesRead.data
+      ? "loading"
+      : isOff(agesRead.data)
+        ? new Error("Jira is not connected")
+        : readAges(agesRead.data.ages);
+  const now = Date.now();
+  const canStart = (t: TicketRow) =>
+    Boolean(projects.data?.envs.configured) && (isMine(t) || !t.assignee);
+  const agentsOf = (k: string): Harness[] => [
+    ...new Set(
+      (terminals.data?.terminals ?? [])
+        .filter((t) => t.state === "running" && t.ticket === k && AI.has(t.harness))
+        .map((t) => t.harness as Harness),
+    ),
+  ];
   const facts: BoardFacts = {
     isMine,
     prsOf: (k) => prList.filter((p) => keyIn(p.title, [k]) !== null),
@@ -66,6 +95,9 @@ export function TicketsPage() {
       return typeof env === "object" ? env.name : null;
     },
     kickoffOf: (k) => kickoffs.data?.kickoffs.find((x) => x.key === k),
+    ageOf: (k) => (ages instanceof Error || ages === "loading" ? undefined : ages[k]),
+    canStart,
+    now,
   };
   const teamRead: TeamRead = board.isPending
     ? { state: "loading" }
@@ -89,41 +121,55 @@ export function TicketsPage() {
         ? "off"
         : null;
 
-  const subtitle = boardName ? `Jira board “${boardName}”` : "open, by Jira status";
+  const boardList = boardData?.boards ?? boards;
   return (
     <div className="flex min-h-0 flex-1">
       <div className={`min-h-0 min-w-0 flex-1 flex-col ${key ? "hidden md:flex" : "flex"}`}>
         <PageBar>
-          <h1 className="font-semibold">Tickets</h1>
-          <p className="min-w-0 flex-1 basis-0 truncate text-[12px] text-ink-2" title={subtitle}>
-            {subtitle}
-          </p>
-          <button
-            type="button"
-            className="btn ml-auto"
-            onClick={() => {
-              void mine.refresh();
-              void board.refresh();
-            }}
-            disabled={mine.isFetching || board.isFetching}
-          >
-            {mine.isFetching || board.isFetching ? "Loading…" : "Reload"}
-          </button>
+          <PageTitle>Tickets</PageTitle>
+          {boardList.length < 2 && boardName && (
+            <span className="min-w-0 truncate text-[12px] text-ink-2" title={boardName}>
+              {boardName}
+            </span>
+          )}
+          <Tip label="Reload from Jira" side="bottom">
+            <button
+              type="button"
+              aria-label="Reload"
+              className="btn-ghost ml-auto px-1.5"
+              onClick={() => {
+                void mine.refresh();
+                void board.refresh();
+                void agesRead.refetch();
+              }}
+              disabled={mine.isFetching || board.isFetching}
+              aria-busy={mine.isFetching || board.isFetching}
+              // A disabled button shows no tooltip, so it says why in its title.
+              title={mine.isFetching || board.isFetching ? "Loading from Jira…" : undefined}
+            >
+              <Icon name="refresh" size={14} />
+            </button>
+          </Tip>
         </PageBar>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-          <BoardSwitch
-            boards={boardData?.boards ?? boards}
-            shown={boardData?.board.id ?? b ?? boards[0]?.id}
-            who={who}
-            ticketKey={key}
-          />
-          <WhoFilter
-            who={who}
-            board={b}
-            mine={boardData ? boardData.tickets.filter(isMine).length : null}
-            team={teamRead}
-            ticketKey={key}
-          />
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+            <BoardSwitch
+              boards={boardList}
+              shown={boardData?.board.id ?? b ?? boards[0]?.id}
+              who={who}
+              ticketKey={key}
+            />
+            {boardList.length > 1 && (
+              <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--line)]" />
+            )}
+            <WhoFilter
+              who={who}
+              board={b}
+              mine={boardData ? boardData.tickets.filter(isMine).length : null}
+              team={teamRead}
+              ticketKey={key}
+            />
+          </div>
           {mine.isError && (
             <StaleNotice error={mine.error} onRetry={() => void mine.refresh()}>
               Could not read your Jira list; “Mine” is marked only by the board assignee
@@ -131,29 +177,47 @@ export function TicketsPage() {
           )}
           {prProblems.length > 0 && (
             <InlineError className="text-[12px]">
-              No GitHub PRs on the cards: {prProblems.join(" · ")}
+              No GitHub PRs on the rows: {prProblems.join(" · ")}
             </InlineError>
           )}
           {board.isPending ? (
             <SkeletonRows />
           ) : board.isError ? (
             <ErrorState error={board.error} onRetry={() => board.refresh()} />
-          ) : isOff(board.data) ? (
+          ) : isOff(board.data) || !boardData ? (
             <DisabledState provider="Jira" />
-          ) : !shown || shown.length === 0 ? (
-            <p className="text-ink-2">
-              {who === undefined
-                ? `You have no open tickets in “${boardName}”.`
-                : `Nobody has open tickets in “${boardName}” with this filter.`}
-            </p>
           ) : (
-            <Board
-              tickets={shown}
-              columns={boardData?.board.columns ?? null}
-              picked={key}
-              search={search}
-              facts={facts}
-            />
+            <>
+              {boardData.tickets.length > 0 && (
+                <AgeMap
+                  columns={columnsOf(boardData.tickets, boardData.board.columns)}
+                  shown={new Set(shown?.map((t) => t.key))}
+                  ages={ages}
+                  coming={agesRead.isPlaceholderData}
+                  isMine={isMine}
+                  agentsOf={agentsOf}
+                  picked={key}
+                  search={search}
+                  now={now}
+                  onRetry={() => void agesRead.refetch()}
+                />
+              )}
+              {!shown || shown.length === 0 ? (
+                <p className="px-2 text-ink-2">
+                  {who === undefined
+                    ? `You have no open tickets in “${boardName}”.`
+                    : `Nobody has open tickets in “${boardName}” with this filter.`}
+                </p>
+              ) : (
+                <Board
+                  tickets={shown}
+                  columns={boardData.board.columns}
+                  picked={key}
+                  search={search}
+                  facts={facts}
+                />
+              )}
+            </>
           )}
         </div>
       </div>

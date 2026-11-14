@@ -265,6 +265,28 @@ describe("system indicator", () => {
     expect(html).toContain("2 agents resume with its session");
     expect(html).not.toContain("old code");
     expect(text(await dialog(true))).toContain("only “Restart everything” updates it");
+    // A current host moves "Restart everything" aside; stale or unread keeps it beside the server.
+    const everything = (html: string) =>
+      html.match(/<button[^>]*class="([^"]*)"[^>]*>Restart everything</)?.[1];
+    expect(everything(await dialog(false))).toBe("btn-ghost mr-auto px-2");
+    expect(text(await dialog(false))).toContain("The PTY host is current, so terminals");
+    expect(everything(await dialog(true))).toBe("btn btn-danger");
+    const unknown = await renderWith(
+      <RestartDialog list={list} hostStale={undefined} onClose={() => {}} />,
+    );
+    expect(everything(unknown)).toBe("btn btn-danger");
+    expect(text(unknown)).not.toContain("is current");
+    const unchecked = text(
+      await renderWith(
+        <RestartDialog
+          list={list}
+          hostStale={undefined}
+          hostError="timed out"
+          onClose={() => {}}
+        />,
+      ),
+    );
+    expect(unchecked).toContain("Could not check the PTY host: timed out.");
     const idle = text(
       await renderWith(<RestartDialog list={[]} hostStale={false} onClose={() => {}} />),
     );

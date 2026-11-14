@@ -4,6 +4,8 @@ import { renderWith } from "../../test-render.tsx";
 import { pr, ticket } from "../home/test-fixtures.ts";
 import { type Kickoff, KickoffButton, kickoffText } from "../kickoff/kickoff.tsx";
 import { projects } from "../projects/test-fixtures.ts";
+import { readAges } from "./age.ts";
+import { AgeMap } from "./age-map.tsx";
 import {
   Board,
   type BoardFacts,
@@ -58,6 +60,13 @@ const cards = (html: string) =>
     .filter((s) => s.includes("data-ticket="));
 const card = (html: string, key: string) =>
   cards(html).find((c) => c.includes(`data-ticket="${key}"`)) ?? "";
+// The filter chips as "label count", a pressed one marked "*".
+const chips = (html: string) =>
+  [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)].map((m) => {
+    const label = /class="truncate">([^<]*)</.exec(m[2] ?? "")?.[1] ?? "";
+    const count = /tabular-nums">([^<]*)</.exec(m[2] ?? "")?.[1];
+    return `${m[1] === "true" ? "*" : ""}${label}${count === undefined ? "" : ` ${count}`}`;
+  });
 
 describe("whose tickets", () => {
   test("all, nobody's, or one person's", () => {
@@ -144,7 +153,7 @@ describe("Flow board", () => {
   const titles = (html: string) =>
     [...html.matchAll(/<section aria-label="([^"]+)"/g)].map((m) => m[1]);
 
-  test("a board's columns in its order, empty ones too; a card of a shared column names its status", async () => {
+  test("a board's columns in its order, the empty ones on one line; a row of a shared column names its status", async () => {
     const columns = [
       { name: "TO DO", statuses: ["20003", "20002"] },
       { name: "PULL REQUEST", statuses: ["20004"] },
@@ -164,7 +173,8 @@ describe("Flow board", () => {
       ["PRODUCT REVIEW", []],
     ]);
     const html = await board(tickets, facts(), undefined, columns);
-    expect(titles(html)).toEqual(["TO DO", "PULL REQUEST", "PRODUCT REVIEW"]);
+    expect(titles(html)).toEqual(["TO DO", "PULL REQUEST"]);
+    expect(html).toContain(">Empty: PRODUCT REVIEW</p>");
     expect(card(html, "ABC-1")).toContain(">QUÉ<");
     expect(card(html, "ABC-2")).not.toContain(">Pull Request<");
     expect(card(html, "ABC-9")).toBe("");
@@ -244,14 +254,21 @@ describe("Flow board", () => {
         ticketKey={undefined}
       />,
     );
-    const chips = [...ok.matchAll(/aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)].map(
-      (m) =>
-        `${m[1] === "true" ? "*" : ""}${m[2]
-          ?.replace(/<[^>]+>/g, " ")
-          .replace(/\s+/g, " ")
-          .trim()}`,
+    expect(chips(ok)).toEqual(["Mine 1", "Whole team 5", "*Ana 2", "Bea 1", "Unassigned 1"]);
+    expect(ok).toContain('role="toolbar" aria-label="Whose"');
+    expect(ok).toContain('title="Ana Ruiz"');
+
+    // A link's filter the board no longer offers stays named and pressed.
+    const gone = await renderWith(
+      <WhoFilter
+        who="u-gone"
+        board={undefined}
+        mine={1}
+        team={{ state: "ok", tickets: team, isMine: facts().isMine }}
+        ticketKey={undefined}
+      />,
     );
-    expect(chips).toEqual(["Mine 1", "Whole team 5", "*AR Ana 2", "BS Bea 1", "Unassigned 1"]);
+    expect(chips(gone).at(-1)).toBe("*Someone not on this board 0");
 
     // Without the board (off or failed) only “Mine” is left; the page says why below.
     const off = await renderWith(
@@ -263,7 +280,7 @@ describe("Flow board", () => {
         ticketKey={undefined}
       />,
     );
-    expect(off).toContain(">Mine<");
+    expect(chips(off)).toEqual(["*Mine"]);
     expect(off).not.toContain("Whole team");
   });
 });
@@ -350,10 +367,19 @@ describe("Tickets page", () => {
     tickets: onBoard,
     me: me.accountId,
   };
-  const page = (extra: [unknown[], unknown][] = []) =>
+  const ages = {
+    ages: {
+      "ABC-1": { since: "2026-10-01T08:00:00.000Z", from: "status" },
+      "ABC-2": { since: "2026-09-01T08:00:00.000Z", from: "created" },
+    },
+  };
+  // The ages' query key: the board's tickets and their `updated`.
+  const shape = onBoard.map((t) => `${t.key}@${t.updated}`).join(",");
+  const page = (extra: [unknown[], unknown][] = [], withAges = true) =>
     renderWith(<TicketsPage />, [
       [["tickets"], { jql: "j", tickets: mine }],
       [["tickets", "board", ""], sprint],
+      ...(withAges ? [[["tickets", "board-ages", "", shape], ages] as [unknown[], unknown]] : []),
       [["projects"], projects()],
       ...extra,
     ]);
@@ -361,13 +387,25 @@ describe("Tickets page", () => {
   test("shows the first board, only the user's own tickets on it, with the team one click away", async () => {
     const html = await page([[["prs"], { prs: [], errors: [], repos: [] }]]);
     expect(html).toContain(">Tickets</h1>");
-    expect(html).toContain("Jira board “Sprint”");
     // ABC-7 is the user's too, but not on this board.
     expect(cards(html).map((c) => /data-ticket="([^"]+)"/.exec(c)?.[1])).toEqual(["ABC-1"]);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>.*?Mine.*?1/);
-    expect(html).toMatch(/Whole team.*?2/);
-    expect(html).toContain('aria-label="Board"');
+    expect(chips(html)).toEqual(["*Sprint", "Refinement", "*Mine 1", "Whole team 2", "Ana 1"]);
+    expect(html).toContain('role="toolbar" aria-label="Board"');
+    // The map plots ABC-1 as a link; ABC-2, outside the filter, is faint context only.
+    expect(html.match(/data-dot=""/g)).toHaveLength(1);
+    expect(html).toMatch(/aria-label="ABC-1, TO DO, \d+ days in column, yours"/);
+    expect(html).not.toContain('data-ticket="ABC-2"');
+    expect(html).toContain("Empty: IN PROGRESS");
     expect(html).not.toContain('role="alert"');
+  });
+
+  test("the board paints before its ages: the map stands without dots and says it reads them", async () => {
+    const html = await page([[["prs"], { prs: [], errors: [], repos: [] }]], false);
+    expect(cards(html).map((c) => /data-ticket="([^"]+)"/.exec(c)?.[1])).toEqual(["ABC-1"]);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("Reading each ticket&#x27;s history in Jira…");
+    expect(html).not.toContain("data-dot");
+    expect(html).not.toContain("not read");
   });
 
   test("a GitHub failure is said on the page, never shown as tickets without PRs", async () => {
@@ -378,7 +416,7 @@ describe("Tickets page", () => {
       ],
     ]);
     expect(html).toContain('role="alert"');
-    expect(html).toContain("No GitHub PRs on the cards: gh&#x27;s active account is x");
+    expect(html).toContain("No GitHub PRs on the rows: gh&#x27;s active account is x");
   });
 });
 
@@ -463,5 +501,158 @@ describe("Kickoff", () => {
     expect(html).toContain("PRs it reviews");
     expect(html.match(/type="checkbox"[^>]*checked/g)).toHaveLength(2);
     expect(html).toMatch(/<button[^>]*>Review ticket<\/button>/);
+  });
+});
+
+describe("Age map", () => {
+  const NOW = Date.parse("2026-10-26T12:00:00Z");
+  const map = (
+    ages: Parameters<typeof AgeMap>[0]["ages"],
+    shown = ["ABC-1", "ABC-2", "ABC-3"],
+    agentsOf: (k: string) => ("claude" | "codex")[] = () => [],
+  ) =>
+    renderWith(
+      <AgeMap
+        columns={[
+          {
+            name: "IN PROGRESS",
+            tickets: [
+              row("ABC-1", "En curso", { assignee: me }),
+              row("ABC-2", "En curso", { assignee: ana }),
+              row("ABC-3", "En curso"),
+            ],
+          },
+        ]}
+        shown={new Set(shown)}
+        ages={ages}
+        isMine={facts().isMine}
+        agentsOf={agentsOf}
+        picked={undefined}
+        search={{ w: "all" }}
+        now={NOW}
+        onRetry={() => {}}
+      />,
+    );
+  const label = (html: string, key: string) =>
+    new RegExp(`data-ticket="${key}"[^>]*aria-label="([^"]+)"`).exec(html)?.[1];
+
+  test("each dot says whose it is, its column and its days; an agent on it rings it", async () => {
+    const html = await map(
+      {
+        "ABC-1": { since: "2026-10-22T09:00:00Z", from: "status" },
+        "ABC-2": { since: "2026-08-27T09:00:00Z", from: "created" },
+        "ABC-3": { since: "2026-10-26T09:00:00Z", from: "status" },
+      },
+      undefined,
+      (k) => (k === "ABC-2" ? ["claude", "codex"] : []),
+    );
+    expect(label(html, "ABC-1")).toBe("ABC-1, IN PROGRESS, 4 days in column, yours");
+    expect(label(html, "ABC-2")).toBe(
+      "ABC-2, IN PROGRESS, 60 days since created, Ana Ruiz, Claude and Codex on it",
+    );
+    expect(label(html, "ABC-3")).toBe("ABC-3, IN PROGRESS, in column since today, unassigned");
+    expect(html).toMatch(/data-ticket="ABC-2"[^>]*data-harness="claude"/);
+    expect(html).toContain('href="/tickets/ABC-1?w=all"');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  test("a changelog not read is an error naming the ticket, never a dot at zero", async () => {
+    const html = await map({
+      "ABC-1": { since: "2026-10-22T09:00:00Z", from: "status" },
+      "ABC-2": { error: "Jira 503" },
+    });
+    // ABC-3 has no age at all: named too, never dropped in silence.
+    expect(html).toContain(
+      "Days in column not read for ABC-2, ABC-3: Jira 503 · no age in the server&#x27;s answer",
+    );
+    expect(html).toContain('data-ticket="ABC-1"');
+    expect(html).not.toContain('data-ticket="ABC-2"');
+    expect(html).not.toContain('data-ticket="ABC-3"');
+    const none = await map(new Error("Not Found"));
+    expect(none).toContain("Days in column not read: Not Found");
+    expect(none).not.toContain("data-dot");
+  });
+
+  test("ages of the board before: a ticket they lack is on its way, not failed", async () => {
+    const html = await renderWith(
+      <AgeMap
+        columns={[
+          { name: "IN PROGRESS", tickets: [row("ABC-1", "En curso"), row("ABC-9", "En curso")] },
+        ]}
+        shown={new Set(["ABC-1", "ABC-9"])}
+        ages={{ "ABC-1": { since: "2026-10-22T09:00:00Z", from: "status" } }}
+        coming
+        isMine={facts().isMine}
+        agentsOf={() => []}
+        picked={undefined}
+        search={{ w: "all" }}
+        now={Date.parse("2026-10-26T12:00:00Z")}
+        onRetry={() => {}}
+      />,
+    );
+    expect(html).toContain('data-ticket="ABC-1"');
+    expect(html).not.toContain("not read");
+    expect(html).toContain('aria-busy="true"');
+  });
+
+  test("tickets outside the filter are faint context, not links", async () => {
+    const html = await map(
+      {
+        "ABC-1": { since: "2026-10-22T09:00:00Z", from: "status" },
+        "ABC-2": { since: "2026-10-20T09:00:00Z", from: "status" },
+      },
+      ["ABC-1"],
+    );
+    expect(html.match(/data-dot=""/g)).toHaveLength(1);
+    expect(html).not.toContain('data-ticket="ABC-2"');
+    expect(html).toContain('aria-hidden="true" class="absolute size-1.5');
+  });
+
+  test("the board's ages are read with zod", () => {
+    expect(readAges({ "ABC-1": { since: "2026-10-22T09:00:00Z", from: "status" } })).toEqual({
+      "ABC-1": { since: "2026-10-22T09:00:00Z", from: "status" },
+    });
+    expect(readAges({ "ABC-1": { since: 3 } })).toBeInstanceOf(Error);
+    expect(readAges(undefined)).toBeInstanceOf(Error);
+  });
+});
+
+describe("Rows", () => {
+  test("“Start” only where the panel offers it, and each row says its days in column", async () => {
+    const NOW = Date.parse("2026-10-26T12:00:00Z");
+    const html = await renderWith(
+      <Board
+        tickets={[row("ABC-1", "QUÉ", { assignee: me }), row("ABC-2", "QUÉ", { assignee: ana })]}
+        columns={null}
+        picked={undefined}
+        search={{}}
+        facts={facts({
+          canStart: (t) => t.assignee?.accountId === me.accountId,
+          ageOf: (k) =>
+            k === "ABC-1"
+              ? { since: "2026-10-22T09:00:00Z", from: "status" }
+              : { since: "2026-10-25T09:00:00Z", from: "created" },
+          now: NOW,
+        })}
+      />,
+    );
+    expect(card(html, "ABC-1")).toContain('aria-label="Start ABC-1"');
+    expect(card(html, "ABC-2")).not.toContain("Start ABC-2");
+    expect(card(html, "ABC-1")).toContain(">4 days in column<");
+    expect(card(html, "ABC-2")).toContain(">1 day since created<");
+  });
+
+  test("a row whose age was not read says so, with Jira's error in its title", async () => {
+    const html = await renderWith(
+      <Board
+        tickets={[row("ABC-1", "QUÉ", { assignee: me })]}
+        columns={null}
+        picked={undefined}
+        search={{}}
+        facts={facts({ ageOf: () => ({ error: "Jira 503" }) })}
+      />,
+    );
+    expect(card(html, "ABC-1")).toContain('title="Days in column not read: Jira 503"');
+    expect(card(html, "ABC-1")).toContain(">not read<");
   });
 });

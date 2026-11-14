@@ -1,11 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { clockTime, plural } from "../../format.ts";
+import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { useNarrow } from "../terminals/mobile.tsx";
 import { Capture, SearchBox } from "./desk-capture.tsx";
 import { Entry } from "./desk-entry.tsx";
-import { DayHead, GroupHead, Hits, TicketHead } from "./desk-lists.tsx";
+import { DayHead, Hits, TicketHead } from "./desk-lists.tsx";
 import { type DeskDocs, type DocsSearch, NOTES_EMPTY, WRITABLE } from "./desk-model.ts";
 import { Rail } from "./desk-rail.tsx";
 import { isEmptyNote, Reader } from "./desk-reader.tsx";
@@ -17,14 +18,18 @@ import {
   HARNESS_SOURCES,
   type SourceId,
   useMemoryDoc,
+  useMemorySearch,
   useMemorySources,
   useSourcesDocs,
 } from "./queries.ts";
+import { inRange, type Range } from "./river.ts";
+import { River } from "./river.tsx";
 
-// Notes: a desk in three panes. The left rail filters (today, thirteen weeks of activity, the
-// tickets the notes name with their Jira status, the sources); the middle lists the notes,
-// grouped by ticket or by day, with a quick note on top; the right pane reads the open note as
-// Markdown, with the notes of its ticket below. Keys: j/k move, / searches, e edits.
+// Notes: a desk in three panes under the page bar (search, new note). The left rail filters
+// (today, thirteen weeks of activity, the tickets the notes name with their Jira status, the
+// sources); the middle has a quick note, the river of last changes by source and the notes,
+// grouped by ticket or by day; the right pane reads the open note as Markdown, with the notes of
+// its ticket below. Keys: j/k move, / searches, e edits.
 
 export function NotesDesk({ search }: { search: DocsSearch }) {
   const notes = useSourcesDocs(["notes", "memory"]);
@@ -32,7 +37,18 @@ export function NotesDesk({ search }: { search: DocsSearch }) {
   const harness = useSourcesDocs(HARNESS_SOURCES);
   const sources = useMemorySources();
   const lists = [notes, prompts, harness];
-  if (lists.some((l) => l.isPending) || sources.isPending) return <SkeletonRows count={6} />;
+  const bar = (
+    <PageBar>
+      <PageTitle>Notes</PageTitle>
+    </PageBar>
+  );
+  if (lists.some((l) => l.isPending) || sources.isPending)
+    return (
+      <>
+        {bar}
+        <SkeletonRows count={6} />
+      </>
+    );
   const failed = lists.find((l) => l.error)?.error ?? (sources.isError ? sources.error : null);
   const retry = () => {
     for (const l of lists) l.refetch();
@@ -42,6 +58,7 @@ export function NotesDesk({ search }: { search: DocsSearch }) {
   if (failed && (lists.some((l) => !l.hasData) || !sources.data))
     return (
       <div className="p-4">
+        {bar}
         <ErrorState error={failed} onRetry={retry} />
       </div>
     );
@@ -66,6 +83,7 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
   const tk = useTk();
   const now = Date.now();
   const [filter, setFilter] = useState<Filter>(null);
+  const [range, setRange] = useState<Range | null>(null);
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
   const searchBox = useRef<HTMLInputElement>(null);
@@ -81,7 +99,15 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
   const grouping =
     byTicket || (search.v !== "day" && tk.jira.state === "loading") ? undefined : "day";
   const all = [...d.notes, ...d.prompts, ...d.harness].sort((a, b) => b.mtime - a.mtime);
-  const shown = all.filter((x) => matches(x, filter, tk));
+  const shown = all.filter((x) => matches(x, filter, tk) && inRange(x, range));
+  // The river lights the search's hits, else what the rail's filter keeps.
+  const hits = useMemorySearch(q).data?.hits;
+  const hitIds = q && hits ? new Set(hits.map((h) => h.id)) : null;
+  const lit = hitIds
+    ? (x: { id: string }) => hitIds.has(x.id)
+    : filter
+      ? (x: (typeof all)[number]) => matches(x, filter, tk)
+      : null;
   const groups: Group[] = byTicket ? groupByTicket(shown, (x) => tk.in(x)) : groupByDay(shown);
   const order = [...new Set(groups.flatMap((g) => g.docs.map((x) => x.id)))];
   const open = useMemoryDoc(search.id ?? "").data?.doc;
@@ -139,12 +165,42 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
         aria-label="Note list"
         className={`${search.id ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-line md:w-[280px] md:border-r lg:w-[360px]`}
       >
-        <div className="flex flex-col gap-2 px-3 pt-6 pb-3">
-          <h1 className="px-1 text-[20px] font-semibold tracking-[-0.01em] md:hidden">
-            Notes and memory
-          </h1>
-          <SearchBox q={q} onSearch={(text) => go({ q: text || undefined })} ref={searchBox} />
+        <PageBar>
+          <PageTitle>Notes</PageTitle>
+          {/* Below md an open note hides the list, where results and the form show: close it. */}
+          <SearchBox
+            q={q}
+            onSearch={(text) => go({ q: text || undefined, id: narrow ? undefined : search.id })}
+            ref={searchBox}
+          />
+          <button
+            type="button"
+            className="btn ml-auto"
+            aria-expanded={creating}
+            onClick={() => {
+              if (narrow && !creating) openDoc(null);
+              setCreating(!creating);
+            }}
+          >
+            New note
+          </button>
+        </PageBar>
+        <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
           <Capture tk={tk} onOpen={openDoc} />
+          {creating && (
+            <div className="-mx-4">
+              <NewDoc sources={WRITABLE} onDone={() => setCreating(false)} onCreated={openDoc} />
+            </div>
+          )}
+          <River
+            docs={all}
+            now={now}
+            sources={d.sources}
+            lit={lit}
+            hits={hitIds ? hitIds.size : null}
+            range={range}
+            setRange={setRange}
+          />
           <div className="flex items-center gap-2">
             <fieldset aria-label="Group" className="flex gap-0.5">
               {(
@@ -164,24 +220,10 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
                 </button>
               ))}
             </fieldset>
-            <button
-              type="button"
-              className="btn-ghost ml-auto text-[12px]"
-              aria-expanded={creating}
-              onClick={() => setCreating(!creating)}
-            >
-              New note
-            </button>
           </div>
-          {creating && (
-            <div className="-mx-4">
-              <NewDoc sources={WRITABLE} onDone={() => setCreating(false)} onCreated={openDoc} />
-            </div>
-          )}
           {search.v !== "day" && tk.jira.state !== "ok" && tk.jira.state !== "loading" && (
             <p className="px-1 text-[11px] text-ink-2">
-              Without your Jira tickets there is no way to know which ticket each note belongs to;
-              they go by day.
+              Jira tickets not loaded, so notes are grouped by day.
             </p>
           )}
           {filter && !q && (
@@ -210,10 +252,12 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
           ) : (
             groups.map((g) => (
               <section key={g.id} aria-label={g.id}>
-                <GroupHead count={g.docs.length}>
-                  {byTicket ? <TicketHead k={g.id} tk={tk} /> : <DayHead day={g.id} now={now} />}
-                </GroupHead>
-                <ul className="flex flex-col py-1">
+                {byTicket ? (
+                  <TicketHead k={g.id} tk={tk} count={g.docs.length} />
+                ) : (
+                  <DayHead day={g.id} now={now} count={g.docs.length} />
+                )}
+                <ul className="flex flex-col pb-1">
                   {g.docs.map((x) => (
                     <Entry
                       key={x.id}
@@ -222,6 +266,7 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
                       d={x}
                       when={byTicket ? shortDay(x.mtime, now) : clockTime(x.mtime)}
                       tk={tk}
+                      group={byTicket ? g.id : undefined}
                     />
                   ))}
                 </ul>

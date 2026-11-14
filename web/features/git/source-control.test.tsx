@@ -118,7 +118,8 @@ describe("resolvePick", () => {
 });
 
 describe("SyncNote", () => {
-  const note = (p: Parameters<typeof SyncNote>[0]) => renderToStaticMarkup(<SyncNote {...p} />);
+  const note = (p: Omit<Parameters<typeof SyncNote>[0], "location">) =>
+    renderToStaticMarkup(<SyncNote location="repo:a" {...p} />);
   const pulled = { branch: "main", from: "1111111aaaa", to: "2222222bbbb", submodules: null };
 
   test("says what the fetch, the fast-forward or the push did", () => {

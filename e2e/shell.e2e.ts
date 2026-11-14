@@ -4,9 +4,11 @@ import { noClippedControls } from "./helpers.ts";
 const EVIDENCE = "data/evidence/shell";
 // The pages with a bar of their own, which the app's top bar holds right of the main menu.
 const BARS = [
+  { to: "/", title: "Home" },
   { to: "/terminals", title: "Deck" },
   { to: "/agents", title: "Agents" },
   { to: "/usage", title: "Usage" },
+  { to: "/health", title: "Health" },
   { to: "/tickets", title: "Tickets" },
 ];
 
@@ -19,8 +21,13 @@ for (const width of [390, 1024, 1280, 1440]) {
     for (const bar of BARS) {
       await page.goto(bar.to);
       await expect(header.getByRole("heading", { level: 1, name: bar.title })).toBeVisible();
-      // Measure Usage once its report is in, so the bar holds everything it will hold.
-      if (bar.to === "/usage") await expect(page.getByText(/ calls$/)).toBeVisible();
+      // Measure Usage once General is in, so the bar holds everything it will hold.
+      if (bar.to === "/usage")
+        await expect(
+          page.getByRole("region", { name: "How you use AI, week by week" }),
+        ).toBeVisible({
+          timeout: 30_000,
+        });
       // The main menu names each page even where it shows only icons.
       await expect(
         page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }),
@@ -37,7 +44,7 @@ test("Home fits at 1024", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto("/");
   await expect(
-    page.getByRole("main").getByRole("heading", { level: 1, name: "Ticket by ticket" }),
+    page.locator("body header").first().getByRole("heading", { level: 1, name: "Home" }),
   ).toBeVisible();
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/home-1024.png` });
@@ -55,10 +62,10 @@ test("a lost event stream is said under the top bar, and the notice goes once it
   await expect(notice).toBeHidden({ timeout: 15_000 });
 });
 
-// A remote device with Jira disconnected reads where to reconnect in the top bar, not a link
-// to a page the ingress refuses. The note must fit: the bar keeps one row from 1280.
+// A remote device with Jira disconnected reads where to reconnect in the status bar, not a link
+// to a page the ingress refuses. The note must fit inside the bar.
 for (const width of [1024, 1280]) {
-  test(`at ${width} a remote device's Jira note fits the top bar`, async ({ page }) => {
+  test(`at ${width} a remote device's Jira note fits the status bar`, async ({ page }) => {
     await page.route("**/api/access", (route) =>
       route.fulfill({ json: { remote: true, desktop: false } }),
     );
@@ -74,15 +81,16 @@ for (const width of [1024, 1280]) {
     );
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
-    const header = page.locator("body header").first();
-    const note = header.getByText("Reconnect it from the Mac");
+    const footer = page.locator("body footer").last();
+    const note = footer
+      .getByRole("list", { name: "Connections" })
+      .getByText("Reconnect it from the Mac");
     await expect(note).toBeVisible();
-    await expect(header.locator('a[href="/auth/atlassian/start"]')).toHaveCount(0);
+    await expect(page.locator('a[href="/auth/atlassian/start"]')).toHaveCount(0);
     const box = await note.boundingBox();
-    const bar = await header.boundingBox();
+    const bar = await footer.boundingBox();
     expect(box && bar && box.x + box.width <= bar.x + bar.width + 0.5).toBe(true);
     await noClippedControls(page);
-    if (width >= 1280) expect(bar?.height).toBeLessThanOrEqual(45);
     await page.screenshot({ path: `${EVIDENCE}/remote-jira-${width}.png` });
   });
 }

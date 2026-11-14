@@ -120,7 +120,8 @@ export function Review({
                 </li>
               ) : (
                 <li key={s.id}>
-                  On GitHub it requests your review on <span className="font-mono">{s.id}</span>;
+                  On GitHub it requests your review on <span className="font-mono">{s.id}</span>
+                  {";"}
                   its reviewers stay.
                 </li>
               ),

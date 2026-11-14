@@ -194,6 +194,21 @@ describe("ProjectsTree", () => {
     expect(row("repo:alpha")).toContain('title="1 running inside"');
   });
 
+  test("a repo and each of its checkouts with a branch carry Update on hover", async () => {
+    const html = await render(projects(), [], { node: "wt:alpha:fix" });
+    const strip = (label: string) =>
+      html.match(new RegExp(`<div role="group" aria-label="Actions of ${label}".*?</div>`))?.[0] ??
+      "";
+    // The heading updates the main checkout, so it is found with the repo folded.
+    expect(strip("alpha")).toContain('aria-label="Update alpha/main"');
+    expect(strip("alpha")).toContain("group-hover/node:flex");
+    expect(strip("alpha/main")).toContain('aria-label="Update alpha/main"');
+    expect(strip("alpha/fix")).toContain('aria-label="Update alpha/fix"');
+    // A detached worktree and a repo without a main checkout have nothing to advance.
+    expect(html).not.toContain('aria-label="Actions of alpha/alpha/old"');
+    expect(html).not.toContain('aria-label="Actions of beta"');
+  });
+
   test("shows envs with their checkouts and repos with their worktrees, each row markable", async () => {
     const html = await render(projects());
     // Every checkout is on the usual branch, so no row says it; the env's title does.
@@ -560,6 +575,7 @@ describe("UpdateLines", () => {
     detail: null,
     commits: 0,
     submodules: null,
+    terminals: null,
   };
 
   test("one line per repo, saying what happened and why it was left alone", () => {
@@ -581,6 +597,41 @@ describe("UpdateLines", () => {
     expect(html).toContain("up to date");
     expect(html).toContain("skipped: 1 file changed, not committed.");
     expect(html).toMatch(/class="text-bad"><span[^>]*>d<\/span> error: git exited with 128/);
+  });
+
+  test("a line held back by terminals names each one and offers Update anyway", async () => {
+    const working = terminal({
+      id: "c1",
+      cwd: "/r/a/src",
+      agent: { sessionId: "s", state: "working" },
+    });
+    const html = await renderWith(
+      <UpdateLines
+        error={null}
+        items={[
+          {
+            ...line,
+            result: "skipped",
+            reason: "terminal_inside",
+            detail: "2 terminals are running in this checkout: claude (working now), build.",
+            terminals: [
+              { id: "c1", name: null, harness: "claude", cwd: "/r/a/src", working: true },
+              { id: "s1", name: "build", harness: "shell", cwd: "/r/a", working: null },
+            ],
+          },
+        ]}
+      />,
+      [[["terminals"], { terminals: [working], locations: [] }]],
+    );
+    expect(html).toContain("skipped: 2 terminals open in this checkout");
+    expect(html).not.toContain("running in this checkout");
+    expect(html).toContain('aria-label="Terminals in this checkout"');
+    // The live list wins for the label; one gone from it keeps what the refusal said.
+    expect(html).toMatch(
+      /Claude<\/span> <span class="font-mono">a\/src<\/span><span class="text-bad"> · working now/,
+    );
+    expect(html).toContain("build</span>");
+    expect(html).toContain("Update anyway");
   });
 
   test("nothing before the first run; a failed request is an alert", () => {

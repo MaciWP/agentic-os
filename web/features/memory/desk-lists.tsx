@@ -1,7 +1,6 @@
-import { cn } from "cn";
 import type { ReactNode } from "react";
 import type { Hit } from "../../../server/features/memory/store.ts";
-import { ErrorState, errorText, InlineError, SkeletonRows } from "../../ui.tsx";
+import { ErrorState, errorText, GroupHead, InlineError, SkeletonRows } from "../../ui.tsx";
 import { Entry } from "./desk-entry.tsx";
 import { ago } from "./desk-model.ts";
 import { TicketMark } from "./desk-rail.tsx";
@@ -10,39 +9,67 @@ import { dayLabel, NONE, shortDate, shortDay } from "./journal.ts";
 import { Snippet } from "./panel.tsx";
 import { type Doc, useMemorySearch } from "./queries.ts";
 
-export function GroupHead({ children, count }: { children: ReactNode; count: number }) {
+// A list group's head, kept on top while its notes scroll. `text` is the whole head as a title,
+// for when the column cuts it.
+function ListHead({
+  title,
+  text,
+  mark,
+  count,
+}: {
+  title: ReactNode;
+  text?: string;
+  mark?: ReactNode;
+  count: number;
+}) {
   return (
-    <h2 className="sticky top-0 z-[1] flex min-w-0 items-center gap-2 border-b border-line bg-[var(--bg)] px-2 py-1.5 text-[12px] font-semibold">
-      {children}
-      <span className="ml-auto shrink-0 font-normal text-ink-2 tabular-nums">{count}</span>
-    </h2>
+    <div title={text} className="sticky top-0 z-[1] bg-[var(--bg)] px-2">
+      <GroupHead as="h2" title={title} mark={mark} count={count} />
+    </div>
   );
 }
 
-export function DayHead({ day, now }: { day: string; now: number }) {
+export function DayHead({ day, now, count }: { day: string; now: number; count: number }) {
   const label = dayLabel(day, now);
   return (
-    <>
-      <span className="first-letter:uppercase">{label}</span>
-      {label.length < 10 && <span className="font-normal text-ink-2">{shortDate(day)}</span>}
-    </>
+    <ListHead
+      count={count}
+      title={
+        <>
+          <span className="first-letter:uppercase">{label}</span>
+          {label.length < 10 && <span className="font-normal"> {shortDate(day)}</span>}
+        </>
+      }
+    />
   );
 }
 
-export function TicketHead({ k, tk }: { k: string; tk: Tk }) {
+// The ticket's key, its Jira status and summary as Jira returns them: said once, here.
+export function TicketHead({ k, tk, count }: { k: string; tk: Tk; count: number }) {
   const t = tk.of(k);
   return (
-    <>
-      <TicketMark k={k} t={t} />
-      <span className={cn("shrink-0 whitespace-nowrap", k === NONE ? "text-ink-2" : "font-mono")}>
-        {k}
-      </span>
-      {t && (
-        <span className="truncate font-normal text-ink-2" title={`${t.summary} · ${t.status.name}`}>
-          {t.status.name} · {t.summary}
-        </span>
-      )}
-    </>
+    <ListHead
+      count={count}
+      text={
+        t
+          ? `${k} · ${t.status.name} · ${t.summary}`
+          : k === NONE
+            ? undefined
+            : `${k} · ${tk.absent}`
+      }
+      mark={<TicketMark k={k} t={t} />}
+      title={
+        <>
+          <span className={k === NONE ? undefined : "font-mono text-ink"}>{k}</span>
+          {t && (
+            <span className="font-normal">
+              {" "}
+              {t.status.name} · {t.summary}
+            </span>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -67,7 +94,7 @@ export function Hits({
     return <p className="px-2 py-2 text-[12px] text-ink-2">Nothing matches “{q.trim()}”.</p>;
   return (
     <section aria-label="Results">
-      <GroupHead count={hits.length}>Results</GroupHead>
+      <ListHead title="Results" count={hits.length} />
       <ul aria-label="Results" className="flex flex-col pt-1">
         {hits.map((x: Hit) => (
           <Entry
@@ -125,7 +152,7 @@ export function Related({
   else if (search.isError)
     content = (
       <InlineError className="text-[12px]">
-        Could not search related items: {errorText(search.error)}{" "}
+        Could not search related notes: {errorText(search.error)}{" "}
         <button type="button" className="btn-ghost" onClick={() => search.refetch()}>
           Retry
         </button>
@@ -139,14 +166,22 @@ export function Related({
       <div className="grid grid-cols-2 gap-6">
         {key && (
           <section aria-label="Same ticket" className="flex flex-col gap-1">
-            <h3 className="px-2 text-[12px] font-medium text-ink-2">
-              Same ticket · <span className="font-mono">{key}</span>
-            </h3>
+            <div className="px-2" title={`Same ticket · ${key}`}>
+              <GroupHead
+                title={
+                  <>
+                    Same ticket · <span className="font-mono">{key}</span>
+                  </>
+                }
+              />
+            </div>
             {body(same, "No other note is from this ticket.")}
           </section>
         )}
         <section aria-label="Mentioned in" className="flex flex-col gap-1">
-          <h3 className="px-2 text-[12px] font-medium text-ink-2">Mentioned in</h3>
+          <div className="px-2">
+            <GroupHead title="Mentioned in" />
+          </div>
           {body(mention, "No other note mentions it.")}
         </section>
       </div>

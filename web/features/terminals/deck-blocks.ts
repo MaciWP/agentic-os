@@ -117,12 +117,13 @@ export function mergeProposal(list: Proposal[], from: string, into: string): Pro
 }
 
 // The rail's groups, by where each Deck stands (its most pressing terminal, panel.tsx
-// `standingRank`): what waits on the user, what runs, what is done. Inside "Waiting on you" the most
-// pressing go first; otherwise, and on ties, the list's own order holds. Empty groups go.
+// `standingRank`): what waits on the user, what runs, what is closed. Inside each group the most
+// pressing go first (error, question, done, idle, working, running, closed); on ties the list's
+// own order holds. Empty groups go.
 export const STATE_GROUPS = [
   { key: "waits", name: "Waiting on you" },
   { key: "runs", name: "Running" },
-  { key: "done", name: "Finished" },
+  { key: "done", name: "Closed" },
 ] as const;
 export type StateGroup = (typeof STATE_GROUPS)[number]["key"];
 export const groupOfRank = (rank: number): StateGroup =>
@@ -133,7 +134,7 @@ export function groupByState<T>(items: T[], rank: (item: T) => number) {
     items: items
       .map((item, at) => ({ item, at, rank: rank(item) }))
       .filter((x) => groupOfRank(x.rank) === g.key)
-      .sort((a, b) => (g.key === "waits" ? a.rank - b.rank : 0) || a.at - b.at)
+      .sort((a, b) => a.rank - b.rank || a.at - b.at)
       .map((x) => x.item),
   })).filter((g) => g.items.length > 0);
 }

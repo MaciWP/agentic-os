@@ -132,6 +132,10 @@ test("Restart everything without the supervisor is refused and nothing stops", a
   await page.getByRole("button", { name: "System usage" }).click();
   await page.getByRole("button", { name: "Restart…" }).click();
   const dialog = page.getByRole("dialog", { name: "Restart Agentic OS" });
+  // A modal opened from something that hides (here the whole header) must not hide with it:
+  // an invisible modal dialog leaves the page inert. The env bin's hover strip did that.
+  await page.getByRole("banner").evaluate((el) => el.setAttribute("style", "display: none"));
+  await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Restart everything" }).click();
   await expect(dialog).toContainText(
     "Not restarting: the server does not run under the supervisor: nobody would start it again",

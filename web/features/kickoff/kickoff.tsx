@@ -51,6 +51,21 @@ const WHAT = {
   },
 } as const;
 
+// Asks the server to start or review a ticket; a review names its PRs. The kickoff list is read
+// again once the server takes it. Shared by this panel and the tickets board's rows.
+export function useKickoffStart(ticketKey: string, mode: "start" | "review") {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (prs?: { repo: string; number: number }[]) =>
+      mutate<{ kickoff: Kickoff }>("/api/kickoff", "POST", {
+        key: ticketKey,
+        mode,
+        ...(prs && { prs }),
+      }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["kickoff"] }),
+  });
+}
+
 // "Start ticket" (the user's ticket) or "Review ticket" (a teammate's PRs): one click, the chain
 // runs on the server and its steps show here. When it ends while this panel is still open, the
 // Deck shows Claude; elsewhere the user keeps browsing. `pulls` are the PRs offered for review,
@@ -64,22 +79,13 @@ export function KickoffButton({
   mode: "start" | "review";
   pulls?: Pr[];
 }) {
-  const client = useQueryClient();
   const navigate = useNavigate();
   const kickoffs = useKickoffs();
   const jobs = useEnvJobs();
   const [unchecked, setUnchecked] = useState<string[]>([]);
   const id = (p: Pr) => `${p.repo}#${p.number}`;
   const chosen = pulls.filter((p) => !unchecked.includes(id(p)));
-  const start = useMutation({
-    mutationFn: () =>
-      mutate<{ kickoff: Kickoff }>("/api/kickoff", "POST", {
-        key: ticketKey,
-        mode,
-        ...(mode === "review" && { prs: chosen.map((p) => ({ repo: p.repo, number: p.number })) }),
-      }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["kickoff"] }),
-  });
+  const start = useKickoffStart(ticketKey, mode);
   const k = kickoffs.data?.kickoffs.find((x) => x.key === ticketKey && x.mode === mode);
   const clicked = start.data?.kickoff.startedAt;
   useEffect(() => {
@@ -115,7 +121,11 @@ export function KickoffButton({
         type="button"
         className="btn btn-primary self-start"
         disabled={running || start.isPending || (mode === "review" && chosen.length === 0)}
-        onClick={() => start.mutate()}
+        onClick={() =>
+          start.mutate(
+            mode === "review" ? chosen.map((p) => ({ repo: p.repo, number: p.number })) : undefined,
+          )
+        }
       >
         {WHAT[mode].label}
       </button>

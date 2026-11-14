@@ -33,10 +33,16 @@ Pending migrations take a checked SQLite snapshot automatically.
 The system panel's **Restart…** offers two restarts, both through
 `POST /api/system/restart` (`{"scope": "server" | "all"}`), allowed on remote ingress:
 
+Both first rebuild the page into `dist/` when its sources changed (`scripts/refresh.ts`, about
+3 s, nothing when the stamp matches; a failed build keeps the old page and the restart goes on),
+so nothing of the old code is left running once the page reloads. The dialog reads
+`GET /api/system/restart` as it opens: `hostStale` compares the host's build with the code on
+disk now (the panel's `app.hostStale` is fixed when the server starts). While the host is
+current, "Restart everything" is a quiet button on the left; the log line says `host current`
+or `host stale`.
+
 - **Restart the server** loads new server code. Terminals keep running in the PTY host.
-- **Restart everything** first rebuilds the page into `dist/` (`scripts/refresh.ts`, about 3 s; a
-  failed build keeps the old page and the restart goes on), so nothing of the old code is left
-  running once the page reloads. Then it also stops the PTY host. The server asks it over its loopback API
+- **Restart everything** also stops the PTY host. The server asks it over its loopback API
   (`POST /shutdown?force=1` with the host's token; Windows has no SIGTERM): the host stops its
   terminals and leaves them `running` in the database, and the next host marks them lost and
   resumes every agent session (Claude, Codex, Grok). Shells and env commands close. This is how

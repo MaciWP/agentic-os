@@ -20,10 +20,21 @@ import {
   unstagePaths,
 } from "./stage.ts";
 import { isRepoRoot, readDiff, readStatus } from "./status.ts";
-import { exclusive, fastForward, fetchRemote, GitRefusal, updateRepos } from "./sync.ts";
+import {
+  exclusive,
+  fastForward,
+  fetchRemote,
+  GitRefusal,
+  removeStaleLock,
+  updateRepos,
+} from "./sync.ts";
 
 const Location = z.string().min(1).max(300);
 const LocationBody = z.object({ location: Location });
+// "Update anyway": the terminals inside that the user saw in the refusal.
+const PullBody = LocationBody.extend({
+  allowTerminals: z.array(z.string().min(1).max(100)).max(50).optional(),
+});
 const Path = z.string().min(1).max(4096);
 const PathsBody = z.object({ location: Location, paths: z.array(Path).min(1).max(2000) });
 const ResolveBody = z.object({ location: Location, path: Path });
@@ -108,159 +119,176 @@ export function gitRoutes(
   };
 
   // A LaunchError (unknown location), a GitError and a GitRefusal reach the app's onError.
-  return new Hono()
-    .post("/stage", async (c) => {
-      const body = PathsBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      await writeAt(body.data.location, (at) => stagePaths(at, body.data.paths));
-      return c.json({ ok: true as const });
-    })
-    .post("/unstage", async (c) => {
-      const body = PathsBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      await writeAt(body.data.location, (at) => unstagePaths(at, body.data.paths));
-      return c.json({ ok: true as const });
-    })
-    .post("/resolve", async (c) => {
-      const body = ResolveBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      await writeAt(body.data.location, (at) => markResolved(at, body.data.path));
-      return c.json({ ok: true as const });
-    })
-    .post("/discard", async (c) => {
-      const body = DiscardBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      const recovery = await writeAt(body.data.location, (at) =>
-        discardPaths(at, body.data.paths, body.data.versions, memoryRoots?.dataDir),
-      );
-      return c.json({ ok: true as const, recovery });
-    })
-    .post("/hunk", async (c) => {
-      const body = HunkBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      const { location, path, staged, index, digest } = body.data;
-      await writeAt(location, (at) => applyHunk(at, path, staged, index, digest));
-      return c.json({ ok: true as const });
-    })
-    .post("/commit", async (c) => {
-      const body = CommitBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      return c.json(await writeAt(body.data.location, (at) => commitStaged(at, body.data.message)));
-    })
-    .post("/push", async (c) => {
-      const body = LocationBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      return c.json(await writeAt(body.data.location, pushBranch));
-    })
-    .post("/fetch", async (c) => {
-      const body = LocationBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      const at = await repoAt(body.data.location);
-      await exclusive(at.cwd, () => fetchRemote(at));
-      onChange();
-      return c.json({ ok: true as const });
-    })
-    .post("/pull", async (c) => {
-      const body = LocationBody.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-      // The env CLI's `update` owns its checkouts: it fetches and rebases them its own way.
-      if (isEnvLocation(body.data.location)) {
-        throw new GitRefusal("env_checkout", "An environment checkout is updated with its CLI.");
-      }
-      const at = await repoAt(body.data.location);
-      const result = await exclusive(at.cwd, () => fastForward(at, terminals));
-      onChange();
-      return c.json(result);
-    })
-    .post("/update-all", async (c) => {
-      const items = await updateRepos(config, terminals);
-      onChange();
-      return c.json({ items });
-    })
-    .get("/status", async (c) => {
-      const id = c.req.query("location");
-      if (!id) return c.json({ error: "bad_request", detail: "location is required" }, 400);
-      const { at, repo } = await where(id);
-      if (!repo) return c.json({ repo: false as const });
-      const status = await readStatus(at);
-      const versions: Record<string, string> = {};
-      const index = await discardIndex(at);
-      await eachLimited(
-        status.files.filter((f) => f.kind !== "untracked" && f.kind !== "conflict" && f.y !== "."),
-        4,
-        async (f) => {
-          try {
-            versions[f.path] = (await discardSnapshot(at, f.path, index.get(f.path) ?? "")).version;
-          } catch {
-            /* Unsupported files cannot be discarded. */
+  return (
+    new Hono()
+      .post("/stage", async (c) => {
+        const body = PathsBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        await writeAt(body.data.location, (at) => stagePaths(at, body.data.paths));
+        return c.json({ ok: true as const });
+      })
+      .post("/unstage", async (c) => {
+        const body = PathsBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        await writeAt(body.data.location, (at) => unstagePaths(at, body.data.paths));
+        return c.json({ ok: true as const });
+      })
+      .post("/resolve", async (c) => {
+        const body = ResolveBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        await writeAt(body.data.location, (at) => markResolved(at, body.data.path));
+        return c.json({ ok: true as const });
+      })
+      .post("/discard", async (c) => {
+        const body = DiscardBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        const recovery = await writeAt(body.data.location, (at) =>
+          discardPaths(at, body.data.paths, body.data.versions, memoryRoots?.dataDir),
+        );
+        return c.json({ ok: true as const, recovery });
+      })
+      .post("/hunk", async (c) => {
+        const body = HunkBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        const { location, path, staged, index, digest } = body.data;
+        await writeAt(location, (at) => applyHunk(at, path, staged, index, digest));
+        return c.json({ ok: true as const });
+      })
+      .post("/commit", async (c) => {
+        const body = CommitBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        return c.json(
+          await writeAt(body.data.location, (at) => commitStaged(at, body.data.message)),
+        );
+      })
+      .post("/push", async (c) => {
+        const body = LocationBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        return c.json(await writeAt(body.data.location, pushBranch));
+      })
+      .post("/fetch", async (c) => {
+        const body = LocationBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        const at = await repoAt(body.data.location);
+        await exclusive(at.cwd, () => fetchRemote(at));
+        onChange();
+        return c.json({ ok: true as const });
+      })
+      .post("/pull", async (c) => {
+        const body = PullBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        // The env CLI's `update` owns its checkouts: it fetches and rebases them its own way.
+        if (isEnvLocation(body.data.location)) {
+          throw new GitRefusal("env_checkout", "An environment checkout is updated with its CLI.");
+        }
+        const at = await repoAt(body.data.location);
+        const result = await exclusive(at.cwd, () =>
+          fastForward(at, terminals, body.data.allowTerminals),
+        );
+        onChange();
+        return c.json(result);
+      })
+      // "Remove the stale lock": the index lock a dead git left; a fresh one is refused.
+      .post("/unlock", async (c) => {
+        const body = LocationBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        return c.json(await writeAt(body.data.location, removeStaleLock));
+      })
+      .post("/update-all", async (c) => {
+        const items = await updateRepos(config, terminals);
+        onChange();
+        return c.json({ items });
+      })
+      .get("/status", async (c) => {
+        const id = c.req.query("location");
+        if (!id) return c.json({ error: "bad_request", detail: "location is required" }, 400);
+        const { at, repo } = await where(id);
+        if (!repo) return c.json({ repo: false as const });
+        const status = await readStatus(at);
+        const versions: Record<string, string> = {};
+        const index = await discardIndex(at);
+        await eachLimited(
+          status.files.filter(
+            (f) => f.kind !== "untracked" && f.kind !== "conflict" && f.y !== ".",
+          ),
+          4,
+          async (f) => {
+            try {
+              versions[f.path] = (
+                await discardSnapshot(at, f.path, index.get(f.path) ?? "")
+              ).version;
+            } catch {
+              /* Unsupported files cannot be discarded. */
+            }
+          },
+        );
+        return c.json({ ...status, versions });
+      })
+      .get("/diff", async (c) => {
+        const id = c.req.query("location");
+        const path = c.req.query("file");
+        if (!id || !path) {
+          return c.json({ error: "bad_request", detail: "location and file are required" }, 400);
+        }
+        const { at, repo } = await where(id);
+        if (!repo) return c.json({ error: "not_a_repo" }, 400);
+        // Only a path git lists right now; the client's string is compared, never passed on.
+        const file = (await readStatus(at)).files.find((f) => f.path === path);
+        if (!file)
+          return c.json({ error: "bad_request", detail: "file is not in git status" }, 400);
+        const diff = await readDiff(at, file, c.req.query("staged") === "1");
+        return c.json({ ...diff, ...hunksOf(file, diff) });
+      })
+      .get("/summary", async (c) => {
+        const env = await terminals.env;
+        const bin = config.git.bin;
+        if (!bin) return c.json({ items: {} });
+        const [scan, envs] = await Promise.all([scanAll(config, env), cachedEnvs()]);
+        const checkouts: { location: string; cwd: () => Promise<string> }[] = [];
+        for (const r of scan.repos) {
+          if (r.main) {
+            const id = `repo:${r.id}`;
+            checkouts.push({ location: id, cwd: async () => resolveLocation(config, id).cwd });
           }
-        },
-      );
-      return c.json({ ...status, versions });
-    })
-    .get("/diff", async (c) => {
-      const id = c.req.query("location");
-      const path = c.req.query("file");
-      if (!id || !path) {
-        return c.json({ error: "bad_request", detail: "location and file are required" }, 400);
-      }
-      const { at, repo } = await where(id);
-      if (!repo) return c.json({ error: "not_a_repo" }, 400);
-      // Only a path git lists right now; the client's string is compared, never passed on.
-      const file = (await readStatus(at)).files.find((f) => f.path === path);
-      if (!file) return c.json({ error: "bad_request", detail: "file is not in git status" }, 400);
-      const diff = await readDiff(at, file, c.req.query("staged") === "1");
-      return c.json({ ...diff, ...hunksOf(file, diff) });
-    })
-    .get("/summary", async (c) => {
-      const env = await terminals.env;
-      const bin = config.git.bin;
-      if (!bin) return c.json({ items: {} });
-      const [scan, envs] = await Promise.all([scanAll(config, env), cachedEnvs()]);
-      const checkouts: { location: string; cwd: () => Promise<string> }[] = [];
-      for (const r of scan.repos) {
-        if (r.main) {
-          const id = `repo:${r.id}`;
-          checkouts.push({ location: id, cwd: async () => resolveLocation(config, id).cwd });
+          for (const w of r.worktrees) {
+            if (w.location) checkouts.push({ location: w.location, cwd: async () => w.path });
+          }
         }
-        for (const w of r.worktrees) {
-          if (w.location) checkouts.push({ location: w.location, cwd: async () => w.path });
-        }
-      }
-      for (const e of envs) {
-        if (e.problem) continue;
-        for (const dir of e.dirs) {
-          const id = `env:${e.name}/${dir}`;
-          checkouts.push({
-            location: id,
-            cwd: async () => (await resolveEnvLocation(config.envs, env, id, envs)).cwd,
-          });
-        }
-      }
-      const items: Record<string, GitSummary> = {};
-      await eachLimited(checkouts, SUMMARY_PARALLEL, async (k) => {
-        // A checkout that fails here is left out; its own status view shows the error.
-        try {
-          const at = { bin, cwd: await k.cwd(), env };
-          if (!(await isRepoRoot(at))) return;
-          const s = await readStatus(at, SUMMARY_TIMEOUT_MS);
-          items[k.location] = {
-            branch: s.branch,
-            ahead: s.ahead,
-            behind: s.behind,
-            changed: s.files.length,
-            truncated: s.truncated,
-          };
-        } catch (err) {
-          if (!(err instanceof GitError || err instanceof LaunchError)) throw err;
-          // The one cause of a slow summary that would otherwise leave no trace: which checkout.
-          if (err instanceof GitTimeout)
-            log("git").warn("summary left out a slow checkout", {
-              location: k.location,
-              ms: SUMMARY_TIMEOUT_MS,
+        for (const e of envs) {
+          if (e.problem) continue;
+          for (const dir of e.dirs) {
+            const id = `env:${e.name}/${dir}`;
+            checkouts.push({
+              location: id,
+              cwd: async () => (await resolveEnvLocation(config.envs, env, id, envs)).cwd,
             });
+          }
         }
-      });
-      return c.json({ items });
-    });
+        const items: Record<string, GitSummary> = {};
+        await eachLimited(checkouts, SUMMARY_PARALLEL, async (k) => {
+          // A checkout that fails here is left out; its own status view shows the error.
+          try {
+            const at = { bin, cwd: await k.cwd(), env };
+            if (!(await isRepoRoot(at))) return;
+            const s = await readStatus(at, SUMMARY_TIMEOUT_MS);
+            items[k.location] = {
+              branch: s.branch,
+              ahead: s.ahead,
+              behind: s.behind,
+              changed: s.files.length,
+              truncated: s.truncated,
+            };
+          } catch (err) {
+            if (!(err instanceof GitError || err instanceof LaunchError)) throw err;
+            // The one cause of a slow summary that would otherwise leave no trace: which checkout.
+            if (err instanceof GitTimeout)
+              log("git").warn("summary left out a slow checkout", {
+                location: k.location,
+                ms: SUMMARY_TIMEOUT_MS,
+              });
+          }
+        });
+        return c.json({ items });
+      })
+  );
 }

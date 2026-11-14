@@ -3,7 +3,9 @@ import { cn } from "cn";
 import type { Pr } from "../../../server/features/github/prs.ts";
 import { relativeTime } from "../../format.ts";
 import { LOCALE } from "../../locale.ts";
-import { type Kickoff, kickoffText } from "../kickoff/kickoff.tsx";
+import { errorText, GroupHead, InlineError } from "../../ui.tsx";
+import { type Kickoff, kickoffText, useKickoffStart } from "../kickoff/kickoff.tsx";
+import { ageWords, type ColumnAge } from "./age.ts";
 import { groupByStatus, type TicketRow } from "./groups.ts";
 import { JiraStatus, StatusIcon, TypeIcon } from "./icons.tsx";
 import { Estimate } from "./list.tsx";
@@ -28,6 +30,11 @@ export type BoardFacts = {
   envOf: (key: string) => string | null;
   // The ticket's last "Start ticket" or "Review ticket", while it runs or after it failed.
   kickoffOf?: (key: string) => Kickoff | undefined;
+  // Since when it sits in its column, once read; a failed read is said in the age map.
+  ageOf?: (key: string) => ColumnAge | undefined;
+  // Whether its row offers "Start": the user's or nobody's ticket, with envs configured.
+  canStart?: (t: TicketRow) => boolean;
+  now?: number;
 };
 
 // The board's tickets as the filter sees it: loaded, still loading, or not there (off, or
@@ -46,6 +53,7 @@ function useGo(ticketKey: string | undefined) {
       : void navigate({ to: "/tickets", search });
 }
 
+// One filter: pressed while it holds, its count beside it, one click to switch.
 function Chip({
   pressed,
   onClick,
@@ -64,11 +72,8 @@ function Chip({
       type="button"
       aria-pressed={pressed}
       onClick={onClick}
-      className={cn(
-        "inline-flex h-8 max-w-[220px] shrink-0 items-center gap-2 rounded-md px-2.5 text-[12px]",
-        pressed ? "bg-[var(--selected)] text-ink" : "text-ink-2 hover:bg-[var(--hover)]",
-      )}
       title={name}
+      className="nav-item max-w-[220px] shrink-0 gap-1.5 text-[12px]"
     >
       {name && <Avatar name={name} />}
       <span className="truncate">{label}</span>
@@ -92,7 +97,7 @@ export function BoardSwitch({
   const go = useGo(ticketKey);
   if (boards.length < 2) return null;
   return (
-    <div role="toolbar" aria-label="Board" className="flex flex-wrap items-center gap-1">
+    <div role="toolbar" aria-label="Board" className="flex flex-wrap items-center gap-0.5">
       {boards.map((b) => (
         <Chip
           key={b.id}
@@ -106,6 +111,7 @@ export function BoardSwitch({
   );
 }
 
+// Whose tickets: the user's, the whole team's, one person's or nobody's, each with its count.
 export function WhoFilter({
   who,
   board,
@@ -145,8 +151,9 @@ export function WhoFilter({
     }
   const sorted = [...people.values()].sort((a, b) => a.name.localeCompare(b.name, LOCALE));
   const unassigned = team.state === "ok" ? team.tickets.filter((t) => !t.assignee).length : 0;
+  const offered = new Set(["all", ...sorted.map((p) => p.id), ...(unassigned ? ["none"] : [])]);
   return (
-    <div role="toolbar" aria-label="Whose" className="flex flex-wrap items-center gap-1">
+    <div role="toolbar" aria-label="Whose" className="flex flex-wrap items-center gap-0.5">
       {chip(undefined, "Mine", mine)}
       {team.state === "ok" && (
         <>
@@ -154,6 +161,10 @@ export function WhoFilter({
           <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--line)]" />
           {sorted.map((p) => chip(p.id, p.name.split(" ")[0] ?? p.name, p.count, p.name))}
           {unassigned > 0 && chip("none", "Unassigned", unassigned)}
+          {/* A link's filter the board no longer offers stays named, so nothing looks unfiltered. */}
+          {who !== undefined &&
+            !offered.has(who) &&
+            chip(who, who === "none" ? "Unassigned" : "Someone not on this board", 0)}
         </>
       )}
       {team.state === "loading" && (
@@ -163,7 +174,7 @@ export function WhoFilter({
   );
 }
 
-// The fact a card closes with: a kickoff running or failed, a PR waiting for a reviewer first, then the PR, the env that
+// The fact a row closes with: a kickoff running or failed, a PR waiting for a reviewer first, then the PR, the env that
 // works on the ticket, or when it last changed.
 function cardFact(t: TicketRow, f: BoardFacts) {
   const k = f.kickoffOf?.(t.key);
@@ -205,9 +216,137 @@ export function boardColumns<T extends Pick<TicketRow, "status">>(
   }));
 }
 
-// One column per board column, or per Jira status when the board has no columns. Columns wrap
-// rather than scroll sideways, and stack below md. A column of several statuses names each
-// card's status.
+// The board's groups: its columns, or one per Jira status in the workflow's order when the
+// board has none.
+export function columnsOf(tickets: TicketRow[], columns: Column[] | null) {
+  return columns
+    ? boardColumns(columns, tickets)
+    : groupByStatus(tickets).map((g) => ({
+        name: g.status,
+        statuses: [g.status],
+        tickets: g.tickets,
+      }));
+}
+
+// "Start ticket" from the row, the same request as the panel's button; its steps show in the
+// row's fact ("starting…", "start failed") and in the panel.
+function RowStart({ ticketKey, busy }: { ticketKey: string; busy: boolean }) {
+  const start = useKickoffStart(ticketKey, "start");
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Start ${ticketKey}`}
+        title="Start ticket: environment, services and Claude in plan mode"
+        className="btn-ghost shrink-0 text-[12px] opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"
+        disabled={busy || start.isPending}
+        onClick={() => start.mutate()}
+      >
+        Start
+      </button>
+      {start.error && (
+        <InlineError className="basis-full px-2 pb-1 text-[12px]">
+          Start failed: {errorText(start.error)}
+        </InlineError>
+      )}
+    </>
+  );
+}
+
+function Row({
+  t,
+  multi,
+  picked,
+  search,
+  facts,
+}: {
+  t: TicketRow;
+  multi: boolean;
+  picked: boolean;
+  search: TicketsSearch;
+  facts: BoardFacts;
+}) {
+  const fact = cardFact(t, facts);
+  const age = facts.ageOf?.(t.key);
+  const words = age && !("error" in age) ? ageWords(age, facts.now ?? Date.now()) : null;
+  const failed = age && "error" in age ? age.error : null;
+  const mine = facts.isMine(t);
+  return (
+    <li
+      className={cn(
+        "group/row flex flex-wrap items-center gap-x-1 rounded-md pr-1",
+        picked ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]",
+      )}
+    >
+      <Link
+        to="/tickets/$key"
+        params={{ key: t.key }}
+        search={search}
+        data-ticket={t.key}
+        aria-current={picked ? "page" : undefined}
+        title={[t.key, t.summary, !mine && t.assignee?.displayName].filter(Boolean).join(" · ")}
+        className="flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1 text-[13px] sm:h-9 sm:py-0"
+      >
+        <TypeIcon type={t.issuetype} />
+        <span className="w-[76px] shrink-0 truncate font-mono text-[12px] text-ink-2">{t.key}</span>
+        <span className="line-clamp-2 min-w-0 flex-1 sm:truncate">{t.summary}</span>
+        {multi && (
+          <span className="hidden max-w-36 shrink-0 text-[12px] text-ink-2 sm:flex">
+            <JiraStatus status={t.status} />
+          </span>
+        )}
+        <span className="hidden w-28 shrink-0 items-center gap-1.5 text-[12px] text-ink-2 sm:flex @4xl:w-36">
+          {mine ? null : t.assignee ? (
+            <>
+              <Avatar name={t.assignee.displayName} />
+              <span className="truncate">{t.assignee.displayName}</span>
+            </>
+          ) : (
+            <span>Unassigned</span>
+          )}
+        </span>
+        <span className="hidden w-14 shrink-0 justify-end sm:flex">
+          <Estimate points={t.points} size={t.size} />
+        </span>
+        <span
+          className={cn(
+            "w-20 shrink-0 truncate text-right text-[12px]",
+            // On a phone only a warning keeps its place; "updated…" or a PR number can go.
+            fact.warn ? "text-warn" : "hidden text-ink-2 sm:block",
+          )}
+          title={fact.title}
+        >
+          {fact.text}
+        </span>
+        <span
+          className={cn(
+            "w-14 shrink-0 truncate text-right text-[12px] tabular-nums @4xl:w-32",
+            failed ? "text-bad" : "text-ink-2",
+          )}
+          title={failed ? `Days in column not read: ${failed}` : words?.long}
+        >
+          {failed
+            ? "not read"
+            : words && (
+                <>
+                  <span className="@4xl:hidden">{words.short}</span>
+                  <span className="hidden @4xl:inline">{words.long}</span>
+                </>
+              )}
+        </span>
+      </Link>
+      <span className="flex shrink-0 justify-end sm:w-14">
+        {facts.canStart?.(t) && (
+          <RowStart ticketKey={t.key} busy={facts.kickoffOf?.(t.key)?.state === "running"} />
+        )}
+      </span>
+    </li>
+  );
+}
+
+// One group per board column that holds tickets, in Jira's order, each a list of one-line
+// rows; the empty columns go on one line below. A column of several statuses names each
+// row's status.
 export function Board({
   tickets,
   columns,
@@ -221,80 +360,43 @@ export function Board({
   search: TicketsSearch;
   facts: BoardFacts;
 }) {
-  const shown = columns
-    ? boardColumns(columns, tickets)
-    : groupByStatus(tickets).map((g) => ({ name: g.status, statuses: [g.status], ...g }));
+  const groups = columnsOf(tickets, columns);
+  const empty = groups.filter((g) => g.tickets.length === 0);
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-start">
-      {shown.map((g) => (
-        <section
-          key={g.name}
-          aria-label={g.name}
-          className="flex min-w-0 flex-col rounded-lg bg-[color-mix(in_oklab,var(--ink)_3%,transparent)] md:min-w-[240px] md:max-w-[340px] md:flex-1"
-        >
-          <h2 className="flex h-10 shrink-0 items-center gap-2 px-3 text-[13px] font-semibold">
-            {g.statuses.length === 1 && g.tickets[0] && (
-              <StatusIcon status={g.name} category={g.tickets[0].status.category} />
-            )}
-            <span className="truncate" title={g.name}>
-              {g.name}
-            </span>
-            <span className="font-normal text-ink-2 tabular-nums">{g.tickets.length}</span>
-          </h2>
-          <ul className="flex flex-col gap-2 px-2 pb-2">
-            {g.tickets.map((t) => {
-              const fact = cardFact(t, facts);
-              return (
-                <li key={t.key}>
-                  <Link
-                    to="/tickets/$key"
-                    params={{ key: t.key }}
-                    search={search}
-                    data-ticket={t.key}
-                    aria-current={t.key === picked ? "page" : undefined}
-                    className={cn(
-                      "flex flex-col gap-2 rounded-md border bg-panel px-3 py-2.5 shadow-[var(--shadow-1)] hover:bg-[var(--hover)]",
-                      t.key === picked ? "border-primary" : "border-line",
-                    )}
-                  >
-                    <span className="flex items-center gap-2 text-[12px] text-ink-2">
-                      <TypeIcon type={t.issuetype} />
-                      <span className="font-mono">{t.key}</span>
-                      {g.statuses.length > 1 && <JiraStatus status={t.status} />}
-                      <span className="ml-auto">
-                        <Estimate points={t.points} size={t.size} />
-                      </span>
-                    </span>
-                    <span className="line-clamp-3 leading-snug">{t.summary}</span>
-                    <span className="flex items-center justify-between gap-2 border-t border-line pt-2 text-[12px]">
-                      {facts.isMine(t) ? (
-                        <span />
-                      ) : (
-                        <span className="flex min-w-0 items-center gap-1.5 text-ink-2">
-                          {t.assignee ? (
-                            <>
-                              <Avatar name={t.assignee.displayName} />
-                              <span className="truncate">{t.assignee.displayName}</span>
-                            </>
-                          ) : (
-                            <span>Unassigned</span>
-                          )}
-                        </span>
-                      )}
-                      <span
-                        className={cn("min-w-0 truncate", fact.warn ? "text-warn" : "text-ink-2")}
-                        title={fact.title}
-                      >
-                        {fact.text}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+    <div className="@container flex flex-col gap-3">
+      {groups
+        .filter((g) => g.tickets.length > 0)
+        .map((g) => (
+          <section key={g.name} aria-label={g.name} className="flex flex-col">
+            <div className="px-2">
+              <GroupHead
+                as="h2"
+                title={g.name}
+                count={g.tickets.length}
+                mark={
+                  g.statuses.length === 1 && g.tickets[0] ? (
+                    <StatusIcon status={g.name} category={g.tickets[0].status.category} />
+                  ) : undefined
+                }
+              />
+            </div>
+            <ul className="flex flex-col">
+              {g.tickets.map((t) => (
+                <Row
+                  key={t.key}
+                  t={t}
+                  multi={g.statuses.length > 1}
+                  picked={t.key === picked}
+                  search={search}
+                  facts={facts}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      {empty.length > 0 && (
+        <p className="px-2 text-[12px] text-ink-2">Empty: {empty.map((g) => g.name).join(" · ")}</p>
+      )}
     </div>
   );
 }

@@ -126,7 +126,7 @@ describe("seedBlocks", () => {
 });
 
 describe("groupByState", () => {
-  test("waits, runs and done in that order; the most pressing wait first, else the list's order", () => {
+  test("waits, runs and closed in that order; the most pressing first in each, else the list's order", () => {
     const items = [
       { id: "a", rank: 6 },
       { id: "b", rank: 3 },
@@ -140,8 +140,13 @@ describe("groupByState", () => {
     expect(groups.map((g) => [g.name, g.items.map((x) => x.id).join("")])).toEqual([
       ["Waiting on you", "dfgb"],
       ["Running", "ce"],
-      ["Finished", "a"],
+      ["Closed", "a"],
     ]);
+  });
+  test("all seven ranks come out error, question, done, idle, working, running, closed", () => {
+    const items = [6, 5, 4, 3, 2, 1, 0, 5, 4].map((rank, at) => ({ id: `${rank}${at}`, rank }));
+    const order = groupByState(items, (x) => x.rank).flatMap((g) => g.items.map((x) => x.id));
+    expect(order).toEqual(["06", "15", "24", "33", "42", "48", "51", "57", "60"]);
   });
   test("an empty group is left out", () => {
     expect(groupByState([{ rank: 4 }], (x) => x.rank).map((g) => g.key)).toEqual(["runs"]);

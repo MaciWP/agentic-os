@@ -22,8 +22,8 @@ const EVIDENCE = "data/evidence/w5";
 type Terminal = { id: string; state: string; env: string | null; action?: string };
 type Job = { id: string; state: string; output: string };
 
-async function shoot(page: Page, name: string) {
-  for (const width of [1280, 390]) {
+async function shoot(page: Page, name: string, widths = [1280, 390]) {
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
     await noClippedControls(page);
     for (const scheme of ["dark"] as const) {
@@ -111,11 +111,25 @@ test.describe("env commands", () => {
     page,
   }) => {
     await page.goto("/terminals?node=env:fake-b");
-    await (await rowActions(page, "env:fake-b", "fake-b"))
-      .getByRole("button", { name: "Delete environment…" })
-      .click();
+    const bin = (await rowActions(page, "env:fake-b", "fake-b")).getByRole("button", {
+      name: "Delete environment…",
+    });
     const dialog = page.getByRole("dialog", { name: "Delete fake-b" });
+    // From the keyboard, Esc gives the focus back to the bin: its strip stays shown meanwhile.
+    await bin.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(bin).toBeFocused();
+    await bin.click();
     await expect(dialog).toContainText("Step 1 of 2");
+    // The bin lives in a strip that hides when the row loses hover; the open modal must not
+    // hide with it, or the page stays inert behind an invisible dialog.
+    await page
+      .getByRole("group", { name: "Actions of fake-b" })
+      .evaluate((el) => el.setAttribute("style", "display: none"));
+    await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Yes, continue" }).click();
     const form = dialog.getByRole("form", { name: "Delete environment" });
     await expect(dialog).toContainText("Step 2 of 2 · Last warning");
@@ -124,7 +138,8 @@ test.describe("env commands", () => {
     await expect(submit).toBeDisabled();
     await form.getByRole("checkbox", { name: "Yes, delete fake-b" }).check();
     await expect(submit).toBeEnabled();
-    await shoot(page, "remove");
+    // Below md the rail, and the modal it opened, are not mounted.
+    await shoot(page, "remove", [1280]);
     await submit.click();
 
     // The remove's output opens as a tile, and stays once the env is gone.

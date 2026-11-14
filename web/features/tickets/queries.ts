@@ -1,7 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, mutate, serverCachedQuery, unwrap } from "../../api.ts";
+import type { pollEvery } from "../../poll.ts";
 import { errorText } from "../../ui.tsx";
+import type { TicketRow } from "./groups.ts";
 
 // The server keeps the list 60 s and checks Jira while a dashboard is open. Only
 // "Update", "Reload" and the retries after an error ask it for a fresh one.
@@ -47,6 +49,24 @@ export function useBoard(id: string | undefined) {
   return { ...useQuery(b.query), refresh: () => b.refresh(client) };
 }
 
+// Since when each of the board's tickets sits in its column, read apart so the board paints
+// first. Keyed by the tickets' keys and `updated`, so a new board asks for its own ages; the
+// last ones stay shown meanwhile (`isPlaceholderData`), and a key they lack is still coming.
+// Under "tickets", so the same push reads them again.
+export function useBoardAges(
+  id: string | undefined,
+  tickets: Pick<TicketRow, "key" | "updated">[] | undefined,
+) {
+  const shape = tickets?.map((t) => `${t.key}@${t.updated}`).join(",");
+  return useQuery({
+    queryKey: ["tickets", "board-ages", id ?? "", shape],
+    enabled: shape !== undefined,
+    queryFn: async () => unwrap(await api.api.tickets.board.ages.$get({ query: id ? { id } : {} })),
+    staleTime: Number.POSITIVE_INFINITY,
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useTicket(key: string | undefined) {
   return useQuery({
     queryKey: ["ticket", key],
@@ -55,10 +75,16 @@ export function useTicket(key: string | undefined) {
   });
 }
 
-export function useConnections() {
+// A page that shows the connections' state polls them; elsewhere they are read once.
+export function useConnections({
+  refetchInterval,
+}: {
+  refetchInterval?: ReturnType<typeof pollEvery>;
+} = {}) {
   return useQuery({
     queryKey: ["connections"],
     queryFn: async () => unwrap(await api.api.connections.$get()),
+    refetchInterval,
   });
 }
 

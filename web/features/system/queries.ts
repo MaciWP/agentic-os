@@ -7,7 +7,9 @@ import { pollEvery } from "../../poll.ts";
 
 export type { LimitWindow, Plans, PlanUsage, SystemSnapshot };
 
-export const SYSTEM_POLL_MS = 5000;
+// 15 s, not 5: the bar reads costs and plan use that move slowly, and each read runs `ps`
+// (11k a day at 5 s). R6, 2026-10-27.
+export const SYSTEM_POLL_MS = 15_000;
 
 // What the app costs and the subscription's use, for the top bar. Paused while the tab is
 // hidden (refetchIntervalInBackground stays off).
@@ -38,6 +40,15 @@ export function useHoldScreen() {
 export type RestartScope = "server" | "all";
 
 export const RESTART_WAIT_MS = 90_000;
+
+// Read live when the restart dialog opens (about 0.1 s on the server), never polled.
+export const useRestartInfo = () =>
+  useQuery({
+    queryKey: ["system", "restart"],
+    queryFn: async () => unwrap(await api.api.system.restart.$get()),
+    staleTime: 0,
+    gcTime: 0,
+  });
 
 export const askRestart = (scope: RestartScope) =>
   mutate<{ restarting: RestartScope; pid: number }>("/api/system/restart", "POST", { scope });

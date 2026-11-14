@@ -28,6 +28,7 @@ import { type BlockEditing, BlockEditor, OrganizeBlocks } from "./block-bar.tsx"
 import {
   assignDeck,
   blocksOf,
+  byBlock,
   groupByState,
   type Proposal,
   seedBlocks,
@@ -60,7 +61,16 @@ import {
 import { isPanel, MAX_TILES, TILE_MIME } from "./grid-state.ts";
 import { HarnessLogo } from "./logos.tsx";
 import { useNarrow } from "./mobile.tsx";
-import { PhaseIcon, phaseOf, rowText, waitColor } from "./panel.tsx";
+import {
+  countKinds,
+  PhaseIcon,
+  phaseOf,
+  rowText,
+  standingLabel,
+  standingOf,
+  waitColor,
+  waitWords,
+} from "./panel.tsx";
 import { kindLabel, useTerminalAction } from "./queries.ts";
 import { sendIntent } from "./workspace-sync.tsx";
 
@@ -73,8 +83,6 @@ const LOOSE_MIME = "application/x-aos-loose";
 const HEAD_ACTION = "btn-ghost shrink-0 gap-1 text-[11px]";
 const PANEL_REFUSED =
   "Only terminals can be moved: Git and an environment's output open in each deck.";
-// A group's dot, in the colour of what it holds.
-const GROUP_DOT = { waits: "bg-warn", runs: "bg-primary", done: "bg-ok" } as const;
 // A card's frame: quiet at rest, the accent when open, its wait's colour (`--kc`) while it
 // waits on the user. The dark variants repeat the light ones over the Tabs defaults.
 const CARD_REST = "border-[color-mix(in_oklab,var(--line)_70%,transparent)] bg-[var(--panel)]";
@@ -103,7 +111,7 @@ export function useEmptiedDeck(workspace: Workspace, ready: boolean) {
 
 // The Decks as cards grouped by where they stand (what waits on the user, what runs, what is
 // done), for the rail; and the open Deck's tiles. One Tabs root holds both, so `rail` places
-// the cards and the tiles go under `children`. A Deck's block shows as a dot on its card; what
+// the cards and the tiles go under `children`. A Deck's block is the rail group it sits in; what
 // to do with a Deck is in its card's menu ("⋯" or a right click).
 export function DeckTabs({
   workspace,
@@ -134,7 +142,7 @@ export function DeckTabs({
   children: ReactNode;
 }) {
   const narrow = useNarrow();
-  const { views, terminals, projects } = useDeckSummaries(workspace);
+  const { views, terminals, waiting, projects } = useDeckSummaries(workspace);
   const m = activeDeck(workspace, selected);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -195,9 +203,25 @@ export function DeckTabs({
   const closingView = views.find((v) => v.deck.id === closing);
   const blocks = blocksOf(workspace);
   const blockOf = (deck: DeckState) => blocks.find((b) => b.id === deck.block) ?? null;
-  const groups = groupByState(views, (v) => hold?.get(v.deck.id) ?? v.rank);
+  // The cards go by block (`byBlock`, as Mosaic), and inside a block the most pressing first, in
+  // the state groups' order: the block names what a Deck is, its card's pill and fill what it needs.
+  const states = groupByState(views, (v) => hold?.get(v.deck.id) ?? v.rank);
+  const groups = byBlock(
+    states.flatMap((g) => g.items),
+    workspace,
+  ).map((b) => ({ key: b.key || "none", name: b.name, color: b.color, items: b.items }));
   const groupOf = new Map(groups.flatMap((g) => g.items.map((v) => [v.deck.id, g.key])));
   const ordered = groups.flatMap((g) => g.items);
+  // Why the waiting Decks' terminals wait, one word per terminal: the words count terminals, as
+  // Home and Agents do, so "2 questions" means the same two agents on every page.
+  const waitKindsIn = (items: typeof views) =>
+    items
+      .flatMap((v) => v.deck.ids)
+      .flatMap((id) => {
+        const t = terminals.find((x) => x.id === id);
+        const s = t && standingOf(t, waiting);
+        return s?.group === "waits" && !s.seen ? [s.kind] : [];
+      });
   const loudDecks = views.filter((v) => v.loud).length;
   const inDecks = new Set(workspace.decks.flatMap((x) => x.ids));
   // Terminals no Deck shows: never out of sight. The ended ones wait here to be closed.
@@ -508,7 +532,7 @@ export function DeckTabs({
     </DropdownMenu>
   );
 
-  // A card: its lead's harness, its block's dot, its name and why it waits (or a spinner while
+  // A card: its lead's harness, its name and why it waits (or a spinner while
   // it works); then what the lead asks or said last, and its project and age. The extra lines
   // are hidden from the tab's name, which stays the Deck's own.
   const card = (v: DeckSummary) => {
@@ -542,7 +566,7 @@ export function DeckTabs({
           aria-describedby={`deck-where-${v.deck.id}`}
           className={`h-auto min-w-0 flex-col items-stretch justify-start gap-1 whitespace-normal rounded-[9px] border px-2 pt-1.5 pb-2 text-left font-normal text-[12px] text-ink after:hidden hover:bg-[var(--hover)] data-active:text-ink data-active:shadow-none data-[drop]:ring-1 data-[drop]:ring-primary data-[place=after]:shadow-[inset_0_-2px_0_var(--accent)] data-[place=before]:shadow-[inset_0_2px_0_var(--accent)] ${v.loud ? CARD_WAITS : CARD_REST} ${CARD_OPEN}`}
         >
-          <span className="flex min-h-5 w-full min-w-0 items-center gap-1.5 pr-6">
+          <span className="flex min-h-5 w-full min-w-0 items-center gap-1.5">
             <span
               aria-hidden
               title={v.lead ? kindLabel(v.lead) : undefined}
@@ -550,14 +574,6 @@ export function DeckTabs({
             >
               {v.lead && <HarnessLogo kind={v.lead.harness} size={12} />}
             </span>
-            {block && (
-              <span
-                aria-hidden
-                data-block={block.color}
-                title={`Block ${block.name}`}
-                className="size-1.5 shrink-0 rounded-full bg-[var(--blk)]"
-              />
-            )}
             {v.icon && <span aria-hidden>{v.icon}</span>}
             {v.badge && (
               <span className="pill h-4 shrink-0 px-1 font-mono text-[10px]">{v.badge}</span>
@@ -569,38 +585,37 @@ export function DeckTabs({
                 {v.text}
               </span>
             )}
-            <DeckStatus v={v} wide />
+            <DeckStatus v={v} icons />
           </span>
-          {(v.line || v.project || v.branch || age) && (
+          {(v.line || v.project || age) && (
             <span
               aria-hidden
               className="flex w-full min-w-0 flex-col gap-0.5 pl-[18px] font-mono text-[11px] text-ink-2 leading-snug"
             >
               {v.line && <span className="truncate text-ink/80">❯ {v.line}</span>}
               <span className="flex min-w-0 items-center gap-1.5">
-                <DeckMeta v={v} age={age} />
+                <DeckMeta v={v} age={age} lean />
               </span>
             </span>
           )}
-          <PlanBar plan={v.plan} className="mt-0.5 ml-[18px] w-[calc(100%-18px)]" />
+          <PlanBar
+            plan={v.plan}
+            harness={v.planBy}
+            className="mt-0.5 ml-[18px] w-[calc(100%-18px)]"
+          />
           {/* What the Deck holds describes the tab; its name stays the Deck's own. */}
           <span id={`deck-where-${v.deck.id}`} aria-hidden className="sr-only">
-            {[v.where || "No terminals", planText(v.plan)].filter(Boolean).join(". ")}
+            {[block && `Block ${block.name}`, v.where || "No terminals", planText(v.plan)]
+              .filter(Boolean)
+              .join(". ")}
           </span>
         </TabsTrigger>
         {menu(
           v.deck,
           v.deck.id,
-          // Out of the tab order: the right click, F2 and Delete on the card do the same.
-          <button
-            type="button"
-            tabIndex={-1}
-            className="btn-ghost absolute top-1.5 right-1 size-6 justify-center p-0 opacity-0 group-focus-within/deck:opacity-100 group-hover/deck:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
-            aria-label={`Options for ${v.label}`}
-            title="Deck options"
-          >
-            ⋯
-          </button>,
+          // No visible button: the right click (or the context-menu key), F2 and Delete on the
+          // card open it; this empty anchor only places the menu at the card's top right.
+          <span aria-hidden className="pointer-events-none absolute top-1.5 right-1 size-6" />,
         )}
       </div>
     );
@@ -638,18 +653,31 @@ export function DeckTabs({
         onPointerEnter={() => setHold(new Map(views.map((v) => [v.deck.id, v.rank])))}
         onPointerLeave={() => setHold(null)}
       >
-        {!groups.some((g) => g.key === "waits") && (
+        {!states.some((g) => g.key === "waits") && (
           <p className="flex items-center gap-1.5 px-1 text-[11px] text-ink-2">
             <span className="size-1.5 rounded-full bg-[color-mix(in_oklab,var(--ink-2)_50%,transparent)]" />
             Nobody is waiting on you.
           </p>
         )}
         {groups.map((g) => (
-          <section key={g.key} aria-label={g.name} className="flex flex-col gap-1.5">
+          // A block's own colour (`--blk`) draws its line and a faint tint; "No block" stays neutral.
+          <section
+            key={g.key}
+            aria-label={g.name}
+            data-block={g.color ?? undefined}
+            className={`flex flex-col gap-1.5 rounded-r-md border-l-[3px] py-1.5 pr-1 pl-1.5 ${g.color ? "border-[var(--blk)] bg-[color-mix(in_oklab,var(--blk)_6%,transparent)]" : "border-[color-mix(in_oklab,var(--line)_70%,transparent)]"}`}
+          >
             <h3 className="flex items-center gap-1.5 px-1 font-semibold text-[11px] text-ink-2">
-              <span className={`size-1.5 rounded-full ${GROUP_DOT[g.key]}`} />
+              <span
+                data-block={g.color ?? undefined}
+                className={`size-1.5 rounded-full ${g.color ? "bg-[var(--blk)]" : "bg-[color-mix(in_oklab,var(--ink-2)_50%,transparent)]"}`}
+              />
               {g.name}
-              <span className="font-normal tabular-nums">{g.items.length}</span>
+              <span className="font-normal tabular-nums">
+                {[g.items.length, waitWords(countKinds(waitKindsIn(g.items)))]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
             </h3>
             <TabsList aria-label={g.name} className="w-full gap-1.5 bg-transparent p-0">
               {g.items.map(card)}
@@ -702,7 +730,7 @@ export function DeckTabs({
                     }}
                     onClick={() => onOpenTerminal(t.id)}
                   >
-                    <PhaseIcon phase={phaseOf(t)} pulse={false} title={phaseOf(t).label} />
+                    <PhaseIcon phase={phaseOf(t)} pulse={false} title={standingLabel(t, waiting)} />
                     <span className="min-w-0 flex-1 truncate">{rowText(t)}</span>
                   </button>
                   {t.state !== "running" && (

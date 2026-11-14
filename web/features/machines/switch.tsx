@@ -1,20 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, unwrap } from "../../api.ts";
 import { currentMachine, switchMachine } from "../../machine.ts";
-import { pollEvery } from "../../poll.ts";
 import { InlineError } from "../../ui.tsx";
+import { useMachines } from "./queries.ts";
 import { UpdateDialog } from "./update-dialog.tsx";
 
 // Which machine this tab works on, beside the app's name. Hidden while the hub drives no other
 // machine. A worker that does not answer stays listed, marked, so the tab can still go back; the
 // one this tab works on says why on screen, since a phone never shows a `title`.
 export function MachineSwitch() {
-  const q = useQuery({
-    queryKey: ["machines"],
-    queryFn: async () => unwrap(await api.api.machines.$get()),
-    refetchInterval: pollEvery(15_000),
-  });
+  const q = useMachines();
   const [updating, setUpdating] = useState<{ id: string; label: string } | null>(null);
   const machines = q.data?.machines ?? [];
   // A worker that answers with code other than this hub's: never updated, or behind.

@@ -1,7 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { upgradeWebSocket, websocket } from "hono/bun";
-import { breaker, machineRoutes, offlineReason, relayCode, upstreamUrl } from "./machines.ts";
+import {
+  breaker,
+  LIST_TTL_MS,
+  machineRoutes,
+  offlineReason,
+  relayCode,
+  upstreamUrl,
+} from "./machines.ts";
 
 // A fake worker: what reaches it, and a terminal socket that echoes until told to close.
 const seen: { origin?: string; cookie?: string }[] = [];
@@ -294,4 +301,51 @@ test("Tailscale Serve's 502 without the worker's request ID is the machine down"
   expect([held.status, held.headers.get("retry-after")]).toEqual([503, "2"]);
   // A held answer keeps what to do about it, not only that the machine is down.
   expect(((await held.json()) as { detail: string }).detail).toContain("Tailscale Serve answers");
+});
+
+test("the list is probed once per LIST_TTL_MS for every tab, and a change past it is pushed", async () => {
+  let probes = 0;
+  let up = false;
+  let at = 0;
+  let pushed = 0;
+  const routes = machineRoutes([machine], new Set([local]), {
+    get: async () => {
+      probes++;
+      return up ? Response.json({ version: "1" }) : new Response("", { status: 503 });
+    },
+    onChange: () => pushed++,
+    now: () => at,
+  });
+  const list = async () =>
+    ((await (await routes.request("/")).json()) as { machines: { online: boolean }[] }).machines;
+  await Promise.all([list(), list(), list()]);
+  expect(probes).toBe(1);
+  up = true;
+  at = LIST_TTL_MS;
+  // Past its time the kept list answers at once (still down) and is probed again behind it.
+  expect((await list())[0]?.online).toBe(false);
+  await Bun.sleep(0);
+  expect(probes).toBe(2);
+  expect(pushed).toBe(1);
+  expect((await list())[0]?.online).toBe(true);
+});
+
+test("the same machine with another latency is not pushed", async () => {
+  let pushed = 0;
+  let at = 0;
+  let ms = 0;
+  const routes = machineRoutes([machine], new Set([local]), {
+    get: async () => {
+      await Bun.sleep(ms);
+      return Response.json({ version: "1" });
+    },
+    onChange: () => pushed++,
+    now: () => at,
+  });
+  await routes.request("/");
+  ms = 20;
+  at = LIST_TTL_MS;
+  await routes.request("/");
+  await Bun.sleep(40);
+  expect(pushed).toBe(0);
 });

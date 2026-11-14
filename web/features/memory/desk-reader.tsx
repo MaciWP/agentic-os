@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { barOf, withBar } from "../../../shared/work-bar.ts";
 import { ApiError } from "../../api.ts";
-import { ErrorState, errorText, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { ErrorState, errorText, InlineError, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { Related } from "./desk-lists.tsx";
 import { ago } from "./desk-model.ts";
 import { TicketMark } from "./desk-rail.tsx";
@@ -79,11 +79,7 @@ export function Reader({
   if (!q.data) {
     if (q.isPending) return <SkeletonRows count={6} />;
     if (q.error instanceof ApiError && q.error.status === 404)
-      return (
-        <p role="alert" className="text-ink-2">
-          That document no longer exists or cannot be opened.
-        </p>
-      );
+      return <InlineError>That note no longer exists or cannot be opened.</InlineError>;
     return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   }
   const doc = q.data.doc;
@@ -134,11 +130,11 @@ export function Reader({
         </div>
         <h1
           title={doc.title}
-          className="line-clamp-3 text-[24px] leading-tight font-semibold tracking-[-0.015em] text-balance"
+          className="line-clamp-3 text-[20px] leading-7 font-semibold text-balance"
         >
           {doc.title}
         </h1>
-        {doc.description && <p className="text-[14px] text-ink-2">{doc.description}</p>}
+        {doc.description && <p className="text-[13px] text-ink-2">{doc.description}</p>}
         {keys.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-1">
             {keys.map((k) => {

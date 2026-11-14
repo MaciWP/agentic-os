@@ -47,16 +47,15 @@ test("a Deck closes from its card's menu; Delete asks first when it has terminal
   await page.getByRole("button", { name: "New deck", exact: true }).click();
   await expect(tabs(page)).toHaveCount(2);
   const second = page.locator('[data-deck]:not([data-deck="deck-1"])');
-  await second.hover();
-  // The card fills the list's width, its "⋯" at the right edge.
+  // The card fills the list's width and has no "⋯": its menu opens on the right click.
   const list = await page.getByRole("tablist").last().boundingBox();
   const row = await second.boundingBox();
-  const more = page.getByRole("button", { name: "Options for Deck 2", exact: true });
-  const x = await more.boundingBox();
-  if (!list || !row || !x) throw new Error("no box");
+  if (!list || !row) throw new Error("no box");
   expect(row.width).toBeGreaterThan(list.width - 12);
-  expect(list.x + list.width - (x.x + x.width)).toBeLessThan(12);
-  await more.click();
+  await expect(page.getByRole("button", { name: "Options for Deck 2", exact: true })).toHaveCount(
+    0,
+  );
+  await second.click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Close deck/ }).click();
   await expect(tabs(page)).toHaveCount(1);
   await expect(page.getByRole("alertdialog", { name: "Close deck" })).toHaveCount(0);
@@ -98,11 +97,11 @@ test("a loose terminal dropped on a card joins that Deck, and a block removed fr
   await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to block" }).click();
   await page.getByRole("menuitem", { name: "Work" }).click();
-  await expect(card.locator("[data-block]")).toBeVisible();
+  await expect(page.locator("section:has([data-deck]) > h3 [data-block]")).toBeVisible();
   await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Edit block “Work”…" }).click();
   await page.getByRole("button", { name: "Delete block" }).click();
-  await expect(card.locator("[data-block]")).toHaveCount(0);
+  await expect(page.locator("section > h3 [data-block]")).toHaveCount(0);
   await expect(tabs(page)).toHaveCount(2);
   expect((await getWorkspace(request)).blocks).toEqual([]);
 });

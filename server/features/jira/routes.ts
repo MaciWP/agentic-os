@@ -4,6 +4,7 @@ import { type Cached, cached } from "../../cache.ts";
 import type { Deps } from "../../deps.ts";
 import { oauthPage as page } from "../../oauth.ts";
 import { ProviderError } from "../../provider-error.ts";
+import { type AgeCache, ageCache } from "./changelog.ts";
 import { ISSUE_KEY } from "./client.ts";
 import {
   addReviewer,
@@ -185,11 +186,20 @@ function boardTickets({ config, jira }: Jira, id: string) {
 }
 type BoardTickets = Awaited<ReturnType<ReturnType<typeof boardTickets>>>;
 
-// Each board's tickets, kept like the lists above, one kept list per board.
+// Each board's tickets, kept like the lists above, one kept list per board. Past the TTL a
+// page gets the kept board and `onChange` (a `tickets` push) brings the new one, as the team's.
+// The ages come apart (`ages`), so a slow changelog never holds the board back.
 export function boardLoader(
   deps: Jira,
-  opts: { search?: (id: string) => () => Promise<BoardTickets> } = {},
+  opts: {
+    search?: (id: string) => () => Promise<BoardTickets>;
+    ages?: AgeCache;
+    now?: () => number;
+    onChange?: () => void;
+  } = {},
 ) {
+  // Shared by every board: a ticket on two boards is read once per `updated`.
+  const ages = opts.ages ?? ageCache(deps.jira);
   const search = opts.search ?? ((id: string) => boardTickets(deps, id));
   const loaders = new Map<string, Cached<BoardTickets>>();
   // The board asked for, the first one when none is, or null when there is no such board.
@@ -203,7 +213,7 @@ export function boardLoader(
   const load = (id: string, o: { fresh?: boolean } = {}) => {
     let l = loaders.get(id);
     if (!l) {
-      l = keptLoader(search(id));
+      l = keptLoader(search(id), opts.now, opts.onChange);
       loaders.set(id, l);
     }
     return l.get(o);
@@ -211,7 +221,14 @@ export function boardLoader(
   const invalidate = () => {
     for (const l of loaders.values()) l.invalidate();
   };
-  return { pick, load, invalidate };
+  // Since when each of the board's tickets sits in its status (the age map; one ticket's
+  // failure is its own error). Reads the kept board, or joins the search in flight.
+  const agesOf = async (id: string) => {
+    const board = await load(id);
+    if (board.disabled) return { disabled: true as const };
+    return { ages: await ages.ages(board.tickets) };
+  };
+  return { pick, load, ages: agesOf, invalidate };
 }
 export type BoardLoader = ReturnType<typeof boardLoader>;
 
@@ -235,6 +252,11 @@ export function ticketRoutes(
         const id = boards.pick(c.req.query("id"));
         if (id === null) return c.json({ error: "unknown_board" }, 404);
         return c.json(await boards.load(id, { fresh: c.req.query("fresh") === "1" }));
+      })
+      .get("/board/ages", async (c) => {
+        const id = boards.pick(c.req.query("id"));
+        if (id === null) return c.json({ error: "unknown_board" }, 404);
+        return c.json(await boards.ages(id));
       })
       .get("/:key", async (c) => {
         const key = c.req.param("key").toUpperCase();

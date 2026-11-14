@@ -58,7 +58,7 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
         err instanceof ApiError && err.code === "stale"
           ? {
               kind: "stale",
-              text: "The file has changed on disk since you opened it. Copy your text and reload to see the new version.",
+              text: "The note has changed on disk since you opened it. Copy your text and reload to see the new version.",
             }
           : { kind: "error", text: errorText(err) },
       );

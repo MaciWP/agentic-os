@@ -114,6 +114,15 @@ describe("POST /api/system/restart", () => {
     expect((await post(app(), { scope: "all" })).status).toBe(409);
   });
 
+  test("GET says whether the PTY host is stale now; no restarter, nothing to update", async () => {
+    const get = (a: ReturnType<typeof app>) =>
+      a.request("/api/system/restart", { headers: { host: HOST } });
+    expect(await (await get(app({ ...restarter, hostStale: () => true }))).json()).toEqual({
+      hostStale: true,
+    });
+    expect(await (await get(app())).json()).toEqual({ hostStale: false });
+  });
+
   test("a bad scope, or a write from another site, never reaches the restarter", async () => {
     asked.length = 0;
     expect((await post(app(restarter), { scope: "host" })).status).toBe(400);

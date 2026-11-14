@@ -22,6 +22,8 @@ const Fields = z.looseObject({
   assignee: User.nullish(),
   priority: Named.nullish(),
   labels: z.array(z.string()).default([]),
+  // Optional while fixtures elsewhere predate it; the age map says so when it is missing.
+  created: z.string().optional(),
   updated: z.string(),
   description: z.unknown().optional(),
   parent: z
@@ -48,6 +50,8 @@ export type Ticket = {
   size: string | null;
   // Who reviews it, from the configured reviewer field; empty when the field is not set.
   reviewers: { accountId: string; displayName: string }[];
+  // When the ticket was made; the age map's fallback when no status change is recorded.
+  created?: string;
   updated: string;
   url: string;
   descriptionAdf: unknown;
@@ -66,6 +70,7 @@ export function issueFields(jira: JiraConfig) {
     "assignee",
     "priority",
     "labels",
+    "created",
     "updated",
     "parent",
   ];
@@ -114,6 +119,7 @@ export function normalizeIssue(raw: z.infer<typeof RawIssue>, jira: JiraConfig):
       accountId: u.accountId,
       displayName: u.displayName,
     })),
+    ...(f.created !== undefined && { created: f.created }),
     updated: f.updated,
     url: browseUrl(jira, raw.key),
     descriptionAdf: f.description ?? null,

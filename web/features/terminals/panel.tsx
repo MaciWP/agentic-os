@@ -5,7 +5,7 @@ import { kindLabel, type TerminalInfo } from "./queries.ts";
 
 export const STATE: Record<TerminalInfo["state"], { label: string; dot: string }> = {
   running: { label: "running", dot: "bg-ok" },
-  exited: { label: "finished", dot: "bg-ink-2" },
+  exited: { label: "closed", dot: "bg-ink-2" },
   failed: { label: "failed", dot: "bg-bad" },
   lost: { label: "lost", dot: "bg-warn" },
 };
@@ -21,7 +21,8 @@ export const AGENT_STATE: Record<
 };
 
 // What a terminal's colour and icon say, one phase for every surface (tile, header, rail,
-// picker): working, asking the user, done with its turn, plainly running, ended, or broken.
+// picker): working, a question for the user, done with its turn, plainly running, closed, or an
+// error. A turn already looked at reads "idle" where the waits are at hand (`standingLabel`).
 // `color` feeds the tile's band and header (`--phase`), `text` the icon.
 export type PhaseKey = "working" | "asks" | "turn" | "running" | "exited" | "failed";
 export type Phase = {
@@ -33,11 +34,11 @@ export type Phase = {
 };
 const PHASE: Record<PhaseKey, Omit<Phase, "key">> = {
   working: { label: "working", icon: "spinner", color: "var(--accent)", text: "text-primary" },
-  asks: { label: "asking you", icon: "question", color: "var(--warn)", text: "text-warn" },
-  turn: { label: "turn finished", icon: "done", color: "var(--ok)", text: "text-ok" },
+  asks: { label: "question", icon: "question", color: "var(--warn)", text: "text-warn" },
+  turn: { label: "done", icon: "done", color: "var(--ok)", text: "text-ok" },
   running: { label: "running", icon: null, color: "var(--ink-2)", text: "text-ink-2" },
-  exited: { label: "finished", icon: null, color: "var(--line)", text: "text-ink-2/60" },
-  failed: { label: "failed", icon: "warning", color: "var(--bad)", text: "text-bad" },
+  exited: { label: "closed", icon: null, color: "var(--line)", text: "text-ink-2/60" },
+  failed: { label: "error", icon: "warning", color: "var(--bad)", text: "text-bad" },
 };
 
 export function phaseOf(t: TerminalInfo): Phase {
@@ -57,22 +58,8 @@ export function phaseOf(t: TerminalInfo): Phase {
     return at("running");
   }
   if (t.state === "exited" && !t.exitCode) return at("exited");
-  return at(
-    "failed",
-    t.state === "exited" ? `finished with code ${t.exitCode}` : STATE[t.state].label,
-  );
-}
-
-// A Deck's phase for its card: working first, since what waits already shows as its pill; then
-// failed, asks, done with its turn. null for a Deck without terminals.
-const URGENCY: PhaseKey[] = ["working", "failed", "asks", "turn", "running", "exited"];
-export function deckPhase(terminals: TerminalInfo[]): Phase | null {
-  const phases = terminals.map(phaseOf);
-  for (const key of URGENCY) {
-    const p = phases.find((x) => x.key === key);
-    if (p) return p;
-  }
-  return null;
+  if (t.state === "exited") return at("failed", `exited with code ${t.exitCode}`);
+  return at("failed", t.state === "lost" ? STATE.lost.label : undefined);
 }
 
 // Why a terminal waits for the user, from the most urgent: it broke, it asks, or it is done (its
@@ -84,6 +71,33 @@ export function waitKindOf(t: TerminalInfo): WaitKind {
   return key === "asks" || key === "failed" ? key : "turn";
 }
 export type WaitCount = Record<WaitKind, number>;
+// Restart and Stop ask first only when they would cut a turn in progress; `ask` is the browser's
+// confirm, a parameter so a test can answer it.
+export function goesAhead(
+  working: boolean,
+  action: string,
+  ask: (message: string) => boolean = (m) => window.confirm(m),
+): boolean {
+  return !working || ask(`Cut the turn and ${action}?`);
+}
+// A wait count in the words every surface uses ("2 questions · 1 error · 6 done"), so a
+// glance compares the same things everywhere. Kinds at zero go; "" when nothing waits.
+const WAIT_WORD: Record<WaitKind, [one: string, many: string]> = {
+  failed: ["error", "errors"],
+  asks: ["question", "questions"],
+  turn: ["done", "done"],
+};
+export function waitWords(count: WaitCount): string {
+  return (["asks", "failed", "turn"] as const)
+    .filter((k) => count[k] > 0)
+    .map((k) => `${count[k]} ${WAIT_WORD[k][count[k] === 1 ? 0 : 1]}`)
+    .join(" · ");
+}
+export const countKinds = (kinds: readonly WaitKind[]): WaitCount => {
+  const count: WaitCount = { asks: 0, failed: 0, turn: 0 };
+  for (const k of kinds) count[k] += 1;
+  return count;
+};
 export function waitCount(terminals: TerminalInfo[], waiting: ReadonlySet<string>): WaitCount {
   const count: WaitCount = { asks: 0, failed: 0, turn: 0 };
   for (const t of terminals) if (waiting.has(t.id)) count[waitKindOf(t)] += 1;
@@ -112,13 +126,32 @@ export function standingRank(s: Standing): number {
   if (s.group === "waits") return s.kind === "failed" ? 0 : s.kind === "asks" ? 1 : s.seen ? 3 : 2;
   return s.group === "runs" ? (s.working ? 4 : 5) : 6;
 }
+// Where a terminal stands, in words: its phase's, except a turn already looked at (or a session
+// never prompted), which is "idle" rather than "done".
+export function standingLabel(t: TerminalInfo, waiting: ReadonlySet<string>): string {
+  const s = standingOf(t, waiting);
+  return s.group === "waits" && s.kind === "turn" && s.seen ? "idle" : phaseOf(t).label;
+}
+// A group's lead: its most pressing terminal (`standingRank`), the first on ties; null when empty.
+// A Deck's card takes its phase, so the colour matches the place the rank gives it.
+export function leadOf(
+  terminals: TerminalInfo[],
+  waiting: ReadonlySet<string>,
+): { t: TerminalInfo; rank: number } | null {
+  let lead: { t: TerminalInfo; rank: number } | null = null;
+  for (const t of terminals) {
+    const rank = standingRank(standingOf(t, waiting));
+    if (!lead || rank < lead.rank) lead = { t, rank };
+  }
+  return lead;
+}
 
 // In a waiting terminal's dark header, why it waits, as a solid chip in its phase's colour; on
 // a narrow header the icon alone. Static: the tile's ring already pulses.
 const WAIT_PILL: Record<WaitKind, string> = {
-  asks: "Asking you",
-  failed: "Failed",
-  turn: "Finished",
+  asks: "Question",
+  failed: "Error",
+  turn: "Done",
 };
 // `wide`: the words always show (a rail card, which is no container).
 export function WaitPill({ kind, wide = false }: { kind: WaitKind; wide?: boolean }) {
@@ -141,6 +174,10 @@ export function WaitPill({ kind, wide = false }: { kind: WaitKind; wide?: boolea
     </span>
   );
 }
+// A wait's pill words, for a mark that shows only its icon.
+export const waitPillText = (kind: WaitKind) => WAIT_PILL[kind];
+// A wait as its phase (icon, colour, words), for a mark with no pill.
+export const waitPhase = (kind: WaitKind): Phase => ({ key: kind, ...PHASE[kind] });
 // A wait's colour, for what a card tints with it.
 export const waitColor = (kind: WaitKind) => PHASE[kind].color;
 
@@ -156,9 +193,10 @@ export { shortPath } from "./queries.ts";
 export const rowText = (t: TerminalInfo) =>
   t.name ?? t.agent?.title ?? t.agent?.prompt ?? kindLabel(t);
 
-// The state in words: how it runs, plus what the dot cannot say alone.
+// The state in words: how it runs, plus what the dot cannot say alone. `needsYou`: it is among
+// the waits, so a turn reads "done", else "idle".
 export const terminalState = (t: TerminalInfo, needsYou: boolean) =>
-  `${phaseOf(t).label}${needsYou && t.state !== "running" ? " · needs you" : ""}${t.overflowed ? " · overflowed" : ""}`;
+  `${standingLabel(t, needsYou ? new Set([t.id]) : new Set())}${needsYou && t.state !== "running" ? " · needs you" : ""}${t.overflowed ? " · overflowed" : ""}`;
 
 // The hover of a terminal's text: what runs when the text is something else, the state, and
 // the last prompt.

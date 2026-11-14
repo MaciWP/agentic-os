@@ -48,8 +48,12 @@ const pr = (n: number, title: string) => ({
   kind: "open",
 });
 
-// The board's columns: the sections that head their tickets with a title.
-const columns = (page: Page) => page.locator("section[aria-label]:has(> h2)");
+// The board's columns that hold tickets: the sections that head their rows with a title.
+const columns = (page: Page) => page.locator("section[aria-label]:has(h2)");
+// A ticket's row (the age map's dot carries `data-dot`), or every row.
+const rowOf = (page: Page, key: string) => page.locator(`[data-ticket="${key}"]:not([data-dot])`);
+const rows = (page: Page) => page.locator("[data-ticket]:not([data-dot])");
+const dots = (page: Page) => page.locator("[data-dot]");
 
 // The answers, and every write the page sent. GitHub fails until `github.ok` turns true.
 function fakeProviders(page: Page) {
@@ -99,6 +103,19 @@ function fakeProviders(page: Page) {
           tickets: team(),
           me: me.accountId,
         };
+  // Each board's ages, read apart: a move into the status, a fallback to `created`, and one
+  // changelog not read.
+  const ages = (id: string | null) =>
+    id === "refinement"
+      ? { ages: { "ABC-5": { since: "2026-10-20T08:00:00.000Z", from: "status" } } }
+      : {
+          ages: {
+            "ABC-1": { since: "2026-10-20T08:00:00.000Z", from: "status" },
+            "ABC-2": { since: "2026-09-01T08:00:00.000Z", from: "created" },
+            "ABC-3": { error: "Jira 503 on /rest/api/3/issue/ABC-3/changelog" },
+            "ABC-4": { since: "2026-10-25T08:00:00.000Z", from: "status" },
+          },
+        };
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, json: body });
   const handle = async (route: Route) => {
     const req = route.request();
@@ -127,6 +144,8 @@ function fakeProviders(page: Page) {
     if (path === "/api/tickets") return json(route, { jql: "j", tickets: mine });
     if (path === "/api/tickets/board")
       return json(route, board(new URL(req.url()).searchParams.get("id")));
+    if (path === "/api/tickets/board/ages")
+      return json(route, ages(new URL(req.url()).searchParams.get("id")));
     const one = /^\/api\/tickets\/([A-Z]+-\d+)$/.exec(path)?.[1];
     if (one)
       return json(
@@ -161,18 +180,24 @@ test("the Sprint board as Jira shows it, a teammate's ticket beside it, and “R
   );
   const who = page.getByRole("toolbar", { name: "Whose" });
   await expect(who.getByRole("button", { name: /^Mine/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("[data-ticket]")).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(dots(page)).toHaveCount(1);
 
   await who.getByRole("button", { name: /^Whole team/ }).click();
   await expect(page).toHaveURL(/\/tickets\?w=all$/);
-  await expect(page.locator("[data-ticket]")).toHaveCount(4);
-  // The board's columns in its order, the empty ones too.
-  await expect(columns(page)).toHaveText([
-    /^TO DO/,
-    /^IN PROGRESS/,
-    /^PULL REQUEST/,
-    /^PRODUCT REVIEW/,
-  ]);
+  await expect(rows(page)).toHaveCount(4);
+  // The board's columns in its order; the empty ones on one line.
+  await expect(columns(page)).toHaveText([/^TO DO/, /^PULL REQUEST/, /^PRODUCT REVIEW/]);
+  await expect(page.getByText("Empty: IN PROGRESS")).toBeVisible();
+  // The age map: a dot per ticket whose days were read; the unread one is an error, not a 0.
+  const map = page.getByRole("region", { name: "Days in column" });
+  await expect(dots(page)).toHaveCount(3);
+  await expect(map.getByRole("alert")).toContainText("Days in column not read for ABC-3: Jira 503");
+  await expect(map.locator('[data-ticket="ABC-2"]')).toHaveAttribute(
+    "aria-label",
+    /^ABC-2, PRODUCT REVIEW, \d+ days since created, Ana Ruiz$/,
+  );
+  await expect(rowOf(page, "ABC-1")).toContainText("in column");
   await expect(
     page.getByRole("region", { name: "PULL REQUEST" }).locator('[data-ticket="ABC-3"]'),
   ).toBeVisible();
@@ -180,9 +205,10 @@ test("the Sprint board as Jira shows it, a teammate's ticket beside it, and “R
   // Refinement keeps whose tickets; the Sprint is one click back.
   await boardSwitch.getByRole("button", { name: "Refinement" }).click();
   await expect(page).toHaveURL(/\/tickets\?w=all&b=refinement$/);
-  await expect(page.locator("[data-ticket]")).toHaveCount(1);
-  await expect(columns(page)).toHaveText([/^BORRADOR/, /^QUÉ/]);
-  await page.locator('[data-ticket="ABC-5"]').click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(columns(page)).toHaveText([/^BORRADOR/]);
+  await expect(page.getByText("Empty: QUÉ")).toBeVisible();
+  await rowOf(page, "ABC-5").click();
   await expect(page).toHaveURL(/\/tickets\/ABC-5\?w=all&b=refinement$/);
   await page
     .getByRole("complementary", { name: "Ticket" })
@@ -190,19 +216,20 @@ test("the Sprint board as Jira shows it, a teammate's ticket beside it, and “R
     .click();
   await boardSwitch.getByRole("button", { name: "Sprint" }).click();
   await expect(page).toHaveURL(/\/tickets\?w=all&b=sprint$/);
-  await expect(page.locator("[data-ticket]")).toHaveCount(4);
-  await expect(page.locator('[data-ticket="ABC-2"]')).toContainText("#4");
-  await expect(page.locator('[data-ticket="ABC-4"]')).toContainText("Unassigned");
+  await expect(rows(page)).toHaveCount(4);
+  await expect(rowOf(page, "ABC-2")).toContainText("#4");
+  await expect(rowOf(page, "ABC-4")).toContainText("Unassigned");
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/team-1440.png` });
 
   await who.getByRole("button", { name: /^Ana/ }).click();
   await expect(page).toHaveURL(/\?w=u-ana&b=sprint$/);
-  await expect(page.locator("[data-ticket]")).toHaveCount(2);
-  await page.locator('[data-ticket="ABC-2"]').click();
+  await expect(rows(page)).toHaveCount(2);
+  // A dot opens its ticket like its row does.
+  await dots(page).and(page.locator('[data-ticket="ABC-2"]')).click();
   // The board keeps its filter beside the open ticket.
   await expect(page).toHaveURL(/\/tickets\/ABC-2\?w=u-ana&b=sprint$/);
-  await expect(page.locator('[data-ticket="ABC-2"]')).toHaveAttribute("aria-current", "page");
+  await expect(rowOf(page, "ABC-2")).toHaveAttribute("aria-current", "page");
   const panel = page.getByRole("complementary", { name: "Ticket" });
   await expect(panel.locator("#ticket-title")).toHaveText("Summary of ABC-2");
   await expect(panel.getByRole("heading", { name: "Review" })).toBeVisible();
@@ -268,6 +295,7 @@ test("a failed board read says so with a retry, never as an empty board", async 
   await expect(page.getByRole("alert")).toContainText("Jira 503");
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.locator("[data-ticket]")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Days in column" })).toHaveCount(0);
   await noClippedControls(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await noClippedControls(page);
@@ -310,7 +338,9 @@ test("“Start ticket” on the user's ticket and “Review ticket” on a teamm
   await start.getByRole("button", { name: "Start ticket" }).click();
   await expect(start.getByRole("status")).toHaveText("preparing the environment…");
   await expect(start.getByRole("button", { name: "Start ticket" })).toBeDisabled();
-  await expect(page.locator('[data-ticket="ABC-1"]')).toContainText("starting…");
+  await expect(rowOf(page, "ABC-1")).toContainText("starting…");
+  // The row offers the same start, waiting while this one runs.
+  await expect(page.getByRole("button", { name: "Start ABC-1" })).toBeDisabled();
   await noClippedControls(page);
   await page.screenshot({ path: `${EVIDENCE}/kickoff-start.png` });
   // The manual launch is still there, folded.
@@ -319,6 +349,16 @@ test("“Start ticket” on the user's ticket and “Review ticket” on a teamm
   // Nobody has ABC-4: it can be started, and taken for review.
   await page.goto("/tickets/ABC-4?w=all");
   await expect(panel.getByRole("button", { name: "Start ticket" })).toBeVisible();
+  // Its row shows "Start" on hover only; a teammate's row has none.
+  const rowStart = page.getByRole("button", { name: "Start ABC-4" });
+  await page.mouse.move(0, 0);
+  await expect(rowStart).toHaveCSS("opacity", "0");
+  await rowOf(page, "ABC-4").hover();
+  await expect(rowStart).toHaveCSS("opacity", "1");
+  await expect(page.getByRole("button", { name: "Start ABC-2" })).toHaveCount(0);
+  // The row's Start sends the panel's own request.
+  await rowStart.click();
+  await expect(rowOf(page, "ABC-4")).toContainText("starting…");
 
   await page.goto("/tickets/ABC-2?w=all");
   const review = panel.getByRole("region", { name: "Review" });
@@ -326,6 +366,7 @@ test("“Start ticket” on the user's ticket and “Review ticket” on a teamm
   await expect(review.getByRole("status")).toHaveText("preparing the environment…");
   expect(sent).toEqual([
     { key: "ABC-1", mode: "start" },
+    { key: "ABC-4", mode: "start" },
     { key: "ABC-2", mode: "review", prs: [{ repo: "api", number: 4 }] },
   ]);
   await page.screenshot({ path: `${EVIDENCE}/kickoff-review.png` });

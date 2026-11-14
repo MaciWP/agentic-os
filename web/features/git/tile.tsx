@@ -68,7 +68,7 @@ function useKeys(
 // A checkout's git as a Deck tile, beside its terminals: a header like theirs (the tile's
 // number, "Git", the checkout), then the source-control column and the picked file's diff
 // side by side; a narrow tile shows one at a time. Agents edit without telling the app, so
-// it reads the status and the diff again every few seconds while the page is visible.
+// it reads the status and the diff again every 15 s while the page is visible.
 export function GitView({
   location,
   lead,

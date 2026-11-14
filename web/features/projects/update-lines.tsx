@@ -1,5 +1,6 @@
 import { InlineError } from "../../ui.tsx";
 import { gitErrorText, type RepoUpdate, submoduleText } from "../git/queries.ts";
+import { TerminalsInside } from "../git/terminals-inside.tsx";
 
 const UPDATE: Record<RepoUpdate["result"], (u: RepoUpdate) => string> = {
   updated: (u) => `advanced ${u.commits} ${u.commits === 1 ? "commit" : "commits"}`,
@@ -24,7 +25,12 @@ export function UpdateLines({ items, error }: { items?: RepoUpdate[]; error: Err
           key={u.location}
           className={u.result === "failed" || u.submodules?.error ? "text-bad" : "text-ink-2"}
         >
-          <span className="font-mono text-ink">{u.label}</span> {UPDATE[u.result](u)}
+          <span className="font-mono text-ink">{u.label}</span>{" "}
+          {u.terminals ? (
+            <TerminalsInside location={u.location} terminals={u.terminals} refused="skipped" />
+          ) : (
+            UPDATE[u.result](u)
+          )}
           {submoduleText(u.submodules) && ` · ${submoduleText(u.submodules)}`}
         </li>
       ))}

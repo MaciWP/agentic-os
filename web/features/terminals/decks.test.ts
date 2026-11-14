@@ -15,8 +15,9 @@ import {
   resolveDeckSearch,
   splitName,
   ticketBadge,
+  ticketsIn,
 } from "./decks.ts";
-import { deckPhase } from "./panel.tsx";
+import { leadOf, phaseOf } from "./panel.tsx";
 import { terminal } from "./test-fixtures.ts";
 import { mergeWorkspace } from "./workspace-sync.tsx";
 
@@ -183,18 +184,30 @@ describe("Decks", () => {
       autoName({ ...deck, ids: ["b"] }, [terminal({ id: "b", objective: goal, name: "api" })]),
     ).toBe("Fix the login");
   });
-  test("a Deck's icon says it works first, then the most pressing wait", () => {
+  test("a Deck's lead is its most pressing terminal, so its icon matches its rank", () => {
     const at = (state: "working" | "needs_you", asks?: "question") =>
-      terminal({ agent: { sessionId: null, state, asks } });
-    const ended = terminal({ state: "exited", exitCode: 0 });
-    const failed = terminal({ state: "exited", exitCode: 2 });
-    expect(deckPhase([])).toBeNull();
-    expect(deckPhase([ended, at("working")])?.key).toBe("working");
-    expect(deckPhase([at("needs_you"), at("working")])?.key).toBe("working");
-    expect(deckPhase([failed, at("needs_you", "question"), at("working")])?.key).toBe("working");
-    expect(deckPhase([at("needs_you"), at("needs_you", "question"), failed])?.key).toBe("failed");
-    expect(deckPhase([at("needs_you"), at("needs_you", "question")])?.key).toBe("asks");
-    expect(deckPhase([ended, at("needs_you")])?.key).toBe("turn");
+      terminal({ id: `${state}-${asks ?? ""}`, agent: { sessionId: null, state, asks } });
+    const ended = terminal({ id: "ended", state: "exited", exitCode: 0 });
+    const failed = terminal({ id: "failed", state: "exited", exitCode: 2 });
+    const lead = (ts: ReturnType<typeof terminal>[], waiting: string[] = []) => {
+      const top = leadOf(ts, new Set(waiting));
+      return top && { key: phaseOf(top.t).key, rank: top.rank };
+    };
+    expect(lead([])).toBeNull();
+    expect(lead([ended, at("working")])).toEqual({ key: "working", rank: 4 });
+    // A turn nobody looked at beats work; once seen it still comes first, as idle.
+    expect(lead([at("working"), at("needs_you")], ["needs_you-"])).toEqual({
+      key: "turn",
+      rank: 2,
+    });
+    expect(lead([at("working"), at("needs_you")])).toEqual({ key: "turn", rank: 3 });
+    expect(lead([at("working"), at("needs_you", "question")])).toEqual({ key: "asks", rank: 1 });
+    expect(lead([at("needs_you", "question"), failed], ["failed"])).toEqual({
+      key: "failed",
+      rank: 0,
+    });
+    // Seen, a failure is closed: what still runs or waits comes first.
+    expect(lead([failed, at("working")])).toEqual({ key: "working", rank: 4 });
   });
   test("a tab moves to any place, and the shared workspace keeps this browser's order", () => {
     const three = createDeck(two(), "third");
@@ -216,5 +229,17 @@ describe("Decks", () => {
       ],
     };
     expect(order(mergeWorkspace(local, remote))).toEqual(["third", "deck-1", "second", "fourth"]);
+  });
+});
+
+describe("ticketsIn", () => {
+  const proj = new Set(["PROJ"]);
+  test("finds a key in a branch or a worktree folder, in any case, once", () => {
+    expect(
+      ticketsIn(["feature/PROJ-1160-fix", "/w/worktrees/proj-1160-pr2/backend", null], proj),
+    ).toEqual(["PROJ-1160"]);
+  });
+  test("keeps only the user's projects and whole keys", () => {
+    expect(ticketsIn(["utf-8", "ABC-12", "xproj-5", "PROJ-12a"], proj)).toEqual([]);
   });
 });

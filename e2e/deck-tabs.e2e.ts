@@ -34,8 +34,9 @@ const dragHeader = async (page: Page, id: string, to: Locator) => {
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
   await page.mouse.up();
 };
-// A card's block shows as a dot of its colour.
-const dot = (page: Page, deck: string) => page.locator(`[data-deck="${deck}"] [data-block]`);
+// A card's block is the rail group it sits in, headed by a dot of its colour.
+const dot = (page: Page, deck: string) =>
+  page.locator(`section:has([data-deck="${deck}"]) > h3 [data-block]`);
 const activeId = async (page: Page) =>
   (await page.locator('[data-deck][data-state="active"]').getAttribute("data-deck")) ?? "";
 const rename = async (page: Page, name: string) => {
@@ -72,7 +73,7 @@ test("work blocks mark their Decks, take one from its menu, and reach another de
   await page.getByRole("button", { name: "New deck", exact: true }).click();
   await page.getByRole("button", { name: "New deck block" }).click();
   await page.getByRole("textbox", { name: "Block name" }).fill("Work");
-  await page.getByRole("button", { name: "Color Green" }).click();
+  await page.getByRole("button", { name: "Color Teal" }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect
     .poll(async () => (await getWorkspace(request)).blocks.map((b) => b.name))
@@ -83,8 +84,8 @@ test("work blocks mark their Decks, take one from its menu, and reach another de
   await (await deckMenu(page)).getByRole("menuitem", { name: "Move to block" }).click();
   await page.getByRole("menuitem", { name: "Work" }).click();
   await expect(dot(page, open)).toHaveAttribute("data-block", "green");
-  // The other one through its "⋯".
-  await page.getByRole("button", { name: "Options for Deck 1", exact: true }).click();
+  // The other one through its right click.
+  await page.locator('[data-deck="deck-1"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to block" }).click();
   await page.getByRole("menuitem", { name: "Work" }).click();
   await expect(dot(page, "deck-1")).toHaveAttribute("data-block", "green");
@@ -103,11 +104,11 @@ test("work blocks mark their Decks, take one from its menu, and reach another de
   if (!other) throw new Error("no browser");
   await other.goto("/terminals");
   await expect(dot(other, "deck-1")).toHaveAttribute("data-block", "green");
-  await page.getByRole("button", { name: "Options for Deck 1", exact: true }).click();
+  await page.locator('[data-deck="deck-1"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to block" }).click();
   await page.getByRole("menuitem", { name: "New block…" }).click();
   await page.getByRole("textbox", { name: "Block name" }).fill("Personal");
-  await page.getByRole("button", { name: "Color Rose" }).click();
+  await page.getByRole("button", { name: "Color Magenta" }).click();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dot(other, "deck-1")).toHaveAttribute("data-block", "rose");
   await other.close();
@@ -187,7 +188,7 @@ test("eight Decks in four blocks fit the rail at 1280 px, each name whole and ma
     });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/terminals");
-  await expect(page.locator("[data-deck] [data-block]")).toHaveCount(8);
+  await expect(page.locator("section > h3 [data-block]")).toHaveCount(4);
   await noClippedControls(page);
   await page.screenshot({ path: "data/evidence/deck-blocks/eight-1280.png" });
   // A card per Deck, none cut.
@@ -321,8 +322,8 @@ test("an inactive Deck shows attention and selecting its tab does not acknowledg
   await page.getByRole("button", { name: "New deck", exact: true }).click();
   await request.post(`/api/terminals/${id}/stop`, { headers });
   // The card names the Deck and why it waits (how the shell ended: a signal leaves a code, so it
-  // counts as failed).
-  const waiting = page.getByRole("tab", { name: /^Deck 1\s*(Failed|Finished)$/ });
+  // counts as an error).
+  const waiting = page.getByRole("tab", { name: /^Deck 1\s*(Error|Done)$/ });
   await expect(waiting).toBeVisible();
   await expect(page.getByRole("tab", { name: "Deck 2", exact: true })).toHaveAttribute(
     "aria-selected",
@@ -334,7 +335,7 @@ test("an inactive Deck shows attention and selecting its tab does not acknowledg
   await tile(page, id).click();
   // Seen: the wait goes, the phase stays while the ended shell is in the Deck.
   await expect(
-    page.getByRole("tab", { name: /^Deck 1\s*\((finished with code \d+|finished)\)$/ }),
+    page.getByRole("tab", { name: /^Deck 1\s*\((exited with code \d+|closed)\)$/ }),
   ).toBeVisible();
   await expect(tile(page, id).locator('[data-part="attention"]')).toHaveCount(0);
 });
@@ -456,8 +457,8 @@ test("tabs reorder by dragging or Alt+arrows, and the order survives a reload", 
 }) => {
   for (let n = 0; n < 2; n++)
     await page.getByRole("button", { name: "New deck", exact: true }).click();
-  // Empty Decks stand among the finished ones.
-  const tabs = page.getByRole("tablist", { name: "Finished" }).getByRole("tab");
+  // Decks with no block stand together under "No block".
+  const tabs = page.getByRole("tablist", { name: "No block" }).getByRole("tab");
   // A tab's text is its name, then what it holds on a second line.
   const order = (...names: string[]) => names.map((n) => new RegExp(`^${n}No terminals$`));
   await expect(tabs).toHaveText(order("Deck 1", "Deck 2", "Deck 3"));

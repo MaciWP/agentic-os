@@ -1,3 +1,4 @@
+import { ApiError } from "../../api.ts";
 import { plural } from "../../format.ts";
 import { Icon } from "../../icons.tsx";
 import { InlineError } from "../../ui.tsx";
@@ -12,6 +13,7 @@ import {
   submoduleText,
   type useGitSync,
 } from "./queries.ts";
+import { TerminalsInside } from "./terminals-inside.tsx";
 
 export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof useGitSync> }) {
   const { text, words } = sync(s.ahead, s.behind);
@@ -85,12 +87,21 @@ export function SyncNote({
   op,
   result,
   error,
+  location,
 }: {
+  location: string;
   op: SyncOp | undefined;
   result: SyncResult | undefined;
   error: Error | null;
 }) {
   const line = "border-b border-line px-3 py-2 text-[12px]";
+  if (error instanceof ApiError && error.terminals.length > 0) {
+    return (
+      <div className={`${line} text-ink-2`}>
+        <TerminalsInside location={location} terminals={error.terminals} refused="Not advanced" />
+      </div>
+    );
+  }
   if (error) {
     const what = op === "fetch" ? "Could not fetch" : op === "push" ? "Not pushed" : "Not advanced";
     return (

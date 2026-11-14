@@ -32,6 +32,7 @@ import {
   useTouchLayout,
 } from "./mobile.tsx";
 import {
+  goesAhead,
   phaseOf,
   rowText,
   shortPath,
@@ -295,9 +296,10 @@ function View({
       {actions}
     </>
   );
-  // "Restart" asks first only when it would cut a turn in progress.
-  const confirmRestart = () =>
-    (!working || window.confirm("Cut the turn and restart?")) && restart();
+  // "Restart" and "Stop" ask first only when they would cut a turn in progress.
+  const confirmRestart = () => goesAhead(working, "restart") && restart();
+  const confirmStop = () =>
+    goesAhead(working, "stop the agent") && action.mutate({ id, action: "stop" });
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; the picker's Paste button does the same from the keyboard
     <div
@@ -424,8 +426,8 @@ function View({
             type="button"
             className={`${TERM_ICON} hover:text-bad`}
             aria-label="Stop"
-            title="Stop"
-            onClick={() => action.mutate({ id, action: "stop" })}
+            title={working ? "Cut the turn and stop" : "Stop"}
+            onClick={confirmStop}
           >
             <Icon name="stop" size={14} />
           </button>

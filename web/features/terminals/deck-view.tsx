@@ -13,23 +13,25 @@ import {
   isAutoName,
   splitName,
   ticketBadge,
+  ticketsIn,
   type Workspace,
 } from "./decks.ts";
 import { isPanel } from "./grid-state.ts";
 import {
-  deckPhase,
+  leadOf,
   type Phase,
   PhaseIcon,
   phaseOf,
   rowText,
   shortPath,
-  standingOf,
-  standingRank,
+  standingLabel,
   WAIT_KINDS,
   type WaitCount,
   type WaitKind,
   WaitPill,
   waitCount,
+  waitPhase,
+  waitPillText,
 } from "./panel.tsx";
 import { type TerminalInfo, useTerminals } from "./queries.ts";
 
@@ -43,6 +45,8 @@ export type DeckSummary = {
   badge: string | null;
   text: string;
   icon: string | null;
+  // Its lead's phase, so its colour and icon match the place its rank gives it; its words say
+  // "idle" for a turn already looked at.
   phase: Phase | null;
   count: number;
   // What of it waits for the user, by kind.
@@ -61,6 +65,8 @@ export type DeckSummary = {
   branch: string | null;
   // The lead's workboard plan, else the first of its terminals that has one.
   plan: PlanProgress | null;
+  // The harness of the terminal that plan belongs to, which colours its bar.
+  planBy: TerminalInfo["harness"] | null;
   // How many terminals it holds.
   size: number;
   // Where its terminals work: in its tooltip and for screen readers.
@@ -81,7 +87,15 @@ function summarize(
 ): DeckSummary {
   const own = deck.ids.flatMap((id) => (isPanel(id) ? [] : all.filter((t) => t.id === id)));
   const { icon, base } = splitName(deck.name);
-  const { tickets, goal } = deckTopic(deck, all);
+  const topic = deckTopic(deck, all);
+  const goal = topic.goal;
+  // With no ticket of its own, one its branch or worktree names.
+  const tickets = topic.tickets.length
+    ? topic.tickets
+    : ticketsIn(
+        own.flatMap((t) => [t.cwd, projects ? branchAt(projects, t.location) : null]),
+        new Set([...summaries.keys()].map((k) => k.split("-")[0] ?? "")),
+      );
   const badge = ticketBadge(tickets);
   // Beside the badge, what is being done: the name the user gave the Deck, else its ticket's
   // summary, its goal, or what its terminals call themselves; "Deck N" only with nothing else.
@@ -93,16 +107,15 @@ function summarize(
     null;
   const text = !isAutoName(deck.name) ? base : (said ?? (badge ? "" : base));
   const label = badge ? (text ? `${badge} · ${text}` : badge) : text;
-  const ranked = own
-    .map((t) => ({ t, rank: standingRank(standingOf(t, waiting)) }))
-    .sort((a, b) => a.rank - b.rank);
-  const lead = ranked[0]?.t ?? null;
+  const top = leadOf(own, waiting);
+  const lead = top?.t ?? null;
   const waits = waitCount(own, waiting);
   const project =
     (projects &&
       [lead, ...own].flatMap((t) => (t ? [projectOf(t, projects)] : [])).find(Boolean)) ||
     null;
   const leadFirst = lead ? [lead, ...own.filter((t) => t !== lead)] : own;
+  const planned = leadFirst.find((t) => t.plan);
   const branch =
     (!badge && projects && leadFirst.map((t) => branchAt(projects, t.location)).find(Boolean)) ||
     null;
@@ -112,21 +125,22 @@ function summarize(
     badge,
     text,
     icon,
-    phase: deckPhase(own),
+    phase: lead && { ...phaseOf(lead), label: standingLabel(lead, waiting) },
     count: deck.ids.filter((id) => waiting.has(id)).length,
     waits,
-    rank: ranked[0]?.rank ?? 6,
+    rank: top?.rank ?? 6,
     lead,
     loud: WAIT_KINDS.find((k) => waits[k] > 0) ?? null,
     line: lead?.agent?.question ?? lead?.agent?.lastMessage ?? null,
     project,
     branch,
-    plan: leadFirst.find((t) => t.plan)?.plan ?? null,
+    plan: planned?.plan ?? null,
+    planBy: planned?.harness ?? null,
     size: own.length,
     where: [...new Set(own.map((t) => placeOf.get(t.id)?.label ?? shortPath(t.cwd)))].join(" · "),
     hover: unknown
       ? `${label}\n${unknown}`
-      : [label, ...own.map((t) => `· ${rowText(t)}: ${phaseOf(t).label}`)].join("\n"),
+      : [label, ...own.map((t) => `· ${rowText(t)}: ${standingLabel(t, waiting)}`)].join("\n"),
     unknown,
   };
 }
@@ -163,13 +177,16 @@ export const WAIT_TINT =
 export const planText = (plan: PlanProgress | null | undefined) =>
   plan ? `Plan ${plan.done} of ${plan.total}` : "";
 
-// A workboard plan as a 2 px bar: done over total, in the accent. Nothing without a plan. Its
-// words go to the caller's tooltip or description. `className` sets its width and place.
+// A workboard plan as a 2 px bar: done over total, in its harness's colour (`--h`), so it says
+// whose plan it is and does not change with the open Deck. Nothing without a plan. Its words go
+// to the caller's tooltip or description. `className` sets its width and place.
 export function PlanBar({
   plan,
+  harness,
   className = "w-full",
 }: {
   plan: PlanProgress | null | undefined;
+  harness: TerminalInfo["harness"] | null;
   className?: string;
 }) {
   if (!plan) return null;
@@ -177,10 +194,11 @@ export function PlanBar({
     <span
       aria-hidden
       data-plan={`${plan.done}/${plan.total}`}
+      data-harness={harness ?? undefined}
       className={`block h-0.5 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--line)_90%,transparent)] ${className}`}
     >
       <span
-        className="block h-full rounded-full bg-[var(--accent)]"
+        className="block h-full rounded-full bg-[var(--h,var(--accent))]"
         style={{ width: `${(plan.done / plan.total) * 100}%` }}
       />
     </span>
@@ -189,17 +207,27 @@ export function PlanBar({
 
 // A Deck's second line: its project, the branch (when no ticket names it), how many terminals
 // when more than one, and the lead's age.
-export function DeckMeta({ v, age }: { v: DeckSummary; age: string }) {
+// `lean`: the rail's form, without the branch and the terminal count (the count sits by the
+// state).
+export function DeckMeta({
+  v,
+  age,
+  lean = false,
+}: {
+  v: DeckSummary;
+  age: string;
+  lean?: boolean;
+}) {
   return (
     <>
       {v.project && <ProjectTag name={v.project} className="max-w-[45%] shrink-0" />}
-      {v.branch && (
+      {!lean && v.branch && (
         <span className="flex min-w-0 items-center gap-0.5" title={v.branch}>
           <Icon name="git" size={10} />
           <span className="truncate">{v.branch}</span>
         </span>
       )}
-      {v.size > 1 && <span className="shrink-0">{v.size} terminals</span>}
+      {!lean && v.size > 1 && <span className="shrink-0">{v.size} terminals</span>}
       {age && <span className="shrink-0">{age}</span>}
     </>
   );
@@ -215,14 +243,37 @@ export const deckAge = (v: DeckSummary) => {
 // Where a Deck stands, at the end of its name: why it waits (and how many more), a spinner while
 // it works, or how it ended. `wide`: the wait's words always show. What the marks cannot say
 // goes to screen readers.
-export function DeckStatus({ v, wide = false }: { v: DeckSummary; wide?: boolean }) {
+// `icons`: the rail's quiet form, the terminal count then the state as its icon alone, no pill.
+export function DeckStatus({
+  v,
+  wide = false,
+  icons = false,
+}: {
+  v: DeckSummary;
+  wide?: boolean;
+  icons?: boolean;
+}) {
   const done = v.rank === 6 && !!v.lead;
   const extra = v.loud ? Object.values(v.waits).reduce((n, c) => n + c, 0) - 1 : 0;
   const ended = done && v.lead ? phaseOf(v.lead) : null;
   return (
     <>
       <span className="ml-auto flex shrink-0 items-center gap-1">
-        {v.loud ? (
+        {icons && v.size > 0 && (
+          <span
+            aria-hidden
+            title={`${v.size} ${v.size === 1 ? "terminal" : "terminals"}`}
+            className="text-[11px] text-ink-2 tabular-nums"
+          >
+            {v.size}
+          </span>
+        )}
+        {v.loud && icons ? (
+          <>
+            <PhaseIcon phase={waitPhase(v.loud)} pulse={false} title={waitPhase(v.loud).label} />
+            <span className="sr-only">{waitPillText(v.loud)}</span>
+          </>
+        ) : v.loud ? (
           <>
             <WaitPill kind={v.loud} wide={wide} />
             {extra > 0 && (
@@ -238,7 +289,7 @@ export function DeckStatus({ v, wide = false }: { v: DeckSummary; wide?: boolean
           <PhaseIcon phase={ended} pulse={false} title={ended.label} />
         ) : (
           ended && (
-            <span aria-hidden title="Finished" className="grid text-ok">
+            <span aria-hidden title="Closed" className="grid text-ok">
               <Icon name="done" size={12} />
             </span>
           )

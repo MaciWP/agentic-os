@@ -3,6 +3,7 @@ import { upgradeWebSocket } from "hono/bun";
 import { z } from "zod";
 import type { MachineConfig } from "../shared/access.ts";
 import { PROXY_WRITE_MS } from "../shared/machines.ts";
+import { cached } from "./cache.ts";
 import { errorMessage } from "./error-message.ts";
 import { wsGuard } from "./features/terminals/ws-guard.ts";
 import { log } from "./log.ts";
@@ -24,6 +25,7 @@ export const DROP = new Set([
 // Until the worker's headers arrive. A stream (events) has none once it answered.
 const READ_MS = 10_000;
 const HEALTH_MS = 2_000;
+export const LIST_TTL_MS = 15_000;
 export const AI_WAIT_MS = 600_000;
 // Frames a browser may send before the worker's socket opens: the token and a resize.
 const MAX_QUEUED = 64;
@@ -56,6 +58,9 @@ export type MachineOptions = {
   peer?: (host: string) => Promise<PeerState | null>;
   openMs?: number;
   health?: Breaker;
+  // Called when the list of machines, loaded again behind a read, changed or failed.
+  onChange?: () => void;
+  now?: () => number;
 };
 
 // What `bun scripts/pair.ts` prints on the worker: 32 random bytes, base64url.
@@ -295,9 +300,39 @@ async function sendUpdate(
 export function machineRoutes(
   machines: MachineConfig[],
   origins: Set<string>,
-  { get = fetch, code, tokens, peer, openMs = OPEN_MS, health = breaker() }: MachineOptions = {},
+  {
+    get = fetch,
+    code,
+    tokens,
+    peer,
+    openMs = OPEN_MS,
+    health = breaker(),
+    onChange,
+    now,
+  }: MachineOptions = {},
 ) {
   const find = (id: string | undefined) => machines.find((m) => m.id === id);
+  // Every tab asks every 15 s and a worker that is off took up to 2 s to say so. The list is
+  // kept: past LIST_TTL_MS a read answers the kept one and probes again behind it, and a
+  // change is pushed as "machines". A worker that does not answer is part of the list
+  // (online: false with its reason), so a failure still shows.
+  // `ms` moves on every probe: a list that differs only there is answered as the one kept
+  // before, so it is not pushed every LIST_TTL_MS (the latency shown is the last change's).
+  let last: { list: MachineStatus[]; same: string } | undefined;
+  const sameAs = (list: MachineStatus[]) => JSON.stringify(list.map(({ ms: _, ...m }) => m));
+  const listed = cached(
+    async () => {
+      const list = await Promise.all(machines.map((m) => probe(m, get, peer)));
+      const same = sameAs(list);
+      if (last?.same !== same) last = { list, same };
+      return last.list;
+    },
+    {
+      ttlMs: LIST_TTL_MS,
+      onChange,
+      now,
+    },
+  );
   const forward = async (c: Context): Promise<Response> => {
     const machine = find(c.req.param("machine"));
     if (!machine) return c.json({ error: "unknown_machine" }, 404);
@@ -307,7 +342,7 @@ export function machineRoutes(
     new Hono()
       .get("/", async (c) =>
         c.json({
-          machines: await Promise.all(machines.map((m) => probe(m, get, peer))),
+          machines: await listed.get(),
           version: (await code?.version()) ?? null,
         }),
       )

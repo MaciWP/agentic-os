@@ -2,12 +2,12 @@ import { cn } from "cn";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-// Markdown as reading text: Inter at 15px with room between lines, mono only for code. The
+// Markdown as reading text: IBM Plex at 15px with room between lines, mono only for code. The
 // document's own h1 is the page title, so a heading inside the body starts one step lower.
 const PROSE: Components = {
   h1: ({ node: _, ...p }) => <h2 className="text-[18px] font-semibold tracking-[-0.01em]" {...p} />,
-  h2: ({ node: _, ...p }) => <h2 className="text-[16px] font-semibold" {...p} />,
-  h3: ({ node: _, ...p }) => <h3 className="text-[15px] font-semibold" {...p} />,
+  h2: ({ node: _, ...p }) => <h2 className="text-[15px] font-semibold" {...p} />,
+  h3: ({ node: _, ...p }) => <h3 className="text-[13px] font-semibold text-ink-2" {...p} />,
   a: ({ node: _, ...p }) => (
     <a
       className="text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
@@ -42,13 +42,13 @@ const PROSE: Components = {
   ),
   pre: ({ node: _, ...p }) => (
     <pre
-      className="overflow-x-auto rounded-md border border-line bg-panel px-4 py-3 font-mono text-[12.5px] leading-[1.6] [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[1em]"
+      className="overflow-x-auto rounded-md border border-line bg-panel px-4 py-3 font-mono text-[12px] leading-[1.6] [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[1em]"
       {...p}
     />
   ),
   table: ({ node: _, ...p }) => (
     <div className="overflow-x-auto rounded-md border border-line">
-      <table className="w-full text-[13.5px]" {...p} />
+      <table className="w-full text-[13px]" {...p} />
     </div>
   ),
   th: ({ node: _, ...p }) => (

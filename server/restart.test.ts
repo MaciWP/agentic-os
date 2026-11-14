@@ -19,6 +19,7 @@ function fakes(over: Partial<RestartDeps> = {}) {
     preflight: async () => null,
     quiesce: () => steps.push("quiesce"),
     hostPid: () => 42,
+    hostStale: () => false,
     isHostPid: async () => hostAlive,
     stopHost: async (pid) => {
       steps.push(`kill ${pid}`);
@@ -70,11 +71,32 @@ test("a full restart with the page already built from this code says so", async 
   expect(lines).toContain("restart: web already current");
 });
 
-test("a server restart leaves the host and its terminals alone", async () => {
+test("a server restart rebuilds a changed page and leaves the host and its terminals alone", async () => {
   const { deps, steps, done } = fakes();
   expect(await new Restarter(deps).start("server")).toBeNull();
   await done;
-  expect(steps).toEqual(["quiesce", "exit"]);
+  expect(steps).toEqual(["web", "quiesce", "exit"]);
+});
+
+test("the log says whether the host was stale; a build it cannot read counts as stale", async () => {
+  const lines: string[] = [];
+  const current = fakes({ log: (line) => lines.push(line) });
+  await new Restarter(current.deps).start("server");
+  await current.done;
+  const unreadable = fakes({
+    hostStale: () => {
+      throw new Error("EACCES");
+    },
+    log: (line) => lines.push(line),
+  });
+  const restarter = new Restarter(unreadable.deps);
+  expect(restarter.hostStale()).toBe(true);
+  await restarter.start("all");
+  await unreadable.done;
+  expect(lines.filter((l) => l.includes("host "))).toEqual([
+    "restart: server (host current)",
+    "restart: server and PTY host (host stale)",
+  ]);
 });
 
 test("a host that will not stop is kept: the server still exits and comes back", async () => {
@@ -151,7 +173,7 @@ test("a host that refuses is not waited for: the server exits at once", async ()
   await done;
   expect(polls).toEqual([42]);
   expect(steps).toEqual([
-    "restart: server and PTY host",
+    "restart: server and PTY host (host current)",
     "web",
     "restart: web rebuilt",
     "quiesce",

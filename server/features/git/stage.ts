@@ -5,12 +5,10 @@ import { DATA_DIR } from "../../config.ts";
 import { contentVersion, fileVersion, saveRecovery } from "../../recovery.ts";
 import { GitError, type GitResult, type GitRun, runGit } from "./run.ts";
 import { type GitFile, type GitStatus, readDiff, readStatus, type Where } from "./status.ts";
-import { FETCH_TIMEOUT_MS, GitRefusal, network } from "./sync.ts";
+import { FETCH_TIMEOUT_MS, GitRefusal, LOCKED, network } from "./sync.ts";
 
 // Hooks and commit signing run inside a commit; past this it is given up.
 export const COMMIT_TIMEOUT_MS = 120_000;
-
-const LOCKED = /index\.lock|Another git process seems to be running/;
 
 // Every write of this file: paths are literal, never patterns (a file named `a[1].ts` or
 // `:x` stays itself), and an index lock held by someone else (an agent in the same checkout)

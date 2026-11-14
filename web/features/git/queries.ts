@@ -47,10 +47,11 @@ export const gitDiffQuery = (location: string, file: string, staged: boolean) =>
     ),
 });
 
-// The git window holds no event stream (web/events.ts), so while it is visible it reads the
-// status and the open diff every few seconds, as the agent monitor does: an agent's edits show
-// up without a click. A hidden window reads nothing.
-export const GIT_POLL_MS = 5000;
+// No event says an agent edited a file (an edit without `git add` touches neither the index
+// nor HEAD), so while the tile is visible it reads the status and the open diff every 15 s:
+// an agent's edits show up without a click. The app's own git writes push `projects` and show
+// at once. A hidden window reads nothing.
+export const GIT_POLL_MS = 15_000;
 const live = (on: boolean) => (on ? { refetchInterval: pollEvery(GIT_POLL_MS) } : {});
 
 export const useGitSummary = () => useQuery(gitSummaryQuery);
@@ -105,6 +106,16 @@ export const useCommit = (location: string) =>
   useGitWrite((message: string) =>
     mutate<CommitResult>("/api/git/commit", "POST", { location, message }),
   );
+
+// "Update anyway": the fast-forward past the terminals the refusal named, and only those.
+export const usePullAnyway = (location: string) =>
+  useGitWrite((allowTerminals: string[]) =>
+    mutate<PullResult>("/api/git/pull", "POST", { location, allowTerminals }),
+  );
+
+// "Remove the stale lock": the server removes the index lock only while it is still old.
+export const useUnlock = (location: string) =>
+  useGitWrite(() => mutate<{ removed: boolean }>("/api/git/unlock", "POST", { location }));
 
 export const useUpdateRepos = () =>
   useGitWrite(() => mutate<{ items: RepoUpdate[] }>("/api/git/update-all", "POST"));

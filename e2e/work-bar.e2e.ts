@@ -111,7 +111,10 @@ test.describe("work bar", () => {
     );
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
-    const lane = page.getByRole("listitem").filter({ hasText: "Host refactor" });
+    // Goal lanes live in "Ticket by ticket", opened from "My tickets" into the center.
+    const center = page.getByRole("region", { name: "Center" });
+    await page.getByRole("button", { name: "Ticket by ticket" }).click();
+    const lane = center.getByRole("listitem").filter({ hasText: "Host refactor" });
     await expect(lane.getByText("Goal", { exact: true })).toBeVisible();
     await expect(lane.getByRole("link", { name: "Usage" })).toHaveAttribute(
       "href",

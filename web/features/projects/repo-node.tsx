@@ -6,6 +6,7 @@ import { ProjectIcon } from "./project-tag.tsx";
 import { mainLabel } from "./queries.ts";
 import { Node, RunningCount, running } from "./tree-node.tsx";
 import type { Repo, Tree } from "./tree-types.ts";
+import { UpdateCheckout } from "./update-checkout.tsx";
 import { WorktreeActions } from "./worktree.tsx";
 
 // What a row of a repo is: its main checkout or a worktree. The pill the tree already uses.
@@ -30,6 +31,11 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
       tree={tree}
       // "main" only tells it apart from its worktrees.
       tag={branch && repo.worktrees.length > 0 && <Tag>main</Tag>}
+      hoverActions={
+        repo.main && (
+          <UpdateCheckout location={repo.location} branch={branch} label={mainLabel(repo)} />
+        )
+      }
     />
   );
   const worktrees = repo.worktrees.map((w) => {
@@ -58,6 +64,11 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
           )
         }
         tag={<Tag>worktree</Tag>}
+        hoverActions={
+          w.location !== null && (
+            <UpdateCheckout location={w.location} branch={w.branch} label={`${repo.id}/${name}`} />
+          )
+        }
         // A detached worktree has no branch to name it by, so it takes no launch.
         detail={!w.location && <span className="text-[11px] text-ink-2">no branch</span>}
       />
@@ -106,6 +117,12 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
           <InlineError className="break-words px-2 pb-1 pl-6 font-mono text-[11px]">
             {repo.error}
           </InlineError>
+        )
+      }
+      // The main checkout's update, so it is found with the repo folded.
+      hoverActions={
+        repo.main && (
+          <UpdateCheckout location={repo.location} branch={branch} label={mainLabel(repo)} />
         )
       }
       nested={[main, ...worktrees]}

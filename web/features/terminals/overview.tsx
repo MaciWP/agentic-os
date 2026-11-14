@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PageBar } from "../../page-bar.tsx";
+import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { storageKey } from "../../storage.ts";
 import { ErrorState } from "../../ui.tsx";
 import { Canvas } from "./canvas.tsx";
@@ -65,7 +65,7 @@ export function DeckOverview({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <h1 className="font-semibold">Deck</h1>
+        <PageTitle>Deck</PageTitle>
         <ViewSwitch view={view} onView={onView} />
       </PageBar>
       {/* Rule 3: a failed read is an error, never an empty view. */}

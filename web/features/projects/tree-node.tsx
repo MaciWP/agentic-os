@@ -276,11 +276,12 @@ export function Node({
         </div>
         {hoverActions && (
           // Keyboard focus only: a mouse click elsewhere would hide it mid-click and shift the tree.
+          // A command whose modal is open marks itself data-open, so its button stays shown.
           // biome-ignore lint/a11y/useSemanticElements: a strip of actions, not a form's fields
           <div
             role="group"
             aria-label={`Actions of ${label}`}
-            className={`flex-wrap items-center gap-0.5 pb-0.5 pl-7 ${marked || current ? "flex" : "hidden group-has-[:focus-visible]/node:flex group-hover/node:flex [@media(hover:none)]:flex"}`}
+            className={`flex-wrap items-center gap-0.5 pb-0.5 pl-7 ${marked || current ? "flex" : "hidden group-has-[:focus-visible]/node:flex group-has-[[data-open]]/node:flex group-hover/node:flex [@media(hover:none)]:flex"}`}
           >
             {hoverActions}
           </div>

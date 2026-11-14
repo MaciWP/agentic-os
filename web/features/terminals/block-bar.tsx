@@ -9,12 +9,14 @@ import { sendIntent } from "./workspace-sync.tsx";
 export const removeBlock = (id: string) =>
   sendIntent({ kind: "block-remove", block: id }, (s) => dropBlock(s, id));
 
+// What a swatch is called: the colour it draws, which differs from the key for green, amber and
+// rose (tokens.css).
 const COLOR_NAMES: Record<BlockColor, string> = {
   slate: "Gray",
   blue: "Blue",
-  green: "Green",
-  amber: "Amber",
-  rose: "Rose",
+  green: "Teal",
+  amber: "Indigo",
+  rose: "Magenta",
   violet: "Violet",
 };
 

@@ -87,9 +87,9 @@ describe("GridPage", () => {
     expect(html).toContain('aria-label="Outside the decks"');
     expect(html).toContain('data-loose="a"');
     expect(html).not.toMatch(/aria-label="Close [^"]*" title="Close the terminal/);
-    // What to do with a Deck is in its card's menu, out of the tab order: the right click, F2
-    // and Delete on the card do the same.
-    expect(html).toMatch(/tabindex="-1"[^>]*aria-label="Options for Deck 1"/);
+    // What to do with a Deck is in its card's menu, opened by the right click, F2 or Delete:
+    // the card shows no "⋯" button.
+    expect(html).not.toContain('aria-label="Options for Deck 1"');
     // The bar says only the page and what last happened: no count, no layout, no focus mode.
     expect(html).not.toContain("in the grid");
     expect(html).not.toContain("Focus");
@@ -208,7 +208,8 @@ describe("GridPage", () => {
         ],
       );
     const html = await mosaic(two);
-    expect(html).toContain('data-plan="3/5"');
+    // The bar takes the colour of the AI whose plan it is, not the open Deck's accent.
+    expect(html).toContain('data-plan="3/5" data-harness="claude"');
     expect(html).toContain("Plan 3 of 5");
     expect(html).toContain('style="width:60%"');
     // repo:alpha's main checkout is on "main"; no ticket names the Deck, so the branch shows.

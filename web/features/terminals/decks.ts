@@ -164,6 +164,20 @@ export function deckTopic(deck: Pick<DeckState, "ids">, terminals: TerminalInfo[
   const goal = own.flatMap((t) => (t.objective?.kind === "goal" ? [t.objective.title] : []))[0];
   return { own, tickets, goal: goal ?? null };
 }
+// Ticket keys named in a branch or a folder ("feature/PROJ-1160-x", "worktrees/proj-1160-pr2"), any
+// case, kept only for a project the user has tickets in (`prefixes`, upper case), so a word like
+// "utf-8" never reads as a ticket.
+export function ticketsIn(texts: (string | null | undefined)[], prefixes: ReadonlySet<string>) {
+  const keys = texts.flatMap((text) =>
+    [
+      ...(text ?? "").matchAll(/(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9_]+)-(\d+)(?![A-Za-z0-9])/g),
+    ].flatMap(([, project = "", n]) =>
+      prefixes.has(project.toUpperCase()) ? [`${project.toUpperCase()}-${n}`] : [],
+    ),
+  );
+  return [...new Set(keys)];
+}
+
 // A Deck's tickets as one badge: the first, and how many more.
 export const ticketBadge = (tickets: string[]) =>
   tickets[0] ? (tickets.length > 1 ? `${tickets[0]} +${tickets.length - 1}` : tickets[0]) : null;

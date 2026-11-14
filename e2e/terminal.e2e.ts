@@ -20,7 +20,7 @@ test("the dashboard loads no xterm code", async ({ page }) => {
     scripts.push(r.text().then((js) => ({ url: r.url(), xterm: js.includes(XTERM) })));
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Ticket by ticket" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
   const loaded = await Promise.all(scripts);
   expect(loaded.length).toBeGreaterThan(0);
   expect(loaded.filter((s) => s.xterm).map((s) => s.url)).toEqual([]);

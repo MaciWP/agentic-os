@@ -54,6 +54,8 @@ export function systemRoutes(
         else keepAwake.release();
         return c.json({ awake: keepAwake.state() });
       })
+      // Read when the restart dialog opens, never polled: hashing the host's code takes ~0.1 s.
+      .get("/restart", (c) => c.json({ hostStale: restart?.hostStale() ?? false }))
       .post("/restart", async (c) => {
         // Allowed remotely on purpose: it is how a device away from the Mac loads new code. The
         // 202 comes before the stop; the page then waits for a server with another pid.

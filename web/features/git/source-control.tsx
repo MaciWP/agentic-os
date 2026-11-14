@@ -48,7 +48,12 @@ export function SourceControl({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Header s={s} write={gitSync} />
-      <SyncNote op={gitSync.variables} result={gitSync.data} error={gitSync.error} />
+      <SyncNote
+        location={location}
+        op={gitSync.variables}
+        result={gitSync.data}
+        error={gitSync.error}
+      />
       {act.error && (
         <InlineError className="border-b border-line px-3 py-2 text-[12px]">
           {gitErrorText(act.error)}

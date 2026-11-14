@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../../app.ts";
@@ -228,6 +237,44 @@ describe("fast-forward", () => {
     expect((await fastForward(at, outside)).result).toBe("updated");
   });
 
+  test("the refusal names every terminal inside; the ones confirmed pass, a new one does not", async () => {
+    const { work, at } = behind();
+    const head = git(work, "rev-parse", "HEAD");
+    const claude = {
+      ...term(work),
+      id: "c1",
+      name: null,
+      harness: "claude",
+      agent: { sessionId: "s", state: "working" },
+    } as TerminalInfo;
+    const shell = {
+      ...term(join(work, "x")),
+      id: "s1",
+      name: "build",
+      harness: "shell",
+    } as TerminalInfo;
+    const err = (await fastForward(at, { list: () => [claude, shell] }).catch(
+      (e) => e,
+    )) as GitRefusal;
+    expect(err.reason).toBe("terminal_inside");
+    expect(err.message).toBe(
+      "2 terminals are running in this checkout: claude (working now), build.",
+    );
+    expect(err.terminals).toEqual([
+      { id: "c1", name: null, harness: "claude", cwd: work, working: true },
+      { id: "s1", name: "build", harness: "shell", cwd: join(work, "x"), working: null },
+    ]);
+    // Opened after the user looked: only it is named, and nothing moved.
+    const late = { ...shell, id: "s2", name: null };
+    const again = (await fastForward(at, { list: () => [claude, shell, late] }, ["c1", "s1"]).catch(
+      (e) => e,
+    )) as GitRefusal;
+    expect(again.terminals?.map((t) => t.id)).toEqual(["s2"]);
+    expect(git(work, "rev-parse", "HEAD")).toBe(head);
+    const ok = await fastForward(at, { list: () => [claude, shell] }, ["c1", "s1"]);
+    expect(ok.result).toBe("updated");
+  });
+
   test("one write at a time per checkout", async () => {
     let release = () => {};
     const first = exclusive("/x", () => new Promise<void>((r) => (release = r)));
@@ -263,6 +310,17 @@ describe("update every repo", () => {
     expect(by.broken?.detail).toContain("git exited with");
     expect(by.dirty).toMatchObject({ result: "skipped", reason: "dirty" });
     expect(by.plain).toMatchObject({ result: "skipped", reason: "not_a_repo" });
+    expect(by.ok?.terminals).toBeNull();
+    // A terminal inside: skipped, and the line names it for "Update anyway".
+    const held = behind();
+    const one = ConfigSchema.parse({
+      git: { bin: GIT },
+      repos: [{ id: "h", localPath: held.work }],
+    });
+    const t = { ...term(held.work), id: "t9", name: null, harness: "shell" } as TerminalInfo;
+    const [line] = await updateRepos(one, { env: Promise.resolve(gitEnv), list: () => [t] });
+    expect(line).toMatchObject({ result: "skipped", reason: "terminal_inside" });
+    expect(line?.terminals?.map((x) => x.id)).toEqual(["t9"]);
   });
 });
 
@@ -303,6 +361,31 @@ describe("git write routes", () => {
     expect(String(refused.body.detail)).toContain("would be overwritten: a.txt");
   });
 
+  test("a lock left by a dead git is named and can be removed; a fresh one is kept", async () => {
+    const f = behind();
+    const post = make([{ id: "f", localPath: f.work }]);
+    const lock = join(f.work, ".git", "index.lock");
+    writeFileSync(lock, "");
+    const old = new Date(Date.now() - 60 * 60_000);
+    utimesSync(lock, old, old);
+    const refused = await post("/api/git/pull", { location: "repo:f" });
+    expect(refused).toMatchObject({ status: 409, body: { reason: "stale_lock" } });
+    expect(String(refused.body.detail)).toContain(old.toISOString());
+    expect((await post("/api/git/unlock", { location: "repo:f" })).body).toEqual({ removed: true });
+    expect(existsSync(lock)).toBe(false);
+    expect((await post("/api/git/pull", { location: "repo:f" })).body).toMatchObject({
+      result: "updated",
+    });
+    // A fresh lock is another git at work: the pull waits and the lock stays.
+    const g = behind();
+    const post2 = make([{ id: "g", localPath: g.work }]);
+    const gl = join(g.work, ".git", "index.lock");
+    writeFileSync(gl, "");
+    expect((await post2("/api/git/pull", { location: "repo:g" })).body.reason).toBe("locked");
+    expect((await post2("/api/git/unlock", { location: "repo:g" })).body.reason).toBe("locked");
+    expect(existsSync(gl)).toBe(true);
+  });
+
   test("env checkouts, unknown locations and bad bodies are refused before git runs", async () => {
     const post = make([]);
     const env = await post("/api/git/pull", { location: "env:x/backend" });
@@ -312,6 +395,9 @@ describe("git write routes", () => {
     );
     expect((await post("/api/git/fetch", {})).status).toBe(400);
     expect((await post("/api/git/pull", null)).status).toBe(400);
+    expect((await post("/api/git/pull", { location: "repo:x", allowTerminals: "t1" })).status).toBe(
+      400,
+    );
   });
 
   test("fetch moves the remote refs only; update-all answers one line per repo", async () => {
@@ -331,6 +417,7 @@ describe("git write routes", () => {
         detail: null,
         commits: 2,
         submodules: null,
+        terminals: null,
       },
     ]);
   });

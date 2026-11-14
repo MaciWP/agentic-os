@@ -87,7 +87,7 @@ test.describe("palette", () => {
   test("⌘K finds a project from the keyboard and opens it", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Ticket by ticket" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
     await page.keyboard.press("Meta+K");
     const dialog = page.getByRole("dialog", { name: "Search", exact: true });
     await expect(dialog).toBeVisible();
@@ -190,7 +190,7 @@ test.describe("palette", () => {
   // Off the Deck there is no tile to bring it to: its context can be copied, or it opens.
   test("off the Deck a ticket offers its context to copy, or opens its page", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Ticket by ticket" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
     await page.keyboard.press("Meta+K");
     const search = page.getByRole("dialog", { name: "Search", exact: true });
     await page.keyboard.type("abc-101");

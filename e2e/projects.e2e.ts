@@ -80,8 +80,12 @@ test("the tree shows every env and repo the server lists, and their worktrees", 
     const mark = head.getByRole("button", { name: `Mark ${mainName(r)} from ${r.id}` });
     await mark.click();
     await expect(mark).toHaveAttribute("aria-pressed", "true");
+    // The bar shows only icons; each names the marked row in its label.
     await expect(
-      page.getByRole("group", { name: "Open in the marked row" }).getByText(mainName(r)),
+      page
+        .getByRole("group", { name: "Open in the marked row" })
+        .getByRole("button", { name: ` in ${mainName(r)}` })
+        .first(),
     ).toBeVisible();
     await expect(
       repos.getByRole("button", { name: `Mark ${mainName(r)}`, exact: true }),

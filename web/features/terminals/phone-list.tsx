@@ -50,7 +50,7 @@ export function PhoneTerminals() {
       {ended.length > 0 && (
         <details className="mt-4">
           <summary className="min-h-11 py-3 text-[14px] text-ink-2">
-            Finished ({ended.length})
+            Closed ({ended.length})
           </summary>
           <ul className="divide-y divide-line">
             {ended.map((t) => (

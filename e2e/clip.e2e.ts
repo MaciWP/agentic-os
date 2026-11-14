@@ -40,6 +40,9 @@ const alone = (path: string) => {
   return { ...list, board, boards: [{ id: board.id, name: board.name }] };
 };
 
+// A list read still in flight when a test ends would fail its route.fetch: drop the routes first.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 async function withLongText(page: Page) {
   // Lists only: a ticket's own page (/api/tickets/KEY) is left alone.
   await page.route(/\/api\/tickets(\/board|\/team)?(\?|$)/, async (route) => {
@@ -94,12 +97,13 @@ const PAGES: { path: string; name: string; ready?: string[] }[] = [
   { path: "/", name: "Home" },
   { path: "/tickets", name: "Tickets" },
   { path: "/agents", name: "Agents" },
-  // Its figures and Poneglyph's health come after the skeleton: measured once both show.
+  // General opens first: measured once its weekly chart, the last part to load, shows.
   {
     path: "/usage",
     name: "Usage",
-    ready: ["Spend in this period"],
+    ready: ["How you use AI, week by week"],
   },
+  { path: "/health", name: "Health", ready: ["Health at a glance"] },
   { path: "/docs", name: "Notes" },
   { path: `/docs?id=${encodeURIComponent(longNote.id)}`, name: "An open note" },
 ];

@@ -23,7 +23,13 @@ import {
   usageOr,
 } from "./panel-rows.tsx";
 import { AGENTS } from "./plan-text.ts";
-import { type ScreenChoice, type SystemSnapshot, useHoldScreen, useSystem } from "./queries.ts";
+import {
+  type ScreenChoice,
+  type SystemSnapshot,
+  useHoldScreen,
+  useRestartInfo,
+  useSystem,
+} from "./queries.ts";
 import { RestartDialog } from "./restart-dialog.tsx";
 import { SystemLine } from "./system-line.tsx";
 
@@ -172,13 +178,29 @@ export function SystemIndicator() {
         </PopoverContent>
       </Popover>
       {restarting && (
-        <RestartDialog
+        <LiveRestartDialog
           list={terminals.data?.terminals}
           listError={terminals.isError ? errorText(terminals.error) : undefined}
-          hostStale={q.data.app.hostStale}
+          startStale={q.data.app.hostStale}
           onClose={() => setRestarting(false)}
         />
       )}
     </>
+  );
+}
+
+// The dialog with the host's staleness read now. A host already stale when the server started
+// stays stale; one that could not be read leaves both restarts side by side.
+function LiveRestartDialog({
+  startStale,
+  ...props
+}: Omit<Parameters<typeof RestartDialog>[0], "hostStale"> & { startStale: boolean }) {
+  const info = useRestartInfo();
+  return (
+    <RestartDialog
+      {...props}
+      hostStale={startStale || info.data?.hostStale}
+      hostError={info.isError ? errorText(info.error) : undefined}
+    />
   );
 }

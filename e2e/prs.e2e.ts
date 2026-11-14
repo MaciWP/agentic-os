@@ -75,7 +75,7 @@ test("a PR asking for review sits in Home with Review and its GitHub link", asyn
   );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Ticket by ticket" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
   // A review request outranks a waiting agent, so it shows without opening "See all N".
   const review = page.getByRole("button", { name: "Review acme/api#4" });
   await expect(review).toBeVisible();

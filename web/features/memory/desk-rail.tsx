@@ -2,13 +2,14 @@ import { cn } from "cn";
 import { type ReactNode, useState } from "react";
 import { plural } from "../../format.ts";
 import { LOCALE } from "../../locale.ts";
-import { errorText, InlineError } from "../../ui.tsx";
+import { errorText, GroupHead, InlineError } from "../../ui.tsx";
 import type { TicketRow } from "../tickets/groups.ts";
 import { StatusIcon } from "../tickets/icons.tsx";
 import { type DeskDocs, foldersOf, LEVEL, TICKETS_SHOWN } from "./desk-model.ts";
 import { type Filter, keysOf, type Tk } from "./desk-tickets.ts";
 import { dayKey, dayLabel, NONE, shortDate } from "./journal.ts";
 import type { DocSummary } from "./queries.ts";
+import { WEEKS, windowDays } from "./river.ts";
 
 export function TicketMark({ k, t }: { k: string; t: TicketRow | undefined }) {
   if (t) return <StatusIcon status={t.status.name} category={t.status.category} />;
@@ -23,7 +24,7 @@ export function TicketMark({ k, t }: { k: string; t: TicketRow | undefined }) {
   );
 }
 
-// Thirteen Monday-first weeks up to today, one cell per day, shaded by the notes that changed.
+// The river's thirteen weeks, one cell per day, shaded by the notes that changed that day.
 function Heat({
   docs,
   now,
@@ -37,22 +38,15 @@ function Heat({
 }) {
   const counts = new Map<string, number>();
   for (const d of docs) counts.set(dayKey(d.mtime), (counts.get(dayKey(d.mtime)) ?? 0) + 1);
-  const today = new Date(`${dayKey(now)}T12:00:00`);
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 12 * 7);
-  const days = Array.from({ length: 13 * 7 }, (_, i) => {
-    const x = new Date(monday);
-    x.setDate(monday.getDate() + i);
-    return x;
-  });
+  const today = dayKey(now);
+  const days = windowDays(now);
   const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 3 : 4);
-  const inRange = days.reduce((n, x) => n + (counts.get(dayKey(x.getTime())) ?? 0), 0);
+  const inWindow = days.reduce((n, day) => n + (counts.get(day) ?? 0), 0);
   return (
     <section aria-label="Activity" className="flex flex-col gap-2 px-2.5">
       <div className="grid grid-flow-col grid-rows-7 gap-[3px]">
-        {days.map((x) => {
-          const day = dayKey(x.getTime());
-          if (x > today) return <span key={day} className="size-[13px]" />;
+        {days.map((day) => {
+          if (day > today) return <span key={day} className="size-[13px]" />;
           const n = counts.get(day) ?? 0;
           const text = `${dayLabel(day, now)}, ${shortDate(day)}: ${plural(n, "note", "notes")}`;
           return (
@@ -73,7 +67,9 @@ function Heat({
         })}
       </div>
       <p className="flex items-center gap-1 text-[11px] text-ink-2">
-        <span className="mr-auto tabular-nums">{plural(inRange, "note", "notes")} · 13 weeks</span>
+        <span className="mr-auto tabular-nums">
+          {plural(inWindow, "note", "notes")} · {WEEKS} weeks
+        </span>
         {LEVEL.map((l) => (
           <span key={l} aria-hidden className="size-2 rounded-[2px]" style={{ background: l }} />
         ))}
@@ -114,8 +110,10 @@ function RailItem({
   );
 }
 
-const RailHead = ({ children }: { children: ReactNode }) => (
-  <h2 className="px-2.5 pt-5 pb-1 text-[11px] font-medium text-ink-2">{children}</h2>
+const RailHead = ({ children }: { children: string }) => (
+  <div className="px-2.5 pt-4">
+    <GroupHead as="h2" title={children} />
+  </div>
 );
 
 function RailTickets({
@@ -161,7 +159,7 @@ function RailTickets({
           <RailItem key={k} active={is("ticket", k)} onClick={() => toggle("ticket", k)} count={n}>
             <TicketMark k={k} t={t} />
             <span
-              className="truncate font-mono text-[12.5px] whitespace-nowrap"
+              className="truncate font-mono text-[12px] whitespace-nowrap"
               title={t ? `${k} · ${t.summary} · ${t.status.name}` : `${k} · ${tk.absent}`}
             >
               {k}
@@ -216,9 +214,8 @@ export function Rail({
   return (
     <nav
       aria-label="Filters"
-      className="hidden shrink-0 flex-col overflow-y-auto border-r border-line px-2 pt-6 pb-16 md:flex md:w-[232px]"
+      className="hidden shrink-0 flex-col overflow-y-auto border-r border-line px-2 pt-2 pb-16 md:flex md:w-[232px]"
     >
-      <h1 className="px-2.5 pb-3 text-[20px] font-semibold tracking-[-0.01em]">Notes and memory</h1>
       <RailItem active={!filter} onClick={() => setFilter(null)} count={all.length}>
         All
       </RailItem>

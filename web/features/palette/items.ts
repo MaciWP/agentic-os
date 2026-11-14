@@ -43,8 +43,9 @@ export const PAGES = [
   { to: "/terminals", label: "Deck", icon: "deck" },
   { to: "/agents", label: "Agents", icon: "agents" },
   { to: "/usage", label: "Usage", icon: "usage" },
+  { to: "/health", label: "Health", icon: "heart" },
   { to: "/tickets", label: "Tickets", icon: "ticket" },
-  { to: "/docs", label: "Notes and memory", icon: "book" },
+  { to: "/docs", label: "Notes", icon: "book" },
 ] as const satisfies readonly { to: string; label: string; icon: IconName }[];
 type Page = (typeof PAGES)[number]["to"];
 

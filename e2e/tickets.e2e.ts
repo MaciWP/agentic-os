@@ -4,11 +4,13 @@ import { noClippedControls, skipWithoutJira } from "./helpers.ts";
 // Real server, real Jira: no fakes. Screenshots hold company data, so they go to data/evidence.
 const EVIDENCE = "data/evidence/b2";
 const WORKFLOW = ["QUÉ", "En curso", "In Product Review", "Release Ready"];
+// The rows; the age map's dots carry `data-ticket` too, with `data-dot`.
+const ROWS = "[data-ticket]:not([data-dot])";
 
 test("lists my real tickets grouped by status and opens the detail", async ({ page }) => {
   await skipWithoutJira(page.request);
   await page.goto("/tickets");
-  const rows = page.locator("[data-ticket]");
+  const rows = page.locator(ROWS);
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(0);
 
@@ -28,7 +30,10 @@ test("lists my real tickets grouped by status and opens the detail", async ({ pa
 
   await page.reload();
   await expect(page.locator("#ticket-title")).toBeVisible();
-  await expect(page.locator(`[data-ticket="${key}"]`)).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(`${ROWS}[data-ticket="${key}"]`)).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 for (const scheme of ["dark"] as const) {
@@ -41,7 +46,7 @@ for (const scheme of ["dark"] as const) {
       });
       const page = await context.newPage();
       await page.goto("/tickets");
-      const first = page.locator("[data-ticket]").first();
+      const first = page.locator(ROWS).first();
       await expect(first).toBeVisible();
       await noClippedControls(page);
       await page.screenshot({ path: `${EVIDENCE}/list-${width}-${scheme}.png` });
@@ -51,7 +56,7 @@ for (const scheme of ["dark"] as const) {
       await page.goto(`/tickets/${process.env.AOS_SHOT_KEY ?? key}`);
       await expect(page.locator("#ticket-title")).toBeVisible();
       // At md+ the list stays beside the detail: wait for it too, not its skeleton.
-      if (width >= 768) await expect(page.locator("[data-ticket]").first()).toBeVisible();
+      if (width >= 768) await expect(page.locator(ROWS).first()).toBeVisible();
       await noClippedControls(page);
       await page.screenshot({ path: `${EVIDENCE}/detail-${width}-${scheme}.png`, fullPage: true });
       await context.close();

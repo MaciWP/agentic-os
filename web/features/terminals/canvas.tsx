@@ -332,7 +332,9 @@ function Frame({
           </span>
         )}
       </button>
-      {detail !== "far" && <PlanBar plan={v.plan} className="mx-3 w-[calc(100%-24px)]" />}
+      {detail !== "far" && (
+        <PlanBar plan={v.plan} harness={v.planBy} className="mx-3 w-[calc(100%-24px)]" />
+      )}
       {empty && (
         <p
           className="px-3 pt-2 text-[12px] text-ink-2"
@@ -431,7 +433,7 @@ function Card({
               {detail === "near" && <span className="min-w-0 truncate">{place}</span>}
               <span className="ml-auto shrink-0">{at ? relativeTime(at) : ""}</span>
             </span>
-            <PlanBar plan={t.plan} />
+            <PlanBar plan={t.plan} harness={t.harness} />
           </>
         )}
       </button>

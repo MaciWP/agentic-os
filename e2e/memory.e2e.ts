@@ -30,7 +30,7 @@ async function deleteOpen(page: Page) {
 test("a harness note reads as Markdown, read-only, and survives a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/docs");
-  await expect(page.getByRole("heading", { level: 1, name: "Notes and memory" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Notes", exact: true })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Filters" })
     .getByRole("button", { name: /^Claude Code · memory/ })
@@ -50,7 +50,7 @@ test("a harness note reads as Markdown, read-only, and survives a reload", async
 
   // An id outside the index is a plain "not found", never a file read.
   await page.goto("/docs?id=claude-memory:../../settings.json");
-  await expect(page.getByText("That document no longer exists or cannot be opened.")).toBeVisible();
+  await expect(page.getByText("That note no longer exists or cannot be opened.")).toBeVisible();
 });
 
 test("search finds harness memory with the match highlighted", async ({ page }) => {
@@ -62,6 +62,41 @@ test("search finds harness memory with the match highlighted", async ({ page }) 
   await expect(results.locator("mark").first()).toBeVisible();
   await box.fill("zzqxjv");
   await expect(page.getByText("Nothing matches “zzqxjv”.")).toBeVisible();
+});
+
+test("the river picks days by keyboard, and Clear brings the whole list back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // By day, so each group is a day the test can read.
+  await page.goto("/docs?v=day");
+  const river = page.getByRole("region", { name: "River" });
+  await expect(
+    river.getByRole("img", { name: /^Notes by last change over 13 weeks/ }),
+  ).toBeVisible();
+  const rows = page.getByRole("region", { name: "Note list" }).locator("[data-doc]");
+  await expect(rows.first()).toBeVisible();
+  const before = await rows.count();
+
+  // The start moved to today leaves only today's group.
+  const start = river.getByRole("slider", { name: "Range start" });
+  await start.focus();
+  await start.press("End");
+  await expect(river.getByRole("heading", { name: /^Last change · Today/ })).toBeVisible();
+  const clear = river.getByRole("button", { name: "Clear" });
+  await expect(clear).toBeVisible();
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+  const days = () =>
+    page
+      .getByRole("region", { name: "Note list" })
+      .locator('section[aria-label^="20"]')
+      .evaluateAll((list) => list.map((x) => x.getAttribute("aria-label")));
+  await expect.poll(async () => (await days()).filter((x) => x !== today)).toEqual([]);
+
+  await clear.click();
+  await expect(river.getByRole("heading", { name: "Last change · 13 weeks" })).toBeVisible();
+  await expect(rows).toHaveCount(before);
 });
 
 test("the grouping switch lives in the URL and survives a reload", async ({ page }) => {
@@ -79,7 +114,9 @@ test("the grouping switch lives in the URL and survives a reload", async ({ page
     "true",
   );
   // Day groups are headed by dates, never by ticket keys.
-  const sections = page.getByRole("region", { name: "Note list" }).locator("section[aria-label]");
+  const sections = page
+    .getByRole("region", { name: "Note list" })
+    .locator("section[aria-label]:not([aria-label='River'])");
   await expect(sections.first()).toHaveAttribute("aria-label", /^\d{4}-\d{2}-\d{2}$/);
 });
 
@@ -178,17 +215,17 @@ test("unsaved text survives reading view and another note, and a reload asks fir
   }
 });
 
-test("a quick note without a ticket lands in today's journal, line after line", async ({
-  page,
-}) => {
+test("a quick note without a ticket lands in the day's note, line after line", async ({ page }) => {
   const marker = `note${Date.now()}`;
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/docs");
   const capture = page.getByRole("textbox", { name: "Quick note" });
   await capture.fill(`${marker} one`);
-  await expect(page.getByText("Enter to save it in today’s journal")).toBeVisible();
+  await expect(page.getByText(/^Enter adds it to Journal \d{4}-\d{2}-\d{2}$/)).toBeVisible();
   await capture.press("Enter");
-  const saved = page.getByRole("status").filter({ hasText: "Saved in today’s journal." });
+  const saved = page
+    .getByRole("status")
+    .filter({ hasText: /Added to Journal \d{4}-\d{2}-\d{2}\./ });
   await expect(saved).toBeVisible();
   await capture.fill(`${marker} two`);
   await capture.press("Enter");

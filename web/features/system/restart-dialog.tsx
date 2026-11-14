@@ -22,6 +22,7 @@ export function RestartDialog({
   list,
   listError,
   hostStale,
+  hostError,
   onClose,
   restart = askRestart,
   waitFor = newServerUp,
@@ -30,7 +31,10 @@ export function RestartDialog({
   // Undefined until the terminals are read: unread is never "no terminals".
   list: TerminalInfo[] | undefined;
   listError?: string;
-  hostStale: boolean;
+  // Whether the PTY host runs older code than the disk's, read when the dialog opens;
+  // undefined while reading or when it could not be read.
+  hostStale: boolean | undefined;
+  hostError?: string;
   onClose: () => void;
   restart?: typeof askRestart;
   waitFor?: (pid: number) => Promise<boolean>;
@@ -61,12 +65,12 @@ export function RestartDialog({
     <Modal title="Restart Agentic OS" onClose={onClose}>
       <div className="space-y-3 px-4 py-3 text-[12px]">
         <p>
-          <strong>Restart the server</strong> loads its new code. Terminals keep running; the page
-          reloads by itself.
+          <strong>Restart the server</strong> loads its new code and rebuilds the web app if it
+          changed. Terminals keep running; the page reloads by itself.
         </p>
         <p>
-          <strong>Restart everything</strong> also rebuilds the web app and restarts the PTY host,
-          which launches the terminals.
+          <strong>Restart everything</strong> also restarts the PTY host, which launches the
+          terminals.
           {!losses
             ? listError
               ? ` Could not read which terminals are running: ${listError}.`
@@ -75,10 +79,16 @@ export function RestartDialog({
               ? " No terminals are running."
               : ` ${losses.closed > 0 ? `${plural(losses.closed, "shell or environment command closes", "shells or environment commands close")}. ` : ""}${losses.resumed > 0 ? `${plural(losses.resumed, "agent resumes", "agents resume")} with its session (Claude, Codex, Grok).` : ""}`}
         </p>
-        {hostStale && (
+        {hostStale === true && (
           <p className="text-warn">
             The PTY host is running old code: only “Restart everything” updates it.
           </p>
+        )}
+        {hostStale === false && (
+          <p className="text-ink-2">The PTY host is current, so terminals need no restart.</p>
+        )}
+        {hostStale === undefined && hostError && (
+          <p className="text-warn">Could not check the PTY host: {hostError}.</p>
         )}
         {phase.kind === "waiting" && (
           <p className="text-ink-2" role="status">
@@ -88,6 +98,16 @@ export function RestartDialog({
         )}
         {refusal && <p className="text-bad">{refusal}</p>}
         <div className="flex justify-end gap-2">
+          {hostStale === false && (
+            <button
+              type="button"
+              className="btn-ghost mr-auto px-2"
+              disabled={busy}
+              onClick={() => run.mutate("all")}
+            >
+              Restart everything
+            </button>
+          )}
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
             Cancel
           </button>
@@ -100,14 +120,16 @@ export function RestartDialog({
           >
             Restart the server
           </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={busy}
-            onClick={() => run.mutate("all")}
-          >
-            Restart everything
-          </button>
+          {hostStale !== false && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={busy}
+              onClick={() => run.mutate("all")}
+            >
+              Restart everything
+            </button>
+          )}
         </div>
       </div>
     </Modal>
