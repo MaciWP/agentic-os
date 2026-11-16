@@ -5,7 +5,7 @@ import { z } from "zod";
 import { App } from "./app.tsx";
 import { watchErrors } from "./report.ts";
 import { storageKey } from "./storage.ts";
-import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource-variable/inter";
 import "./tokens.css";
 
 // `bun run refresh` replaces the hashed chunks, so a tab open on the old build fails its next

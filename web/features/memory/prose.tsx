@@ -2,7 +2,7 @@ import { cn } from "cn";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-// Markdown as reading text: IBM Plex at 15px with room between lines, mono only for code. The
+// Markdown as reading text: Inter at 15px with room between lines, mono only for code. The
 // document's own h1 is the page title, so a heading inside the body starts one step lower.
 const PROSE: Components = {
   h1: ({ node: _, ...p }) => <h2 className="text-[18px] font-semibold tracking-[-0.01em]" {...p} />,

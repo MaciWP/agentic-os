@@ -67,8 +67,8 @@ plus `oklch(0.6 0.17 300)` for epics.
 
 ## Type scale
 
-Families (`web/tokens.css`): sans `"IBM Plex Sans Variable", ui-sans-serif, system-ui,
--apple-system, sans-serif`, self-hosted from `@fontsource-variable/ibm-plex-sans` (imported in
+Families (`web/tokens.css`): sans `"Inter Variable", ui-sans-serif, system-ui,
+-apple-system, sans-serif`, self-hosted from `@fontsource-variable/inter` (imported in
 `web/main.tsx`, bundled by Vite, so the CSP's `default-src 'self'` admits it); mono
 `ui-monospace, "SF Mono", Menlo, monospace` for xterm and Monaco.
 
