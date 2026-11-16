@@ -145,6 +145,9 @@ export type Turn = {
   raised: boolean;
   // Null before mod 0.3.2.
   fixes: Fix[] | null;
+  // When the mod process that wrote the turn started: the matrix it ran is the one installed
+  // then. Null when the file has no session row before the turn.
+  since: number | null;
 };
 
 const higher = (a: string, b: string) => rank(a) < LEVELS.length && rank(a) > rank(b);
@@ -153,7 +156,9 @@ const higher = (a: string, b: string) => rank(a) < LEVELS.length && rank(a) > ra
 export function turnsOf(file: LogPoseFile): Turn[] {
   const out: Turn[] = [];
   let turn: Turn | null = null;
+  let since: number | null = null;
   for (const row of file.rows) {
+    if (row.ev === "session") since = row.at;
     if (row.ev === "submit" || row.ev === "other") {
       if (turn) turn.next = row.at;
       turn =
@@ -178,6 +183,7 @@ export function turnsOf(file: LogPoseFile): Turn[] {
               aborted: false,
               raised: false,
               fixes: row.fixes ?? null,
+              since,
             };
       if (turn) out.push(turn);
       continue;

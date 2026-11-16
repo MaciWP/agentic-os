@@ -6,6 +6,7 @@ import type {
   LaunchSpec,
   LaunchStatus,
   PasteMode,
+  RestartBody,
   RunEnvRequest,
   ScreenText,
   TerminalRecord,
@@ -24,6 +25,7 @@ export {
   Message,
   NameBody,
   PasteMode,
+  RestartBody,
   type ScreenText,
   TerminalRecord,
   TerminalState,
@@ -55,6 +57,9 @@ export type AgentInfo = {
   prompt?: string;
   lastMessage?: string;
   question?: string;
+  // The whole open ask, hashed with its options (doing.ts): the Canvas answers agents together
+  // only when theirs match.
+  askKey?: string;
 };
 
 // How far an agent's published plan is (workboard/store.ts): its tasks done and in all.
@@ -63,11 +68,19 @@ export type PlanProgress = { done: number; total: number };
 export type TerminalKind = TerminalRecord["harness"];
 
 // What "Restart" answers: the terminal again, or why nothing was stopped.
-export type RestartResult = { terminal: TerminalInfo } | { refused: "not_running" | "no_session" };
+export type RestartResult =
+  | { terminal: TerminalInfo }
+  | { refused: "not_running" | "no_session" | "not_claude" | "claimed" };
+
+// `codeMode`: start a new Claude session with Code Mode on instead of resuming this one, since
+// Claude Code never turns Code Mode on for a session that started without it.
+export type RestartOptions = z.infer<typeof RestartBody>;
 
 export const RESTART_REFUSAL_TEXT = {
   not_running: "this terminal is not running",
   no_session: "this terminal has no session to resume yet",
+  not_claude: "only a Claude terminal runs in Code Mode",
+  claimed: "another restart reopened this terminal first",
 } as const satisfies Record<Extract<RestartResult, { refused: string }>["refused"], string>;
 
 // A terminal as the host reports it, plus what only the server adds: an agent's session and
@@ -75,10 +88,12 @@ export const RESTART_REFUSAL_TEXT = {
 // before it is known. `objective`: what it works on (objectives/store.ts); its `ticket` is then
 // the effective one, not the launch ticket. `model`: a Claude terminal's launch model
 // (terminals/models.ts); `local` is the PC's engine. `plan`: its agent's workboard plan.
+// `parent`: the managed agent that launched it (terminals/models.ts), null when the user did.
 export type TerminalInfo = TerminalRecord & {
   agent?: AgentInfo | null;
   objective?: Objective | null;
   model?: string | null;
+  parent?: string | null;
   plan?: PlanProgress | null;
 };
 
@@ -107,6 +122,8 @@ export interface Terminals {
   get(id: string): Awaitable<TerminalInfo | undefined>;
   create(spec: LaunchSpec): Promise<TerminalInfo>;
   launchStatus?(id: string): Awaitable<LaunchStatus | null>;
+  // Records the agent that launched `id`; only the first one sticks (terminals/models.ts).
+  setParent?(id: string, parent: string): void;
   createEnv(req: CreateEnvRequest, size?: { cols?: number; rows?: number }): Promise<TerminalInfo>;
   runEnv(req: RunEnvRequest, size?: { cols?: number; rows?: number }): Promise<TerminalInfo>;
   // `take` displaces a window that holds the terminal; without it, that window keeps it and
@@ -124,7 +141,7 @@ export interface Terminals {
   resume(id: string): Promise<TerminalInfo | undefined>;
   // Stops a running agent and reopens it with its session and its id; undefined when there
   // is no such terminal, `refused` (nothing stopped) when it cannot come back.
-  restart(id: string): Promise<RestartResult | undefined>;
+  restart(id: string, opts?: RestartOptions): Promise<RestartResult | undefined>;
   remove(id: string): Awaitable<boolean>;
   // Sets or clears the name; false when there is no such terminal.
   rename(id: string, name: string | null): Awaitable<boolean>;

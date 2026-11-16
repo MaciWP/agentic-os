@@ -11,6 +11,8 @@ import type { UsageIngest } from "./ingest.ts";
 import {
   batchesOf,
   EffortJudge,
+  GAUGE_CAP_AT,
+  gaugeFitOf,
   JUDGE_BUDGET_USD,
   type JudgeAsk,
   JudgeBudget,
@@ -329,4 +331,16 @@ describe("POST /effort-judge", () => {
     });
     expect(off.status).toBe(503);
   });
+});
+
+test("gaugeFitOf caps the judge's gauge only for processes started after Log Pose 0.3.15", () => {
+  const turn = (at: number, gauge: number, since: number | null = at) =>
+    ({ call: true, gauge, at, since }) as unknown as Parameters<typeof gaugeFitOf>[0];
+  const v = { gauge: 3 } as Parameters<typeof gaugeFitOf>[1];
+  expect(gaugeFitOf(turn(GAUGE_CAP_AT - 1, 1), v)).toBe("under");
+  expect(gaugeFitOf(turn(GAUGE_CAP_AT, 1), v)).toBe("ok");
+  expect(gaugeFitOf(turn(GAUGE_CAP_AT, 1), { ...v, gauge: 0 })).toBe("over");
+  // A session started before the cap keeps the old matrix after it.
+  expect(gaugeFitOf(turn(GAUGE_CAP_AT + 1, 1, GAUGE_CAP_AT - 1), v)).toBe("under");
+  expect(gaugeFitOf(turn(GAUGE_CAP_AT + 1, 2, GAUGE_CAP_AT - 1), { ...v, gauge: 2 })).toBe("ok");
 });

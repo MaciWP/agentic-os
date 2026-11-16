@@ -101,8 +101,11 @@ test("the route answers the weeks the page parses", async () => {
   }
 });
 
-test("the marks are dated in order, the last one Log Pose 0.3.7–0.3.10", () => {
+test("the marks are dated in order, the last one Log Pose 0.3.14–0.3.16", () => {
   const at = MARKS.map((m) => m.at);
   expect(at).toEqual([...at].sort());
-  expect(MARKS.at(-1)).toEqual({ at: "2026-10-26T15:05:00.000Z", label: "0.3.7–0.3.10 installed" });
+  expect(MARKS.at(-1)).toEqual({
+    at: "2026-11-15T07:13:00.000Z",
+    label: "0.3.14–0.3.16 installed: + and _ prefixes; advisor gauge capped at 1",
+  });
 });

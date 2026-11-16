@@ -5,6 +5,7 @@ import { join } from "node:path";
 import headlessPkg from "@xterm/headless";
 import { run } from "../../../scripts/aos.ts";
 import { envFor } from "../../../shared/harness-capabilities.ts";
+import { LaunchSpec } from "../../../shared/host-contract.ts";
 import { clampSize } from "../../../shared/terminals.ts";
 import { createApp } from "../../app.ts";
 import { ConfigSchema } from "../../config.ts";
@@ -327,6 +328,33 @@ describe("Screen", () => {
     screen.write(bytes("\x1b[?2004h"));
     await new Promise<string>((r) => screen.text(1, r));
     expect(screen.bracketedPaste).toBe(true);
+  });
+});
+
+describe("worker terminals", () => {
+  const cfg = ConfigSchema.parse({});
+  const parent = "90da386d-37a8-4e7a-a4b8-d040a6dad21e";
+  test("an agent another agent launched names its parent and turns the critic gate off", () => {
+    for (const harness of ["claude", "codex", "grok"] as const)
+      expect(terminalEnv(harness, cfg, undefined, parent)).toMatchObject({
+        AOS_PARENT_ID: parent,
+        PONEGLYPH_CRITIC_GATE: "0",
+      });
+  });
+  test("the host's launch spec keeps the parent", () => {
+    const spec = { harness: "claude", location: "app", parent };
+    expect(LaunchSpec.parse(spec).parent).toBe(parent);
+  });
+  test("only Claude is told it can emit hyperlinks; the others leave links to the web-links addon", () => {
+    expect(terminalEnv("claude", cfg).FORCE_HYPERLINK).toBe("1");
+    for (const harness of ["codex", "grok", "shell"] as const)
+      expect(terminalEnv(harness, cfg).FORCE_HYPERLINK).toBeUndefined();
+  });
+  test("an unparented agent and a shell get neither variable", () => {
+    for (const env of [terminalEnv("claude", cfg), terminalEnv("shell", cfg, undefined, parent)])
+      expect(
+        Object.keys(env).filter((k) => k === "AOS_PARENT_ID" || k.startsWith("PONEGLYPH_")),
+      ).toEqual([]);
   });
 });
 
@@ -672,6 +700,12 @@ describe("terminal WebSocket", () => {
     const res = await post(`/api/terminals/${terminal.id}/restart`);
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: string }).error).toBe("no_session");
+    // Code Mode reaches the manager through the route, and a malformed body is refused.
+    const code = await post(`/api/terminals/${terminal.id}/restart`, { codeMode: true });
+    expect(code.status).toBe(409);
+    expect(((await code.json()) as { error: string }).error).toBe("not_claude");
+    const bad = await post(`/api/terminals/${terminal.id}/restart`, { codeMode: "yes" });
+    expect(bad.status).toBe(400);
     expect(
       (await (await post(`/api/terminals/${terminal.id}/attach`)).json()) as object,
     ).toHaveProperty("token");

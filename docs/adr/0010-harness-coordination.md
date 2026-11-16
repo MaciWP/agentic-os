@@ -14,6 +14,11 @@ New managed harness terminals receive `AOS_AGENT_ID`, `AOS_URL` and the reposito
 `bin/aos` on PATH. Login environment cleanup removes inherited `AOS_*` values first.
 An older session can pass `--agent <terminal-id>` explicitly. Only running managed
 Claude/Codex/Grok terminals are valid agent identities. Shells use the human identity.
+A terminal created by a running managed agent (its `x-aos-agent-id`, which `aos create` sends)
+is that agent's worker: it also receives `AOS_PARENT_ID` and `PONEGLYPH_CRITIC_GATE=0`, so
+Poneglyph's Log Pose skips `dev-workflow` and `changes-verify` and its critic gate stays off for it.
+The parent rides the host wire (`LaunchSpec.parent`, protocol 11) and `parent_id`, so a resumed
+worker keeps both variables.
 
 Identity is attribution, not authentication: ADR 0004's local single-user trust
 boundary remains. Any process running as the OS user can impersonate local clients.

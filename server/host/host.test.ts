@@ -207,6 +207,58 @@ describe("PTY host files and helpers", () => {
     expect(error("gone")).toContain("not resumed: unknown location repo:nope");
   });
 
+  test("a new worker gets the variables of the agent that launched it, and its row keeps it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aos-worker-"));
+    const bin = join(dir, "claude");
+    writeFileSync(
+      bin,
+      `#!/bin/sh\necho "$AOS_PARENT_ID $PONEGLYPH_CRITIC_GATE" > "${dir}/env"\nsleep 30\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    const config = ConfigSchema.parse({ terminals: { shell: "/bin/sh", bins: { claude: bin } } });
+    const db = openDb(":memory:");
+    const parent = "90da386d-37a8-4e7a-a4b8-d040a6dad21e";
+    const manager = new TerminalManager(config, db, shellEnv);
+    const t = await manager.create({ harness: "claude", location: "app", parent });
+    await until(() => existsSync(join(dir, "env")));
+    expect(readFileSync(join(dir, "env"), "utf8").trim()).toBe(`${parent} 0`);
+    const row = db
+      .query<{ parent_id: string | null }, [string]>(
+        "SELECT parent_id FROM terminal_sessions WHERE id = ?",
+      )
+      .get(t.id);
+    expect(row?.parent_id).toBe(parent);
+    await manager.stopAll(200);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a resumed worker keeps the variables of the agent that launched it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aos-resume-"));
+    const bin = join(dir, "claude");
+    writeFileSync(
+      bin,
+      `#!/bin/sh\necho "$AOS_PARENT_ID $PONEGLYPH_CRITIC_GATE" > "${dir}/env"\nsleep 30\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    const config = ConfigSchema.parse({ terminals: { shell: "/bin/sh", bins: { claude: bin } } });
+    const db = openDb(":memory:");
+    const parent = "90da386d-37a8-4e7a-a4b8-d040a6dad21e";
+    db.query(
+      `INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, session_id, resumes, parent_id)
+       VALUES ('worker', 'claude', 'app', '/x', 'running', ?, '0ffb346e-5654-4c95-88a7-565b4cd05913', 0, ?)`,
+    ).run(new Date().toISOString(), parent);
+    const manager = new TerminalManager(config, db, shellEnv);
+    await manager.resumeLost(markLost(db));
+    await until(() => existsSync(join(dir, "env")));
+    expect(readFileSync(join(dir, "env"), "utf8").trim()).toBe(`${parent} 0`);
+    await manager.stopAll(200);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   test("a session that ran for a while counts its resumes again; a Codex without id picks", async () => {
     const dir = mkdtempSync(join(tmpdir(), "aos-resume-"));
     // Fake agents that record their argv and wait.
@@ -383,6 +435,15 @@ describe("PTY host app", () => {
     c.close();
   }, 30_000);
 
+  test("a Code Mode restart reaches the host's manager through the client", async () => {
+    const c = client();
+    const info = await c.create({ harness: "shell", location: "app" });
+    expect(await c.restart(info.id, { codeMode: true })).toEqual({ refused: "not_claude" });
+    expect(await c.restart(info.id)).toEqual({ refused: "no_session" });
+    expect(await c.stop(info.id)).toBe(true);
+    c.close();
+  });
+
   test("a name set through the host stays in its memory and needs the token", async () => {
     const c = client();
     const info = await c.create({ harness: "shell", location: "app" });
@@ -410,11 +471,13 @@ describe("PTY host app", () => {
   describe("Restart", () => {
     const sid = "0ffb346e-5654-4c95-88a7-565b4cd05913";
     // A fake claude that appends its argv to a file and waits.
-    const setup = () => {
+    const setup = (codeModeOff: string[] = []) => {
       const dir = mkdtempSync(join(tmpdir(), "aos-restart-"));
       const bin = join(dir, "claude");
       writeFileSync(bin, `#!/bin/sh\necho "$@" >> "${dir}/args"\nsleep 30\n`, { mode: 0o755 });
-      const config = ConfigSchema.parse({ terminals: { shell: "/bin/sh", bins: { claude: bin } } });
+      const config = ConfigSchema.parse({
+        terminals: { shell: "/bin/sh", bins: { claude: bin }, codeModeOff },
+      });
       const db = openDb(":memory:");
       const manager = new TerminalManager(config, db, shellEnv);
       const argv = () =>
@@ -441,6 +504,60 @@ describe("PTY host app", () => {
       expect(
         db.query("SELECT state, resumes, error FROM terminal_sessions WHERE id = ?").get(agent.id),
       ).toEqual({ state: "running", resumes: 1, error: null });
+      await manager.stopAll(200);
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("Code Mode starts a new session with the variable and its plugins off, and later restarts keep both", async () => {
+      const { dir, db, manager } = setup(["guard@market"]);
+      const off = `--settings {"enabledPlugins":{"guard@market":false}}`;
+      // The fake also records whether the variable reached it.
+      writeFileSync(
+        join(dir, "claude"),
+        `#!/bin/sh\necho "$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE|$@" >> "${dir}/args"\nsleep 30\n`,
+        { mode: 0o755 },
+      );
+      const lines = () =>
+        existsSync(join(dir, "args"))
+          ? readFileSync(join(dir, "args"), "utf8").trim().split("\n")
+          : [];
+      const session = () =>
+        db.query("SELECT session_id AS s FROM terminal_sessions WHERE id = ?").get(agent.id);
+      const agent = await manager.create({ harness: "claude", location: "app", model: "m-1" });
+      db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = ?").run(sid, agent.id);
+      await until(() => lines().length === 1);
+      // A plain restart of a terminal never put in Code Mode does not get the variable.
+      await manager.restart(agent.id);
+      await until(() => lines().length === 2);
+      expect(lines()[1]).toBe(`|--dangerously-skip-permissions --resume ${sid} --model m-1`);
+      const result = await manager.restart(agent.id, { codeMode: true });
+      expect(result && "terminal" in result && result.terminal.id).toBe(agent.id);
+      await until(() => lines().length === 3);
+      expect(lines()[2]).toBe(`1|--dangerously-skip-permissions --model m-1 ${off}`);
+      // The old session is not this one any more; the new id arrives from the agent's state.
+      expect(session()).toEqual({ s: null });
+      // A new session needs none to come back to, so another Code Mode restart goes ahead.
+      await manager.restart(agent.id, { codeMode: true });
+      await until(() => lines().length === 4);
+      expect(lines()[3]).toBe(`1|--dangerously-skip-permissions --model m-1 ${off}`);
+      const next = "1c5b3f5e-7d0a-4a51-9a3c-2f4b8e6d9c10";
+      db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = ?").run(next, agent.id);
+      await manager.restart(agent.id);
+      await until(() => lines().length === 5);
+      expect(lines()[4]).toBe(
+        `1|--dangerously-skip-permissions --resume ${next} --model m-1 ${off}`,
+      );
+      await manager.stopAll(200);
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("Code Mode is refused for a terminal that is not Claude", async () => {
+      const { dir, manager } = setup();
+      const shell = await manager.create({ harness: "shell", location: "app" });
+      expect(await manager.restart(shell.id, { codeMode: true })).toEqual({
+        refused: "not_claude",
+      });
+      expect(manager.get(shell.id)?.state).toBe("running");
       await manager.stopAll(200);
       rmSync(dir, { recursive: true, force: true });
     });

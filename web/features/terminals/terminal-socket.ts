@@ -1,5 +1,6 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import {
   type Dispatch,
@@ -15,6 +16,7 @@ import { ApiError } from "../../api.ts";
 import { copyText } from "../../clipboard.ts";
 import { retryDelay } from "../../events.ts";
 import { isCaptureKey, isMacClient, isNextKey } from "../../keys.ts";
+import { openLink } from "../../links.ts";
 import { machineUrl } from "../../machine.ts";
 import { errorText } from "../../ui.tsx";
 import { DictationKeys } from "../voice/hotkey.ts";
@@ -157,9 +159,26 @@ export function useTerminal(
       theme: theme(),
       // For `unicode` below.
       allowProposedApi: true,
+      // A program's OSC 8 links (Claude, with FORCE_HYPERLINK from the host) open on a click; a
+      // link's text may differ from where it goes, so the pointer shows the address. Other
+      // schemes reach `openLink`, which refuses them with a notice.
+      // ponytail: OSC 8 lost on reattach (SerializeAddon writes none), serialize OSC 8 in
+      // screen.ts if it bothers.
+      linkHandler: {
+        activate: (_e, uri) => openLink(uri, onNotice),
+        hover: (_e, uri) => {
+          el.title = uri;
+        },
+        leave: () => {
+          el.title = "";
+        },
+        allowNonHttpProtocols: true,
+      },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    // A bare URL in the output, from any program, opens the same way.
+    term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri, onNotice)));
     // Emoji take two cells, as Claude, Codex and Grok count them. With xterm's default
     // (Unicode 6) they take one, and every redraw of a line with emoji leaves stray characters.
     term.loadAddon(new Unicode11Addon());

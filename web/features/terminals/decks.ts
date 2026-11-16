@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
-import { legacyDecks, type SharedBlock, SharedBlocks } from "../../../shared/workspace.ts";
+import {
+  CanvasPoint,
+  legacyDecks,
+  placesIn,
+  type SharedBlock,
+  SharedBlocks,
+} from "../../../shared/workspace.ts";
 import { storageKey } from "../../storage.ts";
 import { createStore } from "../../store.ts";
 import {
@@ -25,6 +31,9 @@ export type DeckState = {
   mobileId?: string;
   // Its work block (shared, like the name); none puts it in "No block".
   block?: string;
+  // Where the user put its frame and its cards on the Canvas (shared).
+  at?: CanvasPoint;
+  pos?: Record<string, CanvasPoint>;
 };
 export type Workspace = {
   version: 1;
@@ -48,6 +57,9 @@ const deckSchema = z.object({
   node: z.string().min(1).optional(),
   mobileId: z.string().min(1).optional(),
   block: z.string().min(1).optional(),
+  // A place this browser cannot read is dropped, never the Deck: the server's comes back.
+  at: CanvasPoint.optional().catch(undefined),
+  pos: z.record(z.string().min(1), CanvasPoint).optional().catch(undefined),
 });
 const schema = z
   .object({
@@ -87,6 +99,8 @@ export function updateDeck(
         ...m,
         ...patch,
         ids,
+        // A tile that left keeps no place here.
+        ...(patch.ids && { pos: placesIn(patch.pos ?? m.pos, ids) }),
         layout:
           patch.layout !== undefined
             ? patch.layout
@@ -108,6 +122,28 @@ export function createDeck(s: Workspace, id: string, block = activeDeck(s).block
   if (s.decks.some((m) => m.id === id)) return s;
   const deck = { ...empty(id, freeName(s)), ...(block && { block }) };
   return { ...s, activeId: id, decks: [...s.decks, deck] };
+}
+
+// The Canvas places, as the server applies them (store.ts `applyIntent`), shown before it answers.
+export const placeTile = (s: Workspace, deck: string, tile: string, at: CanvasPoint): Workspace =>
+  updateDeck(s, deck, { pos: { ...s.decks.find((m) => m.id === deck)?.pos, [tile]: at } });
+export const placeDeck = (s: Workspace, deck: string, at: CanvasPoint): Workspace =>
+  updateDeck(s, deck, { at });
+export function unplaceDeck(
+  s: Workspace,
+  deck: string,
+  only: { tile?: string; frame?: true } = {},
+): Workspace {
+  const m = s.decks.find((d) => d.id === deck);
+  if (!m) return s;
+  const pos = only.tile ? withoutPlace(m.pos, only.tile) : only.frame ? m.pos : undefined;
+  return updateDeck(s, deck, { pos, at: only.tile && !only.frame ? m.at : undefined });
+}
+// A Deck's places without one tile's; none left is none.
+function withoutPlace(pos: DeckState["pos"], tile: string) {
+  if (!pos?.[tile]) return pos;
+  const { [tile]: _, ...rest } = pos;
+  return Object.keys(rest).length ? rest : undefined;
 }
 
 // The tabs' order is this browser's, like the tiles' layout: the shared workspace keeps
@@ -223,6 +259,8 @@ export function moveTerminal(s: Workspace, terminal: string, target: string): Wo
       return {
         ...m,
         ids,
+        // Its place in the Deck it leaves goes with it (as on the server).
+        pos: m.id === target ? m.pos : withoutPlace(m.pos, terminal),
         max: m.max === terminal ? undefined : m.max,
         layout:
           ids.length === m.ids.length ? m.layout : reconcile(m.layout, ids, { w: 960, h: 600 }),
@@ -343,9 +381,9 @@ const restored = activeTab.get();
 if (restored)
   store.update((s) => (s.decks.some((m) => m.id === restored) ? { ...s, activeId: restored } : s));
 export const readDecks = () => store.getSnapshot().workspace;
-// Which Decks exist, their names and the set of tiles in each change only through an intent the
-// server decides (sendIntent, workspace-sync.tsx). A view change (layout, maximise, tab order,
-// active Deck) that touches them keeps them as they were.
+// Which Decks exist, their names, the set of tiles in each and their Canvas places change only
+// through an intent the server decides (sendIntent, workspace-sync.tsx). A view change (layout,
+// maximise, tab order, active Deck) that touches them keeps them as they were.
 export function keepMembership(before: Workspace, after: Workspace): Workspace {
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const at = (id: string) => {
@@ -360,6 +398,8 @@ export function keepMembership(before: Workspace, after: Workspace): Workspace {
             ...now,
             name: was.name,
             block: was.block,
+            at: was.at,
+            pos: was.pos,
             ids: same(now.ids, was.ids) ? now.ids : was.ids,
           }
         : was;

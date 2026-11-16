@@ -139,13 +139,20 @@ export function useEnvs() {
 export const attachToken = (id: string) =>
   mutate<{ token: string }>(`/api/terminals/${encodeURIComponent(id)}/attach`, "POST");
 
+// "code-mode" is a restart into a new Claude session with Code Mode on.
+export type TerminalAction = "stop" | "restart" | "code-mode" | "remove";
+export function terminalAction(id: string, action: TerminalAction) {
+  const at = `/api/terminals/${encodeURIComponent(id)}`;
+  if (action === "remove") return mutate(at, "DELETE");
+  if (action === "code-mode") return mutate(`${at}/restart`, "POST", { codeMode: true });
+  return mutate(`${at}/${action}`, "POST");
+}
+
 export function useTerminalAction() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "stop" | "restart" | "remove" }) =>
-      action === "remove"
-        ? mutate(`/api/terminals/${encodeURIComponent(id)}`, "DELETE")
-        : mutate(`/api/terminals/${encodeURIComponent(id)}/${action}`, "POST"),
+    mutationFn: ({ id, action }: { id: string; action: TerminalAction }) =>
+      terminalAction(id, action),
     onSettled: () => client.invalidateQueries({ queryKey: ["terminals"] }),
   });
 }
@@ -199,8 +206,9 @@ export function useLaunch(onStarted?: (terminal: TerminalInfo) => void) {
   const deck = useDeck();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function launch(start: () => Promise<{ terminal: TerminalInfo }>) {
-    if (pending) return;
+  // True once the terminal started.
+  async function launch(start: () => Promise<{ terminal: TerminalInfo }>): Promise<boolean> {
+    if (pending) return false;
     setPending(true);
     setError(null);
     const origin = deck?.id ?? readDecks().activeId;
@@ -210,8 +218,10 @@ export function useLaunch(onStarted?: (terminal: TerminalInfo) => void) {
       else if (deck) deck.open(terminal);
       else
         void navigate({ to: "/terminals", search: deckSearch({ deck: origin, t: terminal.id }) });
+      return true;
     } catch (err) {
       setError(errorText(err));
+      return false;
     } finally {
       setPending(false);
       await client.invalidateQueries({ queryKey: ["terminals"] });

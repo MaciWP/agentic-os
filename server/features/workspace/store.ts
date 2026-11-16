@@ -31,7 +31,11 @@ type Shared = { decks: SharedDeck[]; blocks: SharedBlock[] };
 // The Decks and blocks after one intent, from the current ones. Repeating an intent changes
 // nothing, so a retried request or one that crossed another always lands on the same state.
 export function applyIntent(state: Shared, intent: WorkspaceIntent): Shared {
-  const next = state.decks.map((m) => ({ ...m, ids: [...m.ids] }));
+  const next = state.decks.map((m) => ({
+    ...m,
+    ids: [...m.ids],
+    ...(m.pos && { pos: { ...m.pos } }),
+  }));
   let blocks = state.blocks.map((b) => ({ ...b }));
   const block = (id: string) => {
     const found = blocks.find((b) => b.id === id);
@@ -71,9 +75,19 @@ export function applyIntent(state: Shared, intent: WorkspaceIntent): Shared {
     if (m.ids.length >= MAX_MEMBERS) throw new WorkspaceConflict("deck_full");
     m.ids.push(tile);
   };
+  // A tile that leaves a Deck leaves its place there too.
+  const unplaceTile = (m: SharedDeck, tile: string) => {
+    if (!m.pos?.[tile]) return;
+    delete m.pos[tile];
+    if (!Object.keys(m.pos).length) delete m.pos;
+  };
   const moveIn = (m: SharedDeck, tile: string) => {
     if (!isPanelId(tile))
-      for (const other of next) if (other !== m) other.ids = other.ids.filter((x) => x !== tile);
+      for (const other of next)
+        if (other !== m) {
+          other.ids = other.ids.filter((x) => x !== tile);
+          unplaceTile(other, tile);
+        }
     put(m, tile);
   };
   switch (intent.kind) {
@@ -85,7 +99,10 @@ export function applyIntent(state: Shared, intent: WorkspaceIntent): Shared {
       return done();
     }
     case "remove":
-      if (target) target.ids = target.ids.filter((x) => x !== intent.tile);
+      if (target) {
+        target.ids = target.ids.filter((x) => x !== intent.tile);
+        unplaceTile(target, intent.tile);
+      }
       return done();
     case "move":
       if (!target) throw new WorkspaceConflict("deck_missing");
@@ -117,6 +134,22 @@ export function applyIntent(state: Shared, intent: WorkspaceIntent): Shared {
       if (!target) throw new WorkspaceConflict("deck_missing");
       if (intent.block === null) delete target.block;
       else target.block = block(intent.block).id;
+      return done();
+    case "place":
+      if (!target) throw new WorkspaceConflict("deck_missing");
+      // Moved out meanwhile on another device: its place there no longer means anything.
+      if (!target.ids.includes(intent.tile)) throw new WorkspaceConflict("tile_missing");
+      target.pos = { ...target.pos, [intent.tile]: { x: intent.x, y: intent.y } };
+      return done();
+    case "place-deck":
+      if (!target) throw new WorkspaceConflict("deck_missing");
+      target.at = { x: intent.x, y: intent.y };
+      return done();
+    case "unplace":
+      if (!target) return done();
+      if (intent.tile) unplaceTile(target, intent.tile);
+      if (intent.frame || !intent.tile) delete target.at;
+      if (!intent.tile && !intent.frame) delete target.pos;
       return done();
   }
 }
@@ -190,6 +223,8 @@ export class WorkspaceStore {
           "INSERT INTO workspace_state VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,body=excluded.body",
           [result.revision, JSON.stringify({ decks: result.decks, blocks: result.blocks })],
         );
+      // ponytail: each row keeps the whole result, about 3 KB with 60 cards, so a week of 500
+      // Canvas drops a day is about 11 MB; keep only the revision and re-read once it weighs.
       this.db.run("DELETE FROM workspace_requests WHERE created_at < ?", [keptSince()]);
       this.db.run(
         "INSERT INTO workspace_requests (request_id,fingerprint,result,created_at) VALUES (?,?,?,?)",

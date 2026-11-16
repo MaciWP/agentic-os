@@ -74,7 +74,9 @@ export function useDictation(
   store: PendingStore = transcriptions,
 ) {
   const [recordingPhase, setPhase] = useState<"idle" | "recording">("idle");
-  const slot = useSyncExternalStore(store.subscribe, () => store.get(terminal));
+  const read = () => store.get(terminal);
+  // The same read on the server: a page rendered there (tests) starts from the store too.
+  const slot = useSyncExternalStore(store.subscribe, read, read);
   const phase: DictationPhase =
     recordingPhase === "recording" ? "recording" : slot.run !== null ? "transcribing" : "idle";
   const [level, setLevel] = useState(0);

@@ -29,6 +29,7 @@ import {
   type PasteMode,
   QUIET_MS,
   READ_LINES,
+  type RestartOptions,
   type RestartResult,
   type ScreenText,
   type TerminalInfo,
@@ -38,10 +39,10 @@ import {
   type WaitResult,
 } from "./contract.ts";
 import { prependPath } from "./env.ts";
-import { argvFor, LaunchError, type Location, terminalEnv } from "./harness.ts";
+import { argvFor, codeModeLaunch, LaunchError, type Location, terminalEnv } from "./harness.ts";
 import { LaunchRequests } from "./launch-requests.ts";
 import { exitMessage, type Live, signalGroup, view, wake } from "./live.ts";
-import { type LostTerminal, lostRow, ResumeRow } from "./lost.ts";
+import { type LostTerminal, lostRow, RelaunchRow, ResumeRow } from "./lost.ts";
 import { Screen, type Snapshot } from "./screen.ts";
 import { Splitter } from "./splitter.ts";
 
@@ -144,7 +145,7 @@ export class TerminalManager implements Terminals {
       spec.harness,
       argvFor(spec.harness, config, { prompt, model, effort, plan }),
     );
-    const own = terminalEnv(spec.harness, config, model);
+    const own = terminalEnv(spec.harness, config, model, spec.parent);
     return this.start(spec.harness, location, argv, { ...env, ...own }, spec);
   }
 
@@ -175,15 +176,27 @@ export class TerminalManager implements Terminals {
     return (await this.relaunch(row.data, true)) ?? this.get(id);
   }
 
+  // Claude terminals restarted into Code Mode. Claude Code refuses to resume such a session
+  // without the variable, so every later restart of the row passes it again, with the plugins
+  // `terminals.codeModeOff` turns off. If Code Mode still did not start (a mod missing from that
+  // list), the row keeps the variable anyway; Remove drops it.
+  // ponytail: in memory only, so after a host restart the resume of such a session fails; persist
+  // it in terminal_sessions if Code Mode leaves its trial.
+  private readonly codeMode = new Set<string>();
+
   // "Restart": stops a running agent and reopens it in the same row, so its id (and with it
   // AOS_AGENT_ID) stays. Undefined when there is no such terminal; refused, with nothing
-  // stopped, when it is not running or has no session to come back to.
-  async restart(id: string): Promise<RestartResult | undefined> {
+  // stopped, when it is not running or has no session to come back to. `codeMode` starts a
+  // new Claude session in Code Mode instead of resuming this one.
+  async restart(id: string, opts: RestartOptions = {}): Promise<RestartResult | undefined> {
     const l = this.live.get(id);
     if (!l) return undefined;
     if (l.info.state !== "running" || !l.proc) return { refused: "not_running" };
+    if (opts.codeMode && l.info.harness !== "claude") return { refused: "not_claude" };
     const raw = lostRow(this.db, id, "running");
-    const row = raw && ResumeRow.safeParse({ ...raw, resumes: 0 });
+    // A new session needs no session id to come back to.
+    const schema = opts.codeMode ? RelaunchRow : ResumeRow;
+    const row = raw && schema.safeParse({ ...raw, resumes: 0 });
     if (!row?.success) return { refused: "no_session" };
     this.stop(id);
     // Row and state are both `exited` by the time the waiter wakes (see exited()).
@@ -197,8 +210,10 @@ export class TerminalManager implements Terminals {
       check();
     });
     try {
-      // A concurrent restart that claimed the row first leaves this one the same terminal.
-      await this.relaunch(row.data, true, "exited");
+      // A concurrent restart that claimed the row first leaves this one the same terminal; a
+      // Code Mode restart says so, since that terminal is not the new session it asked for.
+      const started = await this.relaunch(row.data, true, "exited", opts.codeMode === true);
+      if (!started && opts.codeMode) return { refused: "claimed" };
     } catch (err) {
       const why = `not restarted: ${errorMessage(err)}`;
       this.db.query("UPDATE terminal_sessions SET error = ? WHERE id = ?").run(why, id);
@@ -209,40 +224,46 @@ export class TerminalManager implements Terminals {
     return terminal ? { terminal } : undefined;
   }
 
-  // Undefined when another call claimed the row first.
+  // Undefined when another call claimed the row first. `fresh` starts a new session in the row
+  // instead of resuming its own, and forgets the old session id until the new one is seen.
   private async relaunch(
     r: z.infer<typeof ResumeRow>,
     manual: boolean,
     from: "lost" | "exited" = "lost",
+    fresh = false,
   ) {
     const env = await this.env;
     const config = this.config();
     const location = await resolveAnyLocation(config, env, r.location);
     this.checkCapacity();
-    const argv = installed(
-      r.harness,
-      argvFor(r.harness, config, {
-        ...(r.sessionId === null ? { pick: true } : { resume: r.sessionId }),
+    const code = fresh || this.codeMode.has(r.id) ? codeModeLaunch(config) : { args: [], env: {} };
+    const argv = installed(r.harness, [
+      ...argvFor(r.harness, config, {
+        ...(fresh ? {} : r.sessionId === null ? { pick: true } : { resume: r.sessionId }),
         model: r.model ?? undefined,
         effort: r.effort ?? undefined,
       }),
-    );
-    const own = terminalEnv(r.harness, config, r.model ?? undefined);
+      ...code.args,
+    ]);
+    const own = terminalEnv(r.harness, config, r.model ?? undefined, r.parent ?? undefined);
     // Claimed in the same statement that checks it is still in the source state: never resumed twice.
     const claim = this.db
       .query(
         `UPDATE terminal_sessions SET state = 'running', error = NULL, exit_code = NULL,
            resumes = CASE WHEN ? THEN 1 ELSE resumes + 1 END,
+           session_id = CASE WHEN ? THEN NULL ELSE session_id END,
            signal = NULL, ended_at = NULL, cwd = ?, started_at = ?
          WHERE id = ? AND state = ?`,
       )
-      .run(manual ? 1 : 0, location.cwd, new Date().toISOString(), r.id, from);
+      .run(manual ? 1 : 0, fresh ? 1 : 0, location.cwd, new Date().toISOString(), r.id, from);
     if (claim.changes !== 1) return undefined;
+    // Marked only once this call owns the row, so a restart that lost the claim changes nothing.
+    if (fresh) this.codeMode.add(r.id);
     return this.start(
       r.harness,
       location,
       argv,
-      { ...env, ...own },
+      { ...env, ...own, ...code.env },
       {
         id: r.id,
         ticket: r.ticket ?? undefined,
@@ -327,6 +348,7 @@ export class TerminalManager implements Terminals {
       name?: string | null;
       model?: string;
       effort?: string;
+      parent?: string;
       cols?: number;
       rows?: number;
     },
@@ -563,6 +585,7 @@ export class TerminalManager implements Terminals {
     l.activity.end();
     l.screen?.dispose();
     this.live.delete(id);
+    this.codeMode.delete(id);
     this.changed();
     return true;
   }
@@ -625,7 +648,10 @@ export class TerminalManager implements Terminals {
     this.listeners.notify();
   }
 
-  private insert(info: TerminalInfo, spec: { model?: string; effort?: string }): void {
+  private insert(
+    info: TerminalInfo,
+    spec: { model?: string; effort?: string; parent?: string },
+  ): void {
     // Rows of terminals that ended long ago go with each new one; Usage names its sessions
     // from this table, so the window covers its months.
     this.db
@@ -635,8 +661,8 @@ export class TerminalManager implements Terminals {
       .run(new Date(Date.now() - TERMINAL_KEEP_MS).toISOString());
     this.db
       .query(
-        `INSERT INTO terminal_sessions (id, harness, location, cwd, ticket, state, error, started_at, ended_at, model, effort)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO terminal_sessions (id, harness, location, cwd, ticket, state, error, started_at, ended_at, model, effort, parent_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         info.id,
@@ -650,6 +676,8 @@ export class TerminalManager implements Terminals {
         info.endedAt,
         spec.model ?? null,
         spec.effort ?? null,
+        // The server's setParent stays the backfill for a launch whose answer it never got.
+        spec.parent ?? null,
       );
   }
 

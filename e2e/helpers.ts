@@ -55,10 +55,20 @@ export async function addDeck(request: APIRequestContext, deck: SharedDeck) {
 // The server's workspace back to one empty "Deck 1", whatever an earlier test or run left: its
 // Decks, their members and their order.
 export async function resetWorkspace(request: APIRequestContext) {
+  // No note left on the Canvas by another test: one over a card would take its drag.
+  const list = await request.get("/api/notes");
+  expect(list.ok(), `GET notes: ${list.status()}`).toBe(true);
+  const { notes } = (await list.json()) as { notes: { id: string }[] };
+  for (const n of notes) {
+    const res = await request.delete(`/api/notes/${n.id}`, { headers });
+    expect(res.ok(), `DELETE note ${n.id}: ${res.status()}`).toBe(true);
+  }
   const deck = { id: "deck-1", name: "Deck 1", ids: [] };
   if ((await getWorkspace(request)).revision === 0) return addDeck(request, deck);
   await workspaceIntent(request, { kind: "create", deck: deck.id, name: deck.name });
   await workspaceIntent(request, { kind: "rename", deck: deck.id, name: deck.name });
+  // Nor any place given on the Canvas.
+  await workspaceIntent(request, { kind: "unplace", deck: deck.id });
   const { decks, blocks } = await getWorkspace(request);
   for (const b of blocks ?? [])
     await workspaceIntent(request, { kind: "block-remove", block: b.id });

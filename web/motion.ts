@@ -7,9 +7,10 @@ import { createStore, useStore } from "./store.ts";
 // 21 % of a core); with the pulses bounded and the spinners on the shared timer below, 8 frames/s
 // (GPU 1.2 %). Spinners in 8 CSS steps still drew 24, since each steps at its own moment.
 
-const reduced = () =>
+export const reduced = () =>
   typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+export const hidden = () =>
+  typeof document !== "undefined" && document.visibilityState === "hidden";
 
 // A status that pulses only a few times (`animate-attention`, web/tokens.css) pulses again when
 // there is something new to see: its count grew, or the user came back to the page. Used as the

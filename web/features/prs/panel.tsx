@@ -4,15 +4,20 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Pr, PrKind } from "../../../server/features/github/prs.ts";
 import { api, serverCachedQuery, unwrap } from "../../api.ts";
 import { InlineError } from "../../ui.tsx";
-import { SavedPromptPicker, useSavedPromptChoice } from "../terminals/launch.tsx";
-import { createTerminal, HARNESS_LABEL, type Harness, useLaunch } from "../terminals/queries.ts";
+import {
+  HarnessButtons,
+  REVIEW_NOTICE,
+  REVIEWERS,
+  SavedPromptPicker,
+  useSavedPromptChoice,
+} from "../terminals/launch.tsx";
+import { createTerminal, useLaunch } from "../terminals/queries.ts";
 
 export const PR_GROUPS: { kind: PrKind; label: string }[] = [
   { kind: "review", label: "Review requested" },
   { kind: "mine", label: "Yours" },
   { kind: "open", label: "Other open" },
 ];
-const REVIEWERS: Exclude<Harness, "shell">[] = ["claude", "codex", "grok"];
 
 // One server watcher is shared by all connected browsers.
 const prsQuery = serverCachedQuery("prs", async (query) =>
@@ -64,31 +69,19 @@ function ReviewLauncher({
   return (
     <div className={cn("space-y-2", className)}>
       <SavedPromptPicker choice={saved} />
-      <div className="grid grid-cols-3 gap-1">
-        {REVIEWERS.map((h) => (
-          <button
-            key={h}
-            type="button"
-            className="btn justify-center"
-            disabled={run.pending}
-            onClick={() =>
-              run.launch(() =>
-                createTerminal(h, `repo:${pr.repo}`, {
-                  review: { repo: pr.repo, number: pr.number },
-                  savedPrompt: saved.value || undefined,
-                }),
-              )
-            }
-          >
-            {HARNESS_LABEL[h]}
-          </button>
-        ))}
-      </div>
-      <p className="text-[11px] text-ink-2">
-        Starts in the repo checkout with the agent’s usual permissions, including bypass. The prompt
-        asks to review the PR without changing or publishing anything, but it does not enforce
-        read-only isolation. For a restricted review, use Consultations in Agents.
-      </p>
+      <HarnessButtons
+        harnesses={REVIEWERS}
+        pending={run.pending}
+        notice={REVIEW_NOTICE}
+        onLaunch={(h) =>
+          run.launch(() =>
+            createTerminal(h, `repo:${pr.repo}`, {
+              review: { repo: pr.repo, number: pr.number },
+              savedPrompt: saved.value || undefined,
+            }),
+          )
+        }
+      />
       {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
     </div>
   );

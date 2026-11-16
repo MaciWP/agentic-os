@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { memoryStorage } from "../../test-storage.ts";
-import { createTerminal, pendingLaunches } from "./queries.ts";
+import { createTerminal, pendingLaunches, terminalAction } from "./queries.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -13,6 +13,20 @@ const answering = (status: number, body: unknown, sent: string[]) => {
     return Response.json(body, { status });
   }) as typeof fetch;
 };
+
+test("the Code Mode action posts a restart that asks for Code Mode", async () => {
+  const sent: [string, unknown][] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push([String(input), JSON.parse(String(init?.body))]);
+    return Response.json({ terminal: {} });
+  }) as typeof fetch;
+  await terminalAction("t 1", "code-mode");
+  await terminalAction("t 1", "restart");
+  expect(sent.map(([url, body]) => [url.replace(/^.*\/api/, "/api"), body])).toEqual([
+    ["/api/terminals/t%201/restart", { codeMode: true }],
+    ["/api/terminals/t%201/restart", {}],
+  ]);
+});
 
 test("a refused launch is forgotten, so the next click is a new request", async () => {
   const sent: string[] = [];

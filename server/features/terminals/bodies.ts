@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ModelSchema } from "../../../shared/harness-capabilities.ts";
 import {
+  ASK_KEY_NAMES,
   DiffNote,
   IMAGE_ID,
   MAX_BRING_IMAGES,
@@ -50,6 +51,16 @@ export const ContextQuery = z.union([
   z.strictObject({ ticket: z.string().regex(ISSUE_KEY) }),
   z.strictObject({ repo: PrRef.shape.repo, number: z.coerce.number().int().positive() }),
 ]);
+// Several Canvas cards at once, a Canvas's worth at most; an id repeated is sent once.
+const GroupIds = z.array(z.string().min(1).max(200)).min(1).max(100);
+export const GroupBody = z.strictObject({ ids: GroupIds });
+// "Answer all": the keys of the ask card, never free text, to the cards whose open ask is
+// `askKey` (every question with its options, server/features/agents/doing.ts).
+export const AnswerBody = z.strictObject({
+  ids: GroupIds,
+  askKey: z.string().min(1).max(64),
+  keys: z.array(z.enum(ASK_KEY_NAMES)).min(1).max(8),
+});
 // What "Move to terminal" types: a ticket or a PR, built here like a launch prompt, the
 // paths of images in the history (a pasted one goes there first, through /api/images), or
 // notes on a diff.
@@ -67,6 +78,15 @@ export const BringBody = z.union([
   z.strictObject({ notes: z.array(DiffNote).min(1).max(MAX_BRING_NOTES) }),
   // A saved prompt of the work bar, filled with the terminal's context and sent with Enter.
   z.strictObject({ prompt: z.string().min(1).max(1024) }),
+  // A prompt typed on the Canvas, sent with Enter: only to an agent waiting for its next
+  // message, like a bar prompt. Free text never goes to a shell or to an agent asking.
+  z.strictObject({
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((t) => Buffer.byteLength(t) <= MAX_PROMPT_BYTES, "text too long"),
+  }),
 ]);
 export const Auth = z.object({
   type: z.literal("auth"),

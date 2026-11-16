@@ -52,13 +52,18 @@ function useJobAlerts() {
   }, [jobs]);
 }
 
+// The user went to what an alert is about: its turn counts as looked at, and the alert goes
+// with its wait. A question keeps both until it gets its answer.
+export function looked(a: Alert) {
+  if (a.terminal) seen(a.terminal);
+  if (!a.terminal || !isWaiting(a.terminal)) dismiss(a.key);
+}
+
 function useGo() {
   const openTile = useOpenTile();
   return (a: Alert) => {
     if (a.tile) openTile(a.tile);
-    if (a.terminal) seen(a.terminal);
-    // A terminal's alert goes with its wait: a question keeps both until it gets its answer.
-    if (!a.terminal || !isWaiting(a.terminal)) dismiss(a.key);
+    looked(a);
   };
 }
 

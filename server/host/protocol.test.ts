@@ -6,7 +6,11 @@ import * as wire from "../../shared/host-contract.ts";
 // Every protocol the host has spoken, with the hash of its wire shapes. A change to the shapes
 // fails here until it gets a new entry, and a new entry needs a new PROTOCOL: a server never
 // talks to a host whose shapes differ under the same number.
-const HISTORY = [{ protocol: 10, hash: "ea890db52ec78489" }];
+const HISTORY = [
+  { protocol: 10, hash: "ea890db52ec78489" },
+  { protocol: 11, hash: "9207b8772e54fbaa" }, // LaunchSpec.parent: a worker's launching agent
+  { protocol: 12, hash: "d98fc4f518a5a472" }, // RestartBody.codeMode, refusal not_claude
+];
 
 // The shapes as JSON Schema, plus the frames and limits; refinements and transforms are not
 // representable, so a change to one of those alone needs a manual bump.

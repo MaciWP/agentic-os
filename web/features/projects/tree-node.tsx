@@ -5,6 +5,7 @@ import { Icon } from "../../icons.tsx";
 import { storageKey } from "../../storage.ts";
 import { Fold, useOpen } from "../../ui.tsx";
 import { GitCounts } from "../git/panel.tsx";
+import { encodePlace, LOCATION_MIME } from "../terminals/canvas-launch.ts";
 import { HarnessLogo } from "../terminals/logos.tsx";
 import {
   HARNESS_LABEL,
@@ -212,6 +213,16 @@ export function Node({
             if (!target || (e.target as HTMLElement).closest("button, a")) return;
             pick();
           }}
+          // A place to launch in, dragged onto the Canvas.
+          draggable={canLaunch}
+          onDragStart={
+            canLaunch
+              ? (e) => {
+                  e.dataTransfer.setData(LOCATION_MIME, encodePlace({ location: id, label }));
+                  e.dataTransfer.effectAllowed = "copy";
+                }
+              : undefined
+          }
         >
           {hasBody ? (
             <Fold open={shown} onToggle={toggle} label={label} controls={body} />

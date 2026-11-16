@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { storageKey } from "../../storage.ts";
-import { ErrorState } from "../../ui.tsx";
+import { ErrorState, useOpen } from "../../ui.tsx";
+import { RailSources } from "../projects/rail-sources.tsx";
 import { Canvas } from "./canvas.tsx";
 import { SEGMENT } from "./deck-rail.tsx";
 import { useDeckSummaries } from "./deck-view.tsx";
@@ -62,11 +63,26 @@ export function DeckOverview({
   onOpen: (deck: string, tile?: string) => void;
 }) {
   const s = useDeckSummaries(workspace);
+  // On the Canvas, the rail's sources (projects, tickets, PRs) beside it, to drag in and launch.
+  const [sources, toggleSources] = useOpen("canvas:sources", false);
+  const withSources = view === "canvas" && sources;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
         <PageTitle>Deck</PageTitle>
         <ViewSwitch view={view} onView={onView} />
+        {view === "canvas" && (
+          <button
+            type="button"
+            className="btn-ghost shrink-0"
+            aria-pressed={sources}
+            aria-controls={sources ? "canvas-sources" : undefined}
+            title="Projects, tickets and PRs to drag onto the Canvas"
+            onClick={toggleSources}
+          >
+            Sources
+          </button>
+        )}
       </PageBar>
       {/* Rule 3: a failed read is an error, never an empty view. */}
       {s.read.isError && !s.read.data ? (
@@ -84,14 +100,25 @@ export function DeckOverview({
       ) : view === "mosaic" ? (
         <Mosaic summaries={s.views} workspace={workspace} onOpen={onOpen} />
       ) : (
-        <Canvas
-          summaries={s.views}
-          workspace={workspace}
-          terminals={s.terminals}
-          waiting={s.waiting}
-          placeOf={s.placeOf}
-          onOpen={onOpen}
-        />
+        <div className="flex min-h-0 flex-1">
+          {withSources && (
+            <aside
+              id="canvas-sources"
+              aria-label="Sources"
+              className="flex w-[300px] shrink-0 flex-col border-line border-r"
+            >
+              <RailSources />
+            </aside>
+          )}
+          <Canvas
+            summaries={s.views}
+            workspace={workspace}
+            terminals={s.terminals}
+            waiting={s.waiting}
+            placeOf={s.placeOf}
+            onOpen={onOpen}
+          />
+        </div>
       )}
     </div>
   );

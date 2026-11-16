@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { membership } from "../../../shared/workspace.ts";
 import { memoryStorage } from "../../test-storage.ts";
 import {
   activeDeck,
@@ -8,14 +9,17 @@ import {
   createDeckStore,
   deckTopic,
   isAutoName,
+  keepMembership,
   moveTerminal,
   openInDeck,
+  placeTile,
   renameDeck,
   reorderDeck,
   resolveDeckSearch,
   splitName,
   ticketBadge,
   ticketsIn,
+  updateDeck,
 } from "./decks.ts";
 import { leadOf, phaseOf } from "./panel.tsx";
 import { terminal } from "./test-fixtures.ts";
@@ -232,6 +236,35 @@ describe("Decks", () => {
   });
 });
 
+test("a Canvas place goes with its tile and survives any view change", () => {
+  const placed = updateDeck(
+    placeTile(openInDeck(two(), "b"), "second", "b", { x: 300, y: 40 }),
+    "second",
+    { at: { x: 900, y: 40 } },
+  );
+  expect(placed.decks.find((m) => m.id === "second")?.ids).toEqual(["b"]);
+  const deck = (w: typeof placed) => w.decks.find((m) => m.id === "second");
+  // A tile that leaves takes its place with it; the frame keeps its own.
+  const left = updateDeck(placed, "second", { ids: [] });
+  expect(deck(left)?.pos).toBeUndefined();
+  expect(deck(left)?.at).toEqual({ x: 900, y: 40 });
+  // A view change that dropped the places gets them back: only an intent changes them.
+  const view = keepMembership(
+    placed,
+    updateDeck(placed, "second", { layout: null, pos: undefined, at: undefined }),
+  );
+  expect(deck(view)?.pos).toEqual(deck(placed)?.pos);
+  expect(deck(view)?.at).toEqual({ x: 900, y: 40 });
+  // What is shared names places only for the Deck's members.
+  const stale = {
+    id: "x",
+    name: "X",
+    ids: ["b"],
+    pos: { b: { x: 1, y: 40 }, gone: { x: 2, y: 40 } },
+  };
+  expect(membership([stale])[0]?.pos).toEqual({ b: { x: 1, y: 40 } });
+  expect(membership([{ ...stale, ids: [] }])[0]).not.toHaveProperty("pos");
+});
 describe("ticketsIn", () => {
   const proj = new Set(["PROJ"]);
   test("finds a key in a branch or a worktree folder, in any case, once", () => {

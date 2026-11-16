@@ -18,11 +18,12 @@ export type LostTerminal = {
   name: string | null;
   model: string | null;
   effort: string | null;
+  parent: string | null;
   resumes: number;
 };
 
 const LOST_COLUMNS =
-  "id, harness, location, ticket, session_id AS sessionId, name, model, effort, resumes";
+  "id, harness, location, ticket, session_id AS sessionId, name, model, effort, parent_id AS parent, resumes";
 
 // PTYs die with the process that owns them. Only that process (the PTY host) calls this,
 // at its start: whatever was still running before it is lost. Returns what it marked.
@@ -54,22 +55,24 @@ export function lostRow(
 // Whether "Resume" can bring a lost row back: an agent with a session, or a Codex.
 export const canResume = (row: LostTerminal) => ResumeRow.safeParse({ ...row, resumes: 0 }).success;
 
+// What a row needs to start a new session in it (a Code Mode restart): no session id. The row
+// is read back from the database, so every field is checked again.
+export const RelaunchRow = z.object({
+  id: z.string().min(1),
+  harness: HarnessSchema.exclude(["shell"]),
+  location: z.string().min(1),
+  ticket: z.string().nullable(),
+  sessionId: z.string().min(1).nullable(),
+  name: z.string().nullable(),
+  model: ModelSchema.nullable().catch(null),
+  effort: EffortSchema.nullable().catch(null),
+  // The managed agent that launched it: a resumed worker stays a worker.
+  parent: z.string().min(1).nullable().catch(null),
+  resumes: z
+    .number()
+    .int()
+    .max(MAX_RESUMES - 1),
+});
 // What may be resumed of a lost row: an agent with its session id, under the resume cap. A
-// Codex without one comes back on its session picker. The row is read back from the
-// database, so every field is checked again.
-export const ResumeRow = z
-  .object({
-    id: z.string().min(1),
-    harness: HarnessSchema.exclude(["shell"]),
-    location: z.string().min(1),
-    ticket: z.string().nullable(),
-    sessionId: z.string().min(1).nullable(),
-    name: z.string().nullable(),
-    model: ModelSchema.nullable().catch(null),
-    effort: EffortSchema.nullable().catch(null),
-    resumes: z
-      .number()
-      .int()
-      .max(MAX_RESUMES - 1),
-  })
-  .refine((r) => r.sessionId !== null || r.harness === "codex");
+// Codex without one comes back on its session picker.
+export const ResumeRow = RelaunchRow.refine((r) => r.sessionId !== null || r.harness === "codex");

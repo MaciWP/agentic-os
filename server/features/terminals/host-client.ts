@@ -22,6 +22,7 @@ import {
   MAX_WAIT_MS,
   type PasteMode,
   READ_LINES,
+  type RestartOptions,
   type RestartResult,
   type TerminalInfo,
   type Terminals,
@@ -31,7 +32,7 @@ import { LaunchError } from "./harness.ts";
 
 const RestartReply: z.ZodType<RestartResult> = z.union([
   z.object({ terminal: TerminalRecord }),
-  z.object({ refused: z.enum(["not_running", "no_session"]) }),
+  z.object({ refused: z.enum(["not_running", "no_session", "not_claude", "claimed"]) }),
 ]);
 
 // The PTY host cannot be reached or started. Routes answer 503; windows retry.
@@ -146,8 +147,8 @@ export class HostClient implements Terminals {
     return this.call(TerminalRecord, "POST", `${path(id)}/resume`, undefined, CREATE_MS);
   }
 
-  restart(id: string): Promise<RestartResult | undefined> {
-    return this.call(RestartReply, "POST", `${path(id)}/restart`, undefined, CREATE_MS);
+  restart(id: string, opts: RestartOptions = {}): Promise<RestartResult | undefined> {
+    return this.call(RestartReply, "POST", `${path(id)}/restart`, opts, CREATE_MS);
   }
 
   async remove(id: string): Promise<boolean> {

@@ -11,6 +11,10 @@ export const ROUTES: Record<string, Reach> = {
   "GET /api/access": "remote",
   "GET /api/agents": "remote",
   "GET /api/agents/:id/conversation": "remote",
+  // It spends on a model run, which this file keeps to the Mac, but the user runs the Canvas
+  // from the personal PC too and chose to allow it: a cheap model, a 0.25 USD soft cap, one at
+  // a time per agent (server/features/usage/summary.ts).
+  "POST /api/agents/:id/summary": "remote",
   // The local model: its panel row, and the Messages API the hub relays for Mac terminals.
   "GET /api/ai": "remote",
   "POST /api/ai/game-mode": "remote",
@@ -164,6 +168,11 @@ export const ROUTES: Record<string, Reach> = {
   "POST /api/coordination/remote/inbound": "remote",
   "GET /api/coordination/remote/outbox": "remote",
   "POST /api/coordination/remote/outbox/:id": "remote",
+  // The Canvas notes: the user works the Canvas from the personal PC as well.
+  "GET /api/notes": "remote",
+  "POST /api/notes": "remote",
+  "PATCH /api/notes/:id": "remote",
+  "DELETE /api/notes/:id": "remote",
   "GET /api/objectives": "remote",
   "POST /api/objectives/goals": "remote",
   "POST /api/objectives/goals/batch": "remote",
@@ -175,6 +184,9 @@ export const ROUTES: Record<string, Reach> = {
   "PUT /api/objectives/terminals/:id": "remote",
   "GET /api/terminals": "remote",
   "POST /api/terminals": "remote",
+  // The Canvas's group answer and interrupt: the user works the Canvas from the personal PC too.
+  "POST /api/terminals/answer": "remote",
+  "POST /api/terminals/interrupt": "remote",
   "DELETE /api/terminals/:id": "remote",
   "POST /api/terminals/:id/attach": "remote",
   "POST /api/terminals/:id/bring": "remote",

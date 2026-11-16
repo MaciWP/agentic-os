@@ -1,19 +1,10 @@
 import type { ReactNode } from "react";
 import { type AdfNode, isNode } from "../../../shared/adf.ts";
+import { safeHref } from "../../links.ts";
 import { LOCALE } from "../../locale.ts";
 
 // Jira content is untrusted: render ADF straight to React elements (no innerHTML) and only
 // link http(s) URLs. Unknown nodes keep their text, like the server-side Markdown converter.
-
-export function safeHref(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
-  } catch {
-    return null;
-  }
-}
 
 function withMarks(node: AdfNode, key: number): ReactNode {
   let out: ReactNode = node.text ?? "";

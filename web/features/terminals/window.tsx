@@ -212,12 +212,15 @@ function View({
   const state = info ? terminalState(info, needsYou) : "";
   // "Restart" cuts a turn in progress: the same signal as the header's "working".
   const working = info ? phaseOf(info).key === "working" : false;
-  const restarting = action.isPending && action.variables?.action === "restart";
+  const restarting =
+    action.isPending &&
+    (action.variables?.action === "restart" || action.variables?.action === "code-mode");
   // Same terminal, same id: the window attaches to the new process once the host answers.
-  const restart = () => {
+  // "code-mode" starts a new Claude session there with Code Mode on.
+  const restart = (kind: "restart" | "code-mode" = "restart") => {
     setNotice(null);
     action.mutate(
-      { id, action: "restart" },
+      { id, action: kind },
       {
         onSuccess: () => reattach(false),
         onError: (err) => setNotice(`Could not restart: ${actionError(err)}`),
@@ -298,6 +301,11 @@ function View({
   );
   // "Restart" and "Stop" ask first only when they would cut a turn in progress.
   const confirmRestart = () => goesAhead(working, "restart") && restart();
+  // Always asks: Code Mode cannot resume this session, so its conversation stays behind.
+  const confirmCodeMode = () =>
+    window.confirm(
+      `${working ? "Cut the turn and restart" : "Restart"} in Code Mode? A new Claude session starts here, without this conversation and with the mods in terminals.codeModeOff off (no workboard plan, dock or Log Pose).`,
+    ) && restart("code-mode");
   const confirmStop = () =>
     goesAhead(working, "stop the agent") && action.mutate({ id, action: "stop" });
   return (
@@ -419,6 +427,18 @@ function View({
             onClick={confirmRestart}
           >
             <Icon name="refresh" size={14} />
+          </button>
+        )}
+        {running && info?.harness === "claude" && !phone && (
+          <button
+            type="button"
+            className={TERM_ICON}
+            aria-label="Restart in Code Mode"
+            title="Restart in Code Mode (new session)"
+            disabled={restarting}
+            onClick={confirmCodeMode}
+          >
+            <Icon name="code" size={14} />
           </button>
         )}
         {running && !phone && (

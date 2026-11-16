@@ -44,7 +44,8 @@ and workspace stores take each write as one `BEGIN IMMEDIATE` transaction.
 | `memory_fts` | Full-text index over `memory_docs` (FTS5, same rowid) | `server/features/memory/store.ts` | server |
 | `agent_sources`, `agent_places`, `agent_usage`, `agent_events` | Transcript read offsets, places, model calls, harness events | `server/features/usage/ingest.ts` | server |
 | `coordination_records`, `coordination_reservations`, `coordination_revision`, `coordination_audit` | Messages, consultations, file reservations, their revision and audit | `server/features/coordination/store.ts` | server and host (see below) |
-| `workspace_state`, `workspace_requests` | Deck membership and work blocks shared across devices, and its request ledger | `server/features/workspace/store.ts` | server |
+| `workspace_state`, `workspace_requests` | Deck membership, work blocks and the Canvas places (a Deck's frame `at`, its cards' `pos`) shared across devices, and its request ledger; each request row keeps the whole result, so a drag sends one `place` on drop, never during it | `server/features/workspace/store.ts` | server |
+| `canvas_notes` | Notes on the Canvas: in a Deck's frame (its `x`, `y` from the frame) or on the background. Idempotent by the note's own id, which the page makes: a retried create with the same content is the same note, other content a conflict; no request ledger. A Deck closed takes its notes (`prune`, chained to the workspace's change callback in `server/deps.ts`, not to the event bus, whose first subscriber would start its watchers) | `server/features/workspace/notes.ts` (`NotesStore`) | server |
 | `objectives`, `terminal_objectives`, `session_objectives` | Tickets and goals worked on, each terminal's choice, the objective each agent session ran under | `server/features/objectives/store.ts` | server |
 
 `server/backup.ts` copies the database before a migration (`server/db.ts` (`migrate`)) and, from the
@@ -109,6 +110,7 @@ restart.
 | Voice engine worker and queue | `server/features/voice/engine.ts` |
 | Clipboard watcher | `server/features/images/clipboard-watch.ts` |
 | `caffeinate` holders | `server/features/system/keep-awake.ts` |
+| The summary being written for each terminal («Summarize», one at a time per terminal; a retry with the same note id waits for it). Its result is a `canvas_notes` row; its cost is not stored here: the consultation keeps its Claude transcript, which the usage ingest reads like any session. The 0.25 USD cap is soft (Claude checks it after each step) | `server/features/usage/summary.ts` (`AgentSummaries`) |
 | Pending restart | `server/restart.ts` |
 
 ## PTY host memory
@@ -140,6 +142,7 @@ per-browser cache of the user's choices: losing it loses a preference, never dat
 | `aos.code.file:<location>` | local | The file a checkout's code tile showed last, and its line | `web/features/code/open.ts` |
 | `aos.mesas` | local | This browser's Decks: layout, focus, tab order, members as last synced | `web/features/terminals/decks.ts` |
 | `aos.mesas.before-sync` | local | One copy of `aos.mesas` taken before the first server sync | `web/features/terminals/workspace-sync.tsx` |
+| `aos.canvas.groups` | local | The Canvas's numbered groups 1-9 (terminal ids) | `web/features/terminals/canvas-selection.ts` (`keepGroup`) |
 | `aos.grid`, `aos.grid.layout` | local | Pre-Deck grid, read once into `aos.mesas`; never written | none (read by `decks.ts`, `grid-state.ts`) |
 | `aos.mesa.active` | session | Active Deck of this tab | `web/features/terminals/decks.ts` |
 | `aos.machine` | session | Machine this tab works on; a worker's tab keeps every other key under `aos.@<machine>.` | `web/machine.ts` |
@@ -198,7 +201,15 @@ view reads (`MODULE_CACHES`).
 | Decks workspace snapshot | `web/features/terminals/decks.ts` |
 | Renderer choice and WebGL addons | `web/features/terminals/renderer.ts` |
 | Workspace sync state and the commands not yet confirmed | `web/features/terminals/workspace-sync.tsx` (`workspaceSync`) |
-| The Canvas camera while the page lives, so "Back" finds it where it was | `web/features/terminals/canvas.tsx` (`camera`) |
+| The Canvas camera while the page lives, so "Back" finds it where it was | `web/features/terminals/canvas-camera.ts` (`camera`) |
+| A card the Canvas camera should bring into sight: set only through `focusOn`, read and cleared only by the Canvas | `web/features/terminals/canvas-camera.ts` (`cameraTarget`) |
+| The card the Canvas camera follows with the cards it launches: set and cleared only through `follow` (the open card's button, the user moving the camera) | `web/features/terminals/canvas-camera.ts` (`following`) |
+| This tab's Canvas moves it can undo (up to 50, lost on reload): pushed only by `commit` once the move shows, popped only by `undoLast` | `web/features/terminals/canvas-drag.ts` (`canvasUndo`) |
+| A note launched as an agent's first message, waiting for that agent to take a prompt (this tab, lost on reload; the note stays): set by `awaitFirst`, marked sending and failed only by `sendFirstMessages`, cleared by `forgetFirst` | `web/features/terminals/canvas-notes.ts` (`firstMessages`) |
+| The terminals whose summary this tab is waiting for, so the card's button says so and asks once (component state of the Canvas, lost on reload; the server's own guard holds anyway) | `web/features/terminals/canvas.tsx` (`summarizingIds`) |
+| Where each of those summaries will land, kept clear for it so two asked together never share a place (a ref beside `summarizingIds`, set and cleared by `summarizeAgent` only) | `web/features/terminals/canvas.tsx` (`summaryPlaces`) |
+| The cards picked on the Canvas for the group bar (this tab, lost on reload): a lasso, S, a numbered group | `web/features/terminals/canvas-selection.ts` (`selection`) |
+| The Canvas's numbered groups 1-9, this browser's: written only by `keepGroup` (Alt+N), kept under `aos.canvas.groups` | `web/features/terminals/canvas-selection.ts` (`canvasGroups`) |
 
 ## Consequences
 

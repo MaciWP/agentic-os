@@ -7,6 +7,11 @@ export function shortcut(key: string, { shift = false, mac = isMacClient() } = {
   return mac ? `⌘${shift ? "⇧" : ""}${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`;
 }
 
+// Whether a key went to a field the user types in: a page's own shortcuts leave it alone.
+export const typingIn = (el: EventTarget | null) =>
+  el instanceof HTMLElement &&
+  (el.isContentEditable || el.closest("input,textarea,select") !== null);
+
 // "Next" (features/alerts/signals.tsx): ⌘⇧. or Ctrl+Shift+., told by the key's place, since
 // Shift turns "." into ">" or ":" depending on the layout. A terminal lets it through.
 export function isNextKey(

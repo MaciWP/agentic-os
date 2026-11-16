@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { clockTime, plural } from "../../format.ts";
+import { typingIn } from "../../keys.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { useNarrow } from "../terminals/mobile.tsx";
@@ -130,8 +131,7 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
   keys.current = { order, id: search.id, openDoc, writable: !!open?.writable };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable) return;
+      if (typingIn(e.target)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const { order, id, openDoc, writable } = keys.current;
       if (e.key === "/") {

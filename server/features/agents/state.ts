@@ -39,15 +39,16 @@ const same = (a: AgentInfo | undefined, b: AgentInfo) =>
   a?.title === b.title &&
   a?.prompt === b.prompt &&
   a?.lastMessage === b.lastMessage &&
-  a?.question === b.question;
+  a?.question === b.question &&
+  a?.askKey === b.askKey;
 
 // What the agent works on, and a turn that ended on a decision as a question. Only a waiting
 // agent asks: a working one's last message belongs to its previous turn. The question's text
 // goes only with the question its harness says it waits on.
-const asked = (info: AgentInfo, { decides, question, ...doing }: Doing): AgentInfo => ({
+const asked = (info: AgentInfo, { decides, question, askKey, ...doing }: Doing): AgentInfo => ({
   ...info,
   ...doing,
-  ...(question && info.asks === "question" && { question }),
+  ...(question && info.asks === "question" && { question, ...(askKey && { askKey }) }),
   ...(decides && info.state === "needs_you" && !info.asks && { asks: "question" as const }),
 });
 

@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { CONVERSATION } from "../shared/terminals.ts";
 import { cached } from "./cache.ts";
 import { APP_ROOT, type Config, DATA_DIR, loadConfig } from "./config.ts";
 import { errorMessage } from "./error-message.ts";
+import { terminalConversation } from "./features/agents/conversation.ts";
 import { AgentTracker, withAgents } from "./features/agents/state.ts";
 import { AiEngine, aiPaths } from "./features/ai/engine.ts";
 import { codexQueue, Messenger } from "./features/coordination/messages.ts";
@@ -50,16 +52,18 @@ import { TranscriptStore } from "./features/transcripts/store.ts";
 import { grokUsageCli } from "./features/usage/grok.ts";
 import { USAGE_EVERY_MS, UsageIngest } from "./features/usage/ingest.ts";
 import {
-  claudeJudge,
+  claudeAsk,
   EffortJudge,
   JUDGE_CHECK_MS,
   type JudgeAsk,
   JudgeStore,
 } from "./features/usage/judge.ts";
 import { samplePlans } from "./features/usage/plan-samples.ts";
+import { AgentSummaries, SUMMARY_HOW } from "./features/usage/summary.ts";
 import { VoiceEngine } from "./features/voice/engine.ts";
 import { glossary } from "./features/voice/normalize.ts";
 import { WorkboardStore } from "./features/workboard/store.ts";
+import { NotesStore } from "./features/workspace/notes.ts";
 import { WorkspaceStore } from "./features/workspace/store.ts";
 import { hostPaths, isHostPid, readHostFile } from "./host/files.ts";
 import { connectHost, hostBuild } from "./host/launch.ts";
@@ -99,6 +103,8 @@ export type Deps = {
   usage?: UsageIngest;
   // The effort judge's one call to Sonnet; only the real server has one, so no test spends.
   judgeAsk?: JudgeAsk;
+  // «Summarize»'s call to a cheap Claude model; only the real server has one, as with the judge.
+  summaryAsk?: JudgeAsk;
   envJobs?: EnvJobs;
   // The PTY host and the sleep guard, for the top bar's system indicator. The server
   // wires them; tests leave them out, so no unit test starts caffeinate.
@@ -248,7 +254,16 @@ function build(deps: Deps) {
   );
   background.add(() => () => bus.dispose());
   const meetings = new MeetingStore(db);
-  const workspace = new WorkspaceStore(db, () => bus.publish("workspace"));
+  // A Deck closed takes its notes: the notes prune on every workspace change.
+  const notes = new NotesStore(
+    db,
+    () => workspace.read().decks.map((d) => d.id),
+    () => bus.publish("notes"),
+  );
+  const workspace = new WorkspaceStore(db, () => {
+    bus.publish("workspace");
+    notes.prune();
+  });
   const transcripts = deps.transcripts ?? transcriptsFor(config, db, deps.voice, meetings);
   const review = new Review({
     recording: (id) => transcripts.get(id),
@@ -295,6 +310,12 @@ function build(deps: Deps) {
       onChange: () => bus.publish("machines"),
     },
     workspace,
+    notes,
+    summaries: new AgentSummaries(
+      deps.summaryAsk ?? null,
+      (t) => terminalConversation(homedir(), t, CONVERSATION.max),
+      notes,
+    ),
     workboard,
     // The images in each terminal's Claude draft, as its hud mod reports them.
     drafts: new Drafts(),
@@ -386,7 +407,8 @@ export function serverRoot(config: Config, db: Database, exit: ProcessExit): Ser
     voice,
     voiceEvalDir: config.voice.evalCapture ? join(DATA_DIR, "voice-eval") : undefined,
     ai,
-    judgeAsk: claudeJudge(() => config, loginEnv, join(DATA_DIR, "judge")),
+    judgeAsk: claudeAsk(() => config, loginEnv, join(DATA_DIR, "judge")),
+    summaryAsk: claudeAsk(() => config, loginEnv, join(DATA_DIR, "summary"), SUMMARY_HOW),
     restart: new Restarter({
       supervised: () => supervisedBy(join(DATA_DIR, "supervisor.pid")),
       preflight: () => startupProblem(APP_ROOT, loadConfig),

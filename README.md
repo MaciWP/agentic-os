@@ -112,6 +112,7 @@ against the schema.
 | `terminals.bins` | Paths to `claude`, `codex` and `grok` | `~/.local/bin/<name>` |
 | `terminals.editor` | The editor "Open folder" runs | None |
 | `terminals.scratch` | Where a terminal starts when it is about no project | `~/agentic-os-scratch` |
+| `terminals.codeModeOff` | Claude plugins (`name@marketplace`) a terminal restarted in Code Mode turns off for its own session | `[]` |
 | `worktrees.root` | Where new worktrees go; must exist outside every checkout | None |
 | `git.autoUpdateMinutes` | Runs "Update repos" on a timer; `0` is off | `0` |
 | `pricing` | Dollars per million tokens by model id, for Usage | `{}` |

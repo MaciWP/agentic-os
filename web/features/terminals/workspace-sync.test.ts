@@ -4,7 +4,9 @@ import {
   changeDecks,
   moveTerminal,
   openInDeck,
+  placeTile,
   readDecks,
+  unplaceDeck,
   updateDeck,
   writeMembership,
 } from "./decks.ts";
@@ -59,6 +61,64 @@ afterEach(() => {
     activeId: "deck-1",
     decks: [{ id: "deck-1", name: "Deck 1", ids: [], layout: null }],
   }));
+});
+
+test("a placed card shows at once and stays once the server's answer settles", async () => {
+  const placed = { ...start[0], ids: ["t1"], pos: { t1: { x: 40, y: 8 } } } as SharedDeck;
+  answers.push(() => json(200, { revision: 2, decks: [placed, start[1]], blocks: [] }));
+  sendIntent({ kind: "place", deck: "a", tile: "t1", x: 40, y: 8 }, (s) =>
+    placeTile(s, "a", "t1", { x: 40, y: 8 }),
+  );
+  expect(readDecks().decks[0]?.pos).toEqual({ t1: { x: 40, y: 8 } });
+  await settled();
+  expect(readDecks().decks[0]?.pos).toEqual({ t1: { x: 40, y: 8 } });
+  // The grid's own layout is not touched by a place.
+  expect(readDecks().decks[0]?.ids).toEqual(["t1"]);
+});
+
+test("requests reach the server one after another, in the order they were made", async () => {
+  // The first answer is slow: the second request waits for it, and what shows keeps both.
+  let answerFirst = () => {};
+  const one = { ...start[0], ids: ["t1"], pos: { t1: { x: 40, y: 48 } } } as SharedDeck;
+  const two = { ...one, pos: { t1: { x: 80, y: 48 } } } as SharedDeck;
+  answers.push(
+    () =>
+      new Promise((resolve) => {
+        answerFirst = () => resolve(json(200, { revision: 2, decks: [one, start[1]], blocks: [] }));
+      }),
+    () => json(200, { revision: 3, decks: [two, start[1]], blocks: [] }),
+  );
+  sendIntent({ kind: "place", deck: "a", tile: "t1", x: 40, y: 48 }, (s) =>
+    placeTile(s, "a", "t1", { x: 40, y: 48 }),
+  );
+  sendIntent({ kind: "place", deck: "a", tile: "t1", x: 80, y: 48 }, (s) =>
+    placeTile(s, "a", "t1", { x: 80, y: 48 }),
+  );
+  await settled();
+  expect(posted).toHaveLength(1);
+  answerFirst();
+  await settled();
+  expect(posted.map((c) => c.action.kind === "intent" && c.action.intent)).toEqual([
+    { kind: "place", deck: "a", tile: "t1", x: 40, y: 48 },
+    { kind: "place", deck: "a", tile: "t1", x: 80, y: 48 },
+  ]);
+  expect(readDecks().decks[0]?.pos).toEqual({ t1: { x: 80, y: 48 } });
+  expect(workspaceSync.get().sending).toBe(0);
+});
+
+test("Arrange on another device clears the places here", async () => {
+  await receive({
+    revision: 2,
+    decks: [{ ...start[0], at: { x: 5, y: 5 }, pos: { t1: { x: 1, y: 1 } } }, start[1]],
+    blocks: [],
+  } as never);
+  expect(readDecks().decks[0]).toMatchObject({ at: { x: 5, y: 5 }, pos: { t1: { x: 1, y: 1 } } });
+  await receive({ revision: 3, decks: start, blocks: [] });
+  expect(readDecks().decks[0]?.at).toBeUndefined();
+  expect(readDecks().decks[0]?.pos).toBeUndefined();
+  // And the same here, at once.
+  writeMembership((s) => placeTile(s, "a", "t1", { x: 2, y: 2 }));
+  expect(unplaceDeck(readDecks(), "a").decks[0]?.pos).toBeUndefined();
 });
 
 test("a request names one tile and one intent; the answer decides what shows", async () => {

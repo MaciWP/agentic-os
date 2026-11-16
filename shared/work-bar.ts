@@ -106,7 +106,7 @@ export function promptRefusal(t: {
 }
 
 export const PROMPT_REFUSAL_TEXT: Record<PromptRefusal | "missing", string> = {
-  not_an_agent: "only a Claude or Codex agent receives buttons",
+  not_an_agent: "only a Claude or Codex agent takes a prompt",
   no_state: "it is not known whether this agent is free",
   agent_busy: "the agent is working",
   agent_asks: "the agent is waiting for your answer",

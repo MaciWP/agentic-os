@@ -8,7 +8,7 @@ import { EffortSchema, HarnessSchema, ModelSchema } from "./harness-capabilities
 
 // Bumped whenever a host route or frame changes shape, or the host learns a new location
 // kind. A server only talks to a host with the same number.
-export const PROTOCOL = 10;
+export const PROTOCOL = 12;
 
 export const HostFile = z.object({
   port: z.number().int().positive(),
@@ -98,6 +98,8 @@ export const LaunchSpec = z.object({
   effort: EffortSchema.optional(),
   // Claude only: plan mode first, bypass after the user approves the plan.
   plan: z.boolean().optional(),
+  // The running managed agent that asked for this terminal (`x-aos-agent-id`): its worker.
+  parent: z.string().min(1).optional(),
   cols: z.number().int().optional(),
   rows: z.number().int().optional(),
 });
@@ -147,6 +149,9 @@ export const NameBody = z.object({
     .transform((n) => n || null)
     .nullable(),
 });
+
+// "Restart": `codeMode` starts a new Claude session in Code Mode instead of resuming this one.
+export const RestartBody = z.object({ codeMode: z.boolean().optional() });
 
 // What an attached window may send once it is authenticated; the server forwards it as is.
 export const Message = z.discriminatedUnion("type", [

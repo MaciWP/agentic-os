@@ -112,11 +112,13 @@ export type Standing =
   | { group: "waits"; kind: WaitKind; seen: boolean }
   | { group: "runs"; working: boolean }
   | { group: "done" };
-export function standingOf(t: TerminalInfo, waiting: ReadonlySet<string>): Standing {
+// `waiting` is the waiting list, or whether this one is in it.
+export function standingOf(t: TerminalInfo, waiting: ReadonlySet<string> | boolean): Standing {
   const key = phaseOf(t).key;
+  const waits = typeof waiting === "boolean" ? waiting : waiting.has(t.id);
   if (key === "asks") return { group: "waits", kind: "asks", seen: false };
-  if (key === "turn") return { group: "waits", kind: "turn", seen: !waiting.has(t.id) };
-  if (waiting.has(t.id)) return { group: "waits", kind: waitKindOf(t), seen: false };
+  if (key === "turn") return { group: "waits", kind: "turn", seen: !waits };
+  if (waits) return { group: "waits", kind: waitKindOf(t), seen: false };
   if (t.state === "running") return { group: "runs", working: key === "working" };
   return { group: "done" };
 }

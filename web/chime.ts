@@ -8,6 +8,9 @@ import { createStore, useStore } from "./store.ts";
 const audio = createStore<AudioContext | null>(null);
 const ready = createStore(false);
 
+// ponytail: making the context costs about 100 ms on the main thread at the page's first
+// gesture (measured in e2e/canvas-perf.e2e.ts); make it on idle after that gesture if a first
+// click ever feels slow.
 const wake = () => {
   try {
     if (!audio.get()) {

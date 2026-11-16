@@ -12,6 +12,7 @@ import {
   Message,
   NameBody,
   PROTOCOL,
+  RestartBody,
   RunEnvRequest,
   Size,
   WaitBody,
@@ -137,7 +138,9 @@ export function createHostApp(terminals: TerminalManager, token: string, hooks: 
         return info ? c.json(info) : c.json({ error: "not_found" }, 404);
       })
       .post("/terminals/:id/restart", async (c) => {
-        const result = await terminals.restart(c.req.param("id"));
+        const body = RestartBody.safeParse(await c.req.json().catch(() => ({})));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        const result = await terminals.restart(c.req.param("id"), body.data);
         return result ? c.json(result) : c.json({ error: "not_found" }, 404);
       })
       .delete("/terminals/:id", (c) => c.json(terminals.remove(c.req.param("id"))))

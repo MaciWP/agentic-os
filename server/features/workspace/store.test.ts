@@ -141,6 +141,87 @@ describe("intents", () => {
     db.close();
   });
 
+  test("places: a card and a frame placed, kept, given back by Arrange; a drop on the same place keeps the revision", () => {
+    const { db, store } = seeded(start);
+    const placed = send(store, { kind: "place", deck: "a", tile: "t1", x: 30, y: 40 });
+    send(store, { kind: "place-deck", deck: "a", x: 900, y: 0 });
+    expect(store.read().decks[0]).toMatchObject({
+      at: { x: 900, y: 0 },
+      pos: { t1: { x: 30, y: 40 } },
+    });
+    const now = store.read().revision;
+    expect(send(store, { kind: "place", deck: "a", tile: "t1", x: 30, y: 40 }).revision).toBe(now);
+    expect(placed.revision).toBeLessThan(now);
+    // One card back to its slot, then the frame alone, then the whole Deck.
+    send(store, { kind: "unplace", deck: "a", tile: "t1" });
+    expect(store.read().decks[0]).toEqual({
+      id: "a",
+      name: "A",
+      ids: ["t1"],
+      at: { x: 900, y: 0 },
+    });
+    send(store, { kind: "place", deck: "a", tile: "t1", x: 30, y: 40 });
+    send(store, { kind: "unplace", deck: "a", frame: true });
+    expect(store.read().decks[0]?.at).toBeUndefined();
+    expect(store.read().decks[0]?.pos).toEqual({ t1: { x: 30, y: 40 } });
+    send(store, { kind: "place-deck", deck: "a", x: 900, y: 0 });
+    send(store, { kind: "unplace", deck: "a" });
+    expect(store.read().decks[0]).toEqual({ id: "a", name: "A", ids: ["t1"] });
+    db.close();
+  });
+
+  test("a place goes with its tile: remove, move, create and close drop it; the other Deck keeps its own", () => {
+    const { db, store } = seeded(start);
+    send(store, { kind: "place", deck: "a", tile: "t1", x: 1, y: 2 });
+    send(store, { kind: "place", deck: "b", tile: "t2", x: 3, y: 4 });
+    send(store, { kind: "move", deck: "b", tile: "t1" });
+    expect(store.read().decks.map((m) => m.pos)).toEqual([undefined, { t2: { x: 3, y: 4 } }]);
+    send(store, { kind: "create", deck: "c", name: "C", tile: "t2" });
+    expect(store.read().decks.find((m) => m.id === "b")?.pos).toBeUndefined();
+    send(store, { kind: "place", deck: "c", tile: "t2", x: 5, y: 6 });
+    send(store, { kind: "remove", deck: "c", tile: "t2" });
+    expect(store.read().decks.find((m) => m.id === "c")?.pos).toBeUndefined();
+    send(store, { kind: "place-deck", deck: "c", x: 10, y: 10 });
+    send(store, { kind: "close", deck: "c" });
+    expect(store.read().decks.map((m) => m.id)).toEqual(["a", "b"]);
+    db.close();
+  });
+
+  test("a place for a tile or a Deck no longer there is refused; a place off the Canvas never parses", () => {
+    const { db, store } = seeded(start);
+    expect(() => send(store, { kind: "place", deck: "a", tile: "t2", x: 0, y: 0 })).toThrow(
+      "tile_missing",
+    );
+    expect(() => send(store, { kind: "place-deck", deck: "gone", x: 0, y: 0 })).toThrow(
+      "deck_missing",
+    );
+    for (const bad of [-1, 0.5, 100_001, Number.NaN])
+      expect(() => send(store, { kind: "place", deck: "a", tile: "t1", x: bad, y: 0 })).toThrow(
+        ZodError,
+      );
+    // An import that places a tile outside its Deck is refused too.
+    const otherDb = openDb(":memory:");
+    const other = new WorkspaceStore(otherDb);
+    expect(() =>
+      other.apply({
+        requestId: crypto.randomUUID(),
+        expectedRevision: 0,
+        action: {
+          kind: "import",
+          decks: [{ id: "a", name: "A", ids: [], pos: { t9: { x: 0, y: 0 } } }],
+        },
+      }),
+    ).toThrow();
+    db.close();
+    otherDb.close();
+  });
+
+  test("two places on different Decks: either order, same Decks", () => {
+    const one: WorkspaceIntent = { kind: "place", deck: "a", tile: "t1", x: 5, y: 5 };
+    const two: WorkspaceIntent = { kind: "place-deck", deck: "b", x: 700, y: 20 };
+    expect(membersAfter([one, two])).toEqual(membersAfter([two, one]));
+  });
+
   test("a repeated intent changes nothing and keeps the revision; a retried id answers the same", () => {
     const { db, store } = seeded(start);
     const id = crypto.randomUUID();

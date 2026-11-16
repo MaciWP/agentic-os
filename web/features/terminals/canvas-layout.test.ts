@@ -1,5 +1,16 @@
 import { expect, test } from "bun:test";
-import { CARD, canvasLayout, detailAt, fit, reveal, ZOOM, zoomAt } from "./canvas-layout.ts";
+import {
+  around,
+  CARD,
+  canvasLayout,
+  detailAt,
+  fit,
+  keepInView,
+  offscreen,
+  reveal,
+  ZOOM,
+  zoomAt,
+} from "./canvas-layout.ts";
 
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -76,4 +87,94 @@ test("the cards say more as the camera comes closer", () => {
   expect(detailAt(0.5)).toBe("far");
   expect(detailAt(0.8)).toBe("mid");
   expect(detailAt(1.2)).toBe("near");
+});
+
+test("a card out of sight counts once, on the side it lies furthest past", () => {
+  const view = { w: 1000, h: 600 };
+  const card = (id: string, x: number, y: number) => ({ id, x, y, w: 100, h: 50 });
+  const out = offscreen(
+    { x: 0, y: 0, z: 1 },
+    [
+      card("in", 10, 10),
+      card("half", 950, 10),
+      card("left", -300, 100),
+      card("below", 400, 700),
+      card("corner", 1500, 640),
+    ],
+    view,
+  );
+  expect(out).toEqual({ left: ["left"], right: ["corner"], top: [], bottom: ["below"] });
+  // Zoomed out, everything shows.
+  expect(
+    Object.values(offscreen({ x: 400, y: 200, z: 0.2 }, [card("left", -300, 100)], view)).flat(),
+  ).toEqual([]);
+});
+
+test("keepInView moves a box that fits and zooms out for one that does not", () => {
+  const view = { w: 1000, h: 600 };
+  const c = { x: 0, y: 0, z: 1 };
+  // Fits: the least move, the zoom kept.
+  expect(keepInView(c, { x: 1100, y: 100, w: 200, h: 100 }, view)).toEqual({ x: -324, y: 0, z: 1 });
+  // Too wide: zoomed out until it fits, inside the margins.
+  const far = keepInView(c, { x: 0, y: 0, w: 3000, h: 300 }, view);
+  expect(far.z).toBeLessThan(1);
+  expect(far.x + 3000 * far.z).toBeLessThanOrEqual(view.w - 24 + 1e-9);
+  expect(far.x).toBeGreaterThanOrEqual(24 - 1e-9);
+});
+
+test("around is the box of its rects", () => {
+  expect(around([])).toBeNull();
+  expect(
+    around([
+      { x: 10, y: 20, w: 5, h: 5 },
+      { x: 0, y: 30, w: 50, h: 10 },
+    ]),
+  ).toEqual({ x: 0, y: 20, w: 50, h: 20 });
+});
+
+test("a placed frame sits where it was put and leaves its slot empty: the other frames stay", () => {
+  const decks = [
+    { id: "a", cards: ["1"] },
+    { id: "b", cards: ["2"] },
+    { id: "c", cards: ["3"] },
+  ];
+  const free = canvasLayout([{ key: "x", decks }]);
+  const l = canvasLayout([
+    {
+      key: "x",
+      decks: [{ id: "a", cards: ["1"], at: { x: 3000, y: 900 } }, ...decks.slice(1)],
+    },
+  ]);
+  const frame = (id: string, of = l) => of.frames.find((f) => f.id === id);
+  expect(frame("a")).toMatchObject({ x: 3000, y: 900 });
+  expect(frame("b")).toEqual(frame("b", free));
+  expect(frame("c")).toEqual(frame("c", free));
+  // Its card moves with it; the canvas counts it.
+  expect(l.cards.find((c) => c.id === "1")).toMatchObject({ x: 3000 + 12, y: 900 + 36 });
+  expect(l.w).toBe(3000 + (frame("a")?.w ?? 0));
+  expect(l.h).toBe(900 + (frame("a")?.h ?? 0));
+});
+
+test("a placed card sits where it was put in its frame, which grows to hold it; the others keep their slots", () => {
+  const plain = canvasLayout([{ key: "x", decks: [{ id: "a", cards: ["1", "2"] }] }]);
+  const l = canvasLayout([
+    { key: "x", decks: [{ id: "a", cards: ["1", "2"], pos: { "2": { x: 700, y: 400 } } }] },
+  ]);
+  const at = (id: string, of = l) => of.cards.find((c) => c.id === id);
+  expect(at("1")).toEqual(at("1", plain));
+  const f = l.frames[0];
+  expect(at("2")).toMatchObject({ x: (f?.x ?? 0) + 700, y: (f?.y ?? 0) + 400 });
+  expect(f?.w).toBe(700 + 248 + 12);
+  expect(f?.h).toBe(400 + 140 + 12);
+});
+
+test("a band whose every Deck was placed keeps its room: the bands under it stay", () => {
+  const under = { key: "y", decks: [{ id: "b", cards: ["1"] }] };
+  const free = canvasLayout([{ key: "x", decks: [{ id: "a", cards: [] }] }, under]);
+  const l = canvasLayout([
+    { key: "x", decks: [{ id: "a", cards: [], at: { x: 4000, y: 0 } }] },
+    under,
+  ]);
+  expect(l.bands).toEqual(free.bands);
+  expect(l.frames.find((f) => f.id === "b")).toEqual(free.frames.find((f) => f.id === "b"));
 });

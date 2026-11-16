@@ -21,9 +21,11 @@ import {
   useBringMode,
   withMode,
 } from "../terminals/bring.ts";
+import type { LaunchSeed } from "../terminals/canvas-launch.ts";
 import { ContextDialog, type ContextItem } from "../terminals/context-dialog.tsx";
 import { deckSearch } from "../terminals/decks.ts";
 import { HarnessDot } from "../terminals/harness.tsx";
+import { LaunchDialog } from "../terminals/launch-dialog.tsx";
 import { type TerminalInfo, useTerminals } from "../terminals/queries.ts";
 import { useTickets } from "../tickets/queries.ts";
 import { buildItems, matchItems, PAGES, type PaletteItem } from "./items.ts";
@@ -48,41 +50,53 @@ export type DeckCommand = {
 // `copy` opens “Copy context” for a ticket or a PR, from the palette or a projects row.
 type Palette = {
   deck: { current: DeckBridge | null };
-  commands: { current: DeckCommand[] };
+  // Each owner's commands (the open Deck, the Canvas), by owner, so one leaving never takes
+  // another's with it.
+  commands: { current: Map<string, DeckCommand[]> };
+  // The Canvas, while open, takes a launch to place it there; elsewhere the palette's dialog.
+  launcher: { current: ((seed: LaunchSeed) => void) | null };
   show: () => void;
   copy: (item: ContextItem) => void;
 };
 const PaletteContext = createContext<Palette | null>(null);
 export const usePalette = () => useContext(PaletteContext);
 
-// The Deck registers itself on every render and leaves on unmount. A ref, not state: the
-// palette reads it only when it opens or picks, so the Deck never re-renders the shell.
-export function useDeckBridge(bridge: DeckBridge) {
+// A slot the palette reads only when it opens or picks, lent on every render and emptied on
+// unmount. A ref, not state: the lender never re-renders the shell.
+function useLent<T>(slot: (p: Palette) => { current: T | null }, value: T) {
   const palette = usePalette();
   useEffect(() => {
-    if (palette) palette.deck.current = bridge;
+    if (palette) slot(palette).current = value;
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the slot is fixed per caller.
   useEffect(
     () => () => {
-      if (palette) palette.deck.current = null;
+      if (palette) slot(palette).current = null;
     },
     [palette],
   );
 }
 
-// The Deck list lends its commands the same way: on every render, gone on unmount.
-export function useDeckCommands(commands: DeckCommand[]) {
+// The open Deck.
+export const useDeckBridge = (bridge: DeckBridge) => useLent((p) => p.deck, bridge);
+// The Deck list and the Canvas lend their commands the same way: on every render, gone on
+// unmount, each under its own name.
+export function useDeckCommands(owner: string, commands: DeckCommand[]) {
   const palette = usePalette();
   useEffect(() => {
-    if (palette) palette.commands.current = commands;
+    palette?.commands.current.set(owner, commands);
   });
   useEffect(
     () => () => {
-      if (palette) palette.commands.current = [];
+      palette?.commands.current.delete(owner);
     },
-    [palette],
+    [palette, owner],
   );
 }
+
+// The Canvas lends its launch the same way.
+export const useLaunchHere = (launch: (seed: LaunchSeed) => void) =>
+  useLent((p) => p.launcher, launch);
 
 // ⌘K anywhere. Ctrl+K too, except inside a terminal, where it is the shell's kill-line.
 const isShortcut = (e: globalThis.KeyboardEvent) => {
@@ -95,9 +109,25 @@ const isShortcut = (e: globalThis.KeyboardEvent) => {
 export function PaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [copying, setCopying] = useState<ContextItem | null>(null);
+  const [launching, setLaunching] = useState<LaunchSeed | null>(null);
   const [palette] = useState<Palette>(() => ({
     deck: { current: null },
-    commands: { current: [] },
+    launcher: { current: null },
+    commands: {
+      current: new Map([
+        [
+          "palette",
+          [
+            {
+              key: "launch",
+              label: "Launch an agent…",
+              icon: "agents",
+              run: () => setLaunching({}),
+            },
+          ],
+        ],
+      ]),
+    },
     show: () => setOpen(true),
     copy: setCopying,
   }));
@@ -117,12 +147,16 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
       {open && (
         <PaletteDialog
           deckRef={palette.deck}
-          commands={palette.commands.current}
+          commands={[...palette.commands.current.values()].flat()}
           onCopy={setCopying}
+          onLaunch={(seed) =>
+            palette.launcher.current ? palette.launcher.current(seed) : setLaunching(seed)
+          }
           onClose={() => setOpen(false)}
         />
       )}
       {copying && <ContextDialog item={copying} onClose={() => setCopying(null)} />}
+      {launching && <LaunchDialog seed={launching} onClose={() => setLaunching(null)} />}
     </PaletteContext.Provider>
   );
 }
@@ -188,18 +222,18 @@ const bringItem = (it: PaletteItem): ContextItem | null =>
 
 // Read only while open: the terminals come with the shell's own stream, the rest from the
 // server's caches, so a closed palette costs no request. A ticket or a PR opens a second step:
-// a Deck tile to bring it to, “Copy context”, or open it.
-// ponytail: no launching from the palette (harness × location is a dialog of its own, and the
-// tree's "+" already does it); add it when launching from the keyboard is asked for.
+// a Deck tile to bring it to, an agent launched for it, “Copy context”, or open it.
 function PaletteDialog({
   deckRef,
   commands,
   onCopy,
+  onLaunch,
   onClose,
 }: {
   deckRef: Palette["deck"];
   commands: DeckCommand[];
   onCopy: (item: ContextItem) => void;
+  onLaunch: (seed: LaunchSeed) => void;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
@@ -305,6 +339,13 @@ function PaletteDialog({
                 : { run: go(() => deck?.bring(t.id, withMode(what, bringMode))) }),
             }),
           ),
+          {
+            key: "launch",
+            group: "Or",
+            label: "Launch an agent for it",
+            icon: <Icon name="agents" />,
+            run: go(() => onLaunch("ticket" in what ? { ticket: what.ticket } : { pr: what.pr })),
+          },
           {
             key: "copy",
             group: "Or",

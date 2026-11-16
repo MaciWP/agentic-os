@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { RouterCounts, UsageWeek, UsageWeeks } from "../../../shared/usage-weeks.ts";
 import type { Config } from "../../config.ts";
-import { gaugeFitOf, type JudgeStore, judgedTurns, levelFit } from "./judge.ts";
+import { GAUGE_CAP_AT, gaugeFitOf, type JudgeStore, judgedTurns, levelFit } from "./judge.ts";
 import { effortCalls, type LogPoseLogs, logPoseReport, pricedCalls } from "./logpose.ts";
 import { periodCut } from "./period.ts";
 import { costOf, priceOf } from "./pricing.ts";
@@ -43,6 +43,11 @@ export const MARKS: UsageWeeks["marks"] = [
   },
   // 0.3.7 reached the cache on 25 Oct 10:40, 0.3.9 and 0.3.10 on 26 Oct: one mark at 0.3.9.
   { at: "2026-10-26T15:05:00.000Z", label: "0.3.7–0.3.10 installed" },
+  { at: "2026-11-14T16:04:00.000Z", label: "0.3.11–0.3.13 installed: Fable 5.2 effort control" },
+  {
+    at: new Date(GAUGE_CAP_AT).toISOString(),
+    label: "0.3.14–0.3.16 installed: + and _ prefixes; advisor gauge capped at 1",
+  },
 ];
 
 const OPUS = /opus/i;

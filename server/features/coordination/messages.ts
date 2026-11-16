@@ -34,7 +34,7 @@ export type CodexQueue = (thread: string, text: string) => Promise<boolean>;
 // harness may replace the PATH the terminal was started with (Claude's `env.PATH` setting).
 const AOS = join(APP_ROOT, "bin", "aos");
 export const deliveryText = (m: Pick<CoordMessage, "id" | "from" | "to" | "text">) =>
-  `[Agentic OS message ${m.id} from ${m.from}]\n${m.text}\n\nReply with: ${AOS} message reply ${m.id} --agent ${m.to} --text-file <file>. Use ${AOS} help for coordination and file reservations.`;
+  `[Agentic OS message ${m.id} from ${m.from}]\n${m.text}\n\nReply only if the message asks for one: ${AOS} message reply ${m.id} --agent ${m.to} --text-file <file>. Use ${AOS} help for coordination and file reservations.`;
 
 const queueLog = log("codex-queue");
 export const codexQueue =

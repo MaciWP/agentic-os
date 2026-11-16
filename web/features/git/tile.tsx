@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Icon } from "../../icons.tsx";
+import { typingIn } from "../../keys.ts";
 import { ErrorState, InlineError, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { findNode, useProjects } from "../projects/queries.ts";
 import { TERM_ICON } from "../terminals/panel.tsx";
@@ -8,10 +9,6 @@ import { type Pick, picks, resolvePick } from "./changes.ts";
 import { type DiffMode, DiffView, storedMode } from "./diff-view.tsx";
 import { type GitStatus, gitErrorText, useGitAction, useGitStatus } from "./queries.ts";
 import { SourceControl } from "./source-control.tsx";
-
-const typing = (el: EventTarget | null) =>
-  el instanceof HTMLElement &&
-  (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 const pickKey = (p: Pick) => `${p.staged ? "s" : "w"}:${p.path}`;
 
@@ -33,7 +30,7 @@ function useKeys(
       e.metaKey ||
       e.ctrlKey ||
       e.altKey ||
-      typing(e.target) ||
+      typingIn(e.target) ||
       document.querySelector("dialog[open]")
     )
       return;

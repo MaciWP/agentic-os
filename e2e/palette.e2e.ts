@@ -153,9 +153,10 @@ test.describe("palette", () => {
 
     const to = page.getByRole("dialog", { name: "Move ABC-101 to a terminal", exact: true });
     await expect(to).toBeVisible();
-    // The two tiles, then "Copy context" and "Open the ticket".
+    // The two tiles, then "Launch an agent for it", "Copy context" and "Open the ticket".
     const options = to.getByRole("option");
-    await expect(options).toHaveCount(4);
+    await expect(options).toHaveCount(5);
+    await expect(options.nth(2)).toContainText("Launch an agent for it");
     await expect(options.nth(1)).toHaveAttribute("aria-disabled", "true");
     await expect(options.nth(1)).toContainText("the terminal is not running");
     await shoot(page, "bring");
@@ -197,10 +198,22 @@ test.describe("palette", () => {
     await pick(page, search, "Tickets: ABC-101");
     await page.keyboard.press("Enter");
     const step = page.getByRole("dialog", { name: "What to do with ABC-101", exact: true });
-    await expect(step.getByRole("option")).toHaveCount(2);
-    await expect(step.getByRole("option").nth(0)).toContainText("Copy context");
-    await expect(step.getByRole("option").nth(1)).toContainText("Open the ticket");
+    await expect(step.getByRole("option")).toHaveCount(3);
+    await expect(step.getByRole("option").nth(0)).toContainText("Launch an agent for it");
+    await expect(step.getByRole("option").nth(1)).toContainText("Copy context");
+    await expect(step.getByRole("option").nth(2)).toContainText("Open the ticket");
+    // An agent for it: the launch dialog, with the ticket; Esc closes it and nothing starts.
+    await page.keyboard.press("Enter");
+    const launch = page.getByRole("dialog", { name: "Launch an agent for ABC-101", exact: true });
+    await expect(launch).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     // The isolated server has no Jira: the modal says the provider failed, never an empty text.
+    await page.keyboard.press("Meta+K");
+    await page.keyboard.type("abc-101");
+    await pick(page, search, "Tickets: ABC-101");
+    await page.keyboard.press("Enter");
+    await pick(page, step, "Or: Copy context");
     await page.keyboard.press("Enter");
     const context = page.getByRole("dialog", { name: "Context of ABC-101", exact: true });
     await expect(context.getByRole("alert")).toBeVisible();

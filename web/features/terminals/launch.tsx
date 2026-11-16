@@ -14,7 +14,9 @@ import {
   useTerminals,
 } from "./queries.ts";
 
-const NEW_ENV = "new";
+export const NEW_ENV = "new";
+// Who reviews a PR: an agent, never a shell.
+export const REVIEWERS: Exclude<Harness, "shell">[] = ["claude", "codex", "grok"];
 
 // A model and effort to start with, picked by hand; none keeps each CLI's own default, as the
 // ticket kickoff does (ADR 0012). Claude takes its CLI's aliases. Codex and Grok keep their
@@ -52,7 +54,7 @@ export const LAUNCH_PRESETS: LaunchPreset[] = [
   ),
 ];
 
-type Envs = NonNullable<ReturnType<typeof useEnvs>["data"]>;
+export type Envs = NonNullable<ReturnType<typeof useEnvs>["data"]>;
 
 // The env made for this ticket, if there is one: same name as the key, or on its branch.
 export function defaultLocation(envs: Envs["envs"], ticketKey: string): string {
@@ -142,36 +144,7 @@ function LaunchForm({
           No environment provider is configured; the agent can only start in the app's directories.
         </p>
       )}
-      <label className="block text-[12px] text-ink-2">
-        Where
-        <select
-          className="btn mt-1 w-full"
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-        >
-          {envs.configured && (
-            <>
-              <option value={NEW_ENV}>Create new environment…</option>
-              {envs.envs.map((e) => (
-                <optgroup key={e.name} label={e.problem ? `${e.name}: ${e.problem}` : e.name}>
-                  {e.locations.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </>
-          )}
-          <optgroup label="Others">
-            {others.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.label}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-      </label>
+      <WhereSelect value={location} onChange={setLocation} envs={envs} others={others} canCreate />
 
       {creating ? (
         <>
@@ -220,51 +193,147 @@ function LaunchForm({
       ) : (
         <>
           <SavedPromptPicker choice={saved} />
-          <label className="block text-[12px] text-ink-2">
-            Model and effort
-            <select
-              className="btn mt-1 w-full"
-              value={presetId}
-              onChange={(e) => setPreset(e.target.value)}
-            >
-              <option value="">Each CLI's own</option>
-              {(["claude", "codex", "grok"] as const).map((h) => (
-                <optgroup key={h} label={HARNESS_LABEL[h]}>
-                  {LAUNCH_PRESETS.filter((p) => p.harness === h).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <div className="grid grid-cols-4 gap-1">
-            {HARNESSES.map((h) => (
-              <button
-                key={h}
-                type="button"
-                className="btn justify-center"
-                disabled={pending || (preset !== undefined && preset.harness !== h)}
-                onClick={() => launch(h)}
-              >
-                {HARNESS_LABEL[h]}
-              </button>
-            ))}
-          </div>
-          {preset && (
-            <p className="text-[11px] text-ink-2">
-              With a model chosen, only {HARNESS_LABEL[preset.harness]} can launch.
-            </p>
-          )}
-          <p className="text-[11px] text-ink-2">
-            Claude, Codex and Grok start in a mode without permission prompts: they can modify files
-            and run commands directly. The directory does not limit their access to the machine.
-          </p>
+          <PresetSelect value={presetId} onChange={setPreset} />
+          <HarnessButtons
+            harnesses={HARNESSES}
+            preset={preset}
+            pending={pending}
+            onLaunch={launch}
+          />
         </>
       )}
       {error && <InlineError className="text-[12px]">{error}</InlineError>}
     </div>
+  );
+}
+
+const BYPASS_NOTICE =
+  "Claude, Codex and Grok start in a mode without permission prompts: they can modify files and run commands directly. The directory does not limit their access to the machine.";
+// A PR review starts as any agent does: the prompt asks for no change, nothing enforces it.
+export const REVIEW_NOTICE =
+  "Starts in the repo checkout with the agent’s usual permissions, including bypass. The prompt asks to review the PR without changing or publishing anything, but it does not enforce read-only isolation. For a restricted review, use Consultations in Agents.";
+
+// One button per harness that can launch, with a chosen model's limit and what a launched agent
+// may do (`notice`), the same wherever an agent is launched.
+export function HarnessButtons({
+  harnesses,
+  preset,
+  pending,
+  disabled = false,
+  onLaunch,
+  notice = BYPASS_NOTICE,
+}: {
+  harnesses: readonly Harness[];
+  preset?: (typeof LAUNCH_PRESETS)[number];
+  pending: boolean;
+  disabled?: boolean;
+  onLaunch: (h: Harness) => void;
+  notice?: string;
+}) {
+  return (
+    <>
+      <div className={`grid gap-1 ${harnesses.length > 3 ? "grid-cols-4" : "grid-cols-3"}`}>
+        {harnesses.map((h) => (
+          <button
+            key={h}
+            type="button"
+            className="btn justify-center"
+            disabled={pending || disabled || (preset !== undefined && preset.harness !== h)}
+            onClick={() => onLaunch(h)}
+          >
+            {HARNESS_LABEL[h]}
+          </button>
+        ))}
+      </div>
+      {preset && (
+        <p className="text-[11px] text-ink-2">
+          With a model chosen, only {HARNESS_LABEL[preset.harness]} can launch.
+        </p>
+      )}
+      <p className="text-[11px] text-ink-2">{notice}</p>
+    </>
+  );
+}
+
+// Where an agent starts: an env's checkout, or one of the app's own places. `canCreate` offers
+// a new env (only for a ticket: it is made on the ticket's branch).
+export function WhereSelect({
+  value,
+  onChange,
+  envs,
+  others,
+  canCreate = false,
+  placeholder,
+}: {
+  value: string;
+  onChange: (location: string) => void;
+  envs: Envs;
+  others: { id: string; label: string }[];
+  canCreate?: boolean;
+  // Shown while nothing is picked (`value` empty): no place is taken for the user.
+  placeholder?: string;
+}) {
+  return (
+    <label className="block text-[12px] text-ink-2">
+      Where
+      <select className="btn mt-1 w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+        {placeholder && (
+          <option value="" disabled>
+            {placeholder}
+          </option>
+        )}
+        {envs.configured && canCreate && <option value={NEW_ENV}>Create new environment…</option>}
+        {envs.configured &&
+          envs.envs.map((e) => (
+            <optgroup key={e.name} label={e.problem ? `${e.name}: ${e.problem}` : e.name}>
+              {e.locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        <optgroup label="Others">
+          {others.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+    </label>
+  );
+}
+
+// A model and effort to start with, or each CLI's own.
+export function PresetSelect({
+  value,
+  onChange,
+  only,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  // The harnesses whose presets are offered.
+  only?: readonly Harness[];
+}) {
+  return (
+    <label className="block text-[12px] text-ink-2">
+      Model and effort
+      <select className="btn mt-1 w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Each CLI's own</option>
+        {(["claude", "codex", "grok"] as const)
+          .filter((h) => !only || only.includes(h))
+          .map((h) => (
+            <optgroup key={h} label={HARNESS_LABEL[h]}>
+              {LAUNCH_PRESETS.filter((p) => p.harness === h).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+      </select>
+    </label>
   );
 }
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const Id = z
+export const Id = z
   .string()
   .min(1)
   .max(300)
@@ -23,12 +23,22 @@ export const DeckName = z
 // several Decks; a terminal sits in one at most.
 export const isPanelId = (id: string) => /^(git|job|code|rec):/.test(id);
 export const MAX_MEMBERS = 6;
+// A place on the Canvas, in its own units (a card is 248 wide). Whole numbers, so a drop on
+// the same place is the same intent; never negative, as the Canvas starts at 0,0.
+export const CANVAS_MAX = 100_000;
+const Coord = z.number().int().min(0).max(CANVAS_MAX);
+export const CanvasPoint = z.object({ x: Coord, y: Coord });
+export type CanvasPoint = z.infer<typeof CanvasPoint>;
 export const SharedDeck = z.object({
   id: Id,
   name: DeckName,
   ids: z.array(Id).max(MAX_MEMBERS),
   // The work block the Deck sits in; none puts it in the trailing "No block" group.
   block: Id.optional(),
+  // Where the user put its frame on the Canvas, and its cards inside the frame (from the
+  // frame's top left). None: the Canvas lays them out by itself.
+  at: CanvasPoint.optional(),
+  pos: z.record(Id, CanvasPoint).optional(),
 });
 export type SharedDeck = z.infer<typeof SharedDeck>;
 // A work block groups Decks in the tab bar ("Work", "Personal"…). Its order is the bar's.
@@ -53,6 +63,9 @@ export const SharedDecks = z
       if (names.has(m.id) || new Set(m.ids).size !== m.ids.length)
         ctx.addIssue({ code: "custom", message: "duplicate deck or tile" });
       names.add(m.id);
+      for (const tile of Object.keys(m.pos ?? {}))
+        if (!m.ids.includes(tile))
+          ctx.addIssue({ code: "custom", message: "a place for a tile not in the deck" });
       for (const id of m.ids) {
         if (isPanelId(id)) continue;
         if (terminals.has(id))
@@ -107,6 +120,17 @@ export const WorkspaceIntent = z.discriminatedUnion("kind", [
   // A removed block's Decks stay, without a block.
   z.object({ kind: z.literal("block-remove"), block: Id }),
   z.object({ kind: z.literal("block-move"), block: Id, index: z.number().int().nonnegative() }),
+  // A card put somewhere in its Deck's frame on the Canvas; a frame put somewhere on it; and
+  // given back to the Canvas's own layout: one card, the frame alone, or (neither) the whole
+  // Deck ("Arrange").
+  z.object({ kind: z.literal("place"), deck: Id, tile: Id, ...CanvasPoint.shape }),
+  z.object({ kind: z.literal("place-deck"), deck: Id, ...CanvasPoint.shape }),
+  z.object({
+    kind: z.literal("unplace"),
+    deck: Id,
+    tile: Id.optional(),
+    frame: z.literal(true).optional(),
+  }),
 ]);
 export type WorkspaceIntent = z.infer<typeof WorkspaceIntent>;
 export const WorkspaceCommand = z.object({
@@ -120,6 +144,28 @@ export const WorkspaceCommand = z.object({
 });
 export type WorkspaceCommand = z.infer<typeof WorkspaceCommand>;
 
+// A Deck's places for the tiles it still holds; none left is none.
+export function placesIn(
+  pos: Record<string, CanvasPoint> | undefined,
+  ids: readonly string[],
+): Record<string, CanvasPoint> | undefined {
+  if (!pos) return undefined;
+  const kept = Object.entries(pos).filter(([tile]) => ids.includes(tile));
+  return kept.length ? Object.fromEntries(kept) : undefined;
+}
+
+// What a Deck shares across devices: its members, its name, its block and its places (only
+// for its members, as SharedDecks requires).
 export function membership(decks: SharedDeck[]): SharedDeck[] {
-  return decks.map(({ id, name, ids, block }) => ({ id, name, ids, ...(block && { block }) }));
+  return decks.map(({ id, name, ids, block, at, pos }) => {
+    const places = placesIn(pos, ids);
+    return {
+      id,
+      name,
+      ids,
+      ...(block && { block }),
+      ...(at && { at }),
+      ...(places && { pos: places }),
+    };
+  });
 }

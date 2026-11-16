@@ -7,6 +7,8 @@ export const TOPICS = [
   "envjobs",
   "coordination",
   "workspace",
+  // The Canvas notes (server/features/workspace/notes.ts).
+  "notes",
   "prs",
   "kickoff",
   // The mail categorizer's proposals (server/features/mail).

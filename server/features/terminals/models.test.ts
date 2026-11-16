@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigSchema } from "../../config.ts";
 import { openDb } from "../../db.ts";
+import type { TerminalInfo, Terminals } from "./contract.ts";
 import { cleanEnv } from "./env.ts";
 import { withModels } from "./models.ts";
 import { TerminalManager } from "./pty.ts";
@@ -65,4 +66,45 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
     await manager.stopAll(200);
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const parentsDb = openDb(":memory:");
+const row = (id: string, harness: string, model: string | null) =>
+  parentsDb
+    .query(
+      "INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, model) VALUES (?, ?, 'app', '/w', 'running', '2026-11-14T00:00:00Z', ?)",
+    )
+    .run(id, harness, model);
+row("lead", "claude", "opus");
+row("worker", "codex", null);
+const info = (id: string, harness: string) => ({ id, harness }) as unknown as TerminalInfo;
+const listed = [info("lead", "claude"), info("worker", "codex")];
+const inner = {
+  list: async () => listed,
+  get: async (id: string) => listed.find((t) => t.id === id),
+  subscribe: () => () => {},
+} as unknown as Terminals;
+
+test("a terminal names the agent that launched it, whatever its harness; only Claude gets a model", async () => {
+  const terminals = withModels(inner, parentsDb);
+  let changed = 0;
+  terminals.subscribe(() => changed++);
+  expect(await terminals.get("worker")).toMatchObject({ parent: null });
+
+  terminals.setParent?.("worker", "lead");
+  const [lead, worker] = await terminals.list();
+  expect(lead).toMatchObject({ parent: null, model: "opus" });
+  expect(worker).toMatchObject({ parent: "lead" });
+  expect(worker).not.toHaveProperty("model");
+  expect(changed).toBe(1);
+});
+
+test("the first parent sticks: a retry or another agent never moves a worker", async () => {
+  const terminals = withModels(inner, parentsDb);
+  terminals.setParent?.("worker", "lead");
+  let changed = 0;
+  terminals.subscribe(() => changed++);
+  terminals.setParent?.("worker", "someone-else");
+  expect(await terminals.get("worker")).toMatchObject({ parent: "lead" });
+  expect(changed).toBe(0);
 });

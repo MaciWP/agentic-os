@@ -17,8 +17,8 @@ import { readDecks, type Workspace, writeMembership } from "./decks.ts";
 import { reconcile } from "./grid-state.ts";
 
 export const WorkspaceReady = createContext(true);
-// Only membership crosses devices. Layout, focus, active deck and the tabs' order stay in
-// this browser; a Deck new to it goes last.
+// Membership, names, blocks and the Canvas places cross devices. The grid's layout, focus,
+// active deck and the tabs' order stay in this browser; a Deck new to it goes last.
 export function mergeWorkspace(local: Workspace, remote: WorkspaceSnapshot): Workspace {
   if (!remote.decks.length) return local;
   const at = (id: string) => {
@@ -38,8 +38,11 @@ export function mergeWorkspace(local: Workspace, remote: WorkspaceSnapshot): Wor
         return {
           ...view,
           ...m,
-          // A Deck taken out of its block on the server has no `block` key to overwrite it.
+          // A Deck taken out of its block, or given back to the Canvas's layout, on the server
+          // has no key to overwrite this browser's with.
           block: m.block,
+          at: m.at,
+          pos: m.pos,
           max: view?.max && m.ids.includes(view.max) ? view.max : undefined,
           layout: reconcile(view?.layout ?? null, m.ids, { w: 960, h: 600 }),
         };
@@ -119,6 +122,12 @@ export function intentLabel(intent: WorkspaceIntent, remote: WorkspaceSnapshot |
       return intent.block
         ? `Move ${name} to “${blockName(intent.block, remote)}”`
         : `Take ${name} out of its block`;
+    case "place":
+      return `Move ${what(intent.tile)} in ${name} on the Canvas`;
+    case "place-deck":
+      return `Move ${name} on the Canvas`;
+    case "unplace":
+      return `Arrange ${name} on the Canvas`;
   }
 }
 // Why the server refused an intent, in the user's words; `current` is the state it met.
@@ -138,6 +147,8 @@ export function refusalText(
   if (code === "deck_full" && "deck" in intent)
     return `“${deckName(intent.deck, current)}” already has ${MAX_MEMBERS} panels: remove one first.`;
   if (code === "deck_missing") return "The deck no longer exists: it was closed on another device.";
+  if (code === "tile_missing")
+    return "The card is no longer in that deck: it was moved on another device.";
   return `The change was not applied (${code}).`;
 }
 
@@ -166,6 +177,8 @@ async function deliver(item: Unconfirmed) {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(item.command),
+      // A hung request becomes unconfirmed, or the ones queued after it would never go.
+      signal: AbortSignal.timeout(15_000),
     });
     const body: unknown = await response.json().catch(() => null);
     const refusal = Refusal.safeParse(body);
@@ -197,6 +210,22 @@ async function deliver(item: Unconfirmed) {
   }
 }
 
+// One request after another, in the order they were made: a drop and the place after it reach
+// the server in that order, or an undo could land before what it undoes. A request waiting
+// its turn counts as sending, so the server's state does not replace what it shows meanwhile.
+const queue = createStore<Promise<void>>(Promise.resolve());
+function inOrder(item: Unconfirmed) {
+  patch((s) => ({ sending: s.sending + 1 }));
+  queue.update((last) =>
+    last
+      .then(() => deliver(item))
+      .finally(() => {
+        patch((s) => ({ sending: s.sending - 1 }));
+        settle();
+      }),
+  );
+}
+
 // Shows `change` here at once and asks the server for `intent`; the server's answer then
 // decides. The only way a browser changes which terminals sit in which Deck.
 export function sendIntent(
@@ -211,7 +240,7 @@ export function sendIntent(
     return readDecks();
   }
   const next = writeMembership(change);
-  void deliver({
+  inOrder({
     command: { requestId: crypto.randomUUID(), action: { kind: "intent", intent } },
     label: intentLabel(intent, remote),
   });
@@ -235,7 +264,7 @@ export function retryWorkspace(readAgain: () => void) {
   patch({ error: null });
   const { unconfirmed } = sync.get();
   if (!unconfirmed.length) readAgain();
-  for (const item of unconfirmed) void deliver(item);
+  for (const item of unconfirmed) inOrder(item);
 }
 // Gives up the unconfirmed requests and shows the server's Decks.
 export function discardWorkspace(readAgain: () => void) {

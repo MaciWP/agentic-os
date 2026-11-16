@@ -288,7 +288,7 @@ export function DeckTabs({
 
   // The open Deck's menu, also in ⌘K.
   const openLabel = views.find((v) => v.deck.id === m.id)?.label;
-  useDeckCommands([
+  useDeckCommands("deck", [
     {
       key: "rename",
       label: "Rename the deck",

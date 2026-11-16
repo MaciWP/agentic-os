@@ -27,10 +27,12 @@ import { stripFrontmatter } from "../memory/sources.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { workboardActor } from "../workboard/context.ts";
 import {
+  AnswerBody,
   Auth,
   BringBody,
   ContextQuery,
   CreateBody,
+  GroupBody,
   Inbound,
   type PrRef,
   SendBody,
@@ -42,11 +44,13 @@ import {
   parseMessage,
   READ_LINES,
   RESTART_REFUSAL_TEXT,
+  RestartBody,
   socketClient,
   type TerminalInfo,
   WaitBody,
 } from "./contract.ts";
 import { DraftBody } from "./drafts.ts";
+import { answerAll, interruptAll } from "./group.ts";
 import { LaunchError, listLocations } from "./harness.ts";
 import { canResume, lostRow } from "./lost.ts";
 import { notesContext } from "./notes-prompt.ts";
@@ -177,12 +181,18 @@ export function terminalRoutes(
         if (ticket && harness !== "shell" && !config.jira)
           return c.json({ error: "jira_not_configured" }, 400);
         const requestFingerprint = contentVersion(JSON.stringify(body.data));
+        // Only a running managed agent counts as the parent; anything else launches unparented.
+        const parent = await actor(c.req.header("x-aos-agent-id")).catch(() => undefined);
         if (body.data.requestId && terminals.launchStatus) {
           const previous = await terminals.launchStatus(body.data.requestId);
           if (previous) {
             if (previous.fingerprint !== requestFingerprint)
               return c.json({ error: "request_conflict" }, 409);
-            if (previous.terminal) return c.json({ terminal: previous.terminal }, 200);
+            if (previous.terminal) {
+              // A retry after a lost answer: the first try may not have recorded the parent.
+              if (parent) terminals.setParent?.(previous.terminal.id, parent);
+              return c.json({ terminal: previous.terminal }, 200);
+            }
             if (previous.state === "rejected")
               return c.json({ error: "launch_rejected", detail: previous.error ?? "" }, 400);
             return c.json(
@@ -222,8 +232,22 @@ export function terminalRoutes(
           effort,
           cols,
           rows,
+          parent,
         };
-        return c.json({ terminal: await terminals.create(spec) }, 201);
+        const terminal = await terminals.create(spec);
+        if (parent) terminals.setParent?.(terminal.id, parent);
+        return c.json({ terminal }, 201);
+      })
+      // The Canvas's group actions: each card read again before its keys go (group.ts).
+      .post("/answer", async (c) => {
+        const body = AnswerBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        return c.json(await answerAll(terminals, body.data));
+      })
+      .post("/interrupt", async (c) => {
+        const body = GroupBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        return c.json(await interruptAll(terminals, body.data.ids));
       })
       .post("/:id/attach", async (c) => {
         const id = c.req.param("id");
@@ -294,6 +318,11 @@ export function terminalRoutes(
               409,
             );
           text = BRING.check(filled.text);
+          enter = true;
+        } else if ("text" in body.data) {
+          const refusal = promptRefusal(t);
+          if (refusal) return c.json({ error: refusal, detail: PROMPT_REFUSAL_TEXT[refusal] }, 409);
+          text = BRING.check(body.data.text);
           enter = true;
         } else if ("images" in body.data) {
           // Several paths on one line, as a Finder drag of several files types them.
@@ -408,7 +437,9 @@ export function terminalRoutes(
         return terminal ? c.json({ terminal }) : c.json({ error: "not_found" }, 404);
       })
       .post("/:id/restart", async (c) => {
-        const result = await terminals.restart(c.req.param("id"));
+        const body = RestartBody.safeParse(await c.req.json().catch(() => ({})));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        const result = await terminals.restart(c.req.param("id"), body.data);
         if (!result) return c.json({ error: "not_found" }, 404);
         if ("refused" in result)
           return c.json(

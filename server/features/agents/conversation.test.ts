@@ -2,7 +2,6 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Deps } from "../../deps.ts";
 import { agentRoutes } from "../monitor/routes.ts";
 import type { TerminalInfo } from "../terminals/contract.ts";
 import { terminalConversation } from "./conversation.ts";
@@ -114,10 +113,14 @@ test("no conversation for a shell, an unknown session or an id that is not a ses
 
 test("the route answers the messages, 409 without a conversation, 404 for another id", async () => {
   const list = [terminal("claude", CLAUDE_ID), terminal("shell", null)];
-  const app = agentRoutes({ terminals: { list: () => list } } as unknown as Deps, {
-    home,
-    procs: async () => new Map(),
-  });
+  // Only the terminals are read on this route.
+  const app = agentRoutes(
+    { terminals: { list: () => list } } as unknown as Parameters<typeof agentRoutes>[0],
+    {
+      home,
+      procs: async () => new Map(),
+    },
+  );
   const ok = await app.request(`/t-claude/conversation?limit=1`);
   expect(await ok.json()).toEqual({ messages: [{ role: "user", text: "Fix it", at: "t3" }] });
   expect((await app.request("/t-claude/conversation?limit=abc")).status).toBe(200);

@@ -135,15 +135,41 @@ export function argvFor(harness: Harness, config: HostConfig, opts: LaunchOption
   return argv;
 }
 
-// The variables a terminal gets on top of the login environment.
+// The variables a terminal gets on top of the login environment. An agent another agent launched
+// is its worker: AOS_PARENT_ID names the parent, and PONEGLYPH_CRITIC_GATE=0 turns off the
+// Poneglyph critic gate, since the orchestrator owns the review of its workers' output.
+// FORCE_HYPERLINK: the web terminal opens OSC 8 links, but Claude Code guesses by TERM_PROGRAM and
+// only emits them when told. Claude only: every child inherits it and supports-hyperlinks checks it
+// before isTTY, so a piped Node CLI would write raw OSC 8 into files; Codex, Grok and the shell get
+// their bare URLs from the web-links addon. Claude's own Bash children still inherit it. Never in
+// loginEnv: consultations share it.
 export const terminalEnv = (
   harness: Harness,
   config: HostConfig,
   model?: string,
+  parent?: string,
 ): Record<string, string> => ({
+  ...(harness === "claude" ? { FORCE_HYPERLINK: "1" } : {}),
   ...envFor(harness),
   ...(harness === "claude" && model === LOCAL_MODEL ? localModelEnv(config) : {}),
+  ...(parent && ["claude", "codex", "grok"].includes(harness)
+    ? { AOS_PARENT_ID: parent, PONEGLYPH_CRITIC_GATE: "0" }
+    : {}),
 });
+
+// What a Claude terminal in Code Mode adds to its launch: the variable, and `--settings` turning
+// off `terminals.codeModeOff` for this session only (the user's own settings stay as they are).
+export function codeModeLaunch(config: HostConfig): {
+  args: string[];
+  env: Record<string, string>;
+} {
+  const off = config.terminals.codeModeOff;
+  const enabledPlugins = Object.fromEntries(off.map((p) => [p, false]));
+  return {
+    args: off.length > 0 ? ["--settings", JSON.stringify({ enabledPlugins })] : [],
+    env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" },
+  };
+}
 
 // A Claude terminal on the local model: Claude Code runs here, beside the files, and only the
 // model runs on the GPU machine, through this server (its own engine, or the hub's relay to the

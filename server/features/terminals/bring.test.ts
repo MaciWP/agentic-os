@@ -461,7 +461,9 @@ describe("bring a ticket or a PR to a terminal", () => {
       ["cl", { ticket: "ABC-12" }, 400, "jira_not_configured"],
       ["sh", { ticket: "abc-12; rm" }, 400, "bad_request"],
       ["sh", { ticket: "ABC-12", pr: { repo: "api", number: 1 } }, 400, "bad_request"],
-      ["sh", { text: "rm -rf ~" }, 400, "bad_request"],
+      // Free text is a prompt for an agent: a shell never runs it.
+      ["sh", { text: "rm -rf ~" }, 409, "not_an_agent"],
+      ["sh", { text: "   " }, 400, "bad_request"],
       // The old field is gone, so it is refused rather than read as "no task".
       ["sh", { ticket: "ABC-12", intent: "review" }, 400, "bad_request"],
       ["sh", { ticket: "ABC-12", task: "merge" }, 400, "bad_request"],
@@ -534,6 +536,29 @@ describe("bring a ticket or a PR to a terminal", () => {
       expect(await missing.json()).toMatchObject({ detail: "{{ticket}}" });
       // Only the saved prompts folder: a note is not a button.
       expect((await bring("idle", { prompt: "notes:review.md" })).status).toBe(400);
+      expect(writes).toHaveLength(0);
+    });
+
+    test("a Canvas prompt goes to a free agent with Enter, and is refused like a bar prompt", async () => {
+      writes.length = 0;
+      expect((await bring("idle", { text: "  Fix the test.  " })).status).toBe(200);
+      expect(writes).toEqual([
+        { id: "idle", data: "Fix the test.", paste: true },
+        { id: "idle", data: "\r", paste: undefined },
+      ]);
+      writes.length = 0;
+      const cases: [string, number, string][] = [
+        ["busy", 409, "agent_busy"],
+        ["asks", 409, "agent_asks"],
+        ["gk", 409, "no_state"],
+        ["sh", 409, "not_an_agent"],
+        ["env", 409, "not_an_input"],
+      ];
+      for (const [id, status, error] of cases) {
+        const res = await bring(id, { text: "Fix the test." });
+        expect([id, res.status]).toEqual([id, status]);
+        expect(await res.json()).toMatchObject({ error });
+      }
       expect(writes).toHaveLength(0);
     });
 

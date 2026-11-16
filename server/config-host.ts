@@ -91,6 +91,13 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
           // "Free folder": where a terminal starts when it is not about any project. Created
           // on the first launch there.
           scratch: absolute.default(join(homedir(), "agentic-os-scratch")),
+          // Claude plugins ("name@marketplace") a Code Mode terminal turns off for its own
+          // session: Code Mode does not start while a mod checks tool calls. That session goes
+          // without what those mods feed (workboard plan, dock, Log Pose rows).
+          codeModeOff: z
+            .array(z.string().regex(/^[\w.-]+@[\w.-]+$/))
+            .max(50)
+            .default([]),
           // Absolute paths only: the server's PATH is never used to find what runs in a PTY.
           bins: z
             .object({

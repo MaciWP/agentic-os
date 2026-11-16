@@ -70,6 +70,13 @@ export const TERMINAL_KEYS = {
 } as const;
 export type TerminalKey = keyof typeof TERMINAL_KEYS;
 export const TERMINAL_KEY_NAMES = Object.keys(TERMINAL_KEYS) as [TerminalKey, ...TerminalKey[]];
+// The keys that move through what an agent asks (the ask card's): never free text.
+export const ASK_KEY_NAMES = [
+  "up",
+  "down",
+  "enter",
+  "esc",
+] as const satisfies readonly TerminalKey[];
 
 // What a phone reads instead of the terminal: an agent's conversation as its harness records
 // it, oldest first. Tool calls, thinking and the harness's own records stay out.

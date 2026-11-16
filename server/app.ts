@@ -49,6 +49,7 @@ import {
   workboardReleased,
 } from "./features/workboard/context.ts";
 import { workboardRoutes } from "./features/workboard/routes.ts";
+import { notesRoutes } from "./features/workspace/notes.ts";
 import { workspaceRoutes } from "./features/workspace/routes.ts";
 import { fileCopy } from "./json-file.ts";
 import { localGuard, servedPorts } from "./local-guard.ts";
@@ -201,6 +202,7 @@ export function createApp(input: Deps) {
       }),
     )
     .route("/api/workspace", workspaceRoutes(deps.workspace))
+    .route("/api/notes", notesRoutes(deps.notes))
     .route("/api/objectives", objectiveRoutes(deps))
     .route("/api/meetings", meetingRoutes({ ...deps, language: config.language }))
     .route("/api/transcripts", transcriptRoutes(deps))

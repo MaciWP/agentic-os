@@ -67,7 +67,7 @@ test.describe("work bar", () => {
     await button.dragTo(tile);
     await expect(page.getByRole("status", { name: /^Could not bring/ })).toHaveAttribute(
       "title",
-      /Could not bring “Mine rituals” to .*: only a Claude or Codex agent receives buttons\./,
+      /Could not bring “Mine rituals” to .*: only a Claude or Codex agent takes a prompt\./,
     );
     expect(brought).toEqual([]);
     await page.screenshot({ path: `${EVIDENCE}/bar-refused-1280.png` });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openDb } from "../../db.ts";
-import { BRIDGED, HELD, Messenger, UNREAD } from "./messages.ts";
+import { BRIDGED, deliveryText, HELD, Messenger, UNREAD } from "./messages.ts";
 import { CoordinationStore } from "./store.ts";
 
 test("concurrent messages serialize text/enter and duplicate requests never type twice", async () => {
@@ -254,4 +254,10 @@ test("Codex gets messages through its own queue once no question is open, and th
   await messenger.deliver(n.id);
   expect(r.writes[0]).toContain("Refused");
   expect(store.getMessage(n.id).status).toBe("delivered");
+});
+
+test("the delivered text asks for a reply only when the message wants one", () => {
+  const text = deliveryText({ id: "m1", from: "a", to: "b", text: "He terminado US16." });
+  expect(text).toContain("Reply only if the message asks for one: ");
+  expect(text).toContain("message reply m1 --agent b --text-file <file>.");
 });

@@ -386,27 +386,32 @@ export class JudgeError extends Error {
   }
 }
 
-// The judge as a read-only Claude consultation: its flags and environment, an empty folder.
-export function claudeJudge(
+// One read-only Claude consultation (the judge's, an agent's summary): its flags and
+// environment, an empty folder, a model, an effort and a deadline.
+export type AskHow = { model: string; effort: "low" | "medium"; timeoutMs: number };
+const JUDGE_HOW: AskHow = { model: JUDGE_MODEL, effort: "medium", timeoutMs: ASK_TIMEOUT_MS };
+export const askParticipant = (how: AskHow) => ({
+  harness: "claude" as const,
+  model: how.model,
+  effort: how.effort,
+});
+export function claudeAsk(
   config: () => HostConfig,
   login: () => Promise<Record<string, string>>,
   cwd: string,
+  how: AskHow = JUDGE_HOW,
 ): JudgeAsk {
   return async (prompt, budgetUsd) => {
     await mkdir(cwd, { recursive: true, mode: 0o700 });
-    const signal = AbortSignal.timeout(ASK_TIMEOUT_MS);
-    const participant = {
-      harness: "claude" as const,
-      model: JUDGE_MODEL,
-      effort: "medium" as const,
-    };
+    const signal = AbortSignal.timeout(how.timeoutMs);
+    const participant = askParticipant(how);
     const { raw, code, capped } = await runConsult(config(), await login(), participant, prompt, {
       cwd,
       signal,
       budgetUsd: Math.floor(budgetUsd * 100) / 100,
     });
-    if (capped) throw Error("The judge's output exceeded 8 MiB");
-    if (signal.aborted) throw Error("The judge's call timed out");
+    if (capped) throw Error("The consultation's output exceeded 8 MiB");
+    if (signal.aborted) throw Error("The consultation timed out");
     if (code !== 0 && hitBudget(raw)) throw new JudgeBudget("Budget spent");
     const { result, usage } = parseResult("claude", raw, code);
     const usd = usage && typeof usage.total_cost_usd === "number" ? usage.total_cost_usd : 0;
@@ -513,14 +518,20 @@ const zero = (): Fit => ({ under: 0, ok: 0, over: 0 });
 // The judge's verdict on a turn's level, chosen or applied, and on its gauge; null when the
 // turn has no level, or no gauge call.
 export const levelFit = (level: string, v: Verdict) => fitOf(level, v.effort);
-export const gaugeFitOf = (t: Turn, v: Verdict): keyof Fit | null =>
-  t.call && t.gauge !== null
-    ? t.gauge < v.gauge
-      ? "under"
-      : t.gauge > v.gauge
-        ? "over"
-        : "ok"
-    : null;
+// From Log Pose 0.3.15 the mod never asks for the advisor (gauge 0-1), so a turn of a process
+// started after it reached the cache is compared with the judge's gauge capped the same way: the
+// cap is not a miss. A process started earlier keeps the old matrix, and a gauge above 1 always
+// comes from it.
+// ponytail: a file with no session row (a /clear starts one without session.start) falls back to
+// the turn's time, so an old-matrix 0-1 turn may be capped in the transition week; on the next
+// matrix change, have Log Pose write its version in the session row and cap by version.
+export const GAUGE_CAP_AT = Date.parse("2026-11-15T07:13:00.000Z");
+export const gaugeFitOf = (t: Turn, v: Verdict): keyof Fit | null => {
+  if (!t.call || t.gauge === null) return null;
+  const capped = t.gauge <= 1 && (t.since ?? t.at) >= GAUGE_CAP_AT;
+  const judged = capped ? Math.min(v.gauge, 1) : v.gauge;
+  return t.gauge < judged ? "under" : t.gauge > judged ? "over" : "ok";
+};
 
 // The turns with a step in [cut.from, cut.to), each with the judge's verdict when it has one.
 export function judgedTurns(

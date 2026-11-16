@@ -88,6 +88,60 @@ test("a terminal window fits, echoes keys and comes back the same after a reload
   }
 });
 
+test("a link a program prints opens once in a new tab on a click; another scheme shows a notice", async ({
+  page,
+  context,
+}) => {
+  const api = (path: string, method = "POST", data: unknown = {}) =>
+    page.request.fetch(path, {
+      method,
+      headers: { origin, "content-type": "application/json" },
+      data,
+    });
+  // The opened tabs never reach the network.
+  await context.route("https://example.com/**", (r) => r.fulfill({ body: "ok" }));
+  const opened: string[] = [];
+  context.on("page", (p) => opened.push(p.url()));
+  const res = await api("/api/terminals", "POST", { harness: "shell", location: "app" });
+  expect(res.ok()).toBe(true);
+  const { terminal } = (await res.json()) as { terminal: { id: string } };
+  try {
+    await page.goto(`/terminal/${terminal.id}`);
+    const rows = page.locator(".xterm-rows");
+    await waitReady(page.locator("body"), terminal.id);
+    await page.locator(".xterm-helper-textarea").focus();
+    // Each output line is built from split words, so the typed command never shows it whole.
+    await page.keyboard.type(
+      "printf '\\033]8;;https://example.com/x\\033\\\\%s%s\\033]8;;\\033\\\\\\n%s%s\\n\\033]8;;file:///etc/hosts\\033\\\\%s%s\\033]8;;\\033\\\\\\n' OSC8 LINK https://example. com/bare FILE LINK",
+    );
+    await page.keyboard.press("Enter");
+    const line = (text: RegExp) => rows.locator(":scope > div", { hasText: text });
+    // Hovering first lets xterm find the link under the pointer; the click then activates it.
+    const click = async (text: RegExp) => {
+      const box = await line(text).boundingBox();
+      if (!box) throw new Error(`no row ${text}`);
+      await page.mouse.move(box.x + 8, box.y + box.height / 2);
+      await page.waitForTimeout(300);
+      await page.mouse.down();
+      await page.mouse.up();
+    };
+    await expect(line(/^\s*OSC8LINK\s*$/)).toBeVisible();
+    await click(/^\s*OSC8LINK\s*$/);
+    // An OSC 8 link shows where it really goes while hovered.
+    await expect(page.locator('[title="https://example.com/x"]')).toHaveCount(1);
+    await expect.poll(() => opened).toEqual(["https://example.com/x"]);
+    await click(/^\s*https:\/\/example\.com\/bare\s*$/);
+    await expect.poll(() => opened).toEqual(["https://example.com/x", "https://example.com/bare"]);
+    await click(/^\s*FILELINK\s*$/);
+    await expect(page.getByText("Only http and https links open here")).toBeVisible();
+    // One tab per click, never a second one later.
+    await page.waitForTimeout(500);
+    expect(opened).toHaveLength(2);
+  } finally {
+    await removeTerminals(page.request, [terminal.id]);
+  }
+});
+
 test("a program's copy (OSC 52) reaches this window's clipboard once, never again on a reload", async ({
   page,
   context,

@@ -13,6 +13,9 @@ export type Doing = {
   prompt?: string;
   lastMessage?: string;
   question?: string;
+  // The whole ask (every question with its options): two agents with the same key are asking
+  // the very same thing, so the same keys answer both the same way.
+  askKey?: string;
   decides?: true;
 };
 export const TITLE_CHARS = 80;
@@ -58,6 +61,10 @@ const askText = ({ questions }: z.infer<typeof AskInput>) =>
     MESSAGE_CHARS,
   );
 
+// Every question and option the call asks, hashed; `question` alone is cut and drops options.
+const askKeyOf = ({ questions }: z.infer<typeof AskInput>) =>
+  Bun.hash(JSON.stringify(questions)).toString(36);
+
 const ClaudeTitle = z.looseObject({ type: z.literal("ai-title"), aiTitle: z.string().min(1) });
 const ClaudePrompt = z.looseObject({
   type: z.literal("last-prompt"),
@@ -80,7 +87,10 @@ export async function claudeDoing(path: string): Promise<Doing> {
         if (!answered && !doing.question) {
           const ask = content.find((c) => c.type === "tool_use" && c.name === "AskUserQuestion");
           const input = AskInput.safeParse(ask?.input);
-          if (input.success) doing.question = askText(input.data);
+          if (input.success) {
+            doing.question = askText(input.data);
+            doing.askKey = askKeyOf(input.data);
+          }
         }
         const text = content.map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("");
         if (text.trim()) {
@@ -160,8 +170,10 @@ export async function codexDoing(path: string): Promise<Doing> {
         else if (line.includes('"request_user_input"')) {
           const r = CodexCall.safeParse(jsonOrNull(line));
           const input = AskInput.safeParse(jsonOrNull(r.data?.payload.arguments ?? ""));
-          if (r.success && input.success && !answered.has(r.data.payload.call_id))
+          if (r.success && input.success && !answered.has(r.data.payload.call_id)) {
             doing.question = askText(input.data);
+            doing.askKey = askKeyOf(input.data);
+          }
         }
         return false;
       }

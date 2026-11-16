@@ -514,6 +514,32 @@ describe("what the agent last said and asks", () => {
     expect(long.lastMessage).toHaveLength(MESSAGE_CHARS);
   });
 
+  test("Claude: the same ask has the same askKey; other options make another", async () => {
+    const withOptions = (...labels: string[]) => ({
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            name: "AskUserQuestion",
+            input: {
+              questions: [
+                { question: "Which DB?", header: "h", options: labels.map((label) => ({ label })) },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const one = await claudeDoing(transcript("k-1", [withOptions("Postgres", "SQLite")]));
+    const two = await claudeDoing(transcript("k-2", [withOptions("Postgres", "SQLite")]));
+    const other = await claudeDoing(transcript("k-3", [withOptions("Postgres", "MySQL")]));
+    expect(one.askKey).toBeString();
+    expect(two.askKey).toBe(one.askKey ?? "");
+    expect(other.question).toBe(one.question ?? "");
+    expect(other.askKey).not.toBe(one.askKey ?? "");
+  });
+
   test("Claude: an AskUserQuestion with no answer after it is the open question", async () => {
     const open = await claudeDoing(
       transcript("q-1", [text("Look at this."), ask("Go on?", "And L2?")]),

@@ -8,6 +8,8 @@ import { openDb } from "../../db.ts";
 import type { Proc } from "../sessions/scan.ts";
 import type { TerminalInfo, Terminals } from "../terminals/contract.ts";
 import { AttachTokens } from "../terminals/ws-guard.ts";
+import { AgentSummaries } from "../usage/summary.ts";
+import { NotesStore } from "../workspace/notes.ts";
 import {
   agentsSnapshot,
   LAST_LINE_CHARS,
@@ -195,7 +197,8 @@ describe("agents snapshot", () => {
     expect(bad.status).toBe(403);
     const ok = await app.request("/api/agents", { headers: { host: `127.0.0.1:${config.port}` } });
     expect(ok.status).toBe(200);
-    const direct = await agentRoutes(deps, { home, procs }, ps).request("/");
+    const summaries = new AgentSummaries(null, async () => null, new NotesStore(deps.db, () => []));
+    const direct = await agentRoutes({ ...deps, summaries }, { home, procs }, ps).request("/");
     expect(((await direct.json()) as { app: unknown[] }).app).toEqual([
       { id: "sh", cpu: 40.5, rssKb: 5000, lastLine: "ok", status: null, lastOutputAt: null },
     ]);
