@@ -12,6 +12,7 @@ const cfg: EngineConfig = {
   model: "/models/q.gguf",
   port: 8090,
   contextTokens: 131072,
+  mtp: false,
   reasoningBudget: -1,
   idleMinutes: 15,
 };

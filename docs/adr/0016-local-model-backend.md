@@ -59,3 +59,15 @@ of ADR 0003 work unchanged.
   for a single user; the hub's proxy already carries the Tailscale identity and pairing token.
 - `--bare` local terminals: they lose hooks, skills and `CLAUDE.md`; the template fixes the cause.
 - Two slots without the drafter: MTP is the speed that makes the model usable; requests queue.
+
+## Addendum 2026-12-13: Qwen4-35B-A3B
+
+- The engine moves to Qwen4-35B-A3B (MoE, 3B active). Its MTP layer is built into the GGUF, so
+  `ai.engine.mtp: true` adds `--spec-type draft-mtp --spec-draft-n-max 2` instead of a separate
+  `draft`; the schema refuses both at once.
+- Every Qwen4 quant ships a second GGUF holding a per-layer embedding table (11.5 GB at IQ4_NL).
+  `ai.engine.cpuTensor: "per_layer_token_embd"` adds `-ot per_layer_token_embd=CPU`, which keeps it
+  in system RAM: on the GPU it would overflow 32 GB, and VRAM overflow on Windows is silent.
+- Qwen4's chat template accepts Claude Code's mid-conversation system notes, so no `template`.
+- Windows Smart App Control blocks unsigned binaries such as `llama-server.exe` (the start fails
+  with `EUNKNOWN: uv_spawn`); it must be off on the machine that runs the engine.

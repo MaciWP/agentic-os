@@ -71,12 +71,15 @@ const HEALTH_MS = 2_000;
 
 // The flags measured in the 2026-10-11 trial. One slot: the MTP
 // drafter only loads with one, and requests queue for it. No prompt logging flag.
+// Qwen4 (2026-12-13): its MTP layer is built in, and its embedding table stays in RAM.
 export function engineArgv(cfg: EngineConfig): string[] {
   return [
     cfg.bin,
     "-m",
     cfg.model,
     ...(cfg.draft ? ["-md", cfg.draft, "-ngld", "99", "--spec-draft-n-max", "8"] : []),
+    ...(cfg.mtp ? ["--spec-type", "draft-mtp", "--spec-draft-n-max", "2"] : []),
+    ...(cfg.cpuTensor ? ["-ot", `${cfg.cpuTensor}=CPU`] : []),
     ...["-ngl", "99", "-c", String(cfg.contextTokens), "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"],
     ...["-np", "1", "--host", "127.0.0.1", "--port", String(cfg.port), "--alias", LOCAL_MODEL],
     ...["--temp", "0.6", "--top-p", "0.95", "--top-k", "20", "--jinja", "--metrics"],

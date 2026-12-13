@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HostConfigSchema } from "../../config-host.ts";
 import {
   AiEngine,
   AiError,
@@ -28,6 +29,7 @@ const cfg: EngineConfig = {
   template: "/models/claude.jinja",
   port: 8090,
   contextTokens: 131072,
+  mtp: false,
   reasoningBudget: -1,
   idleMinutes: 15,
 };
@@ -122,6 +124,30 @@ describe("AiEngine", () => {
     // Unlimited thinking is llama-server's own default, so no flag; a budget caps it.
     expect(argv).not.toContain("--reasoning-budget");
     expect(engineArgv({ ...cfg, reasoningBudget: 0 }).join(" ")).toContain("--reasoning-budget 0");
+    expect(argv).not.toContain("--spec-type");
+    expect(argv).not.toContain("-ot");
+  });
+
+  test("a built-in MTP layer and a tensor kept in RAM replace the drafter and the template", () => {
+    const qwen4 = { ...cfg, draft: undefined, template: undefined, mtp: true };
+    const line = engineArgv({ ...qwen4, cpuTensor: "per_layer_token_embd" }).join(" ");
+    expect(line).toContain("--spec-type draft-mtp --spec-draft-n-max 2");
+    expect(line).toContain("-ot per_layer_token_embd=CPU");
+    expect(line).not.toContain("-md ");
+    expect(line).not.toContain("--chat-template-file");
+    expect(engineArgv(qwen4)).not.toContain("-ot");
+  });
+
+  test("the config refuses two drafters and a tensor name that is not a name", () => {
+    const ai = HostConfigSchema.shape.ai;
+    const engine = { bin: "/b/llama-server", model: "/m/q.gguf" };
+    expect(ai.safeParse({ engine: { ...engine, mtp: true } }).success).toBe(true);
+    expect(ai.safeParse({ engine: { ...engine, mtp: true, draft: "/m/d.gguf" } }).success).toBe(
+      false,
+    );
+    expect(ai.safeParse({ engine: { ...engine, cpuTensor: "x=CPU -m /evil" } }).success).toBe(
+      false,
+    );
   });
 
   test("concurrent first requests start one engine, which then idles out", async () => {

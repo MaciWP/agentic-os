@@ -122,6 +122,13 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
               model: absolute,
               // The MTP drafter: faster answers, one request at a time.
               draft: absolute.optional(),
+              // The model's own built-in MTP layer instead of a separate drafter (Qwen4).
+              mtp: z.boolean().default(false),
+              // A tensor kept in system RAM, not VRAM: Qwen4's per-layer embedding table.
+              cpuTensor: z
+                .string()
+                .regex(/^[a-z0-9_.]{1,64}$/)
+                .optional(),
               // A chat template that accepts Claude Code's mid-conversation system notes.
               template: absolute.optional(),
               port: z.number().int().min(1024).max(65535).default(8090),
@@ -131,6 +138,9 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
               reasoningBudget: z.number().int().min(-1).max(65536).default(-1),
               // The model leaves the GPU after this long without a request.
               idleMinutes: z.number().int().min(1).max(240).default(15),
+            })
+            .refine((e) => !(e.draft && e.mtp), {
+              message: "draft and mtp are two drafters; set one",
             })
             .optional(),
         })
