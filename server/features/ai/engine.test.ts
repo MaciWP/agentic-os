@@ -41,7 +41,14 @@ function fakeEngine() {
     exit = r;
   });
   let stderr!: ReadableStreamDefaultController<Uint8Array>;
-  const state = { healthy: false, killed: false, spawns: 0, argv: [] as string[] };
+  // `metrics`: what /metrics answers; null answers 404, as an engine without --metrics does.
+  const state = {
+    healthy: false,
+    killed: false,
+    spawns: 0,
+    argv: [] as string[],
+    metrics: null as string | null,
+  };
   const proc: EngineProcess = {
     pid: 4242,
     exited,
@@ -63,6 +70,8 @@ function fakeEngine() {
       if (!state.healthy) throw new Error("connection refused");
       return new Response("{}");
     }
+    if (url.endsWith("/metrics"))
+      return new Response(state.metrics, { status: state.metrics === null ? 404 : 200 });
     return new Response(
       new ReadableStream<Uint8Array>({
         start(c) {
@@ -180,6 +189,67 @@ describe("AiEngine", () => {
     expect(await reading).toBe("data: hi\n\n");
     expect(engine.state().inFlight).toBe(0);
     expect(f.timers.filter((t) => !t.cancelled)).toHaveLength(1);
+  });
+
+  test("each answer leaves its own speed and the session's, from the engine's counters", async () => {
+    const f = fakeEngine();
+    const engine = new AiEngine(cfg, f.deps(tmp(), healthySoon(f)));
+    const counters = (prompt: number, promptS: number, gen: number, genS: number, d = 0, a = 0) =>
+      [
+        "# HELP llamacpp:prompt_tokens_total Number of prompt tokens processed.",
+        `llamacpp:prompt_tokens_total ${prompt}`,
+        `llamacpp:prompt_seconds_total ${promptS}`,
+        `llamacpp:tokens_predicted_total ${gen}`,
+        `llamacpp:tokens_predicted_seconds_total ${genS}`,
+        `llamacpp:spec_decode_num_draft_tokens_total ${d}`,
+        `llamacpp:spec_decode_num_accepted_tokens_total ${a}`,
+        'llamacpp:spec_decode_num_accepted_tokens_per_pos_total{position="0"} 1',
+      ].join("\n");
+    const answer = async (n: number) => {
+      const res = await engine.forward("/v1/messages", { method: "POST" });
+      f.bodies[n]?.close();
+      await res.text();
+    };
+    const settled = async (gen: number) => {
+      for (let i = 0; i < 50 && engine.state().speed?.session?.genTokens !== gen; i++)
+        await Bun.sleep(1);
+    };
+    expect(engine.state().speed).toEqual({ last: null, session: null });
+    f.state.metrics = counters(1000, 0.25, 200, 1, 100, 70);
+    await answer(0);
+    await settled(200);
+    expect(engine.state().speed?.last).toEqual({
+      genTps: 200,
+      promptTps: 4000,
+      genTokens: 200,
+      promptTokens: 1000,
+      acceptance: 0.7,
+    });
+    f.state.metrics = counters(1100, 0.3, 500, 2.5, 300, 130);
+    await answer(1);
+    await settled(500);
+    // The second answer alone: 300 tokens in 1.5 s, 100 prompt tokens in 0.05 s, 60 of 200 drafts.
+    expect(engine.state().speed?.last).toEqual({
+      genTps: 200,
+      promptTps: 2000,
+      genTokens: 300,
+      promptTokens: 100,
+      acceptance: 0.3,
+    });
+    expect(engine.state().speed?.session).toMatchObject({ genTps: 200, genTokens: 500 });
+    // A stop ends the session: a new engine counts from zero.
+    engine.stop();
+    expect(engine.state().speed).toEqual({ last: null, session: null });
+  });
+
+  test("an engine without counters leaves the speed unmeasured", async () => {
+    const f = fakeEngine();
+    const engine = new AiEngine(cfg, f.deps(tmp(), healthySoon(f)));
+    const res = await engine.forward("/v1/messages", { method: "POST" });
+    f.bodies[0]?.close();
+    await res.text();
+    for (let i = 0; i < 10; i++) await Bun.sleep(1);
+    expect(engine.state().speed).toEqual({ last: null, session: null });
   });
 
   test("a caller that leaves mid-answer frees the engine too", async () => {
