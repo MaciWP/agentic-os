@@ -61,6 +61,77 @@ test("in game mode the Messages API answers in the API's error shape, not retrie
   await post("/game-mode", { on: false });
 });
 
+test("what the local template cannot take is rewritten into what it can", async () => {
+  const bodies: (ArrayBuffer | undefined)[] = [];
+  let free = true;
+  const started = new AiEngine(cfg, {
+    dataDir: mkdtempSync(join(dir, "e-")),
+    spawn: () => ({
+      pid: 3,
+      exited: new Promise(() => {}),
+      stderr: new ReadableStream(),
+      kill: () => {},
+    }),
+    fetch: async (url, init) => {
+      if (url.endsWith("/health") && free) {
+        free = false;
+        throw new Error("refused");
+      }
+      if (!url.endsWith("/health")) bodies.push(init?.body as ArrayBuffer | undefined);
+      return Response.json({ ok: true });
+    },
+    sleep: async () => {},
+    timer: () => () => {},
+  });
+  const send = (payload: unknown) =>
+    aiRoutes(started, null).request("/v1/messages?beta=true", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  expect((await send({ model: "local", output_config: { effort: "medium" } })).status).toBe(200);
+  expect((await send({ model: "local", reasoning_effort: "medium" })).status).toBe(200);
+  expect((await send({ model: "local", output_config: { effort: "low" } })).status).toBe(200);
+  // A tool search's answer, as Claude Code keeps it in the history.
+  const searched = {
+    model: "local",
+    messages: [
+      { role: "user", content: "go" },
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "t1",
+            content: [{ type: "tool_reference", tool_name: "ExitPlanMode" }],
+          },
+          { type: "text", text: "next" },
+        ],
+      },
+    ],
+  };
+  expect((await send(searched)).status).toBe(200);
+  const forwarded = bodies.map((b) => JSON.parse(new TextDecoder().decode(b)));
+  expect(forwarded[0]).toMatchObject({ output_config: { effort: "high" } });
+  expect(forwarded[1]).toMatchObject({ reasoning_effort: "high" });
+  // A level the template takes goes through untouched.
+  expect(forwarded[2]).toMatchObject({ output_config: { effort: "low" } });
+  expect(forwarded[3].messages).toEqual([
+    { role: "user", content: "go" },
+    {
+      role: "user",
+      content: [
+        {
+          type: "tool_result",
+          tool_use_id: "t1",
+          content: [{ type: "text", text: "Tool loaded: ExitPlanMode" }],
+        },
+        { type: "text", text: "next" },
+      ],
+    },
+  ]);
+});
+
 test("the Messages API reaches the engine with its path and query", async () => {
   seen.length = 0;
   // The first health check finds the port free; the engine answers from then on.
