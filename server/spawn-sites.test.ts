@@ -11,6 +11,10 @@ import { join } from "node:path";
 const LONG_LIVED: Record<string, { spawns: number; reason: string }> = {
   "server/host/launch.ts": { spawns: 1, reason: "the PTY host, which outlives the server" },
   "server/features/terminals/pty.ts": { spawns: 1, reason: "a terminal's process, for its life" },
+  "server/features/terminals/sandbox.ts": {
+    spawns: 1,
+    reason: "the sandbox proxy, kept for the PTY host's life",
+  },
   "server/features/system/keep-awake.ts": {
     spawns: 1,
     reason: "caffeinate, held while agents work",

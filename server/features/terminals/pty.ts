@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
-import type { Harness } from "../../../shared/harness-capabilities.ts";
+import { type Harness, LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
 import type { CreateEnvRequest, RunEnvRequest } from "../../../shared/host-contract.ts";
 import { clampSize, MAX_RUNNING } from "../../../shared/terminals.ts";
 import { APP_ROOT, type HostConfig } from "../../config-host.ts";
@@ -39,10 +39,18 @@ import {
   type WaitResult,
 } from "./contract.ts";
 import { prependPath } from "./env.ts";
-import { argvFor, codeModeLaunch, LaunchError, type Location, terminalEnv } from "./harness.ts";
+import {
+  argvFor,
+  codeModeLaunch,
+  LaunchError,
+  type Location,
+  localModelEnv,
+  terminalEnv,
+} from "./harness.ts";
 import { LaunchRequests } from "./launch-requests.ts";
 import { exitMessage, type Live, signalGroup, view, wake } from "./live.ts";
 import { type LostTerminal, lostRow, RelaunchRow, ResumeRow } from "./lost.ts";
+import { sandboxed } from "./sandbox.ts";
 import { Screen, type Snapshot } from "./screen.ts";
 import { Splitter } from "./splitter.ts";
 
@@ -91,8 +99,24 @@ export class TerminalManager implements Terminals {
     // The user's login environment, shared with the env provider's CLI.
     private readonly loadEnv: () => Promise<Record<string, string>>,
     private readonly clock: Clock = realClock,
+    // Wraps a launch in the sandbox; tests pass a fake that marks the argv instead.
+    private readonly sandbox: typeof sandboxed = sandboxed,
   ) {
     this.config = typeof config === "function" ? config : () => config;
+  }
+
+  // A Claude terminal on the local model starts inside the sandbox (sandbox.ts), resumes too;
+  // every other launch keeps its argv.
+  private contained(
+    harness: Harness,
+    model: string | null | undefined,
+    argv: string[],
+    cwd: string,
+    env: Record<string, string>,
+    config: HostConfig,
+  ): Promise<string[]> {
+    if (harness !== "claude" || model !== LOCAL_MODEL) return Promise.resolve(argv);
+    return this.sandbox(argv, cwd, env, localModelEnv(config).ANTHROPIC_BASE_URL ?? "");
   }
 
   get env(): Promise<Record<string, string>> {
@@ -139,12 +163,16 @@ export class TerminalManager implements Terminals {
     const env = await this.env;
     const config = this.config();
     const location = await resolveAnyLocation(config, env, spec.location);
-    this.checkCapacity();
     const { prompt, model, effort, plan } = spec;
-    const argv = installed(
+    const argv = await this.contained(
       spec.harness,
-      argvFor(spec.harness, config, { prompt, model, effort, plan }),
+      model,
+      installed(spec.harness, argvFor(spec.harness, config, { prompt, model, effort, plan })),
+      location.cwd,
+      env,
+      config,
     );
+    this.checkCapacity();
     const own = terminalEnv(spec.harness, config, model, spec.parent);
     return this.start(spec.harness, location, argv, { ...env, ...own }, spec);
   }
@@ -235,16 +263,23 @@ export class TerminalManager implements Terminals {
     const env = await this.env;
     const config = this.config();
     const location = await resolveAnyLocation(config, env, r.location);
-    this.checkCapacity();
     const code = fresh || this.codeMode.has(r.id) ? codeModeLaunch(config) : { args: [], env: {} };
-    const argv = installed(r.harness, [
-      ...argvFor(r.harness, config, {
-        ...(fresh ? {} : r.sessionId === null ? { pick: true } : { resume: r.sessionId }),
-        model: r.model ?? undefined,
-        effort: r.effort ?? undefined,
-      }),
-      ...code.args,
-    ]);
+    const argv = await this.contained(
+      r.harness,
+      r.model,
+      installed(r.harness, [
+        ...argvFor(r.harness, config, {
+          ...(fresh ? {} : r.sessionId === null ? { pick: true } : { resume: r.sessionId }),
+          model: r.model ?? undefined,
+          effort: r.effort ?? undefined,
+        }),
+        ...code.args,
+      ]),
+      location.cwd,
+      env,
+      config,
+    );
+    this.checkCapacity();
     const own = terminalEnv(r.harness, config, r.model ?? undefined, r.parent ?? undefined);
     // Claimed in the same statement that checks it is still in the source state: never resumed twice.
     const claim = this.db

@@ -10,6 +10,7 @@ import {
 } from "../../../shared/harness-capabilities.ts";
 import type { HostConfig } from "../../config-host.ts";
 import { LaunchError } from "../../launching.ts";
+import { sandboxSupported } from "./sandbox.ts";
 
 export {
   type Effort,
@@ -120,6 +121,10 @@ export function argvFor(harness: Harness, config: HostConfig, opts: LaunchOption
     if (!ModelSchema.safeParse(model).success) throw new LaunchError("invalid model id");
     if (model === LOCAL_MODEL && harness !== "claude")
       throw new LaunchError("only Claude runs on the local model");
+    if (model === LOCAL_MODEL && !sandboxSupported())
+      throw new LaunchError(
+        "the local model runs only sandboxed, and the sandbox does not run here",
+      );
     if (model === LOCAL_MODEL && effort !== undefined)
       throw new LaunchError("the local model takes no effort level");
     argv.push(...modelArgs[harness](model));

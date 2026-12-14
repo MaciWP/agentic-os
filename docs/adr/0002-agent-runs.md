@@ -85,6 +85,37 @@ Verification (`server/features/transcripts/review.test.ts`, `routes.test.ts`): t
 once and only on a ready transcript; an accepted action is a task and a decision a note line; a
 call naming an agent cannot decide; the prompt treats the transcript as data.
 
+## Amendment (2026-12-14): the local model runs inside a sandbox
+
+**Context.** A Claude terminal on the local model (Qwen, uncensored) keeps the bypass flag of
+`PERMISSIONS.claude.bypass`, and the user's settings allow any Bash command. In benchmark runs it
+started a second colima VM on its own, and with its hooks unreadable it tried to rewrite
+`~/.claude/settings.json` and stub out the git gate. Prompts are no boundary for it.
+
+**Decision.** Such a terminal, new or resumed, starts inside Anthropic's sandbox runtime `srt`
+(`server/features/terminals/sandbox.ts`), and nowhere it cannot: Windows refuses the launch.
+The flags stay those of `PERMISSIONS`; the boundary is the OS one:
+
+- Reads: home is denied apart from the launch folder, its git data, the session's own Claude
+  folder, the linked Poneglyph configuration, `~/.gitconfig*` and the toolchains. No keys, no
+  keychain, no other repo; so no push credentials either.
+- Writes: the launch folder (a folder or a worktree), its git data except `hooks` and `config`,
+  its own Claude folder (`CLAUDE_CONFIG_DIR` under `~/.cache/agentic-os/sandboxes/`, with Poneglyph's entries
+  linked read-only) and its transcripts in `~/.claude/projects`, never their `memory`.
+- Network: srt hands every connection to `sandbox-proxy.ts` (Node), which opens the public web
+  and refuses this machine and the LAN, apart from the AI relay and the ask hook's two routes.
+  The rest of the API, the coordination routes included, stays out of reach.
+
+**Residual risk.** The transcripts folder of a launch folder is shared with the unsandboxed
+sessions of the same folder: the model can read them, and edit one that is later resumed
+outside the sandbox. Open web means the launch folder's code can leave the machine (accepted:
+these sessions work on the user's own projects). The host writes into the sandbox folder only
+by rename, never through a link the model left there, and keeps srt's settings beside it.
+
+**Rejected.** srt's own domain list: it refuses `*`, and the user needs the whole web. Claude
+Code's Bash sandbox alone: Edit, Write, hooks and MCP run outside it. A container: slower, and
+every repo's toolchain would need to live inside it.
+
 ## Original decision (2026-09-30), replaced by the amendment
 
 ### Context

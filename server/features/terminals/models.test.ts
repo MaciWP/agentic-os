@@ -4,10 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigSchema } from "../../config.ts";
 import { openDb } from "../../db.ts";
+import { realClock } from "./activity.ts";
 import type { TerminalInfo, Terminals } from "./contract.ts";
 import { cleanEnv } from "./env.ts";
 import { withModels } from "./models.ts";
 import { TerminalManager } from "./pty.ts";
+
+// Stands in for srt: marks the argv so a test sees which launches were wrapped.
+const fakeSandbox = async (argv: string[]) => ["/usr/bin/env", "SANDBOXED=1", ...argv];
 
 test("a Claude terminal lists with its launch model, so the page can say 'Local Claude'", async () => {
   const config = ConfigSchema.parse({
@@ -15,8 +19,12 @@ test("a Claude terminal lists with its launch model, so the page can say 'Local 
     terminals: { shell: "/bin/sh", bins: { claude: "/usr/bin/true" } },
   });
   const db = openDb(":memory:");
-  const manager = new TerminalManager(config, db, () =>
-    Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+  const manager = new TerminalManager(
+    config,
+    db,
+    () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+    realClock,
+    fakeSandbox,
   );
   const terminals = withModels(manager, db);
   try {
@@ -38,7 +46,7 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
   const claude = join(dir, "claude");
   writeFileSync(
     claude,
-    '#!/bin/sh\necho "BASE=$ANTHROPIC_BASE_URL TOKEN=$ANTHROPIC_AUTH_TOKEN ARGS=$*"\nsleep 5\n',
+    '#!/bin/sh\necho "SANDBOXED=$SANDBOXED BASE=$ANTHROPIC_BASE_URL TOKEN=$ANTHROPIC_AUTH_TOKEN ARGS=$*"\nsleep 5\n',
   );
   chmodSync(claude, 0o755);
   const config = ConfigSchema.parse({
@@ -47,8 +55,12 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
     terminals: { shell: "/bin/sh", bins: { claude } },
   });
   const db = openDb(":memory:");
-  const manager = new TerminalManager(config, db, () =>
-    Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+  const manager = new TerminalManager(
+    config,
+    db,
+    () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+    realClock,
+    fakeSandbox,
   );
   const session = crypto.randomUUID();
   db.query(
@@ -60,8 +72,14 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
     // The fake prints once, then sits quiet: the screen holds its line.
     await manager.waitFor("lost-local", { quietMs: 300, timeoutMs: 3000 });
     const text = (await manager.read("lost-local"))?.text ?? "";
-    expect(text).toContain("BASE=http://127.0.0.1:4999/api/machines/win/ai TOKEN=local");
+    expect(text).toContain(
+      "SANDBOXED=1 BASE=http://127.0.0.1:4999/api/machines/win/ai TOKEN=local",
+    );
     expect(text).toContain(`--resume ${session} --model local`);
+    // A terminal on the Anthropic login is never wrapped.
+    const plain = await manager.create({ harness: "claude", location: "app" });
+    await manager.waitFor(plain.id, { quietMs: 300, timeoutMs: 3000 });
+    expect((await manager.read(plain.id))?.text ?? "").toContain("SANDBOXED= BASE= ");
   } finally {
     await manager.stopAll(200);
     rmSync(dir, { recursive: true, force: true });
