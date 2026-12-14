@@ -78,6 +78,9 @@ const MEASURE_DELAY_MS = 250;
 // The flags measured in the 2026-10-11 trial. One slot: the MTP
 // drafter only loads with one, and requests queue for it. No prompt logging flag.
 // Qwen4 (2026-12-13): its MTP layer is built in, and its embedding table stays in RAM.
+// Measured 2026-12-14 on the RTX 5090: loading without a memory map holds 1.5 GB of RAM instead
+// of 23.5 GB (the mapped copy of weights already in VRAM) and starts in 4 s instead of 8; a
+// physical batch of 2048 reads prompts at 12,400 tok/s instead of 8,000 for 1 GB more VRAM.
 export function engineArgv(cfg: EngineConfig): string[] {
   return [
     cfg.bin,
@@ -87,6 +90,7 @@ export function engineArgv(cfg: EngineConfig): string[] {
     ...(cfg.mtp ? ["--spec-type", "draft-mtp", "--spec-draft-n-max", "2"] : []),
     ...(cfg.cpuTensor ? ["-ot", `${cfg.cpuTensor}=CPU`] : []),
     ...["-ngl", "99", "-c", String(cfg.contextTokens), "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"],
+    ...["-ub", "2048", "-lm", "none"],
     ...["-np", "1", "--host", "127.0.0.1", "--port", String(cfg.port), "--alias", LOCAL_MODEL],
     ...["--temp", "0.6", "--top-p", "0.95", "--top-k", "20", "--jinja", "--metrics"],
     ...(cfg.template ? ["--chat-template-file", cfg.template] : []),

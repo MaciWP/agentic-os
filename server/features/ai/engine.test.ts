@@ -129,6 +129,7 @@ describe("AiEngine", () => {
     expect(argv.join(" ")).toContain("-md /models/mtp.gguf");
     expect(argv.join(" ")).toContain("--chat-template-file /models/claude.jinja");
     expect(argv.join(" ")).toContain("-np 1");
+    expect(argv.join(" ")).toContain("-ub 2048 -lm none");
     expect(argv.some((a) => a.includes("log-prompt"))).toBe(false);
     // Unlimited thinking is llama-server's own default, so no flag; a budget caps it.
     expect(argv).not.toContain("--reasoning-budget");
