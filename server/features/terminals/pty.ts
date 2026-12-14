@@ -50,7 +50,7 @@ import {
 import { LaunchRequests } from "./launch-requests.ts";
 import { exitMessage, type Live, signalGroup, view, wake } from "./live.ts";
 import { type LostTerminal, lostRow, RelaunchRow, ResumeRow } from "./lost.ts";
-import { sandboxed } from "./sandbox.ts";
+import { sandboxed, sandboxRefusal } from "./sandbox.ts";
 import { Screen, type Snapshot } from "./screen.ts";
 import { Splitter } from "./splitter.ts";
 
@@ -103,6 +103,16 @@ export class TerminalManager implements Terminals {
     private readonly sandbox: typeof sandboxed = sandboxed,
   ) {
     this.config = typeof config === "function" ? config : () => config;
+  }
+
+  // Why a running local-model terminal could not come back in its folder, if it could not:
+  // restart and hibernate ask first, so they never stop one for good.
+  private sandboxRefuses(id: string, row: { harness: string; model?: string | null }) {
+    if (row.harness !== "claude" || row.model !== LOCAL_MODEL) return undefined;
+    const at = this.db
+      .query<{ cwd: string | null }, [string]>("SELECT cwd FROM terminal_sessions WHERE id = ?")
+      .get(id);
+    return at?.cwd ? sandboxRefusal(at.cwd) : undefined;
   }
 
   // A Claude terminal on the local model starts inside the sandbox (sandbox.ts), resumes too;
@@ -226,6 +236,9 @@ export class TerminalManager implements Terminals {
     const schema = opts.codeMode ? RelaunchRow : ResumeRow;
     const row = raw && schema.safeParse({ ...raw, resumes: 0 });
     if (!row?.success) return { refused: "no_session" };
+    const refused = this.sandboxRefuses(id, row.data);
+    if (refused)
+      throw new LaunchError(`not restarted: the local model cannot run there, ${refused}`);
     this.stop(id);
     // Row and state are both `exited` by the time the waiter wakes (see exited()).
     await new Promise<void>((resolve) => {

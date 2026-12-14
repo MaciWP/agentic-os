@@ -1,6 +1,6 @@
 # ADR 0002 — Agent runs and their permissions
 
-Status: accepted (2026-09-30); amended 2026-10-08 and 2026-10-16. The first amendment replaces the Agent SDK
+Status: accepted (2026-09-30); amended 2026-10-08, 2026-10-16 and 2026-12-14. The first amendment replaces the Agent SDK
 decision, which is kept below as history.
 
 ## Amendment (2026-10-08): CLI harnesses, one permission table
@@ -99,11 +99,29 @@ The flags stay those of `PERMISSIONS`; the boundary is the OS one:
 - Reads: home is denied apart from the launch folder, its git data, the session's own Claude
   folder, the linked Poneglyph configuration, `~/.gitconfig*` and the toolchains. No keys, no
   keychain, no other repo; so no push credentials either.
-- Writes: the launch folder (a folder or a worktree), its git data except `hooks` and `config`,
-  its own Claude folder (`CLAUDE_CONFIG_DIR` under `~/.cache/agentic-os/sandboxes/`, with Poneglyph's entries
-  linked read-only) and its transcripts in `~/.claude/projects`, never their `memory`.
+- Writes: the launch folder (a folder or a worktree), never a `.git` in it at any depth (a
+  gitfile or `commondir` there would make the next unsandboxed `git status`, the app's git panel
+  or a shell prompt, read config it wrote), nor the files agent sessions outside load and act on
+  (`.claude`, `.codex`, `.agents`, `.gemini`, `.husky`, `.githooks`, `CLAUDE.md`, `AGENTS.md`,
+  `GEMINI.md`). Git: a plain repo is read-only; a worktree commits on its own branch only (its
+  folder, new objects, that one ref), and the branch and git folders are pinned at its first
+  launch in a file only the host writes, so a HEAD the model moves stops the next launch. Also
+  its own Claude folder (`CLAUDE_CONFIG_DIR` under `~/.cache/agentic-os/sandboxes/`, with
+  Poneglyph's entries linked read-only) and its transcripts in `~/.claude/projects`, never their
+  `memory`.
+- Launch folder: refused when it is, holds or lies inside code that runs outside the sandbox
+  (this app, `~/.claude`, `~/.cache/agentic-os`, the Poneglyph folders behind the links, local
+  plugin marketplaces), when it is a configuration folder (a dot-folder of home, `~/Library`),
+  when it lies outside home (temporary folders aside), or when its transcripts folder would be a
+  protected folder's. Its git data must be its own: a plain repo's `.git` inside it, or a
+  worktree its main repo points back to, and not a protected folder's.
+- Links: srt follows links in its allow list, and the model can rename a folder it may write
+  and leave a link in its place. A launch stops when any path it may write is a link, and the
+  host remakes its own links in the Claude folder each launch, moving aside what it finds.
 - Network: srt hands every connection to `sandbox-proxy.ts` (Node), which opens the public web
-  and refuses this machine and the LAN, apart from the AI relay and the ask hook's two routes.
+  and refuses this machine and the LAN however an address is spelled (judged on its value),
+  apart from the relay's model API (`…/ai/v1/`, not the engine's start and stop) and the ask
+  hook's two routes.
   The rest of the API, the coordination routes included, stays out of reach.
 
 **Residual risk.** The transcripts folder of a launch folder is shared with the unsandboxed
@@ -111,6 +129,13 @@ sessions of the same folder: the model can read them, and edit one that is later
 outside the sandbox. Open web means the launch folder's code can leave the machine (accepted:
 these sessions work on the user's own projects). The host writes into the sandbox folder only
 by rename, never through a link the model left there, and keeps srt's settings beside it.
+The proxy tunnels to any port of a public address, 22 included; no key and no SSH agent is
+reachable inside (measured), so that is no push path. Hard links out of the folder and the
+keychain are refused (measured). The ask routes trust `x-aos-agent-id` as every `aos` call does
+([0010](0010-harness-coordination.md)): the model can open or close an ask in another
+terminal's name. A proxy that died would leave its port free for the model to listen on until
+the next launch takes a new one; the proxy refuses bad input rather than crash. Code the model writes in its project
+runs when the user later runs that project outside the sandbox: that is the job, not a leak.
 
 **Rejected.** srt's own domain list: it refuses `*`, and the user needs the whole web. Claude
 Code's Bash sandbox alone: Edit, Write, hooks and MCP run outside it. A container: slower, and

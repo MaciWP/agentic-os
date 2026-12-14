@@ -20,6 +20,7 @@ async function publicAddress(host: string): Promise<string | null> {
 }
 
 const server = createServer(async (req, res) => {
+  req.on("error", () => res.destroy());
   let url: URL;
   try {
     url = new URL(req.url ?? "");
@@ -54,22 +55,27 @@ const server = createServer(async (req, res) => {
 });
 
 server.on("connect", async (req, socket, head) => {
+  // Before any await: a client that drops mid-lookup must not take the proxy down.
+  socket.on("error", () => socket.destroy());
   const at = (req.url ?? "").lastIndexOf(":");
   const host = (req.url ?? "").slice(0, at);
-  const ip = at > 0 ? await publicAddress(host) : null;
+  const portText = (req.url ?? "").slice(at + 1);
+  const target = Number(portText);
+  const valid = at > 0 && /^\d+$/.test(portText) && target >= 1 && target <= 65535;
+  const ip = valid ? await publicAddress(host) : null;
   if (!ip) {
     say(`deny connect ${req.url}`);
     socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     return;
   }
-  const upstream = connect(Number((req.url ?? "").slice(at + 1)) || 443, ip, () => {
+  const upstream = connect(target, ip, () => {
     socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     upstream.write(head);
     upstream.pipe(socket);
     socket.pipe(upstream);
   });
   upstream.on("error", () => socket.destroy());
-  socket.on("error", () => upstream.destroy());
+  socket.on("close", () => upstream.destroy());
 });
 
 // Its stdin is a pipe from the PTY host; it closes when the host dies, and the proxy goes too.

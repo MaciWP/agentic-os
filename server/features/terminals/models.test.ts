@@ -19,12 +19,16 @@ test("a Claude terminal lists with its launch model, so the page can say 'Local 
     terminals: { shell: "/bin/sh", bins: { claude: "/usr/bin/true" } },
   });
   const db = openDb(":memory:");
+  const wrapped: string[][] = [];
   const manager = new TerminalManager(
     config,
     db,
     () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
     realClock,
-    fakeSandbox,
+    async (argv) => {
+      wrapped.push(argv);
+      return argv;
+    },
   );
   const terminals = withModels(manager, db);
   try {
@@ -36,6 +40,9 @@ test("a Claude terminal lists with its launch model, so the page can say 'Local 
     expect(listed.get(local.id)).toBe("local");
     expect(listed.get(plain.id)).toBeNull();
     expect(listed.get(shell.id)).toBeUndefined();
+    // Only the local-model launch went through the sandbox.
+    expect(wrapped).toHaveLength(1);
+    expect(wrapped[0]).toContain("local");
   } finally {
     await manager.stopAll(200);
   }

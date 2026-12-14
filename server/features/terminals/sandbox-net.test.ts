@@ -22,9 +22,26 @@ test("this machine, the LAN and their IPv6 and mapped forms are private; the int
     "fe80::1",
     "fd00::1",
     "::ffff:127.0.0.1",
+    // The same addresses spelled long, or as IPv4-compatible, NAT64 and 6to4.
+    "0:0:0:0:0:ffff:7f00:1",
+    "0:0:0:0:0:0:0:1",
+    "0::1",
+    "::7f00:1",
+    "64:ff9b::7f00:1",
+    "2002:7f00:1::",
+    "FE80::1",
+    "fe80::1%en0",
+    "not an address",
   ])
     expect(isPrivateAddress(ip)).toBe(true);
-  for (const ip of ["151.101.0.223", "140.82.112.3", "172.32.0.1", "2a04:4e42::223"])
+  for (const ip of [
+    "151.101.0.223",
+    "140.82.112.3",
+    "172.32.0.1",
+    "2a04:4e42::223",
+    "::ffff:8.8.8.8",
+    "2002:808:808::",
+  ])
     expect(isPrivateAddress(ip)).toBe(false);
 });
 
@@ -38,6 +55,11 @@ test("a public name is refused when any of its addresses is private (DNS rebindi
 test("the hub passes only the relay and the ask hook's two calls", () => {
   const at = "127.0.0.1:4317";
   expect(hubAllows(hub, at, "POST", "/api/machines/win/ai/v1/messages")).toBe(true);
+  // The engine's controls share the relay's prefix and stay out of reach.
+  expect(hubAllows(hub, at, "POST", "/api/machines/win/ai/stop")).toBe(false);
+  // A path the hub would read with another host in it.
+  expect(hubAllows(hub, at, "POST", "//evil/api/agent-asks")).toBe(false);
+  expect(hubAllows(hub, at, "POST", "/api/machines/win/ai/start")).toBe(false);
   expect(hubAllows(hub, at, "POST", "/api/agent-asks")).toBe(true);
   expect(hubAllows(hub, at, "POST", "/api/agent-asks/done")).toBe(true);
   expect(hubAllows(hub, at, "GET", "/api/agent-asks")).toBe(false);

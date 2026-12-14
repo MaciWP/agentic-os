@@ -17,6 +17,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   symlinkSync,
@@ -25,6 +26,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { Subprocess } from "bun";
+import { z } from "zod";
 import { APP_ROOT } from "../../config-host.ts";
 import { LaunchError } from "../../launching.ts";
 import { log } from "../../log.ts";
@@ -70,7 +72,28 @@ const APP_READ = [
 // Claude Code's folder name for a project under ~/.claude/projects.
 export const projectSlug = (cwd: string) => cwd.replace(/[^a-zA-Z0-9]/g, "-");
 
-export type GitDirs = { common: string; own: string };
+// `branch`: the full ref HEAD names (`refs/heads/x`), null when detached.
+const GitDirsSchema = z.object({
+  common: z.string(),
+  own: z.string(),
+  branch: z.string().nullable(),
+});
+export type GitDirs = z.infer<typeof GitDirsSchema>;
+
+// Files that agent sessions outside the sandbox load and act on by themselves (settings, hooks,
+// skills, instructions), and git hook folders a repo may point at: never the model's to write.
+const AGENT_FILES = [
+  ".claude",
+  ".codex",
+  ".agents",
+  ".gemini",
+  ".husky",
+  ".githooks",
+  "CLAUDE.md",
+  "CLAUDE.local.md",
+  "AGENTS.md",
+  "GEMINI.md",
+];
 
 export type SandboxPlan = {
   home: string;
@@ -88,23 +111,41 @@ export function srtSettings(p: SandboxPlan) {
   const transcripts = join(claude, "projects", projectSlug(p.cwd));
   const git = p.git;
   const gitRead = git ? [git.common] : [];
-  // A worktree keeps its index and HEAD in its own folder and shares objects and refs; the
-  // hooks and config of the main repo run in sessions outside the sandbox.
-  const gitWrite = !git
+  // Only a worktree commits, and only on its own branch: its index and HEAD in its own folder,
+  // new objects and that one ref. A plain repo's git data, other branches, tags and remotes stay
+  // read-only, so nothing the model writes there is read as config or moves another ref.
+  const tree = git && git.own !== git.common ? git : null;
+  const gitWrite = !tree
     ? []
-    : git.own === git.common
-      ? [git.common]
-      : [
-          git.own,
-          ...["objects", "refs", "logs", "packed-refs", "packed-refs.lock"].map((d) =>
-            join(git.common, d),
-          ),
-        ];
-  const gitDeny = git ? [join(git.common, "hooks"), join(git.common, "config")] : [];
+    : [
+        tree.own,
+        join(tree.common, "objects"),
+        ...(tree.branch
+          ? [
+              join(tree.common, tree.branch),
+              join(tree.common, `${tree.branch}.lock`),
+              join(tree.common, "logs", tree.branch),
+            ]
+          : []),
+      ];
+  const gitDeny = [
+    // No `.git` of its making anywhere in the folder: a gitfile or a `commondir` there would make
+    // the next `git status` outside the sandbox (the app's git panel, a prompt) read its config.
+    join(p.cwd, ".git"),
+    join(p.cwd, "**", ".git"),
+    ...(tree ? ["commondir", "gitdir", "config.worktree"].map((f) => join(tree.own, f)) : []),
+  ];
+  const agentDeny = AGENT_FILES.flatMap((f) => [join(p.cwd, f), join(p.cwd, "**", f)]);
   return {
     network: { allowedDomains: [], deniedDomains: [], httpProxyPort: p.proxyPort },
     filesystem: {
-      denyRead: [p.home],
+      // Credential stores inside folders it may read.
+      denyRead: [
+        p.home,
+        ...[".cargo/credentials", ".cargo/credentials.toml", ".config/git/credentials"].map((f) =>
+          join(p.home, f),
+        ),
+      ],
       allowRead: [
         p.cwd,
         p.base,
@@ -116,7 +157,7 @@ export function srtSettings(p: SandboxPlan) {
         ...APP_READ.map((e) => join(APP_ROOT, e)),
       ],
       allowWrite: [p.cwd, p.base, transcripts, ...gitWrite],
-      denyWrite: [...gitDeny, join(transcripts, "memory")],
+      denyWrite: [...gitDeny, ...agentDeny, join(transcripts, "memory")],
     },
   };
 }
@@ -128,7 +169,8 @@ export function hubRules(baseUrl: string): HubRules {
   return {
     origins: [`127.0.0.1:${port}`, `localhost:${port}`],
     rules: [
-      { prefix: `${url.pathname.replace(/\/$/, "")}/` },
+      // The model API only (`/v1/messages`...); the engine's start and stop stay out of reach.
+      { prefix: `${url.pathname.replace(/\/$/, "")}/v1/` },
       { method: "POST", path: "/api/agent-asks" },
       { method: "POST", path: "/api/agent-asks/done" },
     ],
@@ -137,56 +179,110 @@ export function hubRules(baseUrl: string): HubRules {
 
 async function gitDirs(cwd: string, env: Record<string, string>): Promise<GitDirs | null> {
   const r = await run(
-    ["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"],
+    [
+      "git",
+      "-C",
+      cwd,
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-common-dir",
+      "--git-dir",
+      "--symbolic-full-name",
+      "HEAD",
+    ],
     { timeoutMs: 10_000, env },
   );
   const out = r.stdout.trim().split("\n");
-  if (r.code !== 0 || out.length !== 2) return null;
-  const [common = "", own = ""] = out.map((p) => realpathSync(p));
-  return { common, own };
-}
-
-// One proxy per set of hub rules, kept for the host's life; a dead one comes back on its port,
-// which running sessions' settings name.
-const proxies = new Map<string, { port: number; proc: Subprocess }>();
-
-async function proxyPort(rules: HubRules, node: string): Promise<number> {
-  const key = JSON.stringify(rules);
-  const known = proxies.get(key);
-  if (known && known.proc.exitCode === null) return known.port;
-  const proc = Bun.spawn([node, PROXY_SCRIPT, String(known?.port ?? 0), key], {
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const reader = proc.stdout.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  const deadline = Date.now() + 5000;
-  while (!/listening (\d+)\n/.test(text) && Date.now() < deadline) {
-    const chunk = await Promise.race([
-      reader.read(),
-      Bun.sleep(Math.max(0, deadline - Date.now())).then(() => null),
-    ]);
-    if (!chunk || chunk.done) break;
-    text += decoder.decode(chunk.value);
-  }
-  const port = Number(/listening (\d+)\n/.exec(text)?.[1]);
-  if (!port) {
-    proc.kill();
-    throw new LaunchError("the sandbox proxy did not start");
-  }
-  proxies.set(key, { port, proc });
-  // Its later lines are the connections it refused.
-  void (async () => {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      for (const line of decoder.decode(value).split("\n").filter(Boolean))
-        log("sandbox").info(line);
+  if (r.code !== 0 || out.length !== 3) return null;
+  const [common = "", own = ""] = out.slice(0, 2).map((p) => realpathSync(p));
+  const branch = out[2]?.startsWith("refs/heads/") ? out[2] : null;
+  // The launch folder's `.git` is the model's to write: it must still name this folder's own
+  // repository, never another one's git data. A plain repo keeps it in the folder; a worktree's
+  // entry in the main repo points back here, and only git outside the sandbox writes that.
+  const back = (() => {
+    try {
+      return realpathSync(dirname(readFileSync(join(own, "gitdir"), "utf8").trim()));
+    } catch {
+      return null;
     }
   })();
-  return port;
+  const plain = own === common && own === join(cwd, ".git");
+  const worktree = dirname(own) === join(common, "worktrees") && back === cwd;
+  if (!plain && !worktree)
+    throw new LaunchError(
+      `the sandbox will not start: ${cwd} is not the top of its own git repository or worktree`,
+    );
+  return { common, own, branch };
+}
+
+type Proxy = { port: number; proc: Subprocess };
+// One proxy per rules set, kept as a promise so concurrent launches share one start.
+const proxies = new Map<string, Promise<Proxy>>();
+const alive = (p: Subprocess) => p.exitCode === null && p.signalCode === null;
+
+function proxyPort(key: string, node: string): Promise<number> {
+  const known = proxies.get(key) ?? Promise.resolve(null);
+  const next = known.then(
+    // A dead one comes back on its port: running sessions were told that one.
+    (p) => (p && alive(p.proc) ? p : startProxy(key, node, p?.port ?? 0)),
+    () => startProxy(key, node, 0),
+  );
+  proxies.set(key, next);
+  return next.then((p) => p.port);
+}
+
+async function eachLine(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const chunk of stream) {
+    rest += decoder.decode(chunk, { stream: true });
+    const lines = rest.split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) if (line) onLine(line);
+  }
+  if (rest) onLine(rest);
+}
+
+async function startProxy(key: string, node: string, port: number): Promise<Proxy> {
+  const proc = Bun.spawn(
+    // Node strips the proxy's types itself; its notice about that is no news for the log.
+    [node, "--disable-warning=ExperimentalWarning", PROXY_SCRIPT, String(port), key],
+    {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const started = Date.now();
+  let ready: (port: number) => void = () => {};
+  const listening = new Promise<number>((resolve) => {
+    ready = resolve;
+  });
+  // After its `listening` line, its lines are the connections it refused.
+  void eachLine(proc.stdout, (line) => {
+    const m = /^listening (\d+)$/.exec(line);
+    if (m) ready(Number(m[1]));
+    else log("sandbox").info(line);
+  });
+  void eachLine(proc.stderr, (line) => log("sandbox").warn(`proxy: ${line}`));
+  const got = await Promise.race([
+    listening,
+    proc.exited.then(() => 0),
+    Bun.sleep(5000).then(() => 0),
+  ]);
+  if (!got) {
+    proc.kill();
+    // Its old port taken by another process: a new one, for the launches from now on.
+    if (port !== 0) return startProxy(key, node, 0);
+    throw new LaunchError("the sandbox proxy did not start; its reason is in the sandbox log");
+  }
+  void proc.exited.then(() => {
+    log("sandbox").warn(`proxy on port ${got} stopped (${proc.exitCode ?? proc.signalCode})`);
+    // One that ran a while comes back at once, so running sessions keep the web and the model;
+    // one that dies at start waits for the next launch rather than loop.
+    if (Date.now() - started > 10_000) void proxyPort(key, node).catch(() => {});
+  });
+  return { port: got, proc };
 }
 
 // A write by the host into a folder the model can change: a new file renamed over the old name,
@@ -197,6 +293,48 @@ export function hostWrite(path: string, text: string): void {
   renameSync(temp, path);
 }
 
+// The git data and branch a folder had at its first sandboxed launch, kept where only the host
+// writes: the model can move its HEAD, so a later launch must not take a new branch from it.
+function pinGit(pin: string, found: GitDirs | null): void {
+  // A plain repo's git is read-only inside, so its branch is the user's to switch.
+  const git = found && found.own === found.common ? { ...found, branch: null } : found;
+  if (!existsSync(pin)) {
+    hostWrite(pin, JSON.stringify(git));
+    return;
+  }
+  const was = GitDirsSchema.nullable().safeParse(JSON.parse(readFileSync(pin, "utf8")));
+  if (!was.success || JSON.stringify(was.data) !== JSON.stringify(git))
+    throw new LaunchError(
+      `the sandbox will not start: this folder's git data or branch changed since its first sandboxed launch (${was.data?.branch ?? "none"} then, ${git?.branch ?? "none"} now); if you changed it, delete ${pin}`,
+    );
+}
+
+// A link the host keeps in a folder the model can change: whatever the model left at that name
+// (another link, a file, a folder) is moved aside, never deleted, and the link made again.
+function relink(target: string, path: string): void {
+  try {
+    const st = lstatSync(path);
+    if (st.isSymbolicLink() && readlinkSync(path) === target) return;
+    renameSync(path, `${path}.replaced-${randomUUID()}`);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+  symlinkSync(target, path);
+}
+
+// The model can rename a folder it may write and leave a link in its place, and srt follows
+// links in its allow list: such a link would open its target on the next launch.
+export function refuseLinks(paths: string[]): void {
+  for (const p of paths) {
+    let link = false;
+    try {
+      link = lstatSync(p).isSymbolicLink();
+    } catch {}
+    if (link)
+      throw new LaunchError(`the sandbox will not start: ${p} is a link, which could widen it`);
+  }
+}
+
 // The session's own Claude folder: links to the read-only entries, and its own .claude.json
 // that trusts the launch folder (its trust question would hold the kickoff prompt).
 function claudeFolder(home: string, base: string, cwd: string): string {
@@ -204,15 +342,14 @@ function claudeFolder(home: string, base: string, cwd: string): string {
   mkdirSync(dir, { recursive: true });
   for (const entry of LINKED) {
     const real = join(home, ".claude", entry);
-    if (existsSync(real) && !existsSync(join(dir, entry))) symlinkSync(real, join(dir, entry));
+    if (existsSync(real)) relink(real, join(dir, entry));
   }
   // Its transcripts where the app's reader finds them.
   const projects = join(dir, "projects");
   const transcripts = join(home, ".claude", "projects", projectSlug(cwd));
   mkdirSync(projects, { recursive: true });
   mkdirSync(transcripts, { recursive: true });
-  if (!existsSync(join(projects, projectSlug(cwd))))
-    symlinkSync(transcripts, join(projects, projectSlug(cwd)));
+  relink(transcripts, join(projects, projectSlug(cwd)));
   const state = join(dir, ".claude.json");
   let own: Record<string, unknown> = {};
   try {
@@ -237,6 +374,92 @@ function claudeFolder(home: string, base: string, cwd: string): string {
 }
 
 // The launch wrapped in srt. Throws rather than launch bare.
+// Whether `child` is `parent` or lies below it.
+const within = (child: string, parent: string) =>
+  child === parent || child.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
+
+// The protected root a launch folder overlaps, if any. The model may write its whole launch
+// folder, so it must hold no code that later runs outside the sandbox (the app, this sandbox's
+// own state, Claude's folder, the Poneglyph hooks behind its links), and must not sit above
+// one of them (home, the Desktop).
+export function protectedOverlap(cwd: string, roots: string[]): string | undefined {
+  return roots.find((r) => within(cwd, r) || within(r, cwd));
+}
+
+// Temporary folders outside home where a project may live.
+const TEMP_ROOTS = ["/private/tmp", "/private/var/folders"];
+
+// Why a launch folder is refused, if it is: it overlaps code that runs outside the sandbox, it
+// is a configuration folder (a dot-folder of home, ~/Library), it lies outside home, or its
+// transcripts folder would be another protected folder's (the slug folds `_` and `-`).
+export function launchRefusal(cwd: string, home: string, roots: string[]): string | undefined {
+  const overlap = protectedOverlap(cwd, roots);
+  if (overlap) return `it would be able to change ${overlap}, which runs outside its sandbox`;
+  const twin = roots.find((r) => projectSlug(r) === projectSlug(cwd));
+  if (twin) return `its transcripts would be ${twin}'s`;
+  if (within(cwd, home)) {
+    const first = cwd.slice(home.length + 1).split("/")[0] ?? "";
+    if (first.startsWith(".") || first === "Library")
+      return `${join(home, first)} holds configuration that runs outside its sandbox`;
+    return undefined;
+  }
+  return TEMP_ROOTS.some((t) => within(cwd, t)) ? undefined : "it lies outside the home folder";
+}
+
+// Plugin marketplaces kept in a local folder: Claude loads their code in every session.
+function marketplaceFolders(home: string): string[] {
+  const Known = z.record(
+    z.string(),
+    z.looseObject({ source: z.looseObject({ source: z.string(), path: z.string().optional() }) }),
+  );
+  try {
+    const known = Known.parse(
+      JSON.parse(readFileSync(join(home, ".claude", "plugins", "known_marketplaces.json"), "utf8")),
+    );
+    return Object.values(known).flatMap((m) =>
+      m.source.source === "directory" && m.source.path ? [m.source.path] : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+// The folders a sandboxed session must not be able to change, and the folders behind the
+// linked Claude entries (hooks import their neighbours, so the session reads those).
+function protectedRoots(home: string): { linked: string[]; roots: string[] } {
+  const linked = [
+    ...new Set(
+      LINKED.map((e) => join(home, ".claude", e))
+        .filter((p) => existsSync(p))
+        .map((p) => realpathSync(p))
+        .filter((p) => !p.startsWith(join(home, ".claude")))
+        .map((p) => dirname(p)),
+    ),
+  ];
+  const roots = [
+    APP_ROOT,
+    join(home, ".claude"),
+    join(home, ".cache", "agentic-os"),
+    ...linked,
+    ...marketplaceFolders(home),
+  ]
+    .filter((p) => existsSync(p))
+    .map((p) => realpathSync(p));
+  return { linked, roots };
+}
+
+// Why a local-model launch in this folder would be refused, known before anything is stopped.
+export function sandboxRefusal(cwd: string): string | undefined {
+  const home = homedir();
+  let real: string;
+  try {
+    real = realpathSync(cwd);
+  } catch {
+    return undefined;
+  }
+  return launchRefusal(real, home, protectedRoots(home).roots);
+}
+
 export async function sandboxed(
   argv: string[],
   cwd: string,
@@ -245,12 +468,18 @@ export async function sandboxed(
 ): Promise<string[]> {
   if (!sandboxSupported())
     throw new LaunchError("the local model runs sandboxed, and srt does not run here");
+  const home = homedir();
+  const real = realpathSync(cwd);
+  const { linked, roots } = protectedRoots(home);
+  const refusal = launchRefusal(real, home, roots);
+  if (refusal)
+    throw new LaunchError(
+      `the local model cannot start in ${real}: ${refusal}; start it in a project folder`,
+    );
   if (!existsSync(SRT_BIN))
     throw new LaunchError(`the sandbox runtime is not installed at ${SRT_BIN}`);
   const node = Bun.which("node", { PATH: env.PATH ?? "" });
   if (!node) throw new LaunchError("the sandbox needs node on the terminal PATH");
-  const home = homedir();
-  const real = realpathSync(cwd);
   const base = join(
     // Outside the repo: its links into ~/.claude would put other projects' tests in `bun test`.
     home,
@@ -260,29 +489,39 @@ export async function sandboxed(
     createHash("sha256").update(real).digest("hex").slice(0, 16),
   );
   const tmp = join(base, "tmp");
+  const transcripts = join(home, ".claude", "projects", projectSlug(real));
+  refuseLinks([
+    cwd,
+    base,
+    tmp,
+    transcripts,
+    join(base, "claude"),
+    join(base, "claude", "projects"),
+  ]);
   mkdirSync(tmp, { recursive: true });
   const config = claudeFolder(home, base, real);
-  // The folder holding each link's target: hooks import their neighbours.
   const reads = [
     ...readdirSync(home)
       .filter((n) => n.startsWith(".gitconfig") || n.startsWith(".gitignore"))
       .map((n) => join(home, n)),
-    ...new Set(
-      LINKED.map((e) => join(home, ".claude", e))
-        .filter((p) => existsSync(p))
-        .map((p) => realpathSync(p))
-        .filter((p) => !p.startsWith(join(home, ".claude")))
-        .map((p) => dirname(p)),
-    ),
+    ...linked,
   ];
+  const git = await gitDirs(real, env);
+  pinGit(join(dirname(base), `${basename(base)}.git.json`), git);
+  const gitOverlap = git && protectedOverlap(git.common, roots);
+  if (gitOverlap)
+    throw new LaunchError(
+      `the local model cannot start in ${real}: its git data is ${gitOverlap}'s, which runs outside its sandbox`,
+    );
   const plan: SandboxPlan = {
     home,
     cwd: real,
     base,
-    git: await gitDirs(real, env),
+    git,
     reads,
-    proxyPort: await proxyPort(hubRules(relayBase), node),
+    proxyPort: await proxyPort(JSON.stringify(hubRules(relayBase)), node),
   };
+  refuseLinks(srtSettings(plan).filesystem.allowWrite);
   // Beside the sandbox folder, never in it: the model must not edit its own boundary.
   const settings = join(dirname(base), `${basename(base)}.srt.json`);
   hostWrite(settings, JSON.stringify(srtSettings(plan), null, 2));
