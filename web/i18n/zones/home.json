@@ -1,0 +1,26 @@
+{
+  "paths": [
+    "web/features/home/",
+    "web/features/today/",
+    "web/features/tickets/",
+    "web/features/prs/",
+    "web/features/memory/",
+    "web/features/objectives/"
+  ],
+  "routes": ["/", "/tickets", "/docs"],
+  "roots": ["main", "body header > nav + div"],
+  "ready": "main:not(:has([aria-busy=\"true\"]))",
+  "done": false,
+  "allow": {
+    "web/features/today/thread.tsx: Esc": "key name",
+    "web/features/today/cleanup.tsx: Esc": "key name",
+    "web/features/home/mail-sort.tsx: Esc": "key name",
+    "web/features/home/page.tsx: Esc": "key name",
+    "web/features/home/parts.tsx: `${text} ${s.who}`": "values only, joined with punctuation",
+    "web/features/home/side.tsx: `${HARNESS_LABEL[a.harness]} · ${phaseOf(a).label}`": "values only, joined with punctuation",
+    "web/features/home/carried-over.tsx: `${title} · ${shortDay(m.start)} · ${SOURCE_NAME[m.source]}`": "values only, joined with punctuation",
+    "web/features/memory/desk-reader.tsx: `${SOURCE_LABEL[doc.source]} · ${doc.rel} · ${ago(doc, now)}`": "values only, joined with punctuation",
+    "web/features/tickets/review.tsx: PR": "term of art, same in Spanish",
+    "web/features/tickets/age-map.tsx: `${name}\\n${d.t.summary}`": "values only, joined with punctuation"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "paths": [
+    "web/features/projects/",
+    "web/features/git/",
+    "web/features/code/",
+    "web/features/files/",
+    "web/features/system/",
+    "web/features/health/",
+    "web/features/monitor/",
+    "web/features/ai/",
+    "web/features/alerts/",
+    "web/features/kickoff/",
+    "web/features/machines/",
+    "web/features/sessions/",
+    "web/features/transcripts/",
+    "web/features/voice/"
+  ],
+  "routes": ["/projects", "/health"],
+  "roots": ["main", "body header > nav + div"],
+  "ready": "main:not(:has([aria-busy=\"true\"]))",
+  "done": false,
+  "allow": {
+    "web/features/monitor/lanes.tsx: `${r.state.label} · ${facts.join(\" · \")}`": "values only: translated state and facts joined by dots",
+    "web/features/projects/sources.tsx: `${t.key}: ${t.summary}\\n${t.status.name} · ${t.assignee?.displayName ?? tx(\"Unassigned\")}`": "Jira values as Jira returns them (rule 4); the one word is in tx()",
+    "web/features/projects/sources.tsx: `${pr.repo}#${pr.number}: ${pr.title}\\n${pr.author}`": "GitHub values only",
+    "web/features/projects/env-remove-steps.tsx: Cancelar": "already Spanish in the English UI; the English text must not change",
+    "web/features/projects/env-node.tsx: `${label} ${env.name}`": "values only: names and paths, no words",
+    "web/features/projects/env-node.tsx: `${env.name}/${c.dir}`": "values only: names and paths, no words",
+    "web/features/projects/places.tsx: git": "trade term, the tool name (glossary)",
+    "web/features/projects/worktree.tsx: Branch": "trade term kept in English (glossary)",
+    "web/features/projects/repo-node.tsx: main": "the branch name main",
+    "web/features/projects/repo-node.tsx: `${repo.id}/${name}`": "values only: names and paths, no words",
+    "web/features/projects/repo-node.tsx: worktree": "trade term kept in English (glossary)",
+    "web/features/alerts/signals.tsx: `${next.title}: ${next.detail} (${keys})`": "values only: translated alert text and its shortcut",
+    "web/features/git/commit-box.tsx: Commit": "trade term kept in English (glossary)",
+    "web/features/code/tree.tsx: Reintentar": "already Spanish in the English UI; the English text must not change",
+    "web/features/machines/update-dialog.tsx: bun scripts/pair.ts": "a command to type, not prose",
+    "web/features/system/panel-rows.tsx: 1 h": "a duration with a unit symbol",
+    "web/features/system/panel-rows.tsx: 2 h": "a duration with a unit symbol",
+    "web/features/system/panel-rows.tsx: 4 h": "a duration with a unit symbol",
+    "web/features/system/panel-rows.tsx: CPU": "a unit name, the same in Spanish"
+  }
+}

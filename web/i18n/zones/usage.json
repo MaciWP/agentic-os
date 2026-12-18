@@ -1,0 +1,27 @@
+{
+  "paths": ["web/features/usage/"],
+  "routes": [
+    "/usage",
+    "/usage?tab=spend",
+    "/usage?tab=models",
+    "/usage?tab=logpose",
+    "/usage?tab=router",
+    "/usage?tab=poneglyph",
+    "/usage?tab=health",
+    "/usage?tab=inventory"
+  ],
+  "roots": ["main", "body header > nav + div"],
+  "ready": "main section :is(h2, h3)",
+  "done": false,
+  "allow": {
+    "web/features/usage/kit.tsx: Log Pose": "proper name",
+    "web/features/usage/kit.tsx: Poneglyph": "proper name",
+    "web/features/usage/logpose.tsx: Log Pose": "proper name",
+    "web/features/usage/breakdown.tsx: `${word}: ${n}`": "values and punctuation only, no English words",
+    "web/features/usage/judge.tsx: `${p.heard} → ${p.meant}`": "values and punctuation only, no English words",
+    "web/features/usage/models.tsx: `${ROLE_NAMES[role]}: ${fmt(u.parts[role])}`": "values and punctuation only, no English words",
+    "web/features/usage/period.tsx: `${WEEKDAYS[d]} ${h}:00–${h + 1}:00: ${fmt(v)}`": "values and punctuation only, no English words",
+    "web/features/usage/period.tsx: `${key.slice(2)}: ${fmt(v)} · ${pct(share(v, total))}`": "values and punctuation only, no English words",
+    "web/features/usage/ticket-detail.tsx: `${s.sessionId}\\n${s.cwd}\\n${when(Date.parse(s.first))} → ${when(Date.parse(s.last))}`": "values and punctuation only, no English words"
+  }
+}
