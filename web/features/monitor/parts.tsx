@@ -1,18 +1,26 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { OutsideAgent } from "../../../server/features/monitor/monitor.ts";
 import { relativeTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
+import { Icon } from "../../icons.tsx";
 import { SkeletonRows } from "../../ui.tsx";
 import { deckSearch, ownerOf, readDecks } from "../terminals/decks.ts";
 import { MAX_TILES } from "../terminals/grid-state.ts";
-import { goesAhead, shortPath } from "../terminals/panel.tsx";
+import { shortPath, type WaitKind } from "../terminals/panel.tsx";
 import { HARNESS_LABEL, nodeKey, type TerminalInfo } from "../terminals/queries.ts";
 import {
   type AgentsSnapshot,
   type AppAgent,
-  type agentState,
   type Bucket,
+  type boardState,
   cpuText,
   duration,
   memText,
@@ -24,7 +32,9 @@ import {
 export type Row = {
   t: TerminalInfo;
   a: AppAgent | undefined;
-  state: ReturnType<typeof agentState>;
+  state: ReturnType<typeof boardState>;
+  // Why it waits, read only while it does.
+  kind: WaitKind;
   place: { node: string; label: string } | undefined;
   where: string;
 };
@@ -43,18 +53,11 @@ export type AgentsView = {
 
 export const placeText = (r: Row) => r.place?.label ?? shortPath(r.t.cwd);
 
-export const BUCKETS: { id: Bucket; title: string }[] = [
-  { id: "waiting", title: "Waiting on you" },
-  { id: "working", title: "Working" },
-  { id: "unknown", title: "No data" },
-  { id: "failed", title: "Failed" },
-  { id: "ended", title: "Closed" },
-];
-
-// Each state's colour as a fill: the dot by a column's title, the bar of a lane.
+// Each state's colour as a fill: the bar of a lane.
 export const BUCKET_FILL: Record<Bucket, string> = {
   working: "bg-ok",
   waiting: "bg-warn",
+  idle: "bg-ink-2",
   failed: "bg-bad",
   unknown: "bg-ink-2",
   ended: "bg-ink-2",
@@ -71,13 +74,18 @@ export function runFact(r: Run, now: number): string | null {
   const end = r.t.endedAt ? Date.parse(r.t.endedAt) : r.t.state === "running" ? now : null;
   return end === null
     ? null
-    : `${r.t.endedAt ? "ran" : "running"} ${duration(end - Date.parse(r.t.startedAt))}`;
+    : r.t.endedAt
+      ? tx("ran {time}", { time: duration(end - Date.parse(r.t.startedAt)) })
+      : tx("running {time}", { time: duration(end - Date.parse(r.t.startedAt)) });
 }
 
 export function timeFacts(r: Run, now: number): string[] {
   const last = r.a?.lastOutputAt ?? r.t.lastOutputAt;
   const run = runFact(r, now);
-  return [...(last ? [`last output ${relativeTime(last, now)}`] : []), ...(run ? [run] : [])];
+  return [
+    ...(last ? [tx("last output {when}", { when: relativeTime(last, now) })] : []),
+    ...(run ? [run] : []),
+  ];
 }
 
 // What it costs, then how long it ran. A running terminal the snapshot has not reached yet says
@@ -99,7 +107,8 @@ export function spanOf(r: Run, now: number): Span {
 }
 
 const STRIP_MS = 2 * 3_600_000;
-const QUIET_MS = 10 * 60_000;
+// A wait this long since the last output shows in the warning colour.
+export const QUIET_MS = 10 * 60_000;
 
 // The last two hours of one agent. With a count of model calls, a bar per five minutes in the
 // harness's colour; without one (a shell, an env, or no count from the server), the span it
@@ -112,6 +121,8 @@ export function ActivityStrip({
   now,
   waiting,
   compact,
+  variant = "default",
+  state,
 }: {
   calls: number[] | undefined;
   harness: string;
@@ -119,6 +130,8 @@ export function ActivityStrip({
   now: number;
   waiting?: boolean;
   compact?: boolean;
+  variant?: "default" | "performance";
+  state?: Bucket;
 }) {
   const from = now - STRIP_MS;
   const pos = (ms: number) => (Math.min(Math.max(ms, from), now) - from) / STRIP_MS;
@@ -126,8 +139,75 @@ export function ActivityStrip({
   const total = (calls ?? []).reduce((n, c) => n + c, 0);
   const last = span.last ?? span.start;
   const color = `var(--h-${harness}, var(--ink-2))`;
+  const barAccent =
+    state === "working"
+      ? "var(--ok)"
+      : state === "waiting"
+        ? "var(--warn)"
+        : state === "failed"
+          ? "var(--bad)"
+          : color;
   const solid =
     ((pos(last) - pos(span.start)) / Math.max(0.001, pos(span.end) - pos(span.start))) * 100;
+  const footer = (
+    <span className="flex justify-between gap-2 text-2xs whitespace-nowrap text-ink-2 tabular-nums">
+      <span>{calls ? tx("{n} calls · 2 h", { n: total }) : tx("last 2 h")}</span>
+      <span className={cn(waiting && span.last !== null && now - last > QUIET_MS && "text-warn")}>
+        {span.last === null
+          ? tx("no output")
+          : tx("last output {when}", { when: relativeTime(new Date(last).toISOString(), now) })}
+      </span>
+    </span>
+  );
+  if (variant === "performance") {
+    const startPct = pos(span.start) * 100;
+    const widthPct = Math.max(4, (pos(span.end) - pos(span.start)) * 100);
+    return (
+      <span className="flex flex-col gap-1">
+        <span
+          aria-hidden
+          className="relative flex h-[22px] items-stretch overflow-hidden rounded-md border border-white/[0.08] bg-black/40"
+        >
+          {/* The agent's span in the last two hours, solid up to its last output. */}
+          <span
+            className="absolute inset-y-[3px] rounded-[4px]"
+            style={{
+              left: `${startPct}%`,
+              width: `${Math.min(100 - startPct, widthPct)}%`,
+              background: `linear-gradient(90deg, color-mix(in oklab, ${barAccent} 45%, transparent) 0%, color-mix(in oklab, ${barAccent} 85%, transparent) ${Math.round(solid)}%, color-mix(in oklab, ${barAccent} 22%, transparent) ${Math.round(solid)}%)`,
+              boxShadow: `inset 0 1px 0 rgb(255 255 255 / 0.2)`,
+            }}
+          />
+          {calls && (
+            <span className="relative z-[1] flex w-full items-end gap-[2px] px-1 py-[3px]">
+              {calls.map((c, i) => (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed five-minute slots
+                  key={i}
+                  className="flex min-w-0 flex-1 flex-col items-center justify-end"
+                >
+                  {c > 0 && (
+                    <span
+                      className="w-full rounded-[2px]"
+                      style={{
+                        height: `${Math.max(25, (c / max) * 100)}%`,
+                        background: `color-mix(in oklab, ${barAccent} 92%, white)`,
+                        boxShadow:
+                          c >= max * 0.65
+                            ? `0 0 8px color-mix(in oklab, ${barAccent} 65%, transparent)`
+                            : undefined,
+                      }}
+                    />
+                  )}
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
+        {footer}
+      </span>
+    );
+  }
   return (
     <span className="flex flex-col gap-1">
       <span
@@ -157,32 +237,26 @@ export function ActivityStrip({
           />
         )}
       </span>
-      {!compact && (
-        <span className="flex justify-between gap-2 text-[11px] whitespace-nowrap text-ink-2 tabular-nums">
-          <span>{calls ? `${total} calls · 2 h` : "last 2 h"}</span>
-          <span
-            className={cn(waiting && span.last !== null && now - last > QUIET_MS && "text-warn")}
-          >
-            {span.last === null
-              ? "no output"
-              : `last output ${relativeTime(new Date(last).toISOString(), now)}`}
-          </span>
-        </span>
-      )}
+      {!compact && footer}
     </span>
   );
 }
 
-// See it in the Deck, bring it to the grid, stop it, or take an ended one off the list.
+// See it in the Deck, bring it to the grid, stop it, or take an ended one off the list. `fold`
+// puts Stop in a "More" menu, so a row's quick actions are the ones that cannot hurt.
 export function AgentActions({
   r,
   grid,
   onAction,
+  fold,
 }: {
   r: Row;
   grid: string[];
   onAction: (action: "stop" | "remove") => void;
+  fold?: boolean;
 }) {
+  // Stop always confirms through the page's dialog before it runs.
+  const stop = () => onAction("stop");
   const navigate = useNavigate();
   const full = grid.length >= MAX_TILES && !grid.includes(r.t.id) && !ownerOf(readDecks(), r.t.id);
   return (
@@ -191,51 +265,72 @@ export function AgentActions({
         to="/terminals"
         search={deckSearch({ node: r.place?.node ?? nodeKey(r.t), t: r.t.id })}
         className="btn-ghost"
-        aria-label={`View ${r.where}`}
+        aria-label={tx("View {where}", { where: r.where })}
       >
-        View
+        {tx("View", { ctx: "open" })}
       </Link>
       <button
         type="button"
         className="btn-ghost"
         disabled={full}
-        title={full ? `The grid already has ${MAX_TILES} terminals` : undefined}
-        aria-label={`Bring to the grid ${r.where}`}
+        title={full ? tx("The grid already has {max} terminals", { max: MAX_TILES }) : undefined}
+        aria-label={tx("Bring to the grid {where}", { where: r.where })}
         onClick={() => void navigate({ to: "/terminals", search: deckSearch({ t: r.t.id }) })}
       >
-        Grid
+        {tx("Grid")}
       </button>
-      {r.t.state === "running" ? (
+      {r.t.state === "running" && fold ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-label={tx("More actions for {where}", { where: r.where })}
+              title={tx("More actions")}
+            >
+              <Icon name="more" size={16} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              variant="destructive"
+              aria-label={tx("Stop {where}", { where: r.where })}
+              onSelect={stop}
+            >
+              {tx("Stop")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : r.t.state === "running" ? (
         <button
           type="button"
           className="btn-ghost"
-          aria-label={`Stop ${r.where}`}
-          onClick={() =>
-            goesAhead(r.state.bucket === "working", "stop the agent") && onAction("stop")
-          }
+          aria-label={tx("Stop {where}", { where: r.where })}
+          onClick={stop}
         >
-          Stop
+          {tx("Stop")}
         </button>
       ) : (
         <button
           type="button"
           className="btn-ghost"
-          aria-label={`Remove ${r.where}`}
+          aria-label={tx("Remove {where}", { where: r.where })}
           onClick={() => onAction("remove")}
         >
-          Remove
+          {tx("Remove")}
         </button>
       )}
     </span>
   );
 }
 
-export const STATE_NOTE =
-  "Claude reports its own state; the others are judged by what they write. Grok redraws constantly, so it has no data, and a command that writes nothing (like sleep) shows as waiting. CPU and memory add up the process and its children.";
+export const STATE_NOTE = tx(
+  "Claude reports its own state; the others are judged by what they write. Grok redraws constantly, so it has no data, and a command that writes nothing (like sleep) shows as idle. Waiting on you means it asks, or its turn ended and nobody looked yet. CPU and memory add up the process and its children.",
+);
 
 export function outsideNote(missing: AgentsSnapshot["missing"]): string {
   const names = missing.map((h) => HARNESS_LABEL[h]).join(", ");
-  return `View only. Codex does not keep its process, so it shows no usage.${names ? ` No data for ${names}.` : ""}`;
+  return `${tx("View only. Codex does not keep its process, so it shows no usage.")}${names ? tx(" No data for {names}.", { names }) : ""}`;
 }
 
 // The sessions outside the app, read-only, or why there are none.
@@ -248,11 +343,11 @@ export function OutsideState({
 }) {
   if (v.snapshot.pending) return <SkeletonRows count={2} />;
   if (!v.snapshot.data)
-    return <p className="text-[12px] text-ink-2">No data for the sessions outside.</p>;
+    return <p className="text-xs text-ink-2">{tx("No data for the sessions outside.")}</p>;
   if (v.outside.length === 0)
     return (
-      <p className="text-[12px] text-ink-2">
-        No Claude Code, Codex or Grok session open outside the app.
+      <p className="text-xs text-ink-2">
+        {tx("No Claude Code, Codex or Grok session open outside the app.")}
       </p>
     );
   return <>{children(v.outside)}</>;

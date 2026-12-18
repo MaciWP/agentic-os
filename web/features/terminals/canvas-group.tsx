@@ -6,12 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
+import type { AskAnswer } from "../../../shared/agent-asks.ts";
 import { stopRefusal } from "../../../shared/interrupt.ts";
-import type { ASK_KEY_NAMES } from "../../../shared/terminals.ts";
-import { ASK_KEYS, useScreenText } from "./ask-card.tsx";
-import { type SameAsk, selectOnly } from "./canvas-selection.ts";
+import { ApiError } from "../../api.ts";
+import { plural, t as tr } from "../../i18n.ts";
+import { errorText } from "../../ui.tsx";
+import { AskPanel, answerAsk } from "./ask-panel.tsx";
+import type { SameAsk } from "./canvas-selection.ts";
 import {
-  answerGroup,
   type GroupResult,
   groupReport,
   interruptGroup,
@@ -22,7 +24,6 @@ import {
 } from "./group-send.ts";
 import type { TerminalInfo } from "./queries.ts";
 
-type AskKey = (typeof ASK_KEY_NAMES)[number];
 // An action on several cards, waiting for the user's yes: what it does, who it reaches and who
 // it skips, and the call that does it.
 type Asked = {
@@ -80,11 +81,15 @@ export function GroupBar({
     const { ready, skipped } = promptTargets(selected);
     ask({
       opener: "send",
-      title: `Send “${clip(prompt)}” to ${count(ready.length, "agent")}?`,
+      title: plural(
+        ready.length,
+        { one: "Send “{prompt}” to {n} agent?", other: "Send “{prompt}” to {n} agents?" },
+        { prompt: clip(prompt) },
+      ),
       go: ready.map((t) => t.id),
       skipped,
-      yes: "Send",
-      done: "Sent to",
+      yes: tr("Send"),
+      done: tr("Sent to"),
       run: async () => {
         const r = await sendPrompt(selected, prompt);
         if (r.sent.length) {
@@ -97,17 +102,20 @@ export function GroupBar({
   };
   const interrupt = () => {
     const skipped = selected.flatMap((t) => {
-      const reason = t.state === "running" ? stopRefusal(t) : "it is not running";
+      const reason = t.state === "running" ? stopRefusal(t) : tr("it is not running");
       return reason ? [{ id: t.id, reason }] : [];
     });
     const go = ids.filter((id) => !skipped.some((s) => s.id === id));
     ask({
       opener: "interrupt",
-      title: `Interrupt ${count(go.length, "terminal")}? Each stops what it is doing now.`,
+      title: plural(go.length, {
+        one: "Interrupt {n} terminal? Each stops what it is doing now.",
+        other: "Interrupt {n} terminals? Each stops what it is doing now.",
+      }),
       go,
       skipped,
-      yes: "Interrupt",
-      done: "Interrupted",
+      yes: tr("Interrupt"),
+      done: tr("Interrupted"),
       run: () => interruptGroup(ids),
     });
   };
@@ -115,13 +123,16 @@ export function GroupBar({
     const go = selected.filter((t) => t.state === "running").map((t) => t.id);
     ask({
       opener: "stop",
-      title: `Stop ${count(go.length, "terminal")}? The program in each one ends.`,
+      title: plural(go.length, {
+        one: "Stop {n} terminal? The program in each one ends.",
+        other: "Stop {n} terminals? The program in each one ends.",
+      }),
       go,
       skipped: selected
         .filter((t) => t.state !== "running")
-        .map((t) => ({ id: t.id, reason: "it is not running" })),
-      yes: "Stop",
-      done: "Stopped",
+        .map((t) => ({ id: t.id, reason: tr("it is not running") })),
+      yes: tr("Stop"),
+      done: tr("Stopped"),
       run: () => stopGroup(selected),
     });
   };
@@ -149,16 +160,18 @@ export function GroupBar({
         />
       ) : (
         <form
-          aria-label="Selected cards"
+          aria-label={tr("Selected cards")}
           onSubmit={send}
           className="flex flex-wrap items-center gap-1.5"
         >
-          <span className="shrink-0 font-medium">{count(selected.length, "card")} selected</span>
+          <span className="shrink-0 font-medium">
+            {plural(selected.length, { one: "{n} card selected", other: "{n} cards selected" })}
+          </span>
           <input
             ref={prompt}
             className="h-8 min-w-40 flex-1 rounded border border-line bg-[var(--bg)] px-2"
-            aria-label="Prompt for the selected agents"
-            placeholder="Prompt for the free agents…"
+            aria-label={tr("Prompt for the selected agents")}
+            placeholder={tr("Prompt for the free agents…")}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
@@ -168,10 +181,10 @@ export function GroupBar({
             className="btn h-8 px-2"
             aria-disabled={!text.trim() || undefined}
           >
-            Send
+            {tr("Send")}
           </button>
           <button type="button" data-opens="interrupt" className="btn h-8 px-2" onClick={interrupt}>
-            Interrupt
+            {tr("Interrupt")}
           </button>
           <button
             type="button"
@@ -179,10 +192,10 @@ export function GroupBar({
             className="btn btn-danger h-8 px-2"
             onClick={stop}
           >
-            Stop
+            {tr("Stop")}
           </button>
           <button type="button" className="btn-ghost h-8 px-2" onClick={onClear}>
-            Clear
+            {tr("Clear")}
           </button>
         </form>
       )}
@@ -190,7 +203,7 @@ export function GroupBar({
         <p role="status" className="flex items-center gap-2">
           <span className="min-w-0 flex-1">{report}</span>
           <button type="button" className="btn-ghost h-6 px-2" onClick={() => setReport("")}>
-            Dismiss
+            {tr("Dismiss")}
           </button>
         </p>
       )}
@@ -234,14 +247,14 @@ function Confirm({
         <ul className="list-disc pl-4 text-ink-2">
           {asked.skipped.map((s) => (
             <li key={s.id}>
-              Skips {nameOf(s.id)}: {s.reason}
+              {tr("Skips {name}: {reason}", { name: nameOf(s.id), reason: s.reason })}
             </li>
           ))}
         </ul>
       )}
       <div className="flex justify-end gap-2">
         <button ref={no} type="button" className="btn-ghost h-7 px-2" onClick={onNo}>
-          Cancel
+          {tr("Cancel")}
         </button>
         <button
           type="button"
@@ -251,90 +264,111 @@ function Confirm({
             if (asked.go.length) onYes();
           }}
         >
-          {pending ? "Sending…" : asked.yes}
+          {pending ? tr("Sending…") : asked.yes}
         </button>
       </div>
     </div>
   );
 }
 
-// Agents asking the very same thing: picked together, and answered with the same keys.
+// Agents asking the very same thing through their hook (the same questions and options, in the
+// same order: the ask's key), answered once, as each would be on its own (ask-panel.tsx), from
+// a decision card on the Canvas. One answer reaches several agents, so it asks first, naming each,
+// as every group action does, and no digit answers here. `onDone`: after the answer went.
 export function SameQuestions({
   groups,
   nameOf,
+  onDone,
 }: {
   groups: SameAsk[];
   nameOf: (id: string) => string;
+  onDone?: () => void;
 }) {
-  const [asked, setAsked] = useState<(Asked & { askKey: string }) | null>(null);
-  const [report, setReport] = useState("");
+  const [asked, setAsked] = useState<(Asked & { group: string }) | null>(null);
   const [pending, setPending] = useState(false);
-  // The keys built for each ask, kept while its question shows (Cancel keeps them).
-  const [keysOf, setKeysOf] = useState<Record<string, AskKey[]>>({});
+  const [report, setReport] = useState("");
   const root = useRef<HTMLElement>(null);
-  // The ask answered elsewhere while it waited for the yes is gone: so is the question about
-  // it. While its own answer goes, it stays.
-  const open = asked && (pending || groups.some((g) => g.askKey === asked.askKey)) ? asked : null;
-  useFocusBack(root, open?.opener ?? null);
-  useEffect(() => {
-    if (asked && !open && !pending) setAsked(null);
-  }, [asked, open, pending]);
+  useFocusBack(root, asked?.opener ?? null);
   if (!groups.length && !report) return null;
+  // Each wait gets the answer; an agent answered in its terminal meanwhile is named. The report
+  // outlives the group, which goes once its agents carry on.
+  const answerAll = (g: SameAsk) => async (a: AskAnswer) => {
+    setReport("");
+    setAsked({
+      group: g.key,
+      opener: g.key,
+      title: tr("{action} {agents}?", {
+        action: answerTitle(a),
+        agents: plural(g.members.length, { one: "{n} agent", other: "{n} agents" }),
+      }),
+      go: g.members.map((m) => m.id),
+      skipped: [],
+      yes: !("approve" in a) ? tr("Answer") : a.approve ? tr("Approve") : tr("Send back"),
+      done: tr("Answered"),
+      run: async () => {
+        const results = await Promise.allSettled(g.members.map((m) => answerAsk(m.ask, a)));
+        const r: GroupResult = { sent: [], skipped: [] };
+        for (const [i, { id }] of g.members.entries()) {
+          const res = results[i] as PromiseSettledResult<unknown>;
+          if (res.status === "fulfilled") {
+            r.sent.push(id);
+            continue;
+          }
+          const gone = res.reason instanceof ApiError && res.reason.status === 409;
+          r.skipped.push({
+            id,
+            reason: gone ? GONE : errorText(res.reason),
+          });
+        }
+        return r;
+      },
+    });
+    return null;
+  };
   const confirm = async () => {
-    if (!open || pending) return;
+    if (!asked || pending) return;
     setPending(true);
-    const r = await open.run();
+    const r = await asked.run();
     setPending(false);
     setAsked(null);
-    setReport(groupReport(r, nameOf, "Answered"));
+    setReport(groupReport(r, nameOf, asked.done));
+    // On only when nothing failed: a failure stays here, named, to be sent again.
+    // Every agent answered, here or in its terminal first.
+    if (r.skipped.every((s) => s.reason === GONE)) onDone?.();
   };
   return (
-    <section
-      ref={root}
-      data-no-pan
-      aria-label="Same questions"
-      className="absolute top-12 right-3 z-20 flex max-h-[calc(100%-120px)] w-80 flex-col gap-2 overflow-auto rounded-lg border border-line bg-[var(--panel)] p-2 text-[12px] shadow-lg"
-    >
-      {open ? (
-        <Confirm
-          asked={open}
-          nameOf={nameOf}
-          pending={pending}
-          onYes={confirm}
-          onNo={() => setAsked(null)}
-        />
-      ) : (
-        groups.map((g) => (
-          <SameAskRow
-            key={g.askKey}
-            group={g}
-            keys={keysOf[g.askKey] ?? []}
-            setKeys={(next) => setKeysOf((all) => ({ ...all, [g.askKey]: next }))}
-            onAnswer={(label, keys) => {
-              setReport("");
-              setAsked({
-                askKey: g.askKey,
-                opener: `answer:${g.askKey}`,
-                title: `Press ${label} in ${count(g.ids.length, "agent")} asking this?`,
-                go: g.ids,
-                skipped: [],
-                yes: "Answer all",
-                done: "Answered",
-                run: async () => {
-                  const r = await answerGroup(g.ids, g.askKey, keys);
-                  setKeysOf(({ [g.askKey]: _, ...rest }) => rest);
-                  return r;
-                },
-              });
-            }}
-          />
-        ))
-      )}
+    <section ref={root} aria-label={tr("Same questions")} className="flex flex-col gap-2">
+      {groups.map((g) => (
+        <div key={g.key} className="flex flex-col gap-1">
+          <p className="m-0 font-medium">
+            {g.ask.kind === "plan"
+              ? tr("{n} agents ask to approve the same plan:", { n: g.members.length })
+              : tr("{n} agents ask the same:", { n: g.members.length })}{" "}
+            <span className="font-normal text-ink-2">
+              {names(g.members.map((m) => nameOf(m.id)))}
+            </span>
+          </p>
+          {asked?.group === g.key && (
+            <Confirm
+              asked={asked}
+              nameOf={nameOf}
+              pending={pending}
+              onYes={confirm}
+              onNo={() => setAsked(null)}
+            />
+          )}
+          {/* Hidden, not gone, while it asks: a "no" finds the answer as it was left. Keyed by
+              the ask, so an agent answered in its terminal keeps a half-done answer here. */}
+          <div hidden={asked?.group === g.key} data-opens={g.key} tabIndex={-1}>
+            <AskPanel key={g.key} ask={g.ask} answer={answerAll(g)} digits={false} />
+          </div>
+        </div>
+      ))}
       {report && (
         <p role="status" className="flex items-center gap-2">
           <span className="min-w-0 flex-1">{report}</span>
           <button type="button" className="btn-ghost h-6 px-2" onClick={() => setReport("")}>
-            Dismiss
+            {tr("Dismiss")}
           </button>
         </p>
       )}
@@ -342,78 +376,24 @@ export function SameQuestions({
   );
 }
 
-// One ask: the menu as the first agent's terminal draws it (the keys move through it), and the
-// keys to press in each.
-function SameAskRow({
-  group,
-  keys,
-  setKeys,
-  onAnswer,
-}: {
-  group: SameAsk;
-  keys: AskKey[];
-  setKeys: (keys: AskKey[]) => void;
-  onAnswer: (label: string, keys: AskKey[]) => void;
-}) {
-  const screen = useScreenText(group.ids[0] ?? "");
-  const menu = screen.data?.text
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter(Boolean)
-    .slice(-MENU_LINES)
-    .join("\n");
-  const label = keys.map((k) => ASK_KEYS.find(([, key]) => key === k)?.[0] ?? k).join(" ");
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p>
-        <b className="font-medium">{group.ids.length} agents ask</b>{" "}
-        <q className="text-ink-2">{clip(group.question, 120)}</q>
-      </p>
-      <figure>
-        <figcaption className="sr-only">What the first of them shows</figcaption>
-        <pre className="max-h-40 overflow-auto rounded bg-term-ask/60 px-2 py-1 font-mono text-[11px] leading-snug whitespace-pre-wrap break-words">
-          {screen.error ? "Could not read the terminal." : (menu ?? "Reading the terminal…")}
-        </pre>
-      </figure>
-      <div className="flex flex-wrap items-center gap-1">
-        <button type="button" className="btn-ghost h-7 px-2" onClick={() => selectOnly(group.ids)}>
-          Select them
-        </button>
-        {ASK_KEYS.map(([text, key]) => (
-          <button
-            key={key}
-            type="button"
-            className="btn h-7 min-w-8 justify-center px-1.5"
-            aria-label={`Add ${text}`}
-            aria-disabled={keys.length >= MAX_KEYS || undefined}
-            onClick={() => keys.length < MAX_KEYS && setKeys([...keys, key])}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-      {keys.length > 0 && (
-        <div className="flex items-center gap-1.5">
-          <span className="min-w-0 flex-1 font-mono">{label}</span>
-          <button type="button" className="btn-ghost h-7 px-2" onClick={() => setKeys([])}>
-            Clear keys
-          </button>
-          <button
-            type="button"
-            className="btn h-7 px-2"
-            data-opens={`answer:${group.askKey}`}
-            onClick={() => onAnswer(label, keys)}
-          >
-            Answer all
-          </button>
-        </div>
-      )}
-    </div>
-  );
+const GONE = tr("already answered in the terminal");
+
+// The question before one answer goes to several agents, in the dialog's own words.
+// Three names, then how many more: a long group would bury its question.
+const names = (all: string[]) =>
+  all.length <= 3
+    ? all.join(", ")
+    : tr("{names} and {n} more", { names: all.slice(0, 3).join(", "), n: all.length - 3 });
+
+function answerTitle(a: AskAnswer): string {
+  if (!("approve" in a))
+    return tr("Answer “{answer}” for", { answer: clip(Object.values(a.answers).join(" · ")) });
+  if (a.approve)
+    return a.approve === "bypass"
+      ? tr("Approve the plan, with bypass permissions, for")
+      : tr("Approve the plan, each edit asked, for");
+  return tr("Send the plan back (“{message}”) to", { message: clip(a.message) });
 }
-// The menu's last lines, and the keys one answer may press (the server's limit).
-const MENU_LINES = 12;
-const MAX_KEYS = 8;
 
 // Once a question closes (no, or done), the focus goes back to the button that asked it, if
 // it is still there: the question took its place, so the browser cannot.
@@ -433,7 +413,6 @@ function useFocusBack(root: RefObject<HTMLElement | null>, opener: string | null
   }, [root, opener]);
 }
 
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const clip = (s: string, max = 60) => {
   const one = s.replace(/\s+/g, " ").trim();
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;

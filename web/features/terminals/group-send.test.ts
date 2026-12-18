@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { answerGroup, groupReport, promptTargets, stopGroup } from "./group-send.ts";
+import { groupReport, interruptGroup, promptTargets, stopGroup } from "./group-send.ts";
 import { terminal } from "./test-fixtures.ts";
 
 const agent = (state: "working" | "needs_you", asks?: "permission" | "question") => ({
@@ -42,9 +42,9 @@ const server = (reply: (path: string) => Response, asked: string[] = []) => {
 };
 
 describe("group calls", () => {
-  test("an answer the server never takes skips every id with the same reason", async () => {
+  test("a group call the server never takes skips every id with the same reason", async () => {
     server(() => Response.json({ error: "down" }, { status: 503 }));
-    const r = await answerGroup(["a", "b"], "db", ["enter"]);
+    const r = await interruptGroup(["a", "b"]);
     expect(r.sent).toEqual([]);
     expect(r.skipped.map((s) => s.id)).toEqual(["a", "b"]);
     expect(r.skipped[0]?.reason).toBeTruthy();

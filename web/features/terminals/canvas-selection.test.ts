@@ -27,17 +27,17 @@ test("S puts a card in the selection and takes it out again", () => {
   clearSelection();
 });
 
-test("only Claude agents with the very same ask, two or more, are grouped", () => {
-  const asks = (id: string, askKey: string, harness: "claude" | "codex" = "claude") =>
+test("agents whose hook asks the very same thing, two or more, are grouped", () => {
+  const question = { question: "Which database?", header: "", multiSelect: false, options: [] };
+  const asks = (id: string, key: string) =>
     terminal({
       id,
-      harness,
+      harness: "claude",
       agent: {
         sessionId: "s",
         state: "needs_you",
         asks: "question",
-        question: "Which database?",
-        askKey,
+        ask: { kind: "question", id: `ask-${id}`, key, questions: [question] },
       },
     });
   const groups = sameQuestions([
@@ -45,8 +45,21 @@ test("only Claude agents with the very same ask, two or more, are grouped", () =
     asks("2", "db"),
     // The same words with other options: another ask.
     asks("3", "db-other-options"),
-    asks("4", "db", "codex"),
+    // A decision in prose, or a dialog the hook did not bring, is answered one by one.
+    terminal({
+      id: "4",
+      agent: { sessionId: "s", state: "needs_you", asks: "question", ask: { kind: "decision" } },
+    }),
     terminal({ id: "5", agent: { sessionId: "s", state: "needs_you", asks: "permission" } }),
   ]);
-  expect(groups).toEqual([{ askKey: "db", question: "Which database?", ids: ["1", "2"] }]);
+  expect(groups).toEqual([
+    {
+      key: "db",
+      ask: { kind: "question", id: "ask-1", key: "db", questions: [question] },
+      members: [
+        { id: "1", ask: "ask-1" },
+        { id: "2", ask: "ask-2" },
+      ],
+    },
+  ]);
 });

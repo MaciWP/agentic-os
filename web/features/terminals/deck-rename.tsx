@@ -1,5 +1,6 @@
 import { type RefObject, useRef } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { t as tr } from "../../i18n.ts";
 import { isMacClient } from "../../keys.ts";
 import { activeDeck, isEmoji, readDecks, renameDeck, type Workspace } from "./decks.ts";
 import { sendIntent } from "./workspace-sync.tsx";
@@ -26,7 +27,7 @@ export function DeckRename({
     e.preventDefault();
     if (!editing) return;
     if (editing.icon && !isEmoji(editing.icon))
-      return onEditing({ ...editing, error: "The icon must be a single emoji." });
+      return onEditing({ ...editing, error: tr("The icon must be a single emoji.") });
     // renameDeck returns the same workspace when it refuses the name.
     const rename = (s: Workspace) => renameDeck(s, editing.id, editing.name, editing.icon);
     const before = readDecks();
@@ -34,7 +35,7 @@ export function DeckRename({
     if (after === before && editing.name.trim() !== "")
       return onEditing({
         ...editing,
-        error: "Invalid name: up to 40 characters, no invisible characters.",
+        error: tr("Invalid name: up to 40 characters, no invisible characters."),
       });
     const name = activeDeck(after, editing.id).name;
     if (name !== activeDeck(before, editing.id).name)
@@ -56,7 +57,7 @@ export function DeckRename({
       >
         {editing && (
           <form
-            className="flex flex-col gap-2 text-[12px]"
+            className="flex flex-col gap-2 text-xs"
             onSubmit={save}
             onKeyDown={(e) => {
               // Keys typed here never reach the Deck's or the app's shortcuts.
@@ -65,12 +66,12 @@ export function DeckRename({
             }}
           >
             <fieldset className="flex flex-wrap items-center gap-1">
-              <legend className="mb-1 text-ink-2">Icon</legend>
+              <legend className="mb-1 text-ink-2">{tr("Icon")}</legend>
               {SUGGESTED.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
-                  aria-label={`Icon ${emoji}`}
+                  aria-label={tr("Icon {emoji}", { emoji })}
                   aria-pressed={editing.icon === emoji}
                   className={`grid size-7 place-items-center rounded text-[15px] hover:bg-[var(--hover)] ${editing.icon === emoji ? "bg-[var(--selected)] ring-1 ring-primary" : ""}`}
                   onClick={() => onEditing({ ...editing, icon: emoji, error: null })}
@@ -79,11 +80,11 @@ export function DeckRename({
                 </button>
               ))}
               <input
-                aria-label="Deck icon"
+                aria-label={tr("Deck icon")}
                 title={
                   isMacClient()
-                    ? "Any emoji: ⌃⌘Space opens the Mac picker"
-                    : "Any emoji: Win+. opens the Windows picker"
+                    ? tr("Any emoji: ⌃⌘Space opens the Mac picker")
+                    : tr("Any emoji: Win+. opens the Windows picker")
                 }
                 placeholder="🙂"
                 className="w-12 rounded border border-line px-1 py-1 text-center text-[15px]"
@@ -99,14 +100,14 @@ export function DeckRename({
                 disabled={!editing.icon}
                 onClick={() => onEditing({ ...editing, icon: null, error: null })}
               >
-                No icon
+                {tr("No icon")}
               </button>
             </fieldset>
             <label className="flex flex-col gap-1">
-              <span className="text-ink-2">Name</span>
+              <span className="text-ink-2">{tr("Name")}</span>
               <input
                 ref={nameField}
-                aria-label="Deck name"
+                aria-label={tr("Deck name")}
                 className="min-w-0 rounded border border-line px-2 py-1"
                 placeholder={placeholder}
                 value={editing.name}
@@ -114,8 +115,8 @@ export function DeckRename({
                 onChange={(e) => onEditing({ ...editing, name: e.target.value, error: null })}
               />
             </label>
-            <p className="text-[11px] text-ink-2">
-              Empty: the deck takes the ticket or task of its terminals.
+            <p className="text-2xs text-ink-2">
+              {tr("Empty: the deck takes the ticket or task of its terminals.")}
             </p>
             {editing.error && (
               <p role="alert" className="text-bad">
@@ -124,10 +125,10 @@ export function DeckRename({
             )}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-ghost" onClick={() => onEditing(null)}>
-                Cancel
+                {tr("Cancel")}
               </button>
               <button type="submit" className="btn">
-                Save
+                {tr("Save")}
               </button>
             </div>
           </form>

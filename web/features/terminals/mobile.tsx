@@ -3,9 +3,11 @@ import { z } from "zod";
 import { MessageRecord } from "../../../shared/coordination.ts";
 import { TERMINAL_KEYS, type TerminalKey } from "../../../shared/terminals.ts";
 import { ApiError, mutate } from "../../api.ts";
+import { t } from "../../i18n.ts";
 import { storageFamily, storageKey } from "../../storage.ts";
 import { errorText } from "../../ui.tsx";
 import { STATE } from "../coordination/queries.ts";
+import { bringErrorText } from "./bring.ts";
 
 function useMedia(query: string) {
   const [matches, set] = useState(
@@ -42,13 +44,16 @@ export const KEYS: [string, TerminalKey][] = [
 
 // What the screen shows on a phone for an agent: its conversation as text, or the terminal.
 export type TouchView = "read" | "terminal";
-const touchView = storageKey("aos.terminal-touch-view", {
-  schema: z.enum(["read", "terminal"]),
-  fallback: "read",
-  legacy: "terminal-touch-view",
+// Each terminal remembers its own view (a tile on the Deck reads, its neighbour shows the
+// screen); one never switched opens on the terminal, on every device. Kept in storage, not in
+// the window: the Mesa mounts its tiles again on every switch. The old global key,
+// `aos.terminal-touch-view`, is no longer read: it made every tile inherit the last pick.
+const terminalView = storageFamily("aos.terminal-view:", {
+  schema: z.enum(["read", "terminal", ""]),
+  fallback: "",
 });
-export const savedTouchView = () => touchView.get();
-export const saveTouchView = (view: TouchView) => void touchView.set(view);
+export const savedView = (id: string): TouchView => terminalView.get(id) || "terminal";
+export const saveView = (id: string, view: TouchView) => terminalView.set(id, view);
 
 // The terminal's letter size on this device: a phone reads a long answer at its own size.
 export const FONT = { min: 9, base: 13, max: 20 };
@@ -84,7 +89,7 @@ export function useKeyPress(id: string, live: boolean, send: (data: string) => v
       .then(() => mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", { keys: [key] }))
       .then(
         () => {},
-        (error) => setKeyNotice(`Could not send the key: ${errorText(error)}.`),
+        (error) => setKeyNotice(t("Could not send the key: {error}.", { error: errorText(error) })),
       );
   }
   return { press, keyNotice };
@@ -130,16 +135,19 @@ export function TouchDock({
   return (
     <div
       data-touch-dock
-      className="hidden shrink-0 border-t border-white/10 pointer-coarse:block max-md:block"
+      className="hidden shrink-0 border-t border-term-line pointer-coarse:block max-md:block"
     >
-      <fieldset aria-label="Terminal keys" className="flex min-w-0 gap-1 overflow-x-auto px-2 py-1">
+      <fieldset
+        aria-label={t("Terminal keys")}
+        className="flex min-w-0 gap-1 overflow-x-auto px-2 py-1"
+      >
         {view && onView && (
           <button
             type="button"
             className="btn min-h-11 shrink-0 font-medium"
             onClick={() => onView(view === "read" ? "terminal" : "read")}
           >
-            {view === "read" ? "Terminal" : "Read"}
+            {view === "read" ? t("Terminal") : t("Read")}
           </button>
         )}
         {KEYS.map(([label, key]) => (
@@ -156,7 +164,7 @@ export function TouchDock({
         ))}
         <button
           type="button"
-          aria-label="Smaller text"
+          aria-label={t("Smaller text")}
           disabled={font <= FONT.min}
           className="btn min-h-11 min-w-11 shrink-0"
           onPointerDown={keepFocus}
@@ -166,7 +174,7 @@ export function TouchDock({
         </button>
         <button
           type="button"
-          aria-label="Larger text"
+          aria-label={t("Larger text")}
           disabled={font >= FONT.max}
           className="btn min-h-11 min-w-11 shrink-0"
           onPointerDown={keepFocus}
@@ -176,19 +184,27 @@ export function TouchDock({
         </button>
         {expand && (
           <a className="btn min-h-11 shrink-0" href={expand}>
-            Full screen
+            {t("Full screen")}
           </a>
         )}
       </fieldset>
       {keyNotice && (
-        <p role="status" className="px-2 text-[12px]">
+        <p role="status" className="px-2 text-xs">
           {keyNotice}
         </p>
       )}
       {mode === "message" && agent ? (
-        <AgentComposer id={id} enabled={enabled} extra={switchTo("type", "Type")} />
+        <AgentComposer
+          id={id}
+          enabled={enabled}
+          extra={switchTo("type", t("Type", { ctx: "verb" }))}
+        />
       ) : (
-        <TypeBar id={id} enabled={enabled} extra={agent ? switchTo("message", "Message") : null} />
+        <TypeBar
+          id={id}
+          enabled={enabled}
+          extra={agent ? switchTo("message", t("Message")) : null}
+        />
       )}
     </div>
   );
@@ -212,7 +228,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
       );
       setText("");
     } catch (error) {
-      setNotice(`Could not send: ${errorText(error)}.`);
+      setNotice(t("Could not send: {error}.", { error: bringErrorText(error) }));
     } finally {
       setPending(false);
     }
@@ -227,7 +243,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
     >
       <div className="flex gap-2">
         <input
-          aria-label="Type in the terminal"
+          aria-label={t("Type in the terminal")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           enterKeyHint="send"
@@ -236,7 +252,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
           autoComplete="off"
           spellCheck={false}
           className="min-h-11 min-w-0 flex-1 rounded border border-white/20 bg-term-bar px-2 text-base"
-          placeholder="Type and press Send…"
+          placeholder={t("Type and press Send…")}
         />
         <button
           type="submit"
@@ -244,12 +260,12 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
           className="btn min-h-11 shrink-0"
           onPointerDown={keepFocus}
         >
-          Send
+          {t("Send")}
         </button>
         {extra}
       </div>
       {notice && (
-        <p role="status" className="text-[12px]">
+        <p role="status" className="text-xs">
           {notice}
         </p>
       )}
@@ -274,7 +290,7 @@ export function AgentComposer({
   const [notice, setNotice] = useState("");
   function edit(text: string) {
     setDraft(text);
-    if (!drafts.set(id, text)) setNotice("The browser cannot keep the draft.");
+    if (!drafts.set(id, text)) setNotice(t("The browser cannot keep the draft."));
   }
   async function send() {
     if (pending || !enabled || !draft.trim()) return;
@@ -292,7 +308,9 @@ export function AgentComposer({
         }),
       );
       setNotice(
-        `Message recorded: ${STATE[message.status] ?? message.status}. Check its delivery in Messages.`,
+        t("Message recorded: {state}. Check its delivery in Messages.", {
+          state: STATE[message.status] ?? message.status,
+        }),
       );
       setRequest(null);
       edit("");
@@ -316,13 +334,13 @@ export function AgentComposer({
       }}
     >
       <textarea
-        aria-label="Message to the agent"
+        aria-label={t("Message to the agent")}
         rows={2}
         value={draft}
         readOnly={!!requestId}
         onChange={(e) => edit(e.target.value)}
         className="w-full rounded border border-white/20 bg-term-bar p-2 text-base"
-        placeholder="Write to the agent…"
+        placeholder={t("Write to the agent…")}
       />
       <div className="flex items-center gap-2">
         <button
@@ -330,18 +348,15 @@ export function AgentComposer({
           disabled={!enabled || pending || !draft.trim()}
           className="btn min-h-11"
         >
-          {requestId ? "Check / retry sending" : "Send message"}
+          {requestId ? t("Check / retry sending") : t("Send message")}
         </button>
-        <a
-          className="text-[12px] text-primary"
-          href={`/agents?s=messages&a=${encodeURIComponent(id)}`}
-        >
-          View messages
+        <a className="text-xs text-primary" href={`/agents?s=messages&a=${encodeURIComponent(id)}`}>
+          {t("View messages")}
         </a>
         {extra}
       </div>
       {notice && (
-        <p role="status" className="text-[12px]">
+        <p role="status" className="text-xs">
           {notice}
         </p>
       )}

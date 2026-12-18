@@ -5,8 +5,9 @@ import { z } from "zod";
 import type { TerminalInfo, TerminalKind } from "../../../server/features/terminals/contract.ts";
 import type { Harness } from "../../../server/features/terminals/harness.ts";
 import type { EnvAction } from "../../../shared/envs.ts";
-import { type Effort, LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
+import { AGENT_HARNESSES, type Effort, LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
 import { ApiError, api, mutate, unwrap } from "../../api.ts";
+import { t as tr } from "../../i18n.ts";
 import { storageFamily } from "../../storage.ts";
 import { createStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
@@ -15,37 +16,48 @@ import { useDeck } from "./place.ts";
 
 export type { EnvAction, Harness, TerminalInfo };
 
-export const HARNESSES: Harness[] = ["shell", "claude", "codex", "grok"];
+export const HARNESSES: Harness[] = ["shell", ...AGENT_HARNESSES];
 
 export const HARNESS_LABEL: Record<TerminalKind, string> = {
   shell: "Shell",
   claude: "Claude",
   codex: "Codex",
   grok: "Grok",
-  env: "Environment",
+  agy: "Antigravity",
+  freehand: "FreeHand",
+  env: tr("Environment"),
 };
 
 // What an env command is called wherever it shows: its button on an env, and its terminal.
 export const ENV_ACTION_LABEL: Record<EnvAction | "create", string> = {
-  create: "Create environment",
-  start: "Start",
-  stop: "Stop",
-  update: "Update",
-  remove: "Delete environment",
-  logs: "Logs",
-  doctor: "Diagnosis",
+  create: tr("Create environment"),
+  start: tr("Start"),
+  stop: tr("Stop"),
+  update: tr("Update"),
+  remove: tr("Delete environment"),
+  logs: tr("Logs"),
+  doctor: tr("Diagnosis"),
 };
 
 // What runs in it: an env command's terminal goes by its command; the others by their harness.
 // A Claude terminal whose model runs on the PC's engine (server/features/ai).
-export const LOCAL_LABEL = "Local Claude";
+export const LOCAL_LABEL = tr("Local Claude");
+// The same, launched outside the sandbox from the tree's menu: said wherever it is named.
+export const LOCAL_FREE_LABEL = tr("Local Claude, no sandbox");
 
 export const kindLabel = (t: TerminalInfo) =>
   t.harness === "env" && t.action
     ? ENV_ACTION_LABEL[t.action]
     : t.model === LOCAL_MODEL
-      ? LOCAL_LABEL
+      ? t.unsandboxed
+        ? LOCAL_FREE_LABEL
+        : LOCAL_LABEL
       : HARNESS_LABEL[t.harness];
+
+// Whether the harness's mark alone says what runs (the tile header's pill, round 12): the agents
+// and a shell, not a local Claude (Claude's mark too) nor an env command (one folder for seven).
+export const markSays = (t: TerminalInfo) =>
+  t.harness !== "env" && kindLabel(t) === HARNESS_LABEL[t.harness];
 
 // The user's name for it when there is one, which tells two shells of one repo apart.
 export const terminalLabel = (t: TerminalInfo) => t.name ?? kindLabel(t);
@@ -71,6 +83,10 @@ export type LaunchFor = {
   // A model id and an effort the CLI gets as flags; none keeps the CLI's own default.
   model?: string;
   effort?: Effort;
+  // Claude only: a new session in Code Mode.
+  codeMode?: boolean;
+  // The local model only: started outside the sandbox.
+  unsandboxed?: true;
 };
 
 // A launch not yet confirmed, per tab, under the button's own key: a retry reuses its id.
@@ -140,12 +156,48 @@ export const attachToken = (id: string) =>
   mutate<{ token: string }>(`/api/terminals/${encodeURIComponent(id)}/attach`, "POST");
 
 // "code-mode" is a restart into a new Claude session with Code Mode on.
-export type TerminalAction = "stop" | "restart" | "code-mode" | "remove";
+export type TerminalAction = "stop" | "hibernate" | "restart" | "code-mode" | "remove";
 export function terminalAction(id: string, action: TerminalAction) {
   const at = `/api/terminals/${encodeURIComponent(id)}`;
   if (action === "remove") return mutate(at, "DELETE");
   if (action === "code-mode") return mutate(`${at}/restart`, "POST", { codeMode: true });
   return mutate(`${at}/${action}`, "POST");
+}
+
+const Removed = z.object({ removed: z.boolean() });
+// Closes a terminal for good: stops it when it runs, then frees it once its process is gone. The
+// server will not free a running terminal (`removed: false`), so the removal is asked again until
+// the stop lands, for `wait` ms at most. One already gone counts as closed. `sleep` is a
+// parameter so a test does not wait.
+export async function closeTerminal(
+  id: string,
+  running: boolean,
+  {
+    wait = 10_000,
+    every = 250,
+    sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  } = {},
+): Promise<void> {
+  const at = `/api/terminals/${encodeURIComponent(id)}`;
+  try {
+    if (running) await mutate(`${at}/stop`, "POST");
+    for (let waited = 0; ; waited += every) {
+      if (Removed.parse(await mutate(at, "DELETE")).removed) return;
+      if (waited >= wait) throw new Error(tr("it did not stop"));
+      await sleep(every);
+    }
+  } catch (err) {
+    if (err instanceof ApiError && err.code === "not_found") return;
+    throw err;
+  }
+}
+
+export function useCloseTerminal() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, running }: { id: string; running: boolean }) => closeTerminal(id, running),
+    onSettled: () => client.invalidateQueries({ queryKey: ["terminals"] }),
+  });
 }
 
 export function useTerminalAction() {
@@ -186,6 +238,13 @@ export function useOpenFolder() {
       mutate<{ opened: true }>(`/api/terminals/${encodeURIComponent(id)}/open-folder`, "POST"),
   });
 }
+
+// A path the terminal's output points at, opened on the Mac; the server resolves it against the
+// terminal's folder and only reveals what could run.
+export const openTerminalPath = (id: string, target: string) =>
+  mutate<{ revealed: boolean }>(`/api/terminals/${encodeURIComponent(id)}/open-path`, "POST", {
+    target,
+  });
 
 const POPUP = "popup,width=1040,height=700";
 

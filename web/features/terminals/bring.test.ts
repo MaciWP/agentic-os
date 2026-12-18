@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { PROMPT_REFUSAL_TEXT } from "../../../shared/work-bar.ts";
 import { ApiError } from "../../api.ts";
 import { memoryStorage } from "../../test-storage.ts";
@@ -7,12 +7,18 @@ import {
   bringErrorText,
   bringLabel,
   bringMode,
+  checkSelection,
   decodeBring,
+  discardSelection,
   encodeBring,
   imagesIn,
   pasteProblem,
+  pathsTyped,
   reportTarget,
+  retryable,
+  sendWithImages,
   uploadImage,
+  uploadSelection,
   withMode,
 } from "./bring.ts";
 import { terminal } from "./test-fixtures.ts";
@@ -225,6 +231,52 @@ describe("pasted images", () => {
     }
   });
 
+  test("a Send types the paths, then the words; after a failed send the next batch goes after a space", async () => {
+    const sent: string[] = [];
+    let refuse: string | null = null;
+    const saved = globalThis.fetch;
+    const startedAt = "2026-12-17T00:00:00.000Z";
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      // Paths go only to the process the box was written for: its start is read first.
+      if (url.endsWith("/api/terminals"))
+        return Response.json({ terminals: [{ id: "s1", startedAt, state: "running" }] });
+      const call = `${url.split("/").pop()} ${String(init.body)}`;
+      sent.push(call);
+      if (refuse && call.startsWith(refuse))
+        return Response.json({ error: "busy", detail: "the terminal is busy" }, { status: 409 });
+      return Response.json({ sent: true });
+    }) as typeof fetch;
+    try {
+      let typed = 0;
+      const onTyped = () => typed++;
+      // A refused paste sends nothing else and keeps the images.
+      refuse = "bring";
+      expect(await sendWithImages("s1", ["pasted:a.png"], "hi", onTyped)).toContain(
+        "Could not paste the image",
+      );
+      expect(typed).toBe(0);
+      // Typed, then the words refused: the paths are the prompt's.
+      refuse = "send";
+      await expect(sendWithImages("s1", ["pasted:a.png"], "hi", onTyped)).rejects.toThrow();
+      expect(typed).toBe(1);
+      // The retry with one more image: a space, the new path, then the words after a space.
+      refuse = null;
+      sent.length = 0;
+      expect(await sendWithImages("s1", ["pasted:b.png"], "hi", onTyped)).toBeNull();
+      expect(sent).toEqual([
+        `send ${JSON.stringify({ text: " ", expectedStartedAt: startedAt })}`,
+        `bring ${JSON.stringify({ images: ["pasted:b.png"] })}`,
+        `send ${JSON.stringify({ text: " hi", enter: true, expectedStartedAt: startedAt })}`,
+      ]);
+      // Settled: the next message starts clean.
+      sent.length = 0;
+      expect(await sendWithImages("s1", [], "next", onTyped)).toBeNull();
+      expect(sent).toEqual([`send ${JSON.stringify({ text: "next", enter: true })}`]);
+    } finally {
+      globalThis.fetch = saved;
+    }
+  });
+
   test("the server's refusals read as words", () => {
     expect(bringErrorText(new ApiError(403, "capture_denied", ""))).toContain("Screen Recording");
     expect(bringErrorText(new ApiError(400, "bad_image", ""))).toContain("not a valid");
@@ -243,5 +295,166 @@ describe("pasted images", () => {
     disk = memoryStorage("local", { "aos.bring-mode": "other" });
     expect(bringMode.get()).toBe("content");
     disk.restore();
+  });
+});
+
+describe("file uploads", () => {
+  const target = {
+    id: "t1",
+    startedAt: "2026-12-17T10:00:00.000Z",
+    lastInputAt: null,
+    state: "running",
+  };
+  const saved = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = saved;
+  });
+  // A hub with one running terminal per id asked; `start` may refuse a file by name, and
+  // `appended` runs while each piece is in flight. Returns the ops it received, in order.
+  const hub = (start: (name: string) => Response | null = () => null, appended = () => {}) => {
+    const ops: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (!init?.method) return Response.json({ terminals: [target, { ...target, id: "s2" }] });
+      // A piece: raw bytes, its place in the query (server/features/terminals/files.ts).
+      const query = new URL(String(url), "http://hub.invalid").searchParams;
+      if (query.has("offset")) {
+        expect(new Headers(init.headers).get("content-type")).toBe("application/octet-stream");
+        ops.push("append");
+        appended();
+        const upload = query.get("upload") ?? "";
+        const offset = Number(query.get("offset")) + (init.body as Blob).size;
+        return Response.json({ upload, offset, id: `file:${upload}` });
+      }
+      const body = JSON.parse(String(init.body));
+      if (String(url).endsWith("/api/images")) {
+        ops.push("image");
+        return Response.json({ item: { id: `pasted:${ops.length}.png` } });
+      }
+      if (!String(url).endsWith("/files")) {
+        ops.push(`${String(url).split("/").pop()} ${String(init.body)}`);
+        if (body.attachments) throw new TypeError("Failed to fetch");
+        return Response.json({ sent: true });
+      }
+      ops.push(`${body.op} ${body.name ?? ""}`.trim());
+      if (body.op === "cancel") return Response.json({ cancelled: true });
+      return start(body.name) ?? Response.json({ upload: crypto.randomUUID(), offset: 0 });
+    }) as typeof fetch;
+    return ops;
+  };
+
+  test("a piece answered after Cancel shows no progress", async () => {
+    const controller = new AbortController();
+    hub(undefined, () => controller.abort());
+    const reports: string[] = [];
+    const files = [new File(["abc"], "a.txt")];
+    await expect(
+      uploadSelection("t1", files, controller.signal, (m) => reports.push(m)),
+    ).rejects.toThrow();
+    expect(reports).toEqual(["Uploading a.txt to this computer · 0%"]);
+  });
+
+  test("a Retry uploads only the files that did not finish", async () => {
+    let full = true;
+    const ops = hub((name) =>
+      name === "b.txt" && full ? Response.json({ error: "file_full" }, { status: 507 }) : null,
+    );
+    const files = [new File(["abc"], "a.txt"), new File(["de"], "b.txt")];
+    const signal = new AbortController().signal;
+    await expect(uploadSelection("t1", files, signal, () => {})).rejects.toThrow();
+    full = false;
+    ops.length = 0;
+    const batch = await uploadSelection("t1", files, signal, () => {});
+    expect(ops).toEqual(["start b.txt", "append"]);
+    expect(batch.ids).toHaveLength(2);
+  });
+
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+  test("the files go up before the images; the box keeps the order they were picked in", async () => {
+    const ops = hub();
+    const files = [new File([PNG], "shot.png"), new File(["abc"], "a.txt")];
+    const batch = await uploadSelection("t1", files, new AbortController().signal, () => {});
+    expect(ops).toEqual(["start a.txt", "append", "image"]);
+    expect(batch.ids[0]).toStartWith("pasted:");
+    expect(batch.ids[1]).toStartWith("file:");
+  });
+
+  test("a terminal that takes no file refuses before any image is kept", async () => {
+    const ops = hub(() => Response.json({ error: "file_sandbox" }, { status: 409 }));
+    const files = [new File([PNG], "shot.png"), new File(["abc"], "a.txt")];
+    const err = await uploadSelection("t1", files, new AbortController().signal, () => {}).catch(
+      (e) => e,
+    );
+    expect(ops).toEqual(["start a.txt"]);
+    expect(retryable(err)).toBe(false);
+  });
+
+  test("only what can go otherwise is offered again", () => {
+    const limits = (() => {
+      try {
+        checkSelection([], 9);
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(retryable(limits)).toBe(false);
+    for (const code of ["file_large", "file_full", "file_sandbox", "file_invalid"])
+      expect(retryable(new ApiError(409, code, ""))).toBe(false);
+    expect(retryable(new ApiError(413, "too_large", ""))).toBe(false);
+    for (const code of ["file_prompt", "file_stale", "file_gone"])
+      expect(retryable(new ApiError(409, code, ""))).toBe(true);
+    expect(retryable(new ApiError(503, "internal", ""))).toBe(true);
+    expect(retryable(new TypeError("Failed to fetch"))).toBe(true);
+  });
+
+  test("a selection given up frees its finished copies, and a new pick uploads them again", async () => {
+    const ops = hub();
+    const files = [new File(["abc"], "a.txt")];
+    const signal = new AbortController().signal;
+    const first = await uploadSelection("t1", files, signal, () => {});
+    ops.length = 0;
+    discardSelection(files);
+    await Bun.sleep(0);
+    expect(ops).toEqual(["cancel"]);
+    ops.length = 0;
+    const again = await uploadSelection("t1", files, signal, () => {});
+    expect(ops).toEqual(["start a.txt", "append"]);
+    expect(again.ids).not.toEqual(first.ids);
+  });
+
+  test("paths a terminal refused cleanly put no space before the next words", async () => {
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (!init?.method) return Response.json({ terminals: [{ ...target, id: "s3" }] });
+      if (String(url).endsWith("/bring"))
+        return Response.json({ error: "file_prompt" }, { status: 409 });
+      return Response.json({ sent: true, url: String(url), body: String(init.body) });
+    }) as typeof fetch;
+    const file = "file:0b7c3c1e-2f4a-4d6b-9c8d-1e2f3a4b5c6d";
+    await expect(sendWithImages("s3", [file], "hi", () => {})).rejects.toThrow();
+    const sent: string[] = [];
+    const answer = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (init?.method) sent.push(String(init.body));
+      return answer(url, init);
+    }) as typeof fetch;
+    expect(await sendWithImages("s3", [], "hi", () => {})).toBeNull();
+    expect(sent).toEqual([JSON.stringify({ text: "hi", enter: true })]);
+  });
+
+  test("paths typed while the tile reads, or maybe typed, put the next words after a space", async () => {
+    const ops = hub();
+    pathsTyped("s2", target.startedAt);
+    expect(await sendWithImages("s2", [], "hi", () => {})).toBeNull();
+    expect(ops).toEqual([
+      `send ${JSON.stringify({ text: " hi", enter: true, expectedStartedAt: target.startedAt })}`,
+    ]);
+    // A bring whose reply was lost may have typed the paths: the resend keeps the space.
+    const file = "file:0b7c3c1e-2f4a-4d6b-9c8d-1e2f3a4b5c6d";
+    await expect(sendWithImages("t1", [file], "hi", () => {})).rejects.toThrow();
+    ops.length = 0;
+    expect(await sendWithImages("t1", [], "hi", () => {})).toBeNull();
+    expect(ops).toEqual([
+      `send ${JSON.stringify({ text: " hi", enter: true, expectedStartedAt: target.startedAt })}`,
+    ]);
   });
 });

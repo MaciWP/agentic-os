@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
+import { hashTone, nextTone } from "../../../shared/agent-tones.ts";
 import {
+  Id,
   isPanelId,
   legacyDecks,
   MAX_BLOCKS,
@@ -28,9 +30,39 @@ export class WorkspaceConflict extends Error {
   }
 }
 type Shared = { decks: SharedDeck[]; blocks: SharedBlock[] };
-// The Decks and blocks after one intent, from the current ones. Repeating an intent changes
-// nothing, so a retried request or one that crossed another always lands on the same state.
-export function applyIntent(state: Shared, intent: WorkspaceIntent): Shared {
+type Tones = Record<string, string>;
+type ToneIntent = Extract<WorkspaceIntent, { kind: "tone" }>;
+// A terminal the server has a row for; open = running or lost (server/deps.ts).
+type TerminalRow = { id: string; open: boolean };
+// ponytail: hues of closed agents are never pruned one by one, only the oldest past this many,
+// those in no Deck and not open first (a closed agent resumed after its hue went is given a new
+// one); prune by the terminals' change callback if a resumed agent's recolour is reported.
+const MAX_TONES = 500;
+function pruneTones(tones: Tones, live: ReadonlySet<string>): Tones {
+  const keys = Object.keys(tones);
+  if (keys.length <= MAX_TONES) return tones;
+  const order = [...keys.filter((id) => !live.has(id)), ...keys.filter((id) => live.has(id))];
+  const drop = new Set(order.slice(0, keys.length - MAX_TONES));
+  return Object.fromEntries(
+    keys.flatMap((id) => (drop.has(id) ? [] : [[id, tones[id] as string]])),
+  );
+}
+// The hues after a "tone" intent: an agent that has one keeps it, so a retry or a second
+// browser asking for the same agent changes nothing. `live` are the ids pruning keeps: those the
+// Decks hold and the open terminals.
+export function giveTone(
+  tones: Tones | undefined,
+  intent: ToneIntent,
+  live: ReadonlySet<string>,
+): Tones | undefined {
+  if (tones?.[intent.tile]) return tones;
+  const taken = intent.peers.flatMap((id) => tones?.[id] ?? []);
+  return pruneTones({ ...tones, [intent.tile]: nextTone(taken) }, live);
+}
+// The Decks and blocks after one intent, from the current ones (a hue goes through giveTone).
+// Repeating an intent changes nothing, so a retried request or one that crossed another
+// always lands on the same state.
+export function applyIntent(state: Shared, intent: Exclude<WorkspaceIntent, ToneIntent>): Shared {
   const next = state.decks.map((m) => ({
     ...m,
     ids: [...m.ids],
@@ -157,14 +189,62 @@ export function applyIntent(state: Shared, intent: WorkspaceIntent): Shared {
 // The stored body: the bare Decks array from before blocks, or both.
 const Body = z.union([
   z.array(z.unknown()).transform((decks) => ({ decks, blocks: [] })),
-  z.object({ decks: z.array(z.unknown()), blocks: z.array(z.unknown()) }),
+  z.object({
+    decks: z.array(z.unknown()),
+    blocks: z.array(z.unknown()),
+    tones: z.unknown().optional(),
+    tonesSince: z.unknown().optional(),
+  }),
 ]);
 
 export class WorkspaceStore {
   constructor(
     private db: Database,
     private changed: () => void = () => {},
-  ) {}
+    // Every terminal the server has a row for, and whether it is open (server/deps.ts). Without it the
+    // store keeps no hues: a stamp with no seed would recolour every open agent for good.
+    private terminals?: () => readonly TerminalRow[],
+  ) {
+    this.db
+      .transaction(() => {
+        const current = this.read();
+        if (terminals && current.revision > 0 && !current.tonesSince)
+          this.write({ ...current, revision: current.revision + 1, ...this.stamp(current) });
+      })
+      .immediate();
+  }
+  // The first start (or the first import) that keeps hues: every terminal with a row then keeps
+  // its id's hash for good, so waking or restarting it later, which gives it a new `startedAt`,
+  // never reads as a launch. A rollback to a server without hues drops both on its first write
+  // (Body strips them); the next start stamps again, and agents launched meanwhile keep their
+  // hash instead of the hue they were given.
+  private stamp(current: WorkspaceSnapshot) {
+    const rows = this.terminals?.() ?? [];
+    const hashed = Object.fromEntries(rows.map((r) => [r.id, hashTone(r.id)]));
+    const tones = pruneTones({ ...hashed, ...current.tones }, this.live(current, rows));
+    return { ...(Object.keys(tones).length > 0 && { tones }), tonesSince: now() };
+  }
+  // The ids pruning keeps: those the Decks hold and the open terminals.
+  private live(current: WorkspaceSnapshot, rows = this.terminals?.() ?? []) {
+    const open = rows.flatMap((r) => (r.open ? [r.id] : []));
+    return new Set([...current.decks.flatMap((d) => d.ids), ...open]);
+  }
+  // The hues' ids also come from SQLite rows, not only through zod: one that `Id` refuses is
+  // dropped here, not thrown, since read() would refuse the whole body and a throw in the
+  // constructor would keep 4317 from starting. Returns what it stored.
+  private write(state: WorkspaceSnapshot): WorkspaceSnapshot {
+    const { tones, ...rest } = state;
+    const kept = Object.entries(tones ?? {}).filter(
+      ([id]) => Id.safeParse(id).success && !isPanelId(id),
+    );
+    const stored = { ...rest, ...(kept.length > 0 && { tones: Object.fromEntries(kept) }) };
+    const { revision, ...body } = stored;
+    this.db.run(
+      "INSERT INTO workspace_state VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,body=excluded.body",
+      [revision, JSON.stringify(body)],
+    );
+    return stored;
+  }
   read(): WorkspaceSnapshot {
     const row = this.db
       .query<{ revision: number; body: string }, []>(
@@ -190,16 +270,25 @@ export class WorkspaceStore {
         .get(command.requestId);
       if (duplicate) {
         if (duplicate.fingerprint !== hash) throw new WorkspaceConflict("request_conflict");
-        return WorkspaceSnapshot.parse(JSON.parse(duplicate.result));
+        // The ledger keeps no hues (see below): a replay takes today's.
+        const { tones, tonesSince } = this.read();
+        return WorkspaceSnapshot.parse({
+          ...JSON.parse(duplicate.result),
+          ...(tones && { tones }),
+          ...(tonesSince && { tonesSince }),
+        });
       }
       const current = this.read();
       if (command.action.kind !== "intent" && current.revision !== command.expectedRevision)
         throw new WorkspaceConflict("workspace_changed");
       let state: Shared = { decks: current.decks, blocks: current.blocks };
+      let tones = current.tones;
       if (command.action.kind === "intent") {
         // Before the first import there is nothing to act on.
         if (current.revision === 0) throw new WorkspaceConflict("workspace_empty");
-        state = applyIntent(state, command.action.intent);
+        const intent = command.action.intent;
+        if (intent.kind !== "tone") state = applyIntent(state, intent);
+        else if (current.tonesSince) tones = giveTone(tones, intent, this.live(current));
       } else {
         if (current.revision !== 0) throw new WorkspaceConflict("already_initialized");
         state = { decks: command.action.decks, blocks: command.action.blocks };
@@ -214,21 +303,30 @@ export class WorkspaceStore {
       const same =
         command.action.kind === "intent" &&
         JSON.stringify(decks.data) === JSON.stringify(current.decks) &&
-        JSON.stringify(blocks.data) === JSON.stringify(current.blocks);
-      const result = same
+        JSON.stringify(blocks.data) === JSON.stringify(current.blocks) &&
+        tones === current.tones;
+      const result: WorkspaceSnapshot = same
         ? current
-        : { revision: current.revision + 1, decks: decks.data, blocks: blocks.data };
-      if (!same)
-        this.db.run(
-          "INSERT INTO workspace_state VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,body=excluded.body",
-          [result.revision, JSON.stringify({ decks: result.decks, blocks: result.blocks })],
-        );
-      // ponytail: each row keeps the whole result, about 3 KB with 60 cards, so a week of 500
-      // Canvas drops a day is about 11 MB; keep only the revision and re-read once it weighs.
+        : this.write({
+            revision: current.revision + 1,
+            decks: decks.data,
+            blocks: blocks.data,
+            ...(current.tonesSince
+              ? { ...(tones && { tones }), tonesSince: current.tonesSince }
+              : this.terminals && this.stamp({ ...current, tones })),
+          });
+      // ponytail: each row keeps the whole result but its hues (up to 500, about 24 KB), about
+      // 3 KB with 60 cards, so a week of 500 Canvas drops a day is about 11 MB; keep only the
+      // revision and re-read once it weighs.
       this.db.run("DELETE FROM workspace_requests WHERE created_at < ?", [keptSince()]);
       this.db.run(
         "INSERT INTO workspace_requests (request_id,fingerprint,result,created_at) VALUES (?,?,?,?)",
-        [command.requestId, hash, JSON.stringify(result), new Date().toISOString()],
+        [
+          command.requestId,
+          hash,
+          JSON.stringify({ ...result, tones: undefined }),
+          new Date().toISOString(),
+        ],
       );
       modified = !same;
       return result;
@@ -251,3 +349,5 @@ export class WorkspaceStore {
     return result;
   }
 }
+
+const now = () => new Date().toISOString();

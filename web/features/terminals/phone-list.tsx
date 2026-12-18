@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { isOpen } from "../../../shared/host-contract.ts";
+import { t as tx } from "../../i18n.ts";
 import { errorText } from "../../ui.tsx";
 import { seen, useWaiting } from "./attention.tsx";
 import { readDecks } from "./decks.ts";
@@ -16,32 +18,32 @@ export function PhoneTerminals() {
   const rank = (t: TerminalInfo) =>
     t.agent?.asks || waiting.has(t.id) ? 0 : t.agent?.state === "needs_you" ? 1 : 2;
   const running = all
-    .filter((t) => t.state === "running")
+    .filter((t) => isOpen(t.state))
     .map((t, i) => ({ t, i }))
     .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)
     .map(({ t }) => t);
-  const ended = all.filter((t) => t.state !== "running");
+  const ended = all.filter((t) => !isOpen(t.state));
   return (
     <main className="mx-auto w-full max-w-xl px-3 py-3">
       <div className="mb-2 flex items-center gap-2">
-        <h1 className="flex-1 text-[17px] font-semibold">Terminals</h1>
+        <h1 className="flex-1 text-[17px] font-semibold">{tx("Terminals")}</h1>
         <a
           className="btn min-h-11"
           href={`/terminals?deck=${encodeURIComponent(readDecks().activeId)}`}
         >
-          View the deck
+          {tx("View the deck")}
         </a>
       </div>
       {q.error ? (
-        <p role="alert" className="text-[14px] text-bad">
-          Could not read the terminals: {errorText(q.error)}.
+        <p role="alert" className="text-sm text-bad">
+          {tx("Could not read the terminals: {error}.", { error: errorText(q.error) })}
         </p>
       ) : q.isPending ? (
-        <p className="text-[14px] text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{tx("Loading…")}</p>
       ) : running.length === 0 ? (
-        <p className="text-[14px] text-ink-2">No terminals running.</p>
+        <p className="text-sm text-ink-2">{tx("No terminals running.")}</p>
       ) : (
-        <ul aria-label="Running terminals" className="divide-y divide-line">
+        <ul aria-label={tx("Running terminals")} className="divide-y divide-line">
           {running.map((t) => (
             <Row key={t.id} t={t} needsYou={waiting.has(t.id)} />
           ))}
@@ -49,8 +51,8 @@ export function PhoneTerminals() {
       )}
       {ended.length > 0 && (
         <details className="mt-4">
-          <summary className="min-h-11 py-3 text-[14px] text-ink-2">
-            Closed ({ended.length})
+          <summary className="min-h-11 py-3 text-sm text-ink-2">
+            {tx("Closed ({n})", { n: ended.length })}
           </summary>
           <ul className="divide-y divide-line">
             {ended.map((t) => (
@@ -76,12 +78,12 @@ function Row({ t, needsYou }: { t: TerminalInfo; needsYou: boolean }) {
         <TerminalMarks t={t} needsYou={needsYou} state={state} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px]">{rowText(t)}</span>
-          <span className="block truncate text-[12px] text-ink-2">
+          <span className="block truncate text-xs text-ink-2">
             {state} · {shortPath(t.cwd)}
           </span>
         </span>
         {t.ticket && (
-          <span className="shrink-0 rounded border border-line px-1.5 font-mono text-[12px] text-ink-2">
+          <span className="shrink-0 rounded border border-line px-1.5 font-mono text-xs text-ink-2">
             {t.ticket}
           </span>
         )}

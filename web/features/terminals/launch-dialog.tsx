@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t as tr } from "../../i18n.ts";
 import { ErrorState, InlineError, Modal, SkeletonRows } from "../../ui.tsx";
 import type { LaunchSeed } from "./canvas-launch.ts";
 import { NOTE_HARNESSES } from "./canvas-notes.ts";
@@ -63,14 +64,14 @@ export function LaunchDialog({
 
 const titleOf = (seed: LaunchSeed) =>
   "ticket" in seed
-    ? `Launch an agent for ${seed.ticket}`
+    ? tr("Launch an agent for {ticket}", { ticket: seed.ticket })
     : "pr" in seed
-      ? `Review ${seed.pr.repo}#${seed.pr.number}`
+      ? tr("Review {repo}#{number}", { repo: seed.pr.repo, number: seed.pr.number })
       : "location" in seed
-        ? `Launch in ${seed.label}`
+        ? tr("Launch in {place}", { place: seed.label })
         : "note" in seed
-          ? "Launch an agent with this note"
-          : "Launch an agent";
+          ? tr("Launch an agent with this note")
+          : tr("Launch an agent");
 
 function LaunchFields({
   seed,
@@ -124,12 +125,13 @@ function LaunchFields({
   return (
     <div className="space-y-3">
       {fixed === null ? (
-        <InlineError className="text-[12px]">
-          This machine does not know that place: it may have gone since it was dragged.
+        <InlineError className="text-xs">
+          {tr("This machine does not know that place: it may have gone since it was dragged.")}
         </InlineError>
       ) : fixed ? (
-        <p className="text-[12px]">
-          <span className="text-ink-2">Where</span> <span className="font-mono">{fixed.label}</span>
+        <p className="text-xs">
+          <span className="text-ink-2">{tr("Where")}</span>{" "}
+          <span className="font-mono">{fixed.label}</span>
         </p>
       ) : (
         <WhereSelect
@@ -137,12 +139,14 @@ function LaunchFields({
           onChange={setPicked}
           envs={envs}
           others={others}
-          placeholder="Pick a place…"
+          placeholder={tr("Pick a place…")}
         />
       )}
       {"note" in seed ? (
-        <p className="text-[12px] text-ink-2">
-          Its first message, once it is free: “{seed.note.text.split("\n")[0]}”
+        <p className="text-xs text-ink-2">
+          {tr("Its first message, once it is free: “{text}”", {
+            text: seed.note.text.split("\n")[0] ?? "",
+          })}
         </p>
       ) : (
         <SavedPromptPicker choice={saved} />
@@ -156,7 +160,7 @@ function LaunchFields({
         onLaunch={(h) => void launch(h)}
         {...("pr" in seed && { notice: REVIEW_NOTICE })}
       />
-      {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
+      {run.error && <InlineError className="text-xs">{run.error}</InlineError>}
     </div>
   );
 }

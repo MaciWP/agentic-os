@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { activeDeck, useDecks, type Workspace } from "./decks.ts";
 
-// The app's accent is the active Deck's work block (tokens.css `:root[data-accent]`), the same
-// colour as its dot in the rail; a Deck with no block keeps the default violet.
+// The active Deck's work block (tokens.css `:root[data-accent]` sets `--block`), the same colour
+// as its dot in the rail: it tints the brand mark and the focus ring; with no block they stay ink.
 export const accentOf = (s: Workspace) => {
   const block = activeDeck(s).block;
   return (block && s.blocks?.find((b) => b.id === block)?.color) || null;

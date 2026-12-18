@@ -71,8 +71,10 @@ export function snapped(l: CanvasLayout, d: Drag, tol: number): Drag {
     d.kind === "card"
       ? l.cards.filter((c) => c.id !== d.id)
       : l.frames.filter((f) => f.id !== d.id);
-  const xs = others.flatMap((o) => [o.x, o.x + o.w + GAP, o.x - box.w - GAP]);
-  const ys = others.flatMap((o) => [o.y, o.y + o.h + GAP, o.y - box.h - GAP]);
+  // A frame snaps at the room the layout keeps around a moved one, so its neighbours stay put.
+  const gap = d.kind === "frame" ? FRAME.space : GAP;
+  const xs = others.flatMap((o) => [o.x, o.x + o.w + gap, o.x - box.w - gap]);
+  const ys = others.flatMap((o) => [o.y, o.y + o.h + gap, o.y - box.h - gap]);
   const x = toLine(box.x + d.dx, xs, tol);
   const y = toLine(box.y + d.dy, ys, tol);
   return { ...d, dx: x - box.x, dy: y - box.y };

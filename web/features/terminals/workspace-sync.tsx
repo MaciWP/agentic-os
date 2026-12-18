@@ -10,6 +10,7 @@ import {
   WorkspaceSnapshot,
 } from "../../../shared/workspace.ts";
 import { readAccess } from "../../access.ts";
+import { t as tr } from "../../i18n.ts";
 import { machineUrl } from "../../machine.ts";
 import { storageKey } from "../../storage.ts";
 import { createStore, useStore } from "../../store.ts";
@@ -80,54 +81,65 @@ const beforeSync = storageKey("aos.mesas.before-sync", {
   fallback: null,
   codec: "json",
 });
-const NOT_CONFIRMED = "The change was not confirmed. Retry the same request to check it.";
+const NOT_CONFIRMED = tr("The change was not confirmed. Retry the same request to check it.");
 const Refusal = z.object({ error: z.string(), current: WorkspaceSnapshot.optional() });
 
 const blockName = (id: string, remote: WorkspaceSnapshot | null) =>
   remote?.blocks.find((b) => b.id === id)?.name ??
   readDecks().blocks?.find((b) => b.id === id)?.name ??
-  "the block";
+  tr("the block");
 const deckName = (id: string, remote: WorkspaceSnapshot | null) =>
   remote?.decks.find((m) => m.id === id)?.name ??
   readDecks().decks.find((m) => m.id === id)?.name ??
-  "the deck";
+  tr("the deck");
 // What a pending intent says in the list under a failure.
 export function intentLabel(intent: WorkspaceIntent, remote: WorkspaceSnapshot | null): string {
   switch (intent.kind) {
     case "block-create":
-      return `Create the block “${intent.name}”`;
+      return tr("Create the block “{name}”", { name: intent.name });
     case "block-update":
-      return `Change the block “${intent.name ?? blockName(intent.block, remote)}”`;
+      return tr("Change the block “{name}”", {
+        name: intent.name ?? blockName(intent.block, remote),
+      });
     case "block-remove":
-      return `Delete the block “${blockName(intent.block, remote)}”`;
+      return tr("Delete the block “{name}”", { name: blockName(intent.block, remote) });
     case "block-move":
-      return `Move the block “${blockName(intent.block, remote)}”`;
+      return tr("Move the block “{name}”", { name: blockName(intent.block, remote) });
+    case "tone":
+      return tr("Give an agent its colour");
   }
   const name = `“${deckName(intent.deck, remote)}”`;
-  const what = (tile: string) => (isPanelId(tile) ? "a panel" : "a terminal");
   switch (intent.kind) {
     case "add":
-      return `Open ${what(intent.tile)} in ${name}`;
+      return isPanelId(intent.tile)
+        ? tr("Open a panel in {name}", { name })
+        : tr("Open a terminal in {name}", { name });
     case "remove":
-      return `Remove ${what(intent.tile)} from ${name}`;
+      return isPanelId(intent.tile)
+        ? tr("Remove a panel from {name}", { name })
+        : tr("Remove a terminal from {name}", { name });
     case "move":
-      return `Move ${what(intent.tile)} to ${name}`;
+      return isPanelId(intent.tile)
+        ? tr("Move a panel to {name}", { name })
+        : tr("Move a terminal to {name}", { name });
     case "create":
-      return `Create “${intent.name}”`;
+      return tr("Create “{name}”", { name: intent.name });
     case "close":
-      return `Close ${name}`;
+      return tr("Close {name}", { name });
     case "rename":
-      return `Rename to “${intent.name}”`;
+      return tr("Rename to “{name}”", { name: intent.name });
     case "assign":
       return intent.block
-        ? `Move ${name} to “${blockName(intent.block, remote)}”`
-        : `Take ${name} out of its block`;
+        ? tr("Move {name} to “{block}”", { name, block: blockName(intent.block, remote) })
+        : tr("Take {name} out of its block", { name });
     case "place":
-      return `Move ${what(intent.tile)} in ${name} on the Canvas`;
+      return isPanelId(intent.tile)
+        ? tr("Move a panel in {name} on the Canvas", { name })
+        : tr("Move a terminal in {name} on the Canvas", { name });
     case "place-deck":
-      return `Move ${name} on the Canvas`;
+      return tr("Move {name} on the Canvas", { name });
     case "unplace":
-      return `Arrange ${name} on the Canvas`;
+      return tr("Arrange {name} on the Canvas", { name });
   }
 }
 // Why the server refused an intent, in the user's words; `current` is the state it met.
@@ -139,17 +151,21 @@ export function refusalText(
   if (code === "terminal_elsewhere" && "tile" in intent) {
     const tile = intent.tile;
     const owner = tile && current?.decks.find((m) => m.ids.includes(tile));
-    if (owner) return `The terminal was already in “${owner.name}”.`;
+    if (owner) return tr("The terminal was already in “{name}”.", { name: owner.name });
   }
   if (code === "block_missing")
-    return "The block no longer exists: it was deleted on another device.";
-  if (code === "blocks_full") return "There are too many blocks: delete one first.";
+    return tr("The block no longer exists: it was deleted on another device.");
+  if (code === "blocks_full") return tr("There are too many blocks: delete one first.");
   if (code === "deck_full" && "deck" in intent)
-    return `“${deckName(intent.deck, current)}” already has ${MAX_MEMBERS} panels: remove one first.`;
-  if (code === "deck_missing") return "The deck no longer exists: it was closed on another device.";
+    return tr("“{name}” already has {n} panels: remove one first.", {
+      name: deckName(intent.deck, current),
+      n: MAX_MEMBERS,
+    });
+  if (code === "deck_missing")
+    return tr("The deck no longer exists: it was closed on another device.");
   if (code === "tile_missing")
-    return "The card is no longer in that deck: it was moved on another device.";
-  return `The change was not applied (${code}).`;
+    return tr("The card is no longer in that deck: it was moved on another device.");
+  return tr("The change was not applied ({code}).", { code });
 }
 
 function learn(next: WorkspaceSnapshot) {
@@ -194,7 +210,7 @@ async function deliver(item: Unconfirmed) {
         patch({
           error: intent
             ? refusalText(refusal.data.error, intent, refusal.data.current ?? sync.get().remote)
-            : `The change was not applied (${refusal.data.error}).`,
+            : tr("The change was not applied ({code}).", { code: refusal.data.error }),
         });
     } else throw new Error(`workspace command ${response.status}`);
   } catch {
@@ -235,7 +251,7 @@ export function sendIntent(
   const { remote } = sync.get();
   if (!remote?.decks.length) {
     patch({
-      error: "The shared decks have not loaded yet. Your last change was not applied.",
+      error: tr("The shared decks have not loaded yet. Your last change was not applied."),
     });
     return readDecks();
   }
@@ -285,7 +301,7 @@ export async function receive(next: WorkspaceSnapshot) {
   const access = await readAccess();
   if (sync.get().remote?.decks.length) return;
   if (access.remote) {
-    patch({ error: "Open Agentic OS on the Mac first to import its decks." });
+    patch({ error: tr("Open Agentic OS on the Mac first to import its decks.") });
     return;
   }
   if (beforeSync.get() === null) beforeSync.set(readDecks());
@@ -300,23 +316,34 @@ export async function receive(next: WorkspaceSnapshot) {
         blocks: readDecks().blocks ?? [],
       },
     },
-    label: "Import this browser's decks",
+    label: tr("Import this browser's decks"),
   });
 }
 
-export function useWorkspaceSync() {
-  const q = useQuery({
-    queryKey: ["workspace"],
-    queryFn: async () => {
-      const response = await fetch(machineUrl("/api/workspace"));
-      if (!response.ok) throw new Error("Could not read the shared decks.");
-      return WorkspaceSnapshot.parse(await response.json());
-    },
-    staleTime: Infinity,
+// A read that never settles would leave the notice on "Loading…" for good: give up like the
+// command requests below do, so the error notice with its Retry takes over. The timeout is a
+// parameter so a test can give up in milliseconds.
+export const WORKSPACE_READ_TIMEOUT_MS = 15_000;
+export async function readWorkspace(timeoutMs = WORKSPACE_READ_TIMEOUT_MS) {
+  const response = await fetch(machineUrl("/api/workspace"), {
+    signal: AbortSignal.timeout(timeoutMs),
   });
+  if (!response.ok) throw new Error(tr("Could not read the shared decks."));
+  return WorkspaceSnapshot.parse(await response.json());
+}
+
+// The server's workspace, once; a page outside the Shell reads it through the same query.
+export const workspaceQuery = {
+  queryKey: ["workspace"],
+  queryFn: () => readWorkspace(),
+  staleTime: Infinity,
+};
+
+export function useWorkspaceSync() {
+  const q = useQuery(workspaceQuery);
   useEffect(() => {
-    if (q.data) void receive(q.data).catch(() => patch({ error: "Could not sync the decks." }));
-    if (q.isError) patch({ error: "Could not read the shared decks." });
+    if (q.data) void receive(q.data).catch(() => patch({ error: tr("Could not sync the decks.") }));
+    if (q.isError) patch({ error: tr("Could not read the shared decks.") });
   }, [q.data, q.isError]);
   return useStore(sync).ready;
 }
@@ -328,18 +355,18 @@ export function WorkspaceNotice() {
   return (
     <div
       role={s.error ? "alert" : "status"}
-      className="shrink-0 border-b border-line bg-panel px-3 py-2 text-[12px]"
+      className="shrink-0 border-b border-line bg-panel px-3 py-2 text-xs"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span>{s.error ?? "Loading shared decks…"}</span>
+        <span>{s.error ?? tr("Loading shared decks…")}</span>
         {s.error && (
           <>
             <button type="button" className="btn" onClick={() => retryWorkspace(invalidate)}>
-              Retry
+              {tr("Retry")}
             </button>
             {s.unconfirmed.length > 0 && (
               <button type="button" className="btn" onClick={() => discardWorkspace(invalidate)}>
-                Use the server decks
+                {tr("Use the server decks")}
               </button>
             )}
           </>

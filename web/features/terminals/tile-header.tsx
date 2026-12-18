@@ -6,9 +6,10 @@ export type HeaderDrag = {
 };
 
 // The header of a panel tile (a checkout's git, an env's output), dressed like a terminal's:
-// the tile's number, the kind as a chip in its colour, what it shows, then its own controls.
-// Its fill takes the kind's colour like a terminal's (window.tsx headerFill). Dragged by the
-// Deck to move the tile.
+// the tile's number, the kind as a solid pill in its colour, what it shows, then its own
+// controls; as tall as a terminal's (44px, direction A, 12-13), so one Deck has one height.
+// Its fill is the neutral header, like a terminal's at rest (window.tsx headerFill). Dragged by
+// the Deck to move the tile.
 export function TileHeader({
   lead,
   harness,
@@ -29,16 +30,19 @@ export function TileHeader({
 }) {
   return (
     <header
-      className={`flex h-9 shrink-0 items-center gap-1.5 border-b border-white/10 bg-[color-mix(in_oklab,var(--h,var(--term-header))_24%,var(--term-header))] px-2 text-term-ink text-[12px] ${
+      // A Deck tile's own header (with its number): a double click on it maximizes the tile
+      // (tile.tsx). A member pane's header in a room has no number and stays out.
+      data-part={lead === undefined ? undefined : "tile-header"}
+      className={`flex min-h-11 shrink-0 items-center gap-2 border-b border-term-line bg-term-header px-3 text-term-ink text-ui ${
         drag ? "cursor-grab active:cursor-grabbing" : ""
       }`}
       {...(drag && { draggable: true, ...drag })}
     >
       {lead}
-      <span className="harness-chip" data-harness={harness}>
+      <span className="harness-pill min-w-0 shrink-0" data-harness={harness}>
         <span className="truncate">{chip}</span>
       </span>
-      <span className="min-w-0 flex-1 truncate font-mono text-white/55" title={title}>
+      <span className="min-w-0 flex-1 truncate font-semibold text-[15px]" title={title}>
         {label}
       </span>
       {children}

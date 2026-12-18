@@ -20,6 +20,7 @@ import {
   ticketBadge,
   ticketsIn,
   updateDeck,
+  whenDeck,
 } from "./decks.ts";
 import { leadOf, phaseOf } from "./panel.tsx";
 import { terminal } from "./test-fixtures.ts";
@@ -42,6 +43,15 @@ const two = () => {
 };
 
 describe("Decks", () => {
+  test("whenDeck resolves once the store has the Deck, or false when it never comes", async () => {
+    storage();
+    const store = createDeckStore();
+    const arriving = whenDeck("crew-1", 1_000, store);
+    store.update((s) => createDeck(s, "crew-1"));
+    expect(await arriving).toBe(true);
+    expect(await whenDeck("crew-1", 1_000, store)).toBe(true);
+    expect(await whenDeck("ghost", 20, store)).toBe(false);
+  });
   test("imports the previous grid and split once, without deleting them", () => {
     const layout = { dir: "row", kids: [{ id: "a" }, { id: "b" }], sizes: [0.3, 0.7] };
     const disk = storage({ "aos.grid": "a,b", "aos.grid.layout": JSON.stringify(layout) });

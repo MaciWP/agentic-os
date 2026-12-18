@@ -1,4 +1,5 @@
 import { BLOCK_COLORS, type BlockColor, type SharedBlock } from "../../../shared/workspace.ts";
+import { t as tr } from "../../i18n.ts";
 import type { DeckState, Workspace } from "./decks.ts";
 import type { TerminalInfo } from "./queries.ts";
 
@@ -121,9 +122,9 @@ export function mergeProposal(list: Proposal[], from: string, into: string): Pro
 // pressing go first (error, question, done, idle, working, running, closed); on ties the list's
 // own order holds. Empty groups go.
 export const STATE_GROUPS = [
-  { key: "waits", name: "Waiting on you" },
-  { key: "runs", name: "Running" },
-  { key: "done", name: "Closed" },
+  { key: "waits", name: tr("Waiting on you") },
+  { key: "runs", name: tr("Running") },
+  { key: "done", name: tr("Closed") },
 ] as const;
 export type StateGroup = (typeof STATE_GROUPS)[number]["key"];
 export const groupOfRank = (rank: number): StateGroup =>
@@ -153,9 +154,40 @@ export function byBlock<T extends { deck: DeckState }>(items: T[], s: Workspace)
     })),
     {
       key: "",
-      name: "No block",
+      name: tr("No block"),
       color: null,
       items: items.filter((x) => !x.deck.block || !known.has(x.deck.block)),
     },
   ].filter((band) => band.items.length > 0);
+}
+
+// A Deck's stand, from its live loud wait and the rank of each of its terminals (panel.tsx
+// `standingRank`): "asks" while something waits loudly (it never folds); "working" when an agent
+// of it works; "done" when every terminal's turn is over or closed. A Deck with a running terminal
+// and no agent at work, an empty one or one not read yet is none of them, and never folds.
+export type DeckStand = "asks" | "working" | "done";
+export function deckStand(loud: boolean, ranks: number[], known: boolean): DeckStand | null {
+  if (loud) return "asks";
+  if (!known || ranks.length === 0) return null;
+  if (ranks.includes(4)) return "working";
+  return ranks.every((r) => r === 3 || r === 6) ? "done" : null;
+}
+// What each rail group shows: `shown`, the cards in sight; `folded`, its done cards behind one
+// "N done" row. The open Deck is always in sight. A group with neither goes, heading included.
+export function railView<T extends { deck: { id: string } }, G extends { items: T[] }>(
+  groups: G[],
+  stand: (item: T) => DeckStand | null,
+  open: string,
+) {
+  return groups
+    .map((g) => {
+      const shown: T[] = [];
+      const folded: T[] = [];
+      for (const x of g.items) {
+        if (x.deck.id === open || stand(x) !== "done") shown.push(x);
+        else folded.push(x);
+      }
+      return { ...g, shown, folded };
+    })
+    .filter((g) => g.shown.length > 0 || g.folded.length > 0);
 }

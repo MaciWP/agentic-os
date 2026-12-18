@@ -1,6 +1,7 @@
 import { type RefObject, useRef, useState } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { BLOCK_COLORS, type BlockColor } from "../../../shared/workspace.ts";
+import { t as tr } from "../../i18n.ts";
 import { addBlock, dropBlock, editBlock, mergeProposal, type Proposal } from "./deck-blocks.ts";
 import { readDecks } from "./decks.ts";
 import { sendIntent } from "./workspace-sync.tsx";
@@ -12,12 +13,12 @@ export const removeBlock = (id: string) =>
 // What a swatch is called: the colour it draws, which differs from the key for green, amber and
 // rose (tokens.css).
 const COLOR_NAMES: Record<BlockColor, string> = {
-  slate: "Gray",
-  blue: "Blue",
-  green: "Teal",
-  amber: "Indigo",
-  rose: "Magenta",
-  violet: "Violet",
+  slate: tr("Gray"),
+  blue: tr("Blue"),
+  green: tr("Teal"),
+  amber: tr("Indigo"),
+  rose: tr("Magenta"),
+  violet: tr("Violet"),
 };
 
 function Swatches({ value, onPick }: { value: BlockColor; onPick: (c: BlockColor) => void }) {
@@ -28,7 +29,7 @@ function Swatches({ value, onPick }: { value: BlockColor; onPick: (c: BlockColor
           key={c}
           type="button"
           data-block={c}
-          aria-label={`Color ${COLOR_NAMES[c]}`}
+          aria-label={tr("Color {name}", { name: COLOR_NAMES[c] })}
           aria-pressed={value === c}
           title={COLOR_NAMES[c]}
           onClick={() => onPick(c)}
@@ -71,7 +72,7 @@ export function BlockEditor({
     if (!editing) return;
     const name = editing.name.trim();
     if (!name || name.length > 40 || /[\p{Cc}\p{Cf}]/u.test(name))
-      return setError("Invalid name: 1 to 40 characters, no invisible characters.");
+      return setError(tr("Invalid name: 1 to 40 characters, no invisible characters."));
     if (editing.isNew) {
       const block = { id: editing.id, name, color: editing.color };
       const decks = editing.deck ? [editing.deck] : [];
@@ -111,8 +112,8 @@ export function BlockEditor({
       >
         {editing && (
           <form
-            aria-label={editing.isNew ? "New block" : "Edit block"}
-            className="flex flex-col gap-2 text-[12px]"
+            aria-label={editing.isNew ? tr("New block") : tr("Edit block")}
+            className="flex flex-col gap-2 text-xs"
             onSubmit={save}
             onKeyDown={(e) => {
               e.stopPropagation();
@@ -120,12 +121,12 @@ export function BlockEditor({
             }}
           >
             <label className="flex flex-col gap-1">
-              <span className="text-ink-2">Block name</span>
+              <span className="text-ink-2">{tr("Block name")}</span>
               <input
                 ref={nameField}
-                aria-label="Block name"
+                aria-label={tr("Block name")}
                 className="min-w-0 rounded border border-line px-2 py-1"
-                placeholder="Work, Personal…"
+                placeholder={tr("Work, Personal…")}
                 value={editing.name}
                 maxLength={40}
                 onChange={(e) => {
@@ -135,7 +136,7 @@ export function BlockEditor({
               />
             </label>
             <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1 text-ink-2">Color</legend>
+              <legend className="mb-1 text-ink-2">{tr("Color")}</legend>
               <Swatches
                 value={editing.color}
                 onPick={(color) => onEditing({ ...editing, color })}
@@ -151,17 +152,17 @@ export function BlockEditor({
                 <button
                   type="button"
                   className="btn-ghost mr-auto"
-                  title="Its decks stay, with no block"
+                  title={tr("Its decks stay, with no block")}
                   onClick={remove}
                 >
-                  Delete block
+                  {tr("Delete block")}
                 </button>
               )}
               <button type="button" className="btn-ghost" onClick={close}>
-                Cancel
+                {tr("Cancel")}
               </button>
               <button type="submit" className="btn">
-                {editing.isNew ? "Create" : "Save"}
+                {editing.isNew ? tr("Create") : tr("Save")}
               </button>
             </div>
           </form>
@@ -201,27 +202,26 @@ export function OrganizeBlocks({
   return (
     <Popover open={proposal !== null} onOpenChange={(open) => !open && onProposal(null)}>
       <PopoverAnchor virtualRef={anchor as RefObject<HTMLElement>} />
-      <PopoverContent align="end" className="w-96 text-[12px]">
+      <PopoverContent align="end" className="w-96 text-xs">
         {proposal && (
           <section
-            aria-label="Organize by project"
+            aria-label={tr("Organize by project")}
             className="flex flex-col gap-3"
             onKeyDown={(e) => e.stopPropagation()}
           >
             <p className="text-ink-2">
               {proposal.length
-                ? "Blocks proposed from each deck's project. Rename, recolour or merge blocks before applying."
-                : "No deck without a block works on a configured project."}
+                ? tr(
+                    "Blocks proposed from each deck's project. Rename, recolour or merge blocks before applying.",
+                  )
+                : tr("No deck without a block works on a configured project.")}
             </p>
             {proposal.map((p) => (
-              <div
-                key={p.key}
-                data-block={p.color}
-                className="flex flex-col gap-1.5 border-[var(--blk)] border-l-2 pl-2"
-              >
+              <div key={p.key} data-block={p.color} className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-2">
+                  <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--blk)]" />
                   <input
-                    aria-label={`Block name ${p.key}`}
+                    aria-label={tr("Block name {key}", { key: p.key })}
                     className="min-w-0 flex-1 rounded border border-line px-2 py-1"
                     value={p.name}
                     maxLength={40}
@@ -229,14 +229,14 @@ export function OrganizeBlocks({
                   />
                   {proposal.length > 1 && (
                     <select
-                      aria-label={`Merge ${p.name} with`}
+                      aria-label={tr("Merge {name} with", { name: p.name })}
                       className="rounded border border-line bg-panel px-1 py-1"
                       value=""
                       onChange={(e) =>
                         e.target.value && onProposal(mergeProposal(proposal, p.key, e.target.value))
                       }
                     >
-                      <option value="">Merge with…</option>
+                      <option value="">{tr("Merge with…")}</option>
                       {proposal
                         .filter((x) => x.key !== p.key)
                         .map((x) => (
@@ -248,7 +248,10 @@ export function OrganizeBlocks({
                   )}
                 </div>
                 <Swatches value={p.color} onPick={(color) => change(p.key, { color })} />
-                <ul className="flex flex-wrap gap-1" aria-label={`Decks de ${p.name}`}>
+                <ul
+                  className="flex flex-wrap gap-1"
+                  aria-label={tr("Decks de {name}", { name: p.name })}
+                >
                   {p.decks.map((id) => (
                     <li
                       key={id}
@@ -262,10 +265,10 @@ export function OrganizeBlocks({
             ))}
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-ghost" onClick={() => onProposal(null)}>
-                Cancel
+                {tr("Cancel")}
               </button>
               <button type="button" className="btn" disabled={!proposal.length} onClick={apply}>
-                Apply
+                {tr("Apply")}
               </button>
             </div>
           </section>

@@ -14,8 +14,10 @@ export type GridSearch = {
   ids?: string;
   max?: string;
   node?: string;
-  // Every Deck at once instead of the open one's terminals (overview.tsx).
-  view?: "mosaic" | "canvas";
+  // Every Deck at once instead of the open one's terminals (overview.tsx). "terminals" is a link
+  // that named a view the app no longer has (an old `?view=mosaic`, retired 2026-12-07): it opens
+  // Terminals, never the view kept last, and its URL is rewritten without it.
+  view?: "canvas" | "terminals";
 };
 
 // A tile is a terminal, by its id, a checkout's git view, by its location, or the output of an
@@ -25,6 +27,7 @@ const GIT = "git:";
 const JOB = "job:";
 const CODE = "code:";
 const REC = "rec:";
+const ROOM = "room:";
 const decoded = (id: string, prefix: string) => {
   if (!id.startsWith(prefix)) return null;
   try {
@@ -45,12 +48,26 @@ export const codeLocation = (id: string) => decoded(id, CODE);
 // A recorded meeting, by the recording's id: the server places `rec:<id>` when one starts.
 export const isRec = (id: string) => id.startsWith(REC);
 export const recId = (id: string) => decoded(id, REC);
+// A crew's shared room, by the crew's id: the server places `room:<id>` when the crew launches.
+export const isRoom = (id: string) => id.startsWith(ROOM);
+export const roomCrew = (id: string) => decoded(id, ROOM);
 // A tile that is not a terminal: it takes no ticket and never needs the user.
-export const isPanel = (id: string) => isGit(id) || isJob(id) || isCode(id) || isRec(id);
-export type TileKind = "git" | "job" | "code" | "rec" | "terminal";
+export const isPanel = (id: string) =>
+  isGit(id) || isJob(id) || isCode(id) || isRec(id) || isRoom(id);
+export type TileKind = "git" | "job" | "code" | "rec" | "room" | "terminal";
 // What a tile shows, by its id; anything without a panel prefix is a terminal.
 export const tileKind = (id: string): TileKind =>
-  isGit(id) ? "git" : isJob(id) ? "job" : isCode(id) ? "code" : isRec(id) ? "rec" : "terminal";
+  isGit(id)
+    ? "git"
+    : isJob(id)
+      ? "job"
+      : isCode(id)
+        ? "code"
+        : isRec(id)
+          ? "rec"
+          : isRoom(id)
+            ? "room"
+            : "terminal";
 
 // The grid's tiles from the search string: once each, in order, at most six. A slot's id is
 // the layout's own and never a tile.

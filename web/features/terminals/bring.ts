@@ -3,25 +3,32 @@ import { z } from "zod";
 import type { ImageItem } from "../../../server/features/images/store.ts";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
 import {
+  FILE_CHUNK,
+  FILE_ID,
+  FileAck,
   IMAGE_ID,
   MAX_BRING_IMAGES,
+  MAX_FILE_BYTES,
   MAX_PASTE_IMAGE_BYTES,
   PASTE_IMAGE_TYPES,
   type PasteImageType,
+  sniffImage,
 } from "../../../shared/terminals.ts";
 import { PROMPT_REFUSAL_TEXT, promptRefusal } from "../../../shared/work-bar.ts";
-import { ApiError, mutate } from "../../api.ts";
+import { ApiError, mutate, mutateBytes, unwrap } from "../../api.ts";
+import { plural, t as tr } from "../../i18n.ts";
 import { shortcut } from "../../keys.ts";
 import { currentMachine, machineUrl } from "../../machine.ts";
 import { storageKey } from "../../storage.ts";
+import { createStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
 import type { TerminalInfo } from "./queries.ts";
 
 // "Move to terminal": a ticket, a PR or images of the history typed into a running terminal,
 // never followed by Enter. The server builds the text: a shell gets the key or the PR ref with
 // its link, an agent the whole ticket or PR with its discussion and, only with a task, what to
-// do with it; images become their paths. A work bar prompt (its saved prompt's id) is the one
-// sent with Enter, filled with the terminal's context.
+// do with it; images become their paths. A ritual (its saved prompt's id) is the one sent with
+// Enter, filled with the terminal's context.
 export type BringItem =
   | { ticket: string; task?: "work" | "review" }
   | { pr: { repo: string; number: number }; task?: "review" }
@@ -59,7 +66,7 @@ export function withMode(item: BringItem, mode: BringMode, mine = true): BringIt
 // Dragged only under this type. A text/plain copy would let the drop land on xterm's own
 // textarea and go straight to the PTY, past the server's checks.
 export const BRING_MIME = "application/x-aos-bring";
-// Set beside BRING_MIME by a work bar button: a drag shows only its types until the drop, and
+// Set beside BRING_MIME by a dragged ritual: a drag shows only its types until the drop, and
 // a tile needs to know before then whether its agent can take a prompt now.
 export const PROMPT_MIME = "application/x-aos-bring-prompt";
 
@@ -165,7 +172,7 @@ const base64 = (file: Blob) =>
 
 // A pasted image goes into the history; the picker then offers it, marked. A capture this
 // browser took goes with the captures.
-export async function uploadImage(file: File, source?: "captured") {
+export async function uploadImage(file: File, source?: "captured" | "note") {
   if (file.size > MAX_PASTE_IMAGE_BYTES) throw new Error("the image is over 10 MB");
   return mutate<{ item: ImageItem }>("/api/images", "POST", {
     ...(source && { source }),
@@ -201,41 +208,332 @@ export type Pasted = {
   failed: string[];
   // Why the terminal did not take them.
   refused: string | null;
+  uncertain?: boolean;
 };
 
-// Images pasted or dropped on a terminal: each one kept in the history first, so none is lost
-// when the terminal refuses, then the paths of the first MAX_BRING_IMAGES typed on one line,
-// never followed by Enter.
-export async function pasteInto(id: string, files: File[]): Promise<Pasted> {
-  const { kept, failed } = await uploadAll(files);
-  return typeKept(id, kept, failed);
+// Snapshot while the paste/drop event still owns the file handles.
+export function terminalFiles(data: DataTransfer): File[] {
+  const items = Array.from(data.items ?? []).filter((item) => item.kind === "file");
+  return items.length
+    ? items.map((item) => {
+        if (item.webkitGetAsEntry?.()?.isDirectory)
+          throw new Error(tr("Folders cannot be attached."));
+        const file = item.getAsFile();
+        if (!file) throw new Error(tr("Could not read one of the pasted files."));
+        return file;
+      })
+    : Array.from(data.files ?? []);
 }
 
-// Images already in the history typed into a terminal, as pasteInto does after keeping them.
+const TargetState = z.object({
+  id: z.string(),
+  startedAt: z.iso.datetime(),
+  lastInputAt: z.iso.datetime().nullish(),
+  state: z.string(),
+});
+type Destination = z.infer<typeof TargetState>;
+export async function fileTarget(id: string) {
+  const response = await unwrap(await fetch(machineUrl("/api/terminals"), { cache: "no-store" }));
+  const t = z
+    .object({ terminals: z.array(TargetState) })
+    .parse(response)
+    .terminals.find((t) => t.id === id);
+  if (t?.state !== "running")
+    throw new Error(tr("The terminal has changed. Check it before inserting paths."));
+  return t;
+}
+
+export type Batch = { ids: string[]; target: Destination; files: File[] };
+// A selection the limits refuse: picking it again gets the same answer.
+class SelectionError extends Error {}
+export function checkSelection(files: File[], taken = 0) {
+  if (files.length + taken > MAX_BRING_IMAGES)
+    throw new SelectionError(
+      plural(MAX_BRING_IMAGES - taken, {
+        one: "Space for 1 more file.",
+        other: "Space for {n} more files.",
+      }),
+    );
+  if (files.some((f) => f.size > MAX_FILE_BYTES))
+    throw new SelectionError(tr("Each file must be 50\u00A0MiB or smaller."));
+}
+
+// The limits of a file selection, said the same wherever files are picked.
+export const fileLimits = () =>
+  tr(
+    "Up to 5 files, 50\u00A0MiB each. Names keep only letters, digits, dots and dashes. Copies expire after 7 days.",
+  );
+
+// Whether trying the same upload again can go otherwise: not after a refusal of the files
+// themselves, of a full cache or of a terminal that takes no file.
+const FINAL = new Set(["file_large", "file_full", "file_invalid", "file_sandbox", "not_an_input"]);
+export const retryable = (err: unknown) =>
+  !(err instanceof SelectionError) &&
+  !(err instanceof ApiError && (FINAL.has(err.code) || err.status === 400 || err.status === 413));
+
+export const fileLabel = (file: File) =>
+  file.name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, "-").slice(0, 255) || "file.bin";
+
+async function uploadFile(
+  t: Destination,
+  file: File,
+  signal: AbortSignal,
+  progress: (bytes: number) => void,
+) {
+  const path = `/api/terminals/${encodeURIComponent(t.id)}/files`;
+  const post = async (body: unknown) => FileAck.parse(await mutate(path, "POST", body));
+  let ack = await post({
+    op: "start",
+    name: fileLabel(file),
+    startedAt: t.startedAt,
+    size: file.size,
+  });
+  const upload = ack.upload;
+  try {
+    if (ack.offset !== 0) throw new Error(tr("Invalid upload response."));
+    while (ack.offset < file.size) {
+      signal.throwIfAborted();
+      const offset: number = ack.offset;
+      const slice = file.slice(offset, offset + FILE_CHUNK);
+      const piece = `${path}?${new URLSearchParams({ upload, offset: String(offset) })}`;
+      const append = async () => FileAck.parse(await mutateBytes(piece, slice));
+      try {
+        ack = await append();
+      } catch (err) {
+        if (signal.aborted || (err instanceof ApiError && err.status < 500)) throw err;
+        // Only an append can be replayed safely. The store compares the last range.
+        ack = await append();
+      }
+      if (ack.upload !== upload || ack.offset !== offset + slice.size)
+        throw new Error(tr("Invalid upload response."));
+      // A piece in flight when Cancel was pressed still answers: it shows no progress.
+      signal.throwIfAborted();
+      progress(ack.offset);
+    }
+    if (ack.id !== `file:${upload}`) throw new Error(tr("Invalid upload response."));
+    return ack.id;
+  } catch (err) {
+    if (!ack.id) void mutate(path, "POST", { op: "cancel", upload }).catch(() => {});
+    throw err;
+  }
+}
+
+// Each file's finished copy, per destination terminal: a Retry after a later file failed
+// uploads only what is missing, so the machine's quota is not spent twice on one file.
+const finished = new WeakMap<File, { terminal: string; ref: string }>();
+
+export async function uploadSelection(
+  id: string,
+  files: File[],
+  signal: AbortSignal,
+  report: (message: string) => void,
+): Promise<Batch> {
+  checkSelection(files);
+  const target = await fileTarget(id);
+  const total = files.reduce((sum, f) => sum + f.size, 0);
+  let done = 0;
+  // Each file's kind first: the files go up before the images, so a terminal that takes no
+  // file refuses before any image is kept in the history.
+  const kinds = await Promise.all(
+    files.map(async (file) => {
+      const known = finished.get(file);
+      if (known?.terminal === target.id) return { file, known: known.ref, mime: null };
+      const mime =
+        file.size <= MAX_PASTE_IMAGE_BYTES
+          ? sniffImage(new Uint8Array(await file.slice(0, 12).arrayBuffer()))
+          : null;
+      return { file, known: undefined, mime };
+    }),
+  );
+  const refs = new Map<File, string>();
+  for (const { file, known, mime } of [
+    ...kinds.filter((k) => !k.mime),
+    ...kinds.filter((k) => k.mime),
+  ]) {
+    signal.throwIfAborted();
+    const show = (bytes: number) =>
+      report(
+        tr("Uploading {name} to {machine} · {percent}%", {
+          name: fileLabel(file),
+          machine: currentMachine || tr("this computer"),
+          percent: Math.floor((100 * (done + bytes)) / Math.max(total, 1)),
+        }),
+      );
+    show(0);
+    const ref =
+      known ??
+      (mime
+        ? (
+            await uploadImage(
+              file.type === mime ? file : new File([file], file.name, { type: mime }),
+            )
+          ).item.id
+        : await uploadFile(target, file, signal, show));
+    finished.set(file, { terminal: target.id, ref });
+    refs.set(file, ref);
+    done += file.size;
+  }
+  signal.throwIfAborted();
+  const ids: string[] = [];
+  const kept: File[] = [];
+  for (const file of files) {
+    const ref = refs.get(file);
+    if (ref && !ids.includes(ref)) {
+      ids.push(ref);
+      kept.push(file);
+    }
+  }
+  return { ids, target, files: kept };
+}
+
+// A selection given up: its finished file copies leave the machine's cache now, not in a
+// week, and a later pick of the same files uploads them again.
+export function discardSelection(files: File[]) {
+  for (const file of files) {
+    const known = finished.get(file);
+    finished.delete(file);
+    if (!known || !FILE_ID.test(known.ref)) continue;
+    const path = `/api/terminals/${encodeURIComponent(known.terminal)}/files`;
+    void mutate(path, "POST", { op: "cancel", upload: known.ref.slice(5) }).catch(() => {});
+  }
+}
+
+const uncertain = () => tr("Check the terminal before sending again.");
+const unknownWrite = (err: unknown) =>
+  !(err instanceof ApiError) ||
+  err.status >= 500 ||
+  err.code === "partial_send" ||
+  err.code === "http_error";
+async function confirmed(request: Promise<unknown>) {
+  try {
+    if (!z.object({ sent: z.literal(true) }).safeParse(await request).success) throw new Error();
+  } catch (err) {
+    if (unknownWrite(err)) throw new Error(uncertain());
+    throw err;
+  }
+}
+export async function insertFiles(t: Destination, attachments: string[]) {
+  await confirmed(
+    mutate(`/api/terminals/${encodeURIComponent(t.id)}/bring`, "POST", {
+      attachments,
+      startedAt: t.startedAt,
+      lastInputAt: t.lastInputAt ?? null,
+    }),
+  );
+}
+
+// Images already in the history typed into a terminal: the paths of the first MAX_BRING_IMAGES
+// on one line, never followed by Enter.
 export async function typeKept(id: string, kept: string[], failed: string[] = []): Promise<Pasted> {
   const typed = kept.slice(0, MAX_BRING_IMAGES);
   if (typed.length === 0) return { kept, typed: 0, failed, refused: null };
   try {
-    await bringTo(id, { images: typed });
+    await confirmed(bringTo(id, { images: typed }));
     return { kept, typed: typed.length, failed, refused: null };
   } catch (err) {
-    return { kept, typed: 0, failed, refused: bringErrorText(err) };
+    return { kept, typed: 0, failed, refused: bringErrorText(err), uncertain: unknownWrite(err) };
   }
 }
 
+// Terminals whose prompt holds paths a Send typed before its words failed: what is typed next
+// goes after a space, or it glues onto the last path. Kept outside the boxes, which remount on a
+// Deck switch, and shared by them (the reader of a member and the room's /dm).
+const typedPaths = createStore<ReadonlyMap<string, string | undefined>>(new Map());
+// Paths inserted while the tile reads: the composer's next words go after a space.
+export const pathsTyped = (id: string, start: string) => markTyped(id, start, true);
+function markTyped(id: string, start: string | undefined, typed: boolean) {
+  const next = new Map(typedPaths.get());
+  if (typed) next.set(id, start);
+  else next.delete(id);
+  typedPaths.set(next);
+}
+
+export async function sendWithImages(
+  id: string,
+  images: string[],
+  text: string,
+  onTyped: () => void,
+): Promise<string | null> {
+  const mixed = images.some((ref) => FILE_ID.test(ref));
+  const previous = typedPaths.get().get(id);
+  // Any paths, or words after paths, go only to the process the box was written for.
+  const target = images.length || previous ? await fileTarget(id) : undefined;
+  if (previous && target?.startedAt !== previous) {
+    markTyped(id, undefined, false);
+    return tr("The terminal has changed. Check it before inserting paths.");
+  }
+  const send = (body: { text?: string; enter?: boolean }) =>
+    confirmed(
+      mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", {
+        ...body,
+        expectedStartedAt: target?.startedAt,
+      }),
+    );
+  if (images.length) {
+    const space = typedPaths.get().has(id);
+    if (space) await send({ text: " " });
+    if (mixed && target) {
+      const fresh = space ? await fileTarget(id) : target;
+      if (fresh.startedAt !== target.startedAt)
+        return tr("The terminal has changed. Check it before inserting paths.");
+      // Marked first: a lost reply may still have typed them, and a resend needs the space. A
+      // clean refusal typed nothing.
+      markTyped(id, fresh.startedAt, true);
+      try {
+        await insertFiles(fresh, images);
+      } catch (err) {
+        if (!space && !unknownWrite(err)) markTyped(id, undefined, false);
+        throw err;
+      }
+    } else {
+      const result = await typeKept(id, images);
+      if (result.refused || result.typed < images.length)
+        return pasteProblem(result) ?? tr("Could not attach the images.");
+    }
+    markTyped(id, target?.startedAt, true);
+    onTyped();
+  }
+  const words = typedPaths.get().has(id) && text ? ` ${text}` : text;
+  await send(words ? { text: words, enter: true } : { enter: true });
+  markTyped(id, undefined, false);
+  return null;
+}
+
 // What went wrong with a paste, in words, or null when every image was typed.
-export function pasteProblem({ kept, typed, failed, refused }: Pasted): string | null {
+export function pasteProblem({
+  kept,
+  typed,
+  failed,
+  refused,
+  uncertain: unknown,
+}: Pasted): string | null {
+  if (unknown) return uncertain();
   const parts: string[] = [];
   if (refused)
     parts.push(
-      `Could not paste ${kept.length === 1 ? "the image" : `any of the ${kept.length} images`}: ${refused}. ${kept.length === 1 ? "It is" : "They are"} in the history (${shortcut("V", { shift: true })}).`,
+      kept.length === 1
+        ? tr("Could not paste the image: {why}. It is in the history ({keys}).", {
+            why: refused,
+            keys: shortcut("V", { shift: true }),
+          })
+        : tr("Could not paste any of the {n} images: {why}. They are in the history ({keys}).", {
+            n: kept.length,
+            why: refused,
+            keys: shortcut("V", { shift: true }),
+          }),
     );
   else if (typed < kept.length)
     parts.push(
-      `Pasted ${typed} of ${kept.length} images: at most ${MAX_BRING_IMAGES} at a time; the rest are in the history.`,
+      tr("Pasted {typed} of {n} images: at most {max} at a time; the rest are in the history.", {
+        typed,
+        n: kept.length,
+        max: MAX_BRING_IMAGES,
+      }),
     );
-  if (failed.length === 1) parts.push(`Could not save an image: ${failed[0]}.`);
-  else if (failed.length > 1) parts.push(`Could not save ${failed.length} images: ${failed[0]}.`);
+  if (failed.length === 1)
+    parts.push(tr("Could not save an image: {why}.", { why: failed[0] ?? "" }));
+  else if (failed.length > 1)
+    parts.push(tr("Could not save {n} images: {why}.", { n: failed.length, why: failed[0] ?? "" }));
   return parts.length ? parts.join(" ") : null;
 }
 
@@ -313,21 +611,33 @@ export function reportTarget(id: string, label: string) {
 }
 
 const BRING_ERROR: Record<string, string> = {
-  capture_busy: "a capture is already open",
-  capture_failed: "the system could not capture the screen",
-  capture_denied: "AgenticCapture lacks the Screen Recording permission",
-  capture_unavailable:
+  file_large: tr("Each file must be 50\u00A0MiB or smaller."),
+  file_full: tr("The file cache is full. Try again after older copies expire."),
+  file_gone: tr("This file has expired. Attach it again."),
+  file_prompt: tr("Answer the terminal prompt before inserting paths."),
+  file_stale: tr("The terminal has changed. Check it before inserting paths."),
+  file_changed: tr("The terminal has changed. Check it before inserting paths."),
+  file_sandbox: tr("This isolated terminal only accepts images."),
+  file_invalid: tr("Invalid upload response."),
+  file_storage: tr("Could not save this file."),
+  file_offset: tr("The upload was interrupted. Attach the file again."),
+  capture_busy: tr("a capture is already open"),
+  capture_failed: tr("the system could not capture the screen"),
+  capture_denied: tr("AgenticCapture lacks the Screen Recording permission"),
+  capture_unavailable: tr(
     'AgenticCapture.app is missing; build it with "bun run mac:build AgenticCapture"',
-  bad_image: "not a valid PNG, JPEG, GIF or WebP image",
-  unknown_image: "that image is not in the history",
-  image_gone: "the image is no longer in its folder",
-  not_pasted: "only pasted or captured images are deleted; the folder's images are yours",
-  too_large: "the image is over 10 MB",
-  no_paste: "the terminal does not accept pasted text yet (it may be starting)",
-  not_an_input: "an environment command takes no text",
-  not_running: "the terminal is not running",
-  not_found: "the terminal no longer exists",
-  jira_not_configured: "Jira is not configured",
+  ),
+  bad_image: tr("not a valid PNG, JPEG, GIF or WebP image"),
+  unknown_image: tr("that image is not in the history"),
+  image_gone: tr("the image is no longer in its folder"),
+  not_pasted: tr("only pasted or captured images are deleted; the folder's images are yours"),
+  too_large: tr("the image is over 10 MB"),
+  no_paste: tr("the terminal does not accept pasted text yet (it may be starting)"),
+  not_an_input: tr("an environment command takes no text"),
+  not_running: tr("the terminal is not running"),
+  waking: tr("the agent was hibernated and is waking: send again in a moment"),
+  not_found: tr("the terminal no longer exists"),
+  jira_not_configured: tr("Jira is not configured"),
   ...PROMPT_REFUSAL_TEXT,
 };
 

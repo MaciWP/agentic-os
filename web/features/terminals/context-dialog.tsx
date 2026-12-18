@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, unwrap } from "../../api.ts";
 import { copyText } from "../../clipboard.ts";
+import { t as tr } from "../../i18n.ts";
 import { ErrorState, errorText, InlineError, Modal, SkeletonRows } from "../../ui.tsx";
 import { bringLabel } from "./bring.ts";
 
@@ -28,10 +29,11 @@ export function ContextDialog({ item, onClose }: { item: ContextItem; onClose: (
   const copy = (text: string) =>
     copyText(text).then(
       () => setCopied({ ok: true, text: "Copied. Paste it anywhere." }),
-      (err) => setCopied({ ok: false, text: `Could not copy: ${errorText(err)}.` }),
+      (err) =>
+        setCopied({ ok: false, text: tr("Could not copy: {error}.", { error: errorText(err) }) }),
     );
   return (
-    <Modal title={`Context of ${label}`} onClose={onClose}>
+    <Modal title={tr("Context of {label}", { label })} onClose={onClose}>
       {read.isPending ? (
         <SkeletonRows count={4} />
       ) : read.isError ? (
@@ -40,18 +42,18 @@ export function ContextDialog({ item, onClose }: { item: ContextItem; onClose: (
         <div className="flex min-h-0 flex-col gap-2 p-3">
           <textarea
             readOnly
-            aria-label={`Context of ${label}`}
+            aria-label={tr("Context of {label}", { label })}
             value={read.data.text}
-            className="h-80 w-full resize-none rounded border border-line bg-[var(--hover)] p-2 font-mono text-[11px] leading-snug"
+            className="h-80 w-full resize-none rounded border border-line bg-[var(--hover)] p-2 font-mono text-2xs leading-snug"
           />
           <div className="flex items-center gap-2">
             {copied &&
               (copied.ok ? (
-                <p role="status" className="text-[12px] text-ink-2">
+                <p role="status" className="text-xs text-ink-2">
                   {copied.text}
                 </p>
               ) : (
-                <InlineError className="text-[12px]">{copied.text}</InlineError>
+                <InlineError className="text-xs">{copied.text}</InlineError>
               ))}
             <button
               type="button"
@@ -59,7 +61,7 @@ export function ContextDialog({ item, onClose }: { item: ContextItem; onClose: (
               data-autofocus
               onClick={() => void copy(read.data.text)}
             >
-              Copy
+              {tr("Copy")}
             </button>
           </div>
         </div>

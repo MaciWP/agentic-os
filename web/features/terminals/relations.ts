@@ -3,8 +3,8 @@ import type { TerminalInfo } from "./queries.ts";
 
 // How the sessions on the Canvas work together. "spawn": an agent launched the other with
 // `aos create` (its `parent`, terminals/models.ts). "talk": they sent each other messages.
-// One edge per pair; a pair that has both is drawn as spawn.
-export type Edge = { from: string; to: string; kind: "spawn" | "talk" };
+// One edge per pair; a pair that has both is drawn as spawn. `both`: a talk that went both ways.
+export type Edge = { from: string; to: string; kind: "spawn" | "talk"; both?: boolean };
 type Message = Pick<CoordMessage, "id" | "from" | "to" | "createdAt">;
 
 const local = (address: string) => address !== "user" && !address.includes("@");
@@ -21,7 +21,12 @@ export function relations(
       edges.set(pair(t.parent, t.id), { from: t.parent, to: t.id, kind: "spawn" });
   for (const m of messages) {
     const key = pair(m.from, m.to);
-    if (m.from === m.to || !local(m.from) || !local(m.to) || edges.has(key)) continue;
+    if (m.from === m.to || !local(m.from) || !local(m.to)) continue;
+    const had = edges.get(key);
+    if (had) {
+      if (had.kind === "talk" && had.from !== m.from) had.both = true;
+      continue;
+    }
     if (known.has(m.from) && known.has(m.to))
       edges.set(key, { from: m.from, to: m.to, kind: "talk" });
   }

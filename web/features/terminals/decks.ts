@@ -9,6 +9,7 @@ import {
 } from "../../../shared/workspace.ts";
 import { storageKey } from "../../storage.ts";
 import { createStore } from "../../store.ts";
+import { roomCrewOf } from "../crews/selection.ts";
 import {
   addTile,
   type GridSearch,
@@ -192,6 +193,17 @@ export function renameDeck(
   return name.success ? updateDeck(s, id, { name: name.data }) : s;
 }
 
+// Every terminal a Deck holds: its tiles, and for a crew's Deck (same id as the crew) its
+// members, which have no tile because the room lists them.
+export function deckTerminals(
+  deck: Pick<DeckState, "id" | "ids">,
+  crews: readonly { id: string; terminals?: string[] }[] | undefined,
+): string[] {
+  const members = crews?.find((c) => c.id === deck.id)?.terminals ?? [];
+  const extra = members.filter((id) => !deck.ids.includes(id));
+  return extra.length ? [...deck.ids, ...extra] : deck.ids;
+}
+
 // What a Deck's terminals work on: their tickets (a terminal's `ticket` is already the one its
 // objective names, else its launch ticket) and the first free-text goal.
 export function deckTopic(deck: Pick<DeckState, "ids">, terminals: TerminalInfo[]) {
@@ -276,6 +288,16 @@ export function moveTerminal(s: Workspace, terminal: string, target: string): Wo
   };
 }
 export function openInDeck(s: Workspace, tile: string, origin = s.activeId): Workspace {
+  const crew = roomCrewOf(tile);
+  const own = crew ? s.decks.find((d) => d.id === crew) : undefined;
+  // A tile in some Deck opens as any tile does (a crew from before members had none keeps its
+  // member tiles). One in none: the crew's Deck, its room put back first if it was closed, since
+  // the room is the only way to the members.
+  if (own && !ownerOf(s, tile)) {
+    const room = `room:${crew}`;
+    const back = own.ids.includes(room) ? s : updateDeck(s, own.id, { ids: [room, ...own.ids] });
+    return { ...back, activeId: own.id };
+  }
   const m = ownerOf(s, tile) ?? activeDeck(s, origin);
   const ids = addTile(m.ids, tile);
   return {
@@ -381,6 +403,24 @@ const restored = activeTab.get();
 if (restored)
   store.update((s) => (s.decks.some((m) => m.id === restored) ? { ...s, activeId: restored } : s));
 export const readDecks = () => store.getSnapshot().workspace;
+// Resolves true once this browser's Decks have that one (a Deck the server made, as a crew's),
+// or false after `ms`: opening it before then falls back to the open Deck.
+export function whenDeck(id: string, ms = 10_000, decks = store): Promise<boolean> {
+  const has = () => decks.getSnapshot().workspace.decks.some((m) => m.id === id);
+  if (has()) return Promise.resolve(true);
+  return new Promise((done) => {
+    const stop = decks.subscribe(() => {
+      if (!has()) return;
+      clearTimeout(late);
+      stop();
+      done(true);
+    });
+    const late = setTimeout(() => {
+      stop();
+      done(false);
+    }, ms);
+  });
+}
 // Which Decks exist, their names, the set of tiles in each and their Canvas places change only
 // through an intent the server decides (sendIntent, workspace-sync.tsx). A view change (layout,
 // maximise, tab order, active Deck) that touches them keeps them as they were.

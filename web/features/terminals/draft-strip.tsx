@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { byteSize } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { machineUrl } from "../../machine.ts";
 import { createStore, useStore } from "../../store.ts";
 import { Modal } from "../../ui.tsx";
@@ -57,15 +58,15 @@ export function DraftShelf({
     <button
       key={`${id}:${d.n}`}
       type="button"
-      aria-label={`View image ${d.n} larger`}
-      title={`Image #${d.n} · ${facts(id, d)}${t ? ` · ${terminalLabel(t)}` : ""}`}
+      aria-label={tx("View image {n} larger", { n: d.n })}
+      title={`${tx("Image #{n}", { n: d.n })} · ${facts(id, d)}${t ? ` · ${terminalLabel(t)}` : ""}`}
       onClick={() => setOpen({ id, d })}
       className="group flex min-w-0 cursor-zoom-in flex-col gap-1 rounded text-left focus-visible:outline-2 focus-visible:outline-primary"
     >
       <span className="relative block">
         <img
           src={src(id, d)}
-          alt={`Draft #${d.n}`}
+          alt={tx("Draft #{n}", { n: d.n })}
           draggable={false}
           onLoad={(e) => {
             const key = `${id}:${d.n}:${d.v}`;
@@ -80,15 +81,13 @@ export function DraftShelf({
           #{d.n}
         </b>
       </span>
-      {!narrow && (
-        <span className="truncate text-[11px] text-ink-2 tabular-nums">{facts(id, d)}</span>
-      )}
+      {!narrow && <span className="truncate text-2xs text-ink-2 tabular-nums">{facts(id, d)}</span>}
     </button>
   );
   return (
     <>
       <section
-        aria-label="Draft images"
+        aria-label={tx("Draft images")}
         className={
           floating
             ? "fixed bottom-3 left-3 z-10 flex flex-col items-center gap-2 rounded-lg border border-line bg-panel p-1.5 shadow-[var(--shadow-2)]"
@@ -98,8 +97,8 @@ export function DraftShelf({
         }
       >
         {!narrow && (
-          <h2 className="mb-1.5 font-semibold text-[11px] text-ink-2 uppercase tracking-wide">
-            Draft images
+          <h2 className="mb-1.5 font-semibold text-2xs text-ink-2 uppercase tracking-wide">
+            {tx("Draft images")}
           </h2>
         )}
         {all.map(([id, images]) => {
@@ -121,14 +120,14 @@ export function DraftShelf({
         })}
       </section>
       {large && (
-        <Modal title={`Draft image #${large.d.n}`} onClose={() => setOpen(null)}>
+        <Modal title={tx("Draft image #{n}", { n: large.d.n })} onClose={() => setOpen(null)}>
           <div className="grid place-items-center bg-bg p-2">
             <img
               src={src(large.id, large.d)}
-              alt={`Draft #${large.d.n}`}
+              alt={tx("Draft #{n}", { n: large.d.n })}
               className="max-h-[70vh] max-w-full object-contain"
             />
-            <p className="mt-2 text-[12px] text-ink-2 tabular-nums">{facts(large.id, large.d)}</p>
+            <p className="mt-2 text-xs text-ink-2 tabular-nums">{facts(large.id, large.d)}</p>
           </div>
         </Modal>
       )}

@@ -11,6 +11,7 @@ import {
   activityOptions,
   agentState,
   agentsOptions,
+  boardState,
   countAgents,
   cpuText,
   duration,
@@ -37,12 +38,11 @@ const render = (
   ]);
 
 // A terminal's card or lane: the list items that carry its Ver link, in either view.
+// A terminal's table row (by state) or lane (lanes): the ones that carry its View link.
 const rows = (html: string) =>
-  html
-    .split("<li")
-    .slice(1)
-    .map((li) => li.slice(0, li.indexOf("</li>")))
-    .filter((li) => li.includes('aria-label="View '));
+  [...html.matchAll(/<(li|tr)[\s>][\s\S]*?<\/\1>/g)]
+    .map((m) => m[0])
+    .filter((row) => row.includes('aria-label="View '));
 
 describe("agent state", () => {
   test("an ended terminal says how it ended, never that it waits", () => {
@@ -86,6 +86,47 @@ describe("agent state", () => {
   });
 });
 
+describe("board state", () => {
+  const none = new Set<string>();
+  const claude = (over: Partial<TerminalInfo>) => terminal({ harness: "claude", ...over });
+
+  test("a question waits on you, read or not; a turn waits only until looked at", () => {
+    const asks = claude({
+      id: "q",
+      agent: { sessionId: "s1", state: "needs_you", asks: "question" },
+    });
+    expect(boardState(asks, null, none)).toMatchObject({ bucket: "waiting", label: "question" });
+    const done = claude({ id: "d", agent: { sessionId: "s1", state: "needs_you" } });
+    expect(boardState(done, null, new Set(["d"]))).toMatchObject({
+      bucket: "waiting",
+      label: "done",
+    });
+    expect(boardState(done, null, none)).toMatchObject({ bucket: "idle", label: "idle" });
+  });
+
+  test("a permission waits on you even mid-turn", () => {
+    const permit = claude({ agent: { sessionId: "s1", state: "working", asks: "permission" } });
+    expect(boardState(permit, null, none)).toMatchObject({
+      bucket: "waiting",
+      label: "asks permission",
+    });
+  });
+
+  test("Claude's own waiting word waits; its idle word and a quiet shell are idle", () => {
+    expect(boardState(terminal({}), "waiting", none).bucket).toBe("waiting");
+    expect(boardState(terminal({}), "idle", none).bucket).toBe("idle");
+    const shell = terminal({ id: "s", harness: "shell", activity: "idle" });
+    expect(boardState(shell, null, none)).toMatchObject({ bucket: "idle", label: "idle" });
+    // A shell nobody looked at since it went quiet still waits, as the Deck says.
+    expect(boardState(shell, null, new Set(["s"])).bucket).toBe("waiting");
+  });
+
+  test("an ended or broken terminal keeps how it ended", () => {
+    expect(boardState(terminal({ state: "exited" }), "idle", new Set(["t"])).bucket).toBe("ended");
+    expect(boardState(terminal({ state: "lost" }), null, none).bucket).toBe("failed");
+  });
+});
+
 describe("agent order and counts", () => {
   const list = [
     terminal({ id: "ended", state: "exited", startedAt: "2026-10-02T12:00:00Z" }),
@@ -96,11 +137,11 @@ describe("agent order and counts", () => {
     terminal({ id: "grok", harness: "grok", activity: null }),
   ];
 
-  test("working first, then waiting, unknown, failed and ended; the newest first in each", () => {
-    expect(sortAgents(list, () => null).map((t) => t.id)).toEqual([
+  test("working first, then waiting, idle, unknown, failed and ended; the newest first in each", () => {
+    expect(sortAgents(list, () => null, new Set(["idle-old"])).map((t) => t.id)).toEqual([
       "busy",
-      "idle-new",
       "idle-old",
+      "idle-new",
       "grok",
       "lost",
       "ended",
@@ -109,16 +150,17 @@ describe("agent order and counts", () => {
 
   test("ties keep one order whatever the input order", () => {
     const twins = [terminal({ id: "b" }), terminal({ id: "a" })];
-    const ids = (l: TerminalInfo[]) => sortAgents(l, () => null).map((t) => t.id);
+    const ids = (l: TerminalInfo[]) => sortAgents(l, () => null, new Set()).map((t) => t.id);
     expect(ids(twins)).toEqual(["a", "b"]);
     expect(ids([...twins].reverse())).toEqual(["a", "b"]);
   });
 
-  test("Claude's word moves a terminal between buckets", () => {
+  test("Claude's word and a look move a terminal between buckets", () => {
     const status = (t: TerminalInfo) => (t.id === "idle-old" ? "busy" : null);
-    expect(countAgents(list, status)).toEqual({
+    expect(countAgents(list, status, new Set(["idle-new"]))).toEqual({
       working: 2,
       waiting: 1,
+      idle: 0,
       unknown: 1,
       failed: 1,
       ended: 1,
@@ -185,21 +227,23 @@ describe("agents page", () => {
         ],
       }),
     );
-    // One column per state, the ones waiting for the user first.
+    // One table, the ones that ask first, then the working; the closed fold below.
     const [second, first, third] = rows(html);
     expect(first).toContain("Shell");
     expect(first).toContain("working");
     expect(first).toContain("40.5 % CPU");
     expect(first).toContain("building 3/9");
-    expect(first).toContain("last output");
-    expect(first).toContain('aria-label="Stop Shell in src/alpha"');
+    expect(html).toContain(">Last output</th>");
+    // Stop sits in the row's "More" menu; an ended row keeps Remove in sight.
+    expect(first).toContain('aria-label="More actions for Shell in src/alpha"');
+    expect(first).not.toContain('aria-label="Stop ');
     expect(second).toContain("waiting on you");
     expect(second).toContain("313 MB");
     expect(third).toContain("closed");
     expect(third).toContain("ran 12 min");
     expect(third).toContain('aria-label="Remove Codex in work/repo"');
     expect(third).not.toContain("CPU");
-    expect(html).toContain("1 working · 1 waiting · 1 closed · 0 failed");
+    expect(html).toContain("1 working · 1 question · 1 closed · 0 failed");
   });
 
   test("a terminal the snapshot has not reached yet shows a dash, not zero", async () => {
@@ -345,10 +389,11 @@ describe("agents page views and activity", () => {
     const html = await page({});
     expect(html).toMatch(/aria-pressed="true"[^>]*>By state</);
     expect(html).toMatch(/aria-pressed="false"[^>]*>Lanes</);
-    expect(html).toContain('aria-label="Waiting on you"');
+    expect(html).toContain('aria-label="Asking, working and done unread"');
+    expect(html).toMatch(/<details aria-label="Closed"(?! open)/);
     const lanes = await page({ v: "lanes" });
     expect(lanes).toMatch(/aria-pressed="true"[^>]*>Lanes</);
-    expect(lanes).not.toContain('aria-label="Waiting on you"');
+    expect(lanes).not.toContain('aria-label="Asking, working and done unread"');
   });
 
   test("the lanes carry the same rows, facts and actions as the board", async () => {
@@ -364,8 +409,10 @@ describe("agents page views and activity", () => {
     const html = await page({}, [[["agents-activity"], activity]]);
     const [claude] = rows(html).filter((r) => r.includes("Claude"));
     const [shell] = rows(html).filter((r) => r.includes("Shell"));
-    expect(claude).toContain("3 calls · 2 h");
-    expect(shell).toContain("last 2 h");
+    // The Calls figure holds the count; a shell (folded idle table row) has none, and its strip draws its span.
+    expect(claude).toContain('tabular-nums">3</span>');
+    expect(shell).toContain('tabular-nums">—</td>');
+    expect(shell).toContain("linear-gradient");
     expect(html).not.toContain("Failed: ");
   });
 
@@ -387,8 +434,8 @@ describe("agents page views and activity", () => {
     expect(html).toContain(
       "Failed: model calls, so each strip shows only when it wrote (ingest failed)",
     );
-    expect(rows(html)[0]).toContain("last 2 h");
-    expect(rows(html)[0]).not.toContain("calls · 2 h");
+    expect(rows(html)[0]).toContain('tabular-nums">—</span>');
+    expect(rows(html)[0]).toContain("linear-gradient");
   });
 
   test("every failed source is named on one error line, and the state note sits behind its icon", async () => {

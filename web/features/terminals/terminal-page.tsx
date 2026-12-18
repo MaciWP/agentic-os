@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { t as tr } from "../../i18n.ts";
 import { DraftShelf } from "./draft-strip.tsx";
 import { useFileDropGuard } from "./images.tsx";
 import { usePhone } from "./mobile.tsx";
@@ -26,13 +27,14 @@ export function TerminalWindow() {
         id={id}
         take={!phone}
         expand={false}
+        maximized={!phone}
         lead={
           phone && (
             // In the app, not a page load: a dictation on its way lands in the draft meanwhile.
             <Link
               to="/terminals"
               className="btn min-h-10 shrink-0 px-2"
-              aria-label="Back to the terminals"
+              aria-label={tr("Back to the terminals")}
             >
               ←
             </Link>

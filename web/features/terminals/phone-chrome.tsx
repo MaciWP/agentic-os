@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import type { TerminalKey } from "../../../shared/terminals.ts";
+import { t } from "../../i18n.ts";
 import type { Dictation } from "../voice/use-dictation.ts";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
@@ -33,21 +34,23 @@ export function terminalMenu(o: {
   onMessage: false | (() => void);
   onRename: false | (() => void);
   onRestart: false | (() => void);
+  onHibernate: false | (() => void);
   onStop: false | (() => void);
 }): (MenuItem | false)[] {
   return [
     o.reading !== null && {
-      label: o.reading ? "View terminal" : "Read",
+      label: o.reading ? t("View terminal") : t("Read"),
       onSelect: () => o.onView(o.reading ? "terminal" : "read"),
     },
-    o.onMessage && { label: "Message to the agent", onSelect: o.onMessage },
-    o.onRename && { label: "Rename", onSelect: o.onRename },
+    o.onMessage && { label: t("Message to the agent"), onSelect: o.onMessage },
+    o.onRename && { label: t("Rename"), onSelect: o.onRename },
     o.agent && {
-      label: "Messages and reservations",
+      label: t("Messages and reservations"),
       href: `/agents?s=messages&a=${encodeURIComponent(o.id)}`,
     },
-    o.onRestart && { label: "Restart", onSelect: o.onRestart },
-    o.onStop && { label: "Stop", danger: true, onSelect: o.onStop },
+    o.onRestart && { label: t("Restart"), onSelect: o.onRestart },
+    o.onHibernate && { label: t("Hibernate"), onSelect: o.onHibernate },
+    o.onStop && { label: t("Stop"), danger: true, onSelect: o.onStop },
   ];
 }
 
@@ -71,7 +74,7 @@ export function PhoneMenu({
       <button
         type="button"
         className={`${TERM_ICON} size-10 text-[18px]`}
-        aria-label="More actions"
+        aria-label={t("More actions")}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -81,7 +84,7 @@ export function PhoneMenu({
         <>
           <button
             type="button"
-            aria-label="Close the menu"
+            aria-label={t("Close the menu")}
             className="fixed inset-0 z-30 cursor-default bg-black/30"
             onClick={close}
           />
@@ -120,11 +123,11 @@ export function PhoneMenu({
                 )),
             )}
             <div className="flex min-h-11 items-center gap-1 px-3 text-[14px]">
-              <span className="flex-1">Text size</span>
+              <span className="flex-1">{t("Text size")}</span>
               <button
                 type="button"
                 className="btn min-h-10 min-w-10"
-                aria-label="Smaller text"
+                aria-label={t("Smaller text")}
                 disabled={font <= FONT.min}
                 onClick={() => onFont(font - 1)}
               >
@@ -133,7 +136,7 @@ export function PhoneMenu({
               <button
                 type="button"
                 className="btn min-h-10 min-w-10"
-                aria-label="Larger text"
+                aria-label={t("Larger text")}
                 disabled={font >= FONT.max}
                 onClick={() => onFont(font + 1)}
               >
@@ -141,7 +144,7 @@ export function PhoneMenu({
               </button>
             </div>
             {actions && (
-              <div className="flex gap-1 border-t border-white/10 px-2 pt-1 *:size-11">
+              <div className="flex gap-1 border-t border-term-line px-2 pt-1 *:size-11">
                 {actions}
               </div>
             )}
@@ -184,14 +187,14 @@ export function PhoneDock({
     // biome-ignore lint/a11y/noStaticElementInteractions: it only watches where the focus is; the controls inside are the interaction
     <div
       data-touch-dock
-      className="shrink-0 border-t border-white/10 bg-term-bg"
+      className="shrink-0 border-t border-term-line bg-term-bg"
       onFocus={(e) => setTyping(e.target.matches("textarea, input"))}
       onBlur={() => setTyping(false)}
     >
       {asks && enabled && <AskCard id={id} press={press} />}
       {keysShown && !typing && (
         <fieldset
-          aria-label="Terminal keys"
+          aria-label={t("Terminal keys")}
           className="flex min-w-0 gap-1 overflow-x-auto px-2 pt-2"
         >
           {PHONE_KEYS.map(([label, key]) => (
@@ -219,7 +222,7 @@ export function PhoneDock({
           enabled={enabled}
           extra={
             <button type="button" className="btn min-h-11 shrink-0" onClick={onType}>
-              Type
+              {t("Type", { ctx: "verb" })}
             </button>
           }
         />

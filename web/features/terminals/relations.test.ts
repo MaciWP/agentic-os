@@ -13,7 +13,11 @@ test("a launch draws spawn, messages draw talk, one edge per pair and spawn wins
   expect(edges).toEqual([
     { from: "lead", to: "w1", kind: "spawn" },
     { from: "lead", to: "w2", kind: "spawn" },
-    { from: "w1", to: "w2", kind: "talk" },
+    { from: "w1", to: "w2", kind: "talk", both: true },
+  ]);
+  // One way only: the arrow on whoever was written to.
+  expect(relations([t("a"), t("b")], [m("1", "a", "b"), m("2", "a", "b")])).toEqual([
+    { from: "a", to: "b", kind: "talk" },
   ]);
   expect(kinOf(edges, "lead")).toEqual({ runs: 2, parent: null });
   expect(kinOf(edges, "w2")).toEqual({ runs: 0, parent: "lead" });

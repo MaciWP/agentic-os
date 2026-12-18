@@ -12,6 +12,7 @@ describe("Restart", () => {
         onMessage: false,
         onRename: false,
         onRestart,
+        onHibernate: false,
         onStop: false,
       });
     expect(menu(() => {})).toContainEqual(expect.objectContaining({ label: "Restart" }));

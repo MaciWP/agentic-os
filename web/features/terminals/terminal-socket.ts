@@ -15,7 +15,8 @@ import { clampSize } from "../../../shared/terminals.ts";
 import { ApiError } from "../../api.ts";
 import { copyText } from "../../clipboard.ts";
 import { retryDelay } from "../../events.ts";
-import { isCaptureKey, isMacClient, isNextKey } from "../../keys.ts";
+import { t as tr } from "../../i18n.ts";
+import { isCaptureKey, isFindKey, isMacClient, isNextKey } from "../../keys.ts";
 import { openLink } from "../../links.ts";
 import { machineUrl } from "../../machine.ts";
 import { errorText } from "../../ui.tsx";
@@ -25,9 +26,21 @@ import { imagesIn } from "./bring.ts";
 import { clipboardKey, osc52Text } from "./clipboard-keys.ts";
 import { CLOSED, type Picker } from "./images.tsx";
 import { PHONE } from "./mobile.tsx";
-import { attachToken, type TerminalInfo } from "./queries.ts";
+import { registerPathLinks } from "./path-links.ts";
+import { attachToken, openTerminalPath, type TerminalInfo } from "./queries.ts";
 import { drawOnGpu } from "./renderer.ts";
-import { CLAUDE_WHEEL_LINES, dropBrokenMouseReports, placeTouchGestures } from "./touch.ts";
+import { dropBrokenMouseReports, placeTouchGestures } from "./touch.ts";
+import { reportsThisFrame, wheelReport, wheelRows } from "./wheel.ts";
+
+// Why a path the output points at did not open, in words.
+const PATH_ERROR: Record<string, string> = {
+  path_not_found: tr("That path does not exist on this Mac."),
+  cwd_unknown: tr("This terminal has no folder to find that path in."),
+  bad_path: tr("That path cannot be opened here."),
+  local_desktop_required: tr("Paths open only on the Mac's own screen."),
+};
+const pathError = (err: unknown) =>
+  (err instanceof ApiError && PATH_ERROR[err.code]) || errorText(err);
 
 // One terminal's xterm and its socket: made per connection, attached with a token, kept alive by
 // its own pings, and attached again on its own after a server or host restart. window.tsx draws
@@ -55,22 +68,49 @@ export type Exit = {
 // The terminal's colours are the app's tokens (web/tokens.css), read when an xterm is made.
 const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const theme = () => ({
-  background: token("--term-bg"),
+// The 16 ANSI colours in the Obsidiana key (round 12, brightBlack lifted in round 13) in place of
+// xterm's VGA ones: softer, and readable over both --term-bg and --term-glass (brightBlack #83838c
+// holds 4.75:1 on flat #12181f peak sample; chromatic ANSI 6.2:1 and up). ANSI black stays #2a2a2e.
+// Hex, as xterm reads them itself; a program's own 256 and true colours are left alone.
+const ANSI = {
+  black: "#2a2a2e",
+  red: "#f66d67",
+  green: "#4ebe7d",
+  yellow: "#eeb154",
+  blue: "#7aa7ff",
+  magenta: "#c99bff",
+  cyan: "#6fd3d6",
+  white: "#c8c8cc",
+  brightBlack: "#83838c",
+  brightRed: "#ff9494",
+  brightGreen: "#9ae8b3",
+  brightYellow: "#f5d88e",
+  brightBlue: "#a0c2ff",
+  brightMagenta: "#dcbcff",
+  brightCyan: "#96e7e9",
+  brightWhite: "#f4f4f6",
+};
+const reducedTransparency = () =>
+  typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-transparency: reduce)").matches;
+// Opaque by default so read-only xterms (canvas-peek.tsx) keep their solid ground; live Deck
+// terminals opt into transparent background together with `allowTransparency`.
+export const terminalTheme = (opts?: { transparent?: boolean }) => ({
+  ...ANSI,
+  background: opts?.transparent ? "rgba(0, 0, 0, 0)" : token("--term-bg"),
   foreground: token("--term-ink"),
-  cursor: "#b8b4ff",
-  selectionBackground: "#3b3a5c",
+  cursor: "#ecedef",
+  selectionBackground: "#3a3b3d",
   // xterm's own auto-hiding scrollbar, brighter than its 20% default so it can be found.
-  scrollbarSliderBackground: "rgba(228, 228, 234, 0.35)",
-  scrollbarSliderHoverBackground: "rgba(228, 228, 234, 0.55)",
-  scrollbarSliderActiveBackground: "rgba(184, 180, 255, 0.7)",
+  scrollbarSliderBackground: "rgba(236, 237, 239, 0.35)",
+  scrollbarSliderHoverBackground: "rgba(236, 237, 239, 0.55)",
+  scrollbarSliderActiveBackground: "rgba(236, 237, 239, 0.7)",
 });
 
 const CLOSE_REASON: Record<number, string> = {
-  4003: "The window could not keep up with the output.",
-  4004: "The output overflowed the buffer; the screen was reset.",
-  4401: "The session could not be authenticated.",
-  4404: "The terminal no longer exists.",
+  4003: tr("The window could not keep up with the output."),
+  4004: tr("The output overflowed the buffer; the screen was reset."),
+  4401: tr("The session could not be authenticated."),
+  4404: tr("The terminal no longer exists."),
 };
 
 // The server restarting (1001, 1006) or the PTY host being replaced (4503): the terminal
@@ -101,9 +141,14 @@ type Options = {
   dictate: RefObject<Dictation>;
   canDictate: RefObject<boolean>;
   setPicker: Dispatch<SetStateAction<Picker>>;
-  pasteImages: RefObject<(images: File[]) => void>;
+  pasteImages?: RefObject<(images: File[]) => void>;
+  // Round 13 Slice C contract: ordered snapshot of pasted files; text-only pastes stay with xterm.
+  // `notice`: what the paste left out, said along with what it takes.
+  pasteFiles?: RefObject<(files: File[], notice?: string | null) => void>;
   // The capture key's: a selection typed into this terminal.
   captureImage: RefObject<() => void>;
+  // The find key's: the search over the screen opens.
+  openFind: RefObject<() => void>;
   // What the view says over the screen, such as a copy the clipboard refused.
   onNotice: (notice: string) => void;
 };
@@ -119,6 +164,13 @@ const DraftImages = z.array(
 );
 export type DraftImage = z.infer<typeof DraftImages>[number];
 
+// A restart made outside the window (the reader's model pick): the old process's exit reached
+// the windows' sockets, and only a new attach shows the new one. An event, as queries.ts does,
+// so no module keeps the windows.
+const ATTACH_AGAIN = "aos:attach-again";
+export const attachAgain = (id: string) =>
+  window.dispatchEvent(new CustomEvent(ATTACH_AGAIN, { detail: id }));
+
 export function useTerminal(
   id: string,
   {
@@ -132,7 +184,9 @@ export function useTerminal(
     canDictate,
     setPicker,
     pasteImages,
+    pasteFiles,
     captureImage,
+    openFind,
     onNotice,
   }: Options,
 ) {
@@ -143,29 +197,45 @@ export function useTerminal(
   const [drafts, setDrafts] = useState<DraftImage[]>([]);
   const [attempt, setAttempt] = useState({ n: 0, take });
 
+  useEffect(() => {
+    const attach = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === id)
+        setAttempt((a) => ({ n: a.n + 1, take: false }));
+    };
+    window.addEventListener(ATTACH_AGAIN, attach);
+    return () => window.removeEventListener(ATTACH_AGAIN, attach);
+  }, [id]);
+
   // The refs and setters handed in are stable; a connection lives per id and attempt.
   // biome-ignore lint/correctness/useExhaustiveDependencies: as window.tsx had it inline.
   useEffect(() => {
     const el = host.current;
     if (!el) return;
+    const openPath = (target: string) =>
+      openTerminalPath(id, target).catch((err) => onNotice(pathError(err)));
+    const links = { notice: onNotice, openPath };
+    const transparent = !reducedTransparency();
     const term = new Terminal({
-      fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+      fontFamily: '"JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace',
       fontSize: font.current,
+      // A little air between lines (round 12): 1.0 packed box drawing and prose alike.
+      lineHeight: 1.15,
       scrollback: 5000,
       // Scrollback moves 2x xterm's default per wheel or trackpad step.
       scrollSensitivity: 2,
       cursorBlink: true,
       disableStdin: true,
-      theme: theme(),
+      allowTransparency: transparent,
+      theme: terminalTheme({ transparent }),
       // For `unicode` below.
       allowProposedApi: true,
       // A program's OSC 8 links (Claude, with FORCE_HYPERLINK from the host) open on a click; a
-      // link's text may differ from where it goes, so the pointer shows the address. Other
-      // schemes reach `openLink`, which refuses them with a notice.
+      // link's text may differ from where it goes, so the pointer shows the address. `openLink`
+      // sends `file:` to the Mac, hands app schemes to the browser and refuses script ones.
       // ponytail: OSC 8 lost on reattach (SerializeAddon writes none), serialize OSC 8 in
       // screen.ts if it bothers.
       linkHandler: {
-        activate: (_e, uri) => openLink(uri, onNotice),
+        activate: (_e, uri) => openLink(uri, links),
         hover: (_e, uri) => {
           el.title = uri;
         },
@@ -177,8 +247,11 @@ export function useTerminal(
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    // A bare URL in the output, from any program, opens the same way.
-    term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri, onNotice)));
+    // A bare URL in the output, from any program, opens the same way; so does a bare path.
+    term.loadAddon(new WebLinksAddon((_e, uri) => openLink(uri, links)));
+    const pathLinks = registerPathLinks(term, openPath, (target) => {
+      el.title = target ?? "";
+    });
     // Emoji take two cells, as Claude, Codex and Grok count them. With xterm's default
     // (Unicode 6) they take one, and every redraw of a line with emoji leaves stray characters.
     term.loadAddon(new Unicode11Addon());
@@ -192,7 +265,9 @@ export function useTerminal(
     // screen and resize the program under it. One fit follows the write.
     let restoring = false;
     const copy = (text: string) =>
-      copyText(text).catch((err) => onNotice(`Could not copy: ${errorText(err)}.`));
+      copyText(text).catch((err) =>
+        onNotice(tr("Could not copy: {error}.", { error: errorText(err) })),
+      );
     // A program's copy (OSC 52). Never while a snapshot is written: a reconnect does not copy
     // again.
     const copied = term.parser.registerOscHandler(52, (data) => {
@@ -236,11 +311,60 @@ export function useTerminal(
       const data = dropBrokenMouseReports(typed);
       if (data) send({ type: "input", data });
     });
-    const unplaceTouch = placeTouchGestures(el, () =>
-      harness.current === "claude" && term.modes.mouseTrackingMode !== "none"
-        ? CLAUDE_WHEEL_LINES
-        : 1,
+    const unplaceTouch = placeTouchGestures(el);
+    // The wheel inside a program that asked for wheel events: one report per row of travel, a few
+    // per frame (wheel.ts). Elsewhere xterm scrolls its own scrollback. SGR for an agent unless it
+    // turns it off: a reconnect's snapshot replays the mouse mode but not ?1006, and Claude asks for
+    // SGR. A shell program gets the encoding it asked for.
+    let sgr = harness.current !== "shell";
+    const sgrModes = (["h", "l"] as const).map((final) =>
+      term.parser.registerCsiHandler({ prefix: "?", final }, (params) => {
+        if (params.includes(1006)) sgr = final === "h";
+        return false;
+      }),
     );
+    // X10 mouse mode never reports the wheel.
+    const wheelMode = () => !["none", "x10"].includes(term.modes.mouseTrackingMode);
+    let carry = 0;
+    let pending = 0;
+    let frame = 0;
+    let cell = { col: 1, row: 1 };
+    const drain = () => {
+      frame = 0;
+      const n = reportsThisFrame(pending);
+      if (n === 0 || !wheelMode()) {
+        pending = 0;
+        return;
+      }
+      const up = pending < 0;
+      sendInput.current(wheelReport(up, cell.col, cell.row, sgr).repeat(n));
+      pending += up ? n : -n;
+      if (pending !== 0) frame = requestAnimationFrame(drain);
+    };
+    term.attachCustomWheelEventHandler((ev) => {
+      // Modifiers (a pinch is Ctrl+wheel) keep xterm's own report, which carries them.
+      if (!wheelMode() || ev.deltaY === 0 || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey)
+        return true;
+      ev.preventDefault();
+      const screen = el.querySelector(".xterm-screen")?.getBoundingClientRect();
+      if (!screen?.height || !screen.width) return false;
+      const cellPx = screen.height / term.rows;
+      const clamp = (n: number, max: number) => Math.min(max, Math.max(1, n));
+      cell = {
+        col: clamp(
+          Math.floor(((ev.clientX - screen.left) * term.cols) / screen.width) + 1,
+          term.cols,
+        ),
+        row: clamp(Math.floor((ev.clientY - screen.top) / cellPx) + 1, term.rows),
+      };
+      const step = wheelRows(carry, ev.deltaY, ev.deltaMode, cellPx, term.rows);
+      carry = step.carry;
+      // A turn of direction drops what still waits the other way.
+      if (step.rows !== 0 && Math.sign(step.rows) !== Math.sign(pending)) pending = 0;
+      pending += step.rows;
+      if (pending !== 0 && !frame) frame = requestAnimationFrame(drain);
+      return false;
+    });
     const keys = new DictationKeys(
       (action) => {
         const d = dictate.current;
@@ -268,6 +392,11 @@ export function useTerminal(
       }
       if (!keys.handle(event)) {
         event.preventDefault();
+        return false;
+      }
+      if (isFindKey(event, mac)) {
+        event.preventDefault();
+        if (event.type === "keydown") openFind.current();
         return false;
       }
       const clip = clipboardKey(event, { mac, selected: term.hasSelection() });
@@ -317,10 +446,47 @@ export function useTerminal(
     });
     const observer = new ResizeObserver(fitToWindow);
     observer.observe(el);
-    // xterm drops a pasted image; caught before its textarea sees the paste, every image in
-    // it is kept in the history and its path typed at once, without Enter. Text-only pastes
-    // go on to xterm untouched.
+    // xterm drops pasted files; caught before its textarea sees the paste, real files are
+    // snapshotted synchronously in order (Slice C contract). Text-only pastes go on to xterm.
     const onPaste = (event: ClipboardEvent) => {
+      if (pasteFiles?.current) {
+        const data = event.clipboardData;
+        const files: File[] = [];
+        let hasDir = false;
+        let hasUnreadable = false;
+        const items = data?.items ? [...data.items] : [];
+        const fileItems = items.filter((item) => item.kind === "file");
+        if (fileItems.length > 0) {
+          for (const item of fileItems) {
+            const entry = (
+              item as DataTransferItem & {
+                webkitGetAsEntry?: () => { isDirectory?: boolean } | null;
+              }
+            ).webkitGetAsEntry?.();
+            if (entry?.isDirectory) {
+              hasDir = true;
+              continue;
+            }
+            const file = item.getAsFile();
+            if (file) files.push(file);
+            else hasUnreadable = true;
+          }
+        } else if (data?.files?.length) {
+          files.push(...data.files);
+        }
+        if (files.length === 0 && !hasDir && !hasUnreadable) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const left = hasDir
+          ? tr("Folders cannot be attached.")
+          : hasUnreadable
+            ? tr("Could not read one of the pasted files.")
+            : null;
+        if (files.length > 0) pasteFiles.current(files, left);
+        else if (left) onNotice(left);
+        return;
+      }
+      if (!pasteImages?.current) return;
       const { images } = imagesIn(event.clipboardData);
       if (images.length === 0) return;
       event.preventDefault();
@@ -416,7 +582,7 @@ export function useTerminal(
             authed = false;
             term.options.disableStdin = true;
             if (RETRY_CODES.has(event.code)) {
-              retry("The connection was cut.");
+              retry(tr("The connection was cut."));
               return;
             }
             setStatus((s) =>
@@ -426,7 +592,7 @@ export function useTerminal(
                   ? { kind: "missing" }
                   : {
                       kind: "closed",
-                      reason: CLOSE_REASON[event.code] ?? "The connection was cut.",
+                      reason: CLOSE_REASON[event.code] ?? tr("The connection was cut."),
                     },
             );
           };
@@ -476,8 +642,11 @@ export function useTerminal(
       window.removeEventListener("blur", dropHold);
       term.textarea?.removeEventListener("blur", dropHold);
       copied.dispose();
+      pathLinks.dispose();
       input.dispose();
       unplaceTouch();
+      cancelAnimationFrame(frame);
+      for (const m of sgrModes) m.dispose();
       resize.dispose();
       term.dispose();
       undraw();

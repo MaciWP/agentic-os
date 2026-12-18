@@ -229,3 +229,20 @@ test("a move made before the shared Decks load leaves nothing to undo", () => {
   expect(readDecks().decks[0]?.pos).toBeUndefined();
   expect(canvasUndo.get()).toEqual([]);
 });
+
+test("a frame snapped beside another sits at the room the layout keeps: its neighbour stays", () => {
+  const decks = (at?: { x: number; y: number }): CanvasDeck[] => [
+    { id: "b", cards: ["1", "2"] },
+    { id: "a", cards: ["3"], ...(at && { at }) },
+  ];
+  const l = canvasLayout([{ key: "x", decks: decks({ x: 2000, y: 600 }) }]);
+  const a = l.frames.find((f) => f.id === "a");
+  const b = l.frames.find((f) => f.id === "b");
+  if (!a || !b) throw new Error("no frames");
+  // Dropped 5 units off the spot right of B and level with it: pulled onto that spot.
+  const want = { x: b.x + b.w + 28, y: b.y };
+  const d = snapped(l, { kind: "frame", id: "a", dx: want.x + 5 - a.x, dy: want.y - a.y }, 8);
+  expect({ x: a.x + d.dx, y: a.y + d.dy }).toEqual(want);
+  const after = canvasLayout([{ key: "x", decks: decks(want) }]);
+  expect(after.frames.find((f) => f.id === "b")).toEqual(b);
+});

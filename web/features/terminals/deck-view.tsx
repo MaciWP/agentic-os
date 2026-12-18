@@ -1,7 +1,10 @@
 import type { PlanProgress } from "../../../server/features/terminals/contract.ts";
 import { relativeTime } from "../../format.ts";
+import { plural, t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { isOff } from "../../ui.tsx";
+import { crewWaitText } from "../alerts/alerts.ts";
+import { useCrews } from "../crews/queries.ts";
 import { ProjectTag } from "../projects/project-tag.tsx";
 import { branchAt, type Projects, places, useProjects } from "../projects/queries.ts";
 import { useTickets } from "../tickets/queries.ts";
@@ -9,6 +12,7 @@ import { useWaiting } from "./attention.tsx";
 import { projectOf } from "./deck-blocks.ts";
 import {
   type DeckState,
+  deckTerminals,
   deckTopic,
   isAutoName,
   splitName,
@@ -18,6 +22,7 @@ import {
 } from "./decks.ts";
 import { isPanel } from "./grid-state.ts";
 import {
+  asksPermission,
   leadOf,
   type Phase,
   PhaseIcon,
@@ -35,7 +40,7 @@ import {
 } from "./panel.tsx";
 import { type TerminalInfo, useTerminals } from "./queries.ts";
 
-// What every surface says about a Deck (its rail card, its mosaic cell, its canvas frame):
+// What every surface says about a Deck (its rail card, its canvas frame):
 // its name, where it stands and the terminal it speaks for.
 export type DeckSummary = {
   deck: DeckState;
@@ -60,15 +65,14 @@ export type DeckSummary = {
   // What the lead asks, else the start of the last thing it said.
   line: string | null;
   project: string | null;
-  // The lead's checked-out branch, or the first one found; null when the Deck has a ticket,
-  // which its badge already says.
-  branch: string | null;
   // The lead's workboard plan, else the first of its terminals that has one.
   plan: PlanProgress | null;
   // The harness of the terminal that plan belongs to, which colours its bar.
   planBy: TerminalInfo["harness"] | null;
   // How many terminals it holds.
   size: number;
+  // Its terminals (`deckTerminals`): the tiles, plus a crew's members.
+  ids: string[];
   // Where its terminals work: in its tooltip and for screen readers.
   where: string;
   hover: string;
@@ -76,8 +80,9 @@ export type DeckSummary = {
   unknown: string | null;
 };
 
-function summarize(
+export function summarize(
   deck: DeckState,
+  ids: string[],
   all: TerminalInfo[],
   waiting: ReadonlySet<string>,
   unknown: string | null,
@@ -85,9 +90,9 @@ function summarize(
   summaries: ReadonlyMap<string, string>,
   projects: Projects | undefined,
 ): DeckSummary {
-  const own = deck.ids.flatMap((id) => (isPanel(id) ? [] : all.filter((t) => t.id === id)));
+  const own = ids.flatMap((id) => (isPanel(id) ? [] : all.filter((t) => t.id === id)));
   const { icon, base } = splitName(deck.name);
-  const topic = deckTopic(deck, all);
+  const topic = deckTopic({ ids }, all);
   const goal = topic.goal;
   // With no ticket of its own, one its branch or worktree names.
   const tickets = topic.tickets.length
@@ -98,12 +103,14 @@ function summarize(
       );
   const badge = ticketBadge(tickets);
   // Beside the badge, what is being done: the name the user gave the Deck, else its ticket's
-  // summary, its goal, or what its terminals call themselves; "Deck N" only with nothing else.
+  // summary, its goal, what its terminals call themselves, or the last thing asked of them;
+  // "Deck N" only with nothing else.
   const said =
     (tickets[0] && summaries.get(tickets[0])) ||
     goal ||
     own.find((t) => t.name)?.name ||
     own.find((t) => t.agent?.title)?.agent?.title ||
+    own.find((t) => t.agent?.prompt)?.agent?.prompt ||
     null;
   const text = !isAutoName(deck.name) ? base : (said ?? (badge ? "" : base));
   const label = badge ? (text ? `${badge} · ${text}` : badge) : text;
@@ -116,9 +123,6 @@ function summarize(
     null;
   const leadFirst = lead ? [lead, ...own.filter((t) => t !== lead)] : own;
   const planned = leadFirst.find((t) => t.plan);
-  const branch =
-    (!badge && projects && leadFirst.map((t) => branchAt(projects, t.location)).find(Boolean)) ||
-    null;
   return {
     deck,
     label,
@@ -126,22 +130,41 @@ function summarize(
     text,
     icon,
     phase: lead && { ...phaseOf(lead), label: standingLabel(lead, waiting) },
-    count: deck.ids.filter((id) => waiting.has(id)).length,
+    count: ids.filter((id) => waiting.has(id)).length,
     waits,
     rank: top?.rank ?? 6,
     lead,
     loud: WAIT_KINDS.find((k) => waits[k] > 0) ?? null,
     line: lead?.agent?.question ?? lead?.agent?.lastMessage ?? null,
     project,
-    branch,
     plan: planned?.plan ?? null,
     planBy: planned?.harness ?? null,
     size: own.length,
+    ids,
     where: [...new Set(own.map((t) => placeOf.get(t.id)?.label ?? shortPath(t.cwd)))].join(" · "),
     hover: unknown
       ? `${label}\n${unknown}`
       : [label, ...own.map((t) => `· ${rowText(t)}: ${standingLabel(t, waiting)}`)].join("\n"),
     unknown,
+  };
+}
+
+// A crew's Deck (same id as the crew) with cards or @user posts waiting: they wait like a
+// question, and its line says how many unless its lead asks something itself.
+export function withCrewWaits(
+  v: DeckSummary,
+  crew: { waiting: number; mentions?: number } | undefined,
+): DeckSummary {
+  const decisions = crew?.waiting ?? 0;
+  if (!crew || !decisions) return v;
+  const waits = { ...v.waits, asks: v.waits.asks + decisions };
+  const said = crewWaitText(crew);
+  return {
+    ...v,
+    waits,
+    loud: WAIT_KINDS.find((k) => waits[k] > 0) ?? null,
+    line: v.lead?.agent?.question ?? said,
+    hover: `${v.hover}\n${said}`,
   };
 }
 
@@ -154,24 +177,33 @@ export function useDeckSummaries(workspace: Workspace) {
   const unknown = read.data
     ? null
     : read.isError
-      ? "Could not read the state of the terminals"
-      : "Reading the state of the terminals…";
+      ? tr("Could not read the state of the terminals")
+      : tr("Reading the state of the terminals…");
   const projects = useProjects().data;
   const placeOf = projects ? places(terminals, projects) : new Map<string, { label: string }>();
   const ticketList = useTickets().data;
   const summaries = new Map(
     ticketList && !isOff(ticketList) ? ticketList.tickets.map((t) => [t.key, t.summary]) : [],
   );
+  const crewList = useCrews().data;
+  const crews = new Map((crewList ?? []).map((c) => [c.id, c]));
   const views = workspace.decks.map((deck) =>
-    summarize(deck, terminals, waiting, unknown, placeOf, summaries, projects),
+    withCrewWaits(
+      summarize(
+        deck,
+        deckTerminals(deck, crewList),
+        terminals,
+        waiting,
+        unknown,
+        placeOf,
+        summaries,
+        projects,
+      ),
+      crews.get(deck.id),
+    ),
   );
   return { views, read, terminals, waiting, projects, placeOf };
 }
-
-// A Deck that waits on the user is tinted with its wait's colour (`--kc`): strong for a question
-// or a failure, faint for a finished turn. With `data-wait` on the same element.
-export const WAIT_TINT =
-  "border-[color-mix(in_oklab,var(--kc)_55%,transparent)] bg-[color-mix(in_oklab,var(--kc)_13%,var(--panel))] data-[wait=turn]:border-[color-mix(in_oklab,var(--kc)_35%,transparent)] data-[wait=turn]:bg-[color-mix(in_oklab,var(--kc)_6%,var(--panel))]";
 
 // The plan in words, for a tooltip or a screen reader.
 export const planText = (plan: PlanProgress | null | undefined) =>
@@ -205,10 +237,8 @@ export function PlanBar({
   );
 }
 
-// A Deck's second line: its project, the branch (when no ticket names it), how many terminals
-// when more than one, and the lead's age.
-// `lean`: the rail's form, without the branch and the terminal count (the count sits by the
-// state).
+// A Deck's second line: its project, how many terminals when more than one, and the lead's age.
+// `lean`: the rail's form, without the terminal count (the count sits by the state).
 export function DeckMeta({
   v,
   age,
@@ -220,14 +250,10 @@ export function DeckMeta({
 }) {
   return (
     <>
-      {v.project && <ProjectTag name={v.project} className="max-w-[45%] shrink-0" />}
-      {!lean && v.branch && (
-        <span className="flex min-w-0 items-center gap-0.5" title={v.branch}>
-          <Icon name="git" size={10} />
-          <span className="truncate">{v.branch}</span>
-        </span>
+      {v.project && <ProjectTag name={v.project} className="min-w-0 shrink" />}
+      {!lean && v.size > 1 && (
+        <span className="shrink-0">{tr("{n} terminals", { n: v.size })}</span>
       )}
-      {!lean && v.size > 1 && <span className="shrink-0">{v.size} terminals</span>}
       {age && <span className="shrink-0">{age}</span>}
     </>
   );
@@ -235,7 +261,7 @@ export function DeckMeta({
 
 // When the lead last did something, for a card's second line.
 export const deckAge = (v: DeckSummary) => {
-  if (v.phase?.key === "working") return "working…";
+  if (v.phase?.key === "working") return tr("working…");
   const at = v.lead?.lastOutputAt ?? v.lead?.endedAt ?? v.lead?.startedAt;
   return at ? relativeTime(at) : "";
 };
@@ -255,6 +281,8 @@ export function DeckStatus({
 }) {
   const done = v.rank === 6 && !!v.lead;
   const extra = v.loud ? Object.values(v.waits).reduce((n, c) => n + c, 0) - 1 : 0;
+  // What its lead asks is leave to run a tool: the chip says so.
+  const permission = v.loud === "asks" && !!v.lead && asksPermission(v.lead);
   const ended = done && v.lead ? phaseOf(v.lead) : null;
   return (
     <>
@@ -262,8 +290,8 @@ export function DeckStatus({
         {icons && v.size > 0 && (
           <span
             aria-hidden
-            title={`${v.size} ${v.size === 1 ? "terminal" : "terminals"}`}
-            className="text-[11px] text-ink-2 tabular-nums"
+            title={plural(v.size, { one: "{n} terminal", other: "{n} terminals" })}
+            className="text-xs text-ink-2 tabular-nums"
           >
             {v.size}
           </span>
@@ -271,15 +299,15 @@ export function DeckStatus({
         {v.loud && icons ? (
           <>
             <PhaseIcon phase={waitPhase(v.loud)} pulse={false} title={waitPhase(v.loud).label} />
-            <span className="sr-only">{waitPillText(v.loud)}</span>
+            <span className="sr-only">{waitPillText(v.loud, permission)}</span>
           </>
         ) : v.loud ? (
           <>
-            <WaitPill kind={v.loud} wide={wide} />
+            <WaitPill kind={v.loud} wide={wide} permission={permission} />
             {extra > 0 && (
-              <span className="text-[11px] text-ink-2 tabular-nums">
+              <span className="text-xs text-ink-2 tabular-nums">
                 +{extra}
-                <span className="sr-only"> more</span>
+                <span className="sr-only">{tr(" more")}</span>
               </span>
             )}
           </>
@@ -289,7 +317,7 @@ export function DeckStatus({
           <PhaseIcon phase={ended} pulse={false} title={ended.label} />
         ) : (
           ended && (
-            <span aria-hidden title="Closed" className="grid text-ok">
+            <span aria-hidden title={tr("Closed", { ctx: "ended" })} className="grid text-ok">
               <Icon name="done" size={12} />
             </span>
           )
