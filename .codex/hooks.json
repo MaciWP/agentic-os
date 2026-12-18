@@ -1,0 +1,19 @@
+{
+  "description": "Agentic OS workspace guards for the shared local server (:4317).",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"$(git rev-parse --show-toplevel)/scripts/harness/guard.ts\" --host codex",
+            "commandWindows": "bun scripts/harness/guard.ts --host codex",
+            "timeout": 5,
+            "statusMessage": "Checking agentic-os one-server guard"
+          }
+        ]
+      }
+    ]
+  }
+}
