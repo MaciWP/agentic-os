@@ -47,7 +47,7 @@ test("a terminal window fits, echoes keys and comes back the same after a reload
     await page.goto(`/terminal/${terminal.id}`);
     const screen = page.locator(".xterm-screen");
     await expect(screen).toBeVisible();
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
     const box = await screen.boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(200);
     expect(box?.height ?? 0).toBeGreaterThan(100);
@@ -67,7 +67,7 @@ test("a terminal window fits, echoes keys and comes back the same after a reload
     await expect(rows).toContainText("🟢X_WIDE");
 
     await page.reload();
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
     await expect(rows).toContainText("42aos");
     // The server's copy of the screen counts it the same.
     await expect(rows).toContainText("🟢X_WIDE");
@@ -88,7 +88,7 @@ test("a terminal window fits, echoes keys and comes back the same after a reload
   }
 });
 
-test("a link a program prints opens once in a new tab on a click; another scheme shows a notice", async ({
+test("a link a program prints opens once on a click: the web in a new tab, a file link or a path on the Mac", async ({
   page,
   context,
 }) => {
@@ -98,8 +98,13 @@ test("a link a program prints opens once in a new tab on a click; another scheme
       headers: { origin, "content-type": "application/json" },
       data,
     });
-  // The opened tabs never reach the network.
+  // The opened tabs never reach the network, and no path opens Finder on the test machine.
   await context.route("https://example.com/**", (r) => r.fulfill({ body: "ok" }));
+  const paths: string[] = [];
+  await page.route("**/api/terminals/*/open-path", async (r) => {
+    paths.push((r.request().postDataJSON() as { target: string }).target);
+    await r.fulfill({ json: { revealed: false } });
+  });
   const opened: string[] = [];
   context.on("page", (p) => opened.push(p.url()));
   const res = await api("/api/terminals", "POST", { harness: "shell", location: "app" });
@@ -112,7 +117,7 @@ test("a link a program prints opens once in a new tab on a click; another scheme
     await page.locator(".xterm-helper-textarea").focus();
     // Each output line is built from split words, so the typed command never shows it whole.
     await page.keyboard.type(
-      "printf '\\033]8;;https://example.com/x\\033\\\\%s%s\\033]8;;\\033\\\\\\n%s%s\\n\\033]8;;file:///etc/hosts\\033\\\\%s%s\\033]8;;\\033\\\\\\n' OSC8 LINK https://example. com/bare FILE LINK",
+      "printf '\\033]8;;https://example.com/x\\033\\\\%s%s\\033]8;;\\033\\\\\\n%s%s\\n\\033]8;;file:///etc/hosts\\033\\\\%s%s\\033]8;;\\033\\\\\\n%s%s\\n\\033]8;;file:///tmp/osc.txt\\033\\\\%s%s\\033]8;;\\033\\\\\\n' OSC8 LINK https://example. com/bare FILE LINK data/x/ index.html data/y/ osc.md",
     );
     await page.keyboard.press("Enter");
     const line = (text: RegExp) => rows.locator(":scope > div", { hasText: text });
@@ -132,11 +137,20 @@ test("a link a program prints opens once in a new tab on a click; another scheme
     await expect.poll(() => opened).toEqual(["https://example.com/x"]);
     await click(/^\s*https:\/\/example\.com\/bare\s*$/);
     await expect.poll(() => opened).toEqual(["https://example.com/x", "https://example.com/bare"]);
+    // A file link goes to the server, which opens it on the Mac; so does a plain path.
     await click(/^\s*FILELINK\s*$/);
-    await expect(page.getByText("Only http and https links open here")).toBeVisible();
-    // One tab per click, never a second one later.
+    await expect.poll(() => paths).toEqual(["file:///etc/hosts"]);
+    await click(/^\s*data\/x\/index\.html\s*$/);
+    await expect.poll(() => paths).toEqual(["file:///etc/hosts", "data/x/index.html"]);
+    // An OSC 8 link whose text is also a path (as Claude prints them) opens where it points.
+    await click(/^\s*data\/y\/osc\.md\s*$/);
+    await expect
+      .poll(() => paths)
+      .toEqual(["file:///etc/hosts", "data/x/index.html", "file:///tmp/osc.txt"]);
+    // One tab or one open per click, never a second one later.
     await page.waitForTimeout(500);
     expect(opened).toHaveLength(2);
+    expect(paths).toHaveLength(3);
   } finally {
     await removeTerminals(page.request, [terminal.id]);
   }
@@ -169,7 +183,7 @@ test("a program's copy (OSC 52) reaches this window's clipboard once, never agai
 
     await page.evaluate(() => navigator.clipboard.writeText("afterwards"));
     await page.reload();
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
     await expect(page.locator(".xterm-rows")).toContainText("OSC_SENT");
     expect(await clipboard()).toBe("afterwards");
   } finally {
@@ -238,7 +252,7 @@ test("aos types into a terminal while its window stays open and keeps taking key
   const { id } = JSON.parse(await aos("create", "--harness", "shell", "--location", "app"));
   try {
     await page.goto(`/terminal/${id}`);
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
     const rows = page.locator(".xterm-rows");
     await waitReady(page.locator("body"), id);
 
@@ -273,11 +287,11 @@ test("a second window takes the terminal; the first offers Bring here and never 
   ).json()) as { terminal: { id: string } };
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
 
     const other = await context.newPage();
     await other.goto(`/terminal/${terminal.id}`);
-    await expect(other.getByText("running")).toBeVisible();
+    await expect(other.getByText("running").first()).toBeVisible();
     await expect(page.getByText("Open in another window.")).toBeVisible();
     // Nothing comes back on its own: the second window keeps the terminal.
     await page.waitForTimeout(1500);
@@ -312,7 +326,7 @@ test("the scrollbar shows on scroll as a visible pill and dragging it reaches th
   ).json()) as { terminal: { id: string } };
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
     const rows = page.locator(".xterm-rows");
     await waitReady(page.locator("body"), terminal.id);
     // The typed line reads TOP_%s; only the printed one reads TOP_MARK.
@@ -334,7 +348,7 @@ test("the scrollbar shows on scroll as a visible pill and dragging it reaches th
     });
     expect(look.radius).toBe("999px");
     expect(look.clip).toBe("padding-box");
-    expect(look.color).toMatch(/^rgba\(228, 228, 234, 0\.3\d*\)$/);
+    expect(look.color).toMatch(/^rgba\(236, 237, 239, 0\.3\d*\)$/);
 
     const thumb = await slider.boundingBox();
     const track = await bar.boundingBox();
@@ -344,6 +358,45 @@ test("the scrollbar shows on scroll as a visible pill and dragging it reaches th
     await page.mouse.move(thumb.x + thumb.width / 2, track.y - 50, { steps: 10 });
     await page.mouse.up();
     await expect(rows).toContainText("TOP_MARK");
+  } finally {
+    await removeTerminals(page.request, [terminal.id]);
+  }
+});
+
+test("⌘F finds in the scrollback, and Esc closes the search and hands the keys back", async ({
+  page,
+}) => {
+  const { terminal } = (await (
+    await page.request.fetch("/api/terminals", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      data: { harness: "shell", location: "app" },
+    })
+  ).json()) as { terminal: { id: string } };
+  try {
+    await page.goto(`/terminal/${terminal.id}`);
+    await waitReady(page.locator("body"), terminal.id);
+    const rows = page.locator(".xterm-rows");
+    // The typed line reads FIND_%s; only the printed one, scrolled out of sight, reads FIND_ME.
+    await page.locator(".xterm-helper-textarea").focus();
+    await page.keyboard.type("printf 'FIND_%s\\n' ME; seq 1 400; printf 'END_%s\\n' MARK");
+    await page.keyboard.press("Enter");
+    await expect(rows).toContainText("END_MARK");
+    await expect(rows).not.toContainText("FIND_ME");
+
+    // The key the shell does not use: ⌘F on a Mac, Ctrl+Shift+F elsewhere (keys.ts).
+    await page.keyboard.press(
+      `${process.platform === "darwin" ? "Meta+KeyF" : "Control+Shift+KeyF"}`,
+    );
+    const find = page.getByRole("searchbox", { name: "Find in the terminal" });
+    await expect(find).toBeFocused();
+    await find.fill("FIND_ME");
+    await expect(page.getByRole("search")).toContainText("1 of 1");
+    await expect(rows).toContainText("FIND_ME");
+
+    await find.press("Escape");
+    await expect(find).toHaveCount(0);
+    await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
   } finally {
     await removeTerminals(page.request, [terminal.id]);
   }
@@ -364,7 +417,7 @@ test("a window that takes a terminal of another size keeps the snapshot's size u
   ).json()) as { terminal: { id: string } };
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
 
     // A smaller window takes it: the snapshot comes at the first window's size, and only the
     // fit that follows its write may resize the program.
@@ -384,7 +437,7 @@ test("a window that takes a terminal of another size keeps the snapshot's size u
       });
     });
     await other.goto(`/terminal/${terminal.id}`);
-    await expect(other.getByText("running")).toBeVisible();
+    await expect(other.getByText("running").first()).toBeVisible();
     await expect.poll(() => sizes.sent.length, { timeout: 10_000 }).toBeGreaterThan(0);
     await other.waitForTimeout(500);
     expect(sizes.snapshot).toBeDefined();

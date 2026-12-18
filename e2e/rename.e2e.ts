@@ -1,6 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { noClippedControls, origin, removeTerminals } from "./helpers.ts";
+import {
+  noClippedControls,
+  noClippedText,
+  origin,
+  removeTerminals,
+  workspaceIntent,
+} from "./helpers.ts";
 
 // A terminal's name and "Open folder". The name is set from the window's header and then
 // names the terminal on the Deck tile, in the Deck's picker and in the palette.
@@ -50,15 +56,22 @@ test.describe("terminal name", () => {
     await removeTerminals(request, ids);
   });
 
-  test("the header renames a terminal with Enter; Esc keeps the old name", async ({ page }) => {
+  test("the title renames a terminal with Enter; Esc keeps the old name", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/terminal/${ids[0]}`);
-    const header = page
-      .locator("header")
-      .filter({ has: page.getByRole("button", { name: "Rename" }) });
+    const header = page.locator('header[data-part="tile-header"]');
+    const title = header.locator('[data-part="title"]');
     await expect(header).toContainText("Shell");
-    await header.getByRole("button", { name: "Rename" }).click();
+    // A desktop has no pencil: the title renames, and says how to a screen reader.
+    await expect(header.getByRole("button", { name: "Rename", exact: true })).toHaveCount(0);
+    await expect(title).toHaveRole("button");
+    await expect(title).toHaveAttribute("aria-description", "Double click, F2 or Enter to rename");
+    // One click does nothing; a double click opens the field.
     const field = page.getByRole("textbox", { name: "Terminal name" });
+    await title.click();
+    await page.waitForTimeout(300);
+    await expect(field).toHaveCount(0);
+    await title.dblclick();
     await expect(field).toBeFocused();
     await expect(field).toHaveAttribute("maxlength", "40");
     await field.fill(`  ${NAME}  `);
@@ -68,14 +81,23 @@ test.describe("terminal name", () => {
     await expect(header).toContainText(NAME);
     await expect.poll(async () => (await listed(page, ids[0] ?? ""))?.name).toBe(NAME);
     await expect(page).toHaveTitle(new RegExp(`^${NAME} · `));
+    // Enter gave the keys back to the title.
+    await expect(title).toBeFocused();
 
-    // Esc leaves the name alone and sends nothing.
+    // F2 on the title opens it too; Esc leaves the name alone and sends nothing.
     let sent = 0;
     page.on("request", (r) => {
       if (r.url().endsWith("/name")) sent++;
     });
-    await header.getByRole("button", { name: "Rename" }).click();
+    await title.press("F2");
+    await expect(field).toBeFocused();
     await field.fill("another name");
+    await field.press("Escape");
+    await expect(field).toHaveCount(0);
+    await expect(title).toBeFocused();
+    // So does Enter.
+    await title.press("Enter");
+    await expect(field).toBeFocused();
     await field.press("Escape");
     await expect(field).toHaveCount(0);
     await page.waitForTimeout(300);
@@ -149,4 +171,36 @@ test.describe("terminal name", () => {
     await notice.getByRole("button", { name: "Dismiss notice" }).click();
     await expect(notice).toHaveCount(0);
   });
+});
+
+// A long name ends in "…" and leaves the harness chip whole: the chip never shrinks with it,
+// even in a narrow tile (448 px, where the header's actions fold into "⋯").
+test("a long name ends in an ellipsis and keeps the harness chip whole", async ({
+  page,
+  request,
+}) => {
+  const res = await request.post("/api/terminals", {
+    headers,
+    data: { harness: "shell", location: "app" },
+  });
+  expect(res.ok()).toBe(true);
+  const id = ((await res.json()) as { terminal: { id: string } }).terminal.id;
+  try {
+    const named = await request.post(`/api/terminals/${id}/name`, {
+      headers,
+      data: { name: "long ".repeat(8).trim() },
+    });
+    expect(named.ok()).toBe(true);
+    await workspaceIntent(request, { kind: "add", deck: "deck-1", tile: id });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/terminals?deck=deck-1");
+    const tile = page.locator(`section[data-terminal-id="${id}"]`);
+    await expect(tile.locator("header")).toContainText("long long");
+    await tile.evaluate((el) => {
+      (el as HTMLElement).style.width = "448px";
+    });
+    await noClippedText(tile.locator("header"));
+  } finally {
+    await removeTerminals(request, [id]);
+  }
 });

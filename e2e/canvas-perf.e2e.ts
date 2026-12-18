@@ -3,7 +3,7 @@ import { addDeck, origin, removeTerminals, resetWorkspace, workspaceIntent } fro
 
 // The Canvas full of terminals stays smooth: moving and zooming it blocks the main thread for
 // no long task, and a card no one opened reads no screen. 18 real shells in three full Decks:
-// the server runs at most 20 (MAX_RUNNING), and a Deck holds six. Runs under e2e:isolated.
+// the server runs at most 20 of the user's (MAX_RUNNING), and a Deck holds six. Runs under e2e:isolated.
 const headers = { origin, "content-type": "application/json" };
 const N = 18;
 const ids: string[] = [];
@@ -19,10 +19,12 @@ const ids: string[] = [];
 function countCardRenders() {
   const w = window as unknown as {
     __cardRenders: number;
+    __cardRenderIds: string[];
     __countOn: boolean;
     __REACT_DEVTOOLS_GLOBAL_HOOK__: unknown;
   };
   w.__cardRenders = 0;
+  w.__cardRenderIds = [];
   type Fiber = {
     tag: number;
     memoizedProps: Record<string, unknown> | null;
@@ -44,7 +46,12 @@ function countCardRenders() {
       if (typeof id === "string" && card) {
         const prev = last.get(id) as Record<string, unknown> | undefined;
         const cur = card.memoizedProps;
-        if (prev && prev !== cur && data(prev) === data(cur)) w.__cardRenders += 1;
+        if (prev && prev !== cur && data(prev) === data(cur)) {
+          w.__cardRenders += 1;
+          // Which props came new with the same data: the one memo saw change.
+          const changed = Object.keys(cur ?? {}).filter((k) => prev[k] !== cur?.[k]);
+          w.__cardRenderIds.push(`${id}:${changed.join(",")}`);
+        }
         last.set(id, card.memoizedProps);
       }
       walk(f.child);
@@ -169,7 +176,16 @@ test("moving and zooming a full Canvas makes no long task and reads no screen", 
     await page.mouse.move(grip.x + grip.width / 2 + 10 + i * 6, grip.y + grip.height / 2 + i * 3);
     await page.waitForTimeout(16);
   }
-  expect(await renders(), "other cards drawn again during a drag").toBe(dragStart);
+  // The card that moves may draw again with the same place (two pointer moves to one spot).
+  const movingId = await moving.getAttribute("data-card");
+  const others = await page.evaluate(
+    ([from, id]) =>
+      (window as unknown as { __cardRenderIds: string[] }).__cardRenderIds
+        .slice(from)
+        .filter((x) => !x.startsWith(`${id}:`)),
+    [dragStart, movingId] as const,
+  );
+  expect(others, "other cards drawn again during a drag").toEqual([]);
   const dragLong = await page.evaluate(() => (window as unknown as { __long: number[] }).__long);
   expect(dragLong.filter((d) => d > 50)).toEqual([]);
   await page.keyboard.press("Escape");
@@ -181,7 +197,7 @@ test("moving and zooming a full Canvas makes no long task and reads no screen", 
   expect(reads.length).toBeLessThan(5);
 });
 
-test("agents asking near read their screens at the ask card's pace, and none once far", async ({
+test("of five agents asking, each card reads its screen once and only the one in use polls it", async ({
   page,
 }) => {
   const askers = new Set(ids.slice(0, 5));
@@ -205,24 +221,33 @@ test("agents asking near read their screens at the ask card's pace, and none onc
   await expect(page.locator("[data-card]")).toHaveCount(N);
   const canvas = page.getByRole("region", { name: "Deck canvas" });
 
-  // Close in on the first Deck, where the five ask.
-  await page.locator(`[data-card="${ids[0]}"]`).focus();
-  for (let n = 0; n < 8; n++) await page.keyboard.press("+");
-  await expect(canvas).toHaveAttribute("data-detail", "near");
+  // Close in, the five asking grow into decision cards, each showing its screen.
+  for (let n = 0; n < 8; n++) await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(canvas).toHaveAttribute("data-detail", "mid");
+  const decisions = page.getByRole("group", { name: /^Decision for you:/ });
+  await expect(decisions).toHaveCount(5);
+  await expect(decisions.first().locator("pre")).toContainText("Allow?");
+  // With none in use, each read its screen once and nothing polls.
+  await page.mouse.move(2, 2);
   await page.waitForTimeout(1000);
   reads.length = 0;
   await page.waitForTimeout(3000);
-  // Each ask card in sight reads once per ASK_POLL_MS (1.5 s): at most 5 in 1.5 s.
-  console.log(`canvas-perf: ${reads.length} screen reads in 3 s with 5 asking near`);
+  expect(reads).toEqual([]);
+  // The focused card polls its screen once per ASK_POLL_MS (1.5 s); the other four never do.
+  await page.locator(`[data-card="${ids[0]}"]`).focus();
+  await page.waitForTimeout(1000);
+  reads.length = 0;
+  await page.waitForTimeout(3000);
+  console.log(`canvas-perf: ${reads.length} screen reads in 3 s with 5 asking, one in use`);
   expect(reads.length).toBeGreaterThan(0);
-  expect(reads.length).toBeLessThanOrEqual(5 * 2 + 5);
+  expect(reads.length).toBeLessThanOrEqual(2 + 1);
+  expect(new Set(reads.map((u) => u.split("/").at(-2)))).toEqual(new Set([ids[0]]));
 
   // Far out, nothing reads a screen.
-  await page.locator(`[data-card="${ids[0]}"]`).focus();
   for (let n = 0; n < 10; n++) await page.keyboard.press("-");
   await expect(canvas).toHaveAttribute("data-detail", "far");
-  // The card the focus is in keeps its controls open, and reads: the focus leaves first.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(page.locator("[data-controls]")).toHaveCount(0);
   await page.waitForTimeout(500);
   reads.length = 0;
   await page.waitForTimeout(3000);

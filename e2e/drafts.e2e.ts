@@ -74,7 +74,7 @@ test.describe("draft images", () => {
       const shelf = rail.getByRole("region", { name: "Draft images" });
       await expect(shelf.getByRole("img")).toHaveCount(2);
       await expect(shelf.getByText("#2", { exact: true })).toBeVisible();
-      await expect(shelf.getByText("1×1 · 1 KB").first()).toBeVisible();
+      await expect(shelf.getByText("1×1 · 1 KiB").first()).toBeVisible();
       // The shelf is below the tree, inside the rail: no terminal is covered.
       const tile = await page.locator(`[data-terminal-id="${id}"]`).boundingBox();
       const box = await shelf.boundingBox();

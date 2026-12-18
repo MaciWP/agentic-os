@@ -93,7 +93,12 @@ test("a launch and a conversation draw two kinds of line, said in words on the c
   const spawn = page.locator(`path[data-edge="spawn"][data-from="${lead}"][data-to="${worker}"]`);
   await expect(spawn).toHaveCount(1);
   await expect(spawn).toHaveAttribute("marker-end", /aos-arrow-shell/);
-  await expect(page.locator('path[data-edge="talk"]')).toHaveCount(1);
+  const talk = page.locator('path[data-edge="talk"]');
+  await expect(talk).toHaveCount(1);
+  // One way: an open arrow on whoever was written to, none at the sender.
+  await expect(talk).toHaveAttribute("data-to", peer);
+  await expect(talk).toHaveAttribute("marker-end", /aos-talk/);
+  await expect(talk).not.toHaveAttribute("marker-start", /./);
   await expect(page.locator(`[data-card="${lead}"]`)).toHaveAccessibleName(/Runs 1/);
   await expect(page.locator(`[data-card="${worker}"]`)).toHaveAccessibleName(/from /);
   await expect(page.locator(`[data-card="${peer}"]`)).not.toHaveAccessibleName(/Runs|from /);

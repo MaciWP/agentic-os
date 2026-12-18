@@ -21,7 +21,7 @@ async function shell(page: Page) {
   };
 }
 
-// The status bar's "N/20 terminals": the running count every page shows from md.
+// The status bar's "N/20 terminals": the user's running count every page shows from md.
 const load = (page: Page) => page.locator("body footer").getByText(/^\d+\/\d+ terminals$/);
 const running = async (page: Page) => Number((await load(page).innerText()).split("/")[0]);
 

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { currentDeck, noClippedControls, origin, removeTerminals } from "./helpers.ts";
 
-// The agent monitor: a shell that prints for 8 s shows working, then waiting; a hidden page
+// The agent monitor: a shell that prints for 8 s shows working, then idle; a hidden page
 // reads no snapshot; the row's actions reach the grid, the workspace and the terminal. One
 // shell at repo:contract, found by its id, so the grid suite's shells there never match.
 const EVIDENCE = "data/evidence/w7";
@@ -33,7 +33,15 @@ test.describe("agent monitor", () => {
   test.describe.configure({ mode: "serial" });
   let id = "";
   // A card's links add its own id last, after the ids already in the grid.
-  const row = (page: Page) => page.locator("li", { has: page.locator(`a[href*="${id}&node="]`) });
+  // Its table row (by state) or its lane (lanes).
+  const row = (page: Page) =>
+    page.locator(":is(li, tr)", { has: page.locator(`a[href*="${id}&node="]`) });
+  // A folded group of the board, opened by a click on its summary when it is closed.
+  const fold = (page: Page, name: string) => page.locator(`details[aria-label="${name}"]`);
+  const open = async (page: Page, name: string) => {
+    if ((await fold(page, name).getAttribute("open")) === null)
+      await fold(page, name).locator("summary").click();
+  };
 
   test.beforeAll(async ({ request }) => {
     const res = await request.post("/api/terminals", {
@@ -52,7 +60,7 @@ test.describe("agent monitor", () => {
     await removeTerminals(request, [id]);
   });
 
-  test("a shell printing for 8 s shows working, then waiting, with its usage and last line", async ({
+  test("a shell printing for 8 s shows working, then idle, with its usage and last line", async ({
     page,
     request,
   }) => {
@@ -61,7 +69,8 @@ test.describe("agent monitor", () => {
     await page.goto("/agents");
     await expect(page.getByRole("heading", { name: "Agents" })).toBeVisible();
     // A login shell can take seconds to start under load, and it may drop keys typed before
-    // its prompt; the row says "waiting" from the start, so wait for the prompt itself.
+    // its prompt; the row says "idle" from the start, so wait for the prompt itself. A shell at
+    // its prompt asks nothing of the user: idle, never "waiting on you".
     await expect
       .poll(
         async () =>
@@ -71,7 +80,7 @@ test.describe("agent monitor", () => {
         { timeout: 20_000 },
       )
       .toBeGreaterThan(0);
-    await expect(row(page)).toContainText("waiting", { timeout: 10_000 });
+    await expect(row(page)).toContainText("idle", { timeout: 10_000 });
     await expect(row(page)).toContainText("% CPU");
 
     const sent = await request.post(`/api/terminals/${id}/send`, {
@@ -93,8 +102,20 @@ test.describe("agent monitor", () => {
         { timeout: 60_000 },
       )
       .toBe(true);
-    await expect(row(page)).toContainText("waiting", { timeout: 20_000 });
-    await expect(row(page)).toContainText("last output");
+    await expect(row(page)).toContainText("idle", { timeout: 20_000 });
+    // Folded under Idle, not in the table of what asks, works or waits unread.
+    const link = `a[href*="${id}&node="]`;
+    await expect(fold(page, "Idle, failed and no data").locator(link)).toHaveCount(1);
+    await expect(
+      page.getByRole("list", { name: "Asking, working and done unread" }).locator(link),
+    ).toHaveCount(0);
+    // The fold is closed until asked, and opens from the keyboard on its summary.
+    await expect(row(page)).toBeHidden();
+    await fold(page, "Idle, failed and no data").locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(fold(page, "Idle, failed and no data")).toHaveAttribute("open", "");
+    await expect(row(page)).toBeVisible();
+    await expect(row(page)).toContainText(/ago|now/);
   });
 
   test("a hidden page reads no snapshot until it shows again", async ({ page }) => {
@@ -118,6 +139,7 @@ test.describe("agent monitor", () => {
     request,
   }) => {
     await page.goto("/agents");
+    await open(page, "Idle, failed and no data");
     await expect(row(page)).toBeVisible();
     await row(page)
       .getByRole("button", { name: /^Bring to the grid / })
@@ -126,6 +148,7 @@ test.describe("agent monitor", () => {
     await expect(page.locator("section[aria-label^='Shell in ']")).toHaveCount(1);
 
     await page.goto("/agents");
+    await open(page, "Idle, failed and no data");
     await row(page)
       .getByRole("link", { name: /^View / })
       .click();
@@ -143,16 +166,22 @@ test.describe("agent monitor", () => {
       "aria-pressed",
       "true",
     );
-    await expect(row(page)).toContainText("waiting");
+    await expect(row(page)).toContainText("idle");
     await shoot(page, "lanes");
     await page.getByRole("button", { name: "By state" }).click();
     await expect(page).not.toHaveURL(/v=lanes/);
+    await open(page, "Idle, failed and no data");
     await expect(row(page)).toBeVisible();
+    // Stop sits in the row's "More" menu.
     await row(page)
-      .getByRole("button", { name: /^Stop / })
+      .getByRole("button", { name: /^More actions for / })
       .click();
+    await page.getByRole("menuitem", { name: /^Stop / }).click();
+    // Stop asks first: the dialog offers keeping the terminal stopped or closing it for good.
+    await page.getByRole("button", { name: "Stop only" }).click();
     await expect(row(page)).toContainText("closed", { timeout: 8000 });
-    await expect(row(page)).not.toContainText("waiting");
+    await expect(row(page)).not.toContainText("idle");
+    await open(page, "Closed");
     await row(page)
       .getByRole("button", { name: /^Remove / })
       .click();

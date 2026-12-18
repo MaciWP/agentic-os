@@ -91,9 +91,10 @@ test("a card answers a permission and a question and takes a prompt, from the ke
     [free()]: { state: "needs_you" },
   });
 
-  // The asking card: its controls show what it asks, and Enter goes as a key.
+  // The asking card has grown into a decision card: it shows what it asks, and Enter goes as a key.
   await card(page, perm()).focus();
-  const asks = page.getByRole("group", { name: /^Answer / }).first();
+  const asks = page.getByRole("group", { name: /^Decision for you: / });
+  await expect(asks).toHaveAttribute("data-controls", perm());
   await expect(asks).toContainText("Allow Bash(ls)?");
   // Tab through what it shows (its screen scrolls, so it may take a stop) to Enter.
   await tabTo(page, "Enter");
@@ -139,6 +140,70 @@ test("a card answers a permission and a question and takes a prompt, from the ke
   await expect(off).toBeFocused();
   await expect(off).toHaveAttribute("aria-disabled", "true");
   await expect(off).toHaveAccessibleDescription("Only a Claude or Codex agent takes a prompt.");
+  // Shift+Tab out of the panel's first control (the rituals' "⋯" over the line) goes back to
+  // its card, not to the canvas's end.
+  for (
+    let n = 0;
+    n < 3 && !(await card(page, shell()).evaluate((el) => el === document.activeElement));
+    n++
+  )
+    await page.keyboard.press("Shift+Tab");
+  await expect(card(page, shell())).toBeFocused();
+});
+
+test("far out, a rest of the pointer opens one panel beside its card, in sight, and leaving closes it", async ({
+  page,
+}) => {
+  await open(page, {
+    [perm()]: { state: "needs_you", asks: "permission" },
+    [free()]: { state: "needs_you" },
+  });
+  const canvas = page.getByRole("region", { name: "Deck canvas" });
+  for (let n = 0; n < 8 && (await canvas.getAttribute("data-detail")) !== "far"; n++)
+    await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect(canvas).toHaveAttribute("data-detail", "far");
+  const panels = page.locator("[data-controls]");
+  // No card opens a panel on its own, the asking one included.
+  await expect(panels).toHaveCount(0);
+
+  // A rest on the card in the bottom row opens its panel, whole inside the Canvas.
+  const at = async (id: string) => {
+    const box = await card(page, id).boundingBox();
+    if (!box) throw new Error(`no card ${id}`);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await at(shell());
+  await expect(page.locator(`[data-controls="${shell()}"]`)).toBeVisible();
+  const frame = await canvas.boundingBox();
+  const box = await page.locator(`[data-controls="${shell()}"]`).boundingBox();
+  if (!frame || !box) throw new Error("no boxes");
+  expect(box.x).toBeGreaterThanOrEqual(frame.x);
+  expect(box.y).toBeGreaterThanOrEqual(frame.y);
+  expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height);
+
+  // The asking card has grown and opens no panel: far out it shows what it asks, large, and
+  // «Answer here» brings it close.
+  await at(perm());
+  await expect(panels).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Answer here\s*: / })).toBeVisible();
+
+  // Off card and panel, it closes.
+  await page.mouse.move(frame.x + frame.width - 8, frame.y + 8);
+  await expect(panels).toHaveCount(0);
+
+  // The focus opens it too. Space opens the card in place, and the panel gives way.
+  await card(page, free()).focus();
+  await expect(page.locator(`[data-controls="${free()}"]`)).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(panels).toHaveCount(0);
+  // Esc closes the open card and the focus is back on it, with its panel; Esc again closes it.
+  await page.keyboard.press("Escape");
+  await expect(card(page, free())).toBeFocused();
+  await expect(panels).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(panels).toHaveCount(0);
+  await expect(card(page, free())).toBeFocused();
 });
 
 test("a wait shorter than the margin marks nothing on the Canvas, the tab's title still counts it", async ({
@@ -170,9 +235,12 @@ test("a wait shorter than the margin marks nothing on the Canvas, the tab's titl
   await expect(wrap).not.toHaveAttribute("data-wait", /.+/);
 });
 
-test("⌘⇧. and the edge marker bring the waiting card into sight without leaving the Canvas", async ({
+test("⌘⇧. and the edge marker bring the waiting decision into sight, the focus in its answer, without leaving the Canvas", async ({
   page,
 }) => {
+  // The focus is somewhere in the decision card's answer.
+  const inAnswer = () =>
+    page.evaluate((id) => !!document.activeElement?.closest(`[data-controls="${id}"]`), perm());
   await open(page, { [perm()]: { state: "needs_you", asks: "permission" } });
   const canvas = page.getByRole("region", { name: "Deck canvas" });
   const box = await canvas.boundingBox();
@@ -184,7 +252,7 @@ test("⌘⇧. and the edge marker bring the waiting card into sight without leav
   const marker = page.getByRole("button", { name: "1 waiting above" });
   await expect(marker).toBeVisible();
   await marker.click();
-  await expect(card(page, perm())).toBeFocused();
+  await expect.poll(inAnswer).toBe(true);
   await expect(card(page, perm())).toBeInViewport();
   await expect(marker).toHaveCount(0);
 
@@ -193,16 +261,16 @@ test("⌘⇧. and the edge marker bring the waiting card into sight without leav
   await expect(card(page, perm())).not.toBeInViewport();
   await page.keyboard.press("ControlOrMeta+Shift+Period");
   await expect(card(page, perm())).toBeInViewport();
-  await expect(card(page, perm())).toBeFocused();
+  await expect.poll(inAnswer).toBe(true);
   expect(page.url()).toContain("view=canvas");
 
-  // The same from ⌘K: the palette closes and the focus stays on the card.
+  // The same from ⌘K: the palette closes and the focus goes to its answer.
   await page.mouse.wheel(0, 4000);
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("newest waiting card");
   await page.keyboard.press("Enter");
   await expect(card(page, perm())).toBeInViewport();
-  await expect(card(page, perm())).toBeFocused();
+  await expect.poll(inAnswer).toBe(true);
 });
 
 test("⌘⇧. on the Canvas steps through the waiting cards, as Next does elsewhere", async ({

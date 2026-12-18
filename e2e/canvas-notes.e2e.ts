@@ -35,7 +35,9 @@ async function open(page: Page) {
 async function addNote(page: Page, text: string) {
   await page.getByRole("button", { name: "Add note", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New note" });
-  await dialog.getByRole("textbox", { name: "Note text" }).fill(text);
+  // The field has the keys as the dialog opens: typing goes straight in.
+  await expect(dialog.getByRole("textbox", { name: "Note text" })).toBeFocused();
+  await page.keyboard.insertText(text);
   await dialog.getByRole("button", { name: "Add note" }).click();
   await expect(dialog).toHaveCount(0);
   return page.getByRole("article", { name: `Note: ${text}` });
@@ -103,8 +105,11 @@ test("let go on a shell, a note says why it was not sent and stays; edited and d
   expect(brought).toBe(0);
   expect(await notesOf(request)).toHaveLength(1);
 
-  // Edited in place: kept when the field is left.
+  // Edited in place (Enter on its text): kept when the field is left.
+  await note.getByRole("group", { name: "Note text" }).focus();
+  await page.keyboard.press("Enter");
   const text = note.getByRole("textbox", { name: "Note text" });
+  await expect(text).toBeFocused();
   await text.fill("Run the migration check twice");
   await text.blur();
   await expect
@@ -165,11 +170,64 @@ test("let go on a shell, a note says why it was not sent and stays; edited and d
       : route.fallback(),
   );
   const back = page.getByRole("article", { name: /^Note: Run the migration/ });
+  await back.getByRole("button", { name: "Edit note" }).click();
   const field = back.getByRole("textbox", { name: "Note text" });
   await field.fill("Run it on staging");
   await field.blur();
   await expect(back.getByText("Not saved: That note is gone.")).toBeVisible();
-  await expect(field).toHaveValue("Run it on staging");
+  await expect(back.getByRole("group", { name: "Note text" })).toHaveText("Run it on staging");
+});
+
+test("a note reads as Markdown and is written with ⌘B, ⌘K, the bar and lists that go on", async ({
+  page,
+  request,
+}) => {
+  await open(page);
+  await addNote(page, "plan");
+  const saves: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PATCH" && /\/api\/notes\//.test(r.url())) saves.push(r.url());
+  });
+  // Named by its text, which changes here: the only note on the Canvas.
+  const note = page.getByRole("article", { name: /^Note: / });
+  await note.getByRole("group", { name: "Note text" }).dblclick();
+  const field = note.getByRole("textbox", { name: "Note text" });
+  await expect(field).toBeFocused();
+  // ⌘K makes the selection a link and leaves the palette shut.
+  await field.press("ControlOrMeta+a");
+  await field.press("ControlOrMeta+k");
+  await expect(field).toHaveValue("[plan](url)");
+  await expect(page.getByRole("dialog", { name: "Search", exact: true })).toHaveCount(0);
+  await field.pressSequentially("https://example.com");
+  // A list goes on with Enter, and ends on an empty item.
+  await field.press("End");
+  await field.press("Enter");
+  await field.pressSequentially("- one");
+  await field.press("Enter");
+  await expect(field).toHaveValue("[plan](https://example.com)\n- one\n- ");
+  await field.pressSequentially("two");
+  // The bar's Bold, by the pointer, keeps the field focused and its selection.
+  for (let n = 0; n < 3; n++) await field.press("Shift+ArrowLeft");
+  await note
+    .getByRole("toolbar", { name: "Format" })
+    .getByRole("button", { name: /^Bold/ })
+    .click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("[plan](https://example.com)\n- one\n- **two**");
+  // Esc finishes, back on the text, read as Markdown.
+  await field.press("Escape");
+  const read = note.getByRole("group", { name: "Note text" });
+  await expect(read).toBeFocused();
+  await expect(read.getByRole("link", { name: "plan" })).toHaveAttribute(
+    "href",
+    "https://example.com",
+  );
+  await expect(read.locator("li strong")).toHaveText("two");
+  await expect
+    .poll(async () => (await notesOf(request))[0]?.text)
+    .toBe("[plan](https://example.com)\n- one\n- **two**");
+  // Leaving by Esc saves once, not again as the field goes.
+  expect(saves).toHaveLength(1);
 });
 
 test("sent to a free agent by a drop and from the group bar, a note goes; the bar forgets it", async ({
@@ -295,4 +353,47 @@ test("launched, a note waits for its agent; Cancel keeps it and sends nothing", 
   await page.waitForTimeout(500);
   expect(brought).toBe(0);
   await expect(note).toBeVisible();
+});
+
+test("an image pasted into a note is kept, shown in it, and left out of the image history", async ({
+  page,
+  request,
+}) => {
+  await open(page);
+  await addNote(page, "screen");
+  const note = page.getByRole("article", { name: /^Note: / });
+  await note.getByRole("button", { name: "Edit note" }).click();
+  const field = note.getByRole("textbox", { name: "Note text" });
+  await field.press("End");
+  // A 1×1 PNG, as a screenshot tool puts it on the clipboard.
+  await field.evaluate((el) => {
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const data = new DataTransfer();
+    data.items.add(
+      new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], "shot.png", {
+        type: "image/png",
+      }),
+    );
+    el.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(field).toHaveValue(
+    /^screen\n!\[shot\.png\]\(\/api\/images\/note:[0-9a-f-]{36}\.png\)\n$/,
+  );
+  await expect(field).toBeFocused();
+  const src = (await field.inputValue()).match(/\((\/api\/images\/[^)]+)\)/)?.[1] ?? "";
+  await field.press("Escape");
+  const img = note.getByRole("img", { name: "shot.png" });
+  await expect(img).toHaveAttribute("src", src);
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  // Its name never changes what it shows: the browser keeps it.
+  const got = await request.get(src);
+  expect(got.headers()["cache-control"]).toContain("immutable");
+  const history = (await (await request.get("/api/images")).json()) as {
+    items: { source: string }[];
+  };
+  expect(history.items.filter((i) => i.source === "note")).toEqual([]);
+  await expect.poll(async () => (await notesOf(request))[0]?.text).toContain(src);
 });

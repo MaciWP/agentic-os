@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { origin } from "./helpers.ts";
+import { openSystemDialog, origin } from "./helpers.ts";
 
 // The local model's engine as the isolated server runs it (scripts/e2e-isolated.ts): a fake
-// llama-server started and stopped from the system panel, refused in game mode, and the one
+// llama-server started and stopped from the Subscriptions dialog, refused in game mode, and the one
 // door Claude terminals use. Only meant for the isolated server: on 4317 it is the PC's engine.
 
 const ENGINE = "http://127.0.0.1:4328/health";
@@ -12,7 +12,7 @@ const answers = () =>
     () => false,
   );
 
-test("the system panel starts, gates and stops the local engine; the door forwards", async ({
+test("the Subscriptions dialog starts, gates and stops the local engine; the door forwards", async ({
   page,
 }) => {
   test.skip(!origin.includes(":4318"), "drives a fake engine only the isolated server has");
@@ -22,9 +22,8 @@ test("the system panel starts, gates and stops the local engine; the door forwar
   await post("/api/ai/stop");
 
   await page.goto("/");
-  await page.getByRole("button", { name: "System usage" }).click();
-  const panel = page.getByRole("dialog");
-  const motor = panel.locator("section", { hasText: "Local AI" });
+  const panel = await openSystemDialog(page, "Subscriptions");
+  const motor = panel.getByRole("region", { name: "Local AI" });
   await expect(motor).toContainText("Off");
   await expect(motor).toContainText("Shuts down after 1 min idle.");
 

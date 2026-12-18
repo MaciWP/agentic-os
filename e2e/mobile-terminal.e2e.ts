@@ -169,7 +169,7 @@ test("a phone reads an agent's conversation as Markdown and answers its question
     const [size] = await sizes(page, id);
 
     await asAgent(page, id);
-    await page.route(`**/api/agents/${id}/conversation`, (route) =>
+    await page.route(new RegExp(`/api/agents/${id}/conversation(\\?.*)?$`), (route) =>
       route.fulfill({
         json: {
           messages: [
@@ -196,7 +196,12 @@ test("a phone reads an agent's conversation as Markdown and answers its question
     await list.getByRole("link").first().click();
     await expect(page).toHaveURL(new RegExp(`/terminal/${id}$`));
 
+    // The phone opens a terminal on its screen too; Read is in the menu.
     const reader = page.locator("[data-conversation]");
+    await expect(page.getByRole("group", { name: "Terminal keys" })).toBeVisible();
+    await expect(reader).toHaveCount(0);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Read" }).click();
     await expect(reader.getByRole("article", { name: "You" })).toContainText("review the login");
     const answer = reader.getByRole("article", { name: "Claude" });
     await expect(answer.locator("li")).toHaveText(["the token expires", "nobody renews it"]);

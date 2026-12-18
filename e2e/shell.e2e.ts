@@ -1,16 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { noClippedControls } from "./helpers.ts";
+import { PAGE_BARS as BARS, noClippedControls } from "./helpers.ts";
 
 const EVIDENCE = "data/evidence/shell";
-// The pages with a bar of their own, which the app's top bar holds right of the main menu.
-const BARS = [
-  { to: "/", title: "Home" },
-  { to: "/terminals", title: "Deck" },
-  { to: "/agents", title: "Agents" },
-  { to: "/usage", title: "Usage" },
-  { to: "/health", title: "Health" },
-  { to: "/tickets", title: "Tickets" },
-];
 
 for (const width of [390, 1024, 1280, 1440]) {
   test(`at ${width} each page's bar sits in the app's top bar and clips nothing`, async ({
@@ -33,8 +24,8 @@ for (const width of [390, 1024, 1280, 1440]) {
         page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }),
       ).toBeVisible();
       await noClippedControls(page);
-      // One row from md: the page keeps the height of the second bar it used to draw.
-      if (width >= 1280) expect((await header.boundingBox())?.height).toBeLessThanOrEqual(45);
+      // One top bar from lg: the page's controls share the row with the main menu.
+      if (width >= 1024) expect((await header.boundingBox())?.height).toBeLessThanOrEqual(45);
       await page.screenshot({ path: `${EVIDENCE}/${bar.title}-${width}.png` });
     }
   });

@@ -104,6 +104,7 @@ const PAGES: { path: string; name: string; ready?: string[] }[] = [
     ready: ["How you use AI, week by week"],
   },
   { path: "/health", name: "Health", ready: ["Health at a glance"] },
+  { path: "/observe", name: "Observe", ready: ["Weekly quota"] },
   { path: "/docs", name: "Notes" },
   { path: `/docs?id=${encodeURIComponent(longNote.id)}`, name: "An open note" },
 ];

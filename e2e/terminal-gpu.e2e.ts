@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { addDeck, origin, READY_MS, removeTerminals, resetWorkspace } from "./helpers.ts";
+import {
+  addDeck,
+  openSystemDialog,
+  origin,
+  READY_MS,
+  removeTerminals,
+  resetWorkspace,
+} from "./helpers.ts";
 
 // The terminal on the GPU renderer, the app's default with a hardware GPU. Headless Chromium
 // emulates WebGL on the CPU unless these flags give it the Mac's GPU (Metal); the other tests
@@ -28,7 +35,7 @@ test("draws the terminal on a canvas and keeps it after output", async ({ page }
       .text;
   try {
     await page.goto(`/terminal/${terminal.id}`);
-    await expect(page.getByText("running")).toBeVisible();
+    await expect(page.getByText("running").first()).toBeVisible();
     const screen = page.locator(".xterm-screen");
     await expect(screen.locator("canvas").first()).toBeVisible();
     await expect(page.locator(".xterm-rows")).toHaveCount(0);
@@ -63,8 +70,7 @@ test("the system panel moves the Deck's terminals to the CPU and back, without a
     await page.goto(`/terminals?ids=${terminal.id}`);
     const screen = page.locator("section[aria-label^='Shell in '] .xterm-screen");
     await expect(screen.locator("canvas").first()).toBeVisible({ timeout: READY_MS });
-    await page.getByRole("button", { name: "System usage" }).click();
-    const panel = page.getByRole("dialog");
+    const panel = await openSystemDialog(page, "Computer");
     await expect(panel).toContainText("Now: GPU on 1 of 1 terminal.");
     await panel.getByRole("button", { name: "CPU", exact: true }).click();
     await expect(screen.locator(".xterm-rows")).toHaveCount(1);

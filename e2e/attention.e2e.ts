@@ -50,7 +50,10 @@ test("a shell that ends while the user looks elsewhere chimes, shows Next, blink
     await expect(
       page.getByRole("button", { name: "Sound blocked: click in the app" }),
     ).toBeVisible();
-    await page.getByRole("heading", { name: "Deck", exact: true }).click();
+    await page
+      .getByRole("contentinfo")
+      .getByText(/\d+\/\d+ terminals/)
+      .click();
     await expect(page.getByRole("button", { name: "Alert sound" })).toBeVisible();
 
     await request.post(`/api/terminals/${id}/stop`, { headers });

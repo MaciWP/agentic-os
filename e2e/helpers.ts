@@ -223,11 +223,42 @@ export async function noClippedControls(page: Page) {
   await expect.poll(clipped, { message: "clipped controls" }).toEqual([]);
 }
 
-// A tile header's secondary action: in sight from a 26rem header, in "More actions" below it.
-export async function tileAction(tile: Locator, name: string) {
-  const action = tile.getByRole("button", { name, exact: true });
-  if (!(await action.isVisible())) await tile.getByRole("button", { name: "More actions" }).click();
-  return action;
+// No text in each of `boxes` cut off without an ellipsis, or spilling past its box. Text
+// counts where an element holds its own words. Where an ancestor (the box included) clips it,
+// that ancestor must end in an ellipsis, which a flex or grid box never draws. sr-only words
+// (1 px) are left out.
+export async function noClippedText(boxes: Locator) {
+  const cut = () =>
+    boxes.evaluateAll((list) => {
+      const out: string[] = [];
+      const ellipsis = (el: Element) => {
+        const s = getComputedStyle(el);
+        return s.textOverflow === "ellipsis" && !/flex|grid/.test(s.display);
+      };
+      for (const box of list) {
+        const edge = box.getBoundingClientRect();
+        for (const el of [box, ...box.querySelectorAll("*")]) {
+          const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
+          const r = el.getBoundingClientRect();
+          if (!own || r.width <= 1) continue;
+          const name = (el.textContent ?? "").trim().slice(0, 40);
+          if (el.scrollWidth > el.clientWidth + 1 && !ellipsis(el))
+            out.push(`${name}: cut without an ellipsis`);
+          let clip: Element | null = null;
+          for (let p = el === box ? null : el.parentElement; p && !clip; p = p.parentElement) {
+            if (getComputedStyle(p).overflowX !== "visible") clip = p;
+            if (p === box) break;
+          }
+          if (clip) {
+            if (clip.scrollWidth > clip.clientWidth + 1 && !ellipsis(clip))
+              out.push(`${name}: cut by its box without an ellipsis`);
+          } else if (r.right > edge.right + 0.5 || r.left < edge.left - 0.5)
+            out.push(`${name}: past its box`);
+        }
+      }
+      return [...new Set(out)];
+    });
+  await expect.poll(cut, { message: "clipped text" }).toEqual([]);
 }
 
 // The Deck's rail: the Decks over the projects tree, tickets and PRs, one tab at a time.
@@ -258,6 +289,12 @@ export async function openTree(page: Page) {
 // The rail's sources open on this tab in every page of this context (kept per browser).
 export const railShows = (page: Page, tab: "projects" | "tickets" | "prs") =>
   page.addInitScript((t) => localStorage.setItem("aos.rail.source", t), tab);
+
+// The rail's "+" and one of its items: a new Deck, a block's editor or the crew dialog.
+export async function railNew(page: Page, item: "Deck" | "Block…" | "Crew…") {
+  await page.getByRole("button", { name: "New deck, block or crew" }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
 
 // The open Deck's menu, from a right click on its card in the rail.
 export async function deckMenu(page: Page) {
@@ -301,7 +338,7 @@ export async function appNode(page: Page) {
 }
 
 // What the bar over the tree can open; it names each by these words.
-export type Tool = "Shell" | "Claude" | "Codex" | "Grok" | "Git" | "Code";
+export type Tool = "Shell" | "Claude" | "Local Claude" | "Codex" | "Grok" | "Git" | "Code";
 
 // A tool for a row: the row marked by its name, then the bar's button for that tool there.
 export async function rowPlus(page: Page, node: string, label: string, tool: Tool) {
@@ -342,4 +379,42 @@ export async function pick(page: Page, dialog: Locator, name: string) {
   const at = await index();
   for (let i = 0; i < at; i++) await page.keyboard.press("ArrowDown");
   await expect(options.nth(at)).toHaveAttribute("aria-selected", "true");
+}
+
+// The pages with a bar of their own, which the app's top bar holds right of the main menu.
+export const PAGE_BARS = [
+  { to: "/", title: "Home" },
+  { to: "/terminals", title: "Deck" },
+  { to: "/agents", title: "Agents" },
+  { to: "/usage", title: "Usage" },
+  { to: "/health", title: "Health" },
+  { to: "/observe", title: "Observe" },
+  { to: "/tickets", title: "Tickets" },
+  { to: "/docs", title: "Notes" },
+];
+
+// Takes a terminal's tile off the grid and leaves it running: ⌘K's "Remove … (keeps running)"
+// on the last touched tile, as the header's × closes the terminal for good.
+export async function keepOffGrid(page: Page, tile: Locator) {
+  await tile.locator(".tile-num").focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Search", exact: true });
+  await expect(palette.getByRole("combobox")).toBeFocused();
+  await page.keyboard.type("keeps running");
+  await palette.getByRole("option", { name: /from the grid \(keeps running\)/ }).click();
+  await expect(palette).toHaveCount(0);
+}
+
+// The system dialogs from their doors in the status bar: the Mac block, or a subscription.
+export async function openSystemDialog(page: Page, view: "Subscriptions" | "Computer") {
+  if (view === "Computer") await page.getByRole("button", { name: /^Mac ·/ }).click();
+  else await page.getByRole("list", { name: "Subscriptions" }).getByRole("button").first().click();
+  const dialog = page.getByRole("dialog", { name: "System" });
+  // The machine's tab is named after it, as the bar names it (round 11).
+  const tab = view === "Computer" ? "Mac" : view;
+  await expect(dialog.getByRole("button", { name: tab, exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  return dialog;
 }

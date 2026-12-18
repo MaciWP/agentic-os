@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   getWorkspace,
   origin,
+  railNew,
   removeTerminals,
   resetWorkspace,
   workspaceIntent,
@@ -35,6 +36,71 @@ test.afterAll(async ({ request }) => {
   await removeTerminals(request, ids);
 });
 
+test("the rail's head is one row, Decks and a +: its menu makes a Deck, a block or a crew, and a terminal dropped on it opens a new Deck", async ({
+  page,
+  request,
+}) => {
+  const [id] = ids as [string];
+  const head = page.getByRole("heading", { name: /^Decks/, level: 2 });
+  const plus = page.getByRole("button", { name: "New deck, block or crew" });
+  const middle = async (l: typeof plus) => {
+    const b = await l.boundingBox();
+    if (!b) throw new Error("not on screen");
+    return b.y + b.height / 2;
+  };
+  // No filters and no row of buttons over the cards: the + sits in the head's row.
+  await expect(page.getByRole("group", { name: "Filter decks" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New deck", exact: true })).toHaveCount(0);
+  expect(Math.abs((await middle(head)) - (await middle(plus)))).toBeLessThan(3);
+  for (const [width, height] of [
+    [1280, 800],
+    [2400, 1200],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await plus.click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Deck", "Block…", "Crew…"]);
+    // The capture waits for the menu's fade-in to end.
+    await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
+    await page.screenshot({
+      path: `data/evidence/ux/2026-12-05/deck-R6-despues/rail-plus-${width}.png`,
+    });
+    await page.keyboard.press("Escape");
+    await expect(plus).toBeFocused();
+  }
+  // "Block…" opens its editor by the +, and the focus stays in it.
+  await railNew(page, "Block…");
+  await expect(page.getByRole("textbox", { name: "Block name" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("textbox", { name: "Block name" })).toHaveCount(0);
+  await railNew(page, "Crew…");
+  // "Crew…" opens its dialog with the focus inside; Esc right away closes it, back to the +.
+  const crew = page.getByRole("dialog", { name: "New crew" });
+  await expect(crew).toBeVisible();
+  await expect.poll(() => crew.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(crew).toHaveCount(0);
+  await expect(plus).toBeFocused();
+  // A loose terminal dropped on the + opens a new Deck with it.
+  await expect(loose(page, id)).toBeVisible();
+  // Held over the +, a tile rings it.
+  const tile = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.setData("application/x-aos-tile", "held");
+    return d;
+  });
+  await plus.dispatchEvent("dragover", { dataTransfer: tile });
+  await expect(plus).toHaveAttribute("data-drop", "true");
+  await plus.dispatchEvent("dragleave", { dataTransfer: tile });
+  await expect(plus).not.toHaveAttribute("data-drop");
+  await loose(page, id).dragTo(plus);
+  await expect(tabs(page)).toHaveCount(2);
+  await expect
+    .poll(async () =>
+      (await getWorkspace(request)).decks.some((m) => m.id !== "deck-1" && m.ids.includes(id)),
+    )
+    .toBe(true);
+});
+
 test("a Deck closes from its card's menu; Delete asks first when it has terminals, and they wait outside the Decks", async ({
   page,
   request,
@@ -44,7 +110,7 @@ test("a Deck closes from its card's menu; Delete asks first when it has terminal
   await page.reload();
   await expect(tabs(page)).toHaveCount(1);
   // An empty Deck closes at once.
-  await page.getByRole("button", { name: "New deck", exact: true }).click();
+  await railNew(page, "Deck");
   await expect(tabs(page)).toHaveCount(2);
   const second = page.locator('[data-deck]:not([data-deck="deck-1"])');
   // The card fills the list's width and has no "⋯": its menu opens on the right click.
@@ -60,7 +126,7 @@ test("a Deck closes from its card's menu; Delete asks first when it has terminal
   await expect(tabs(page)).toHaveCount(1);
   await expect(page.getByRole("alertdialog", { name: "Close deck" })).toHaveCount(0);
   // Delete on one with a terminal asks; the terminal keeps running, outside the Decks.
-  await page.getByRole("button", { name: "New deck", exact: true }).click();
+  await railNew(page, "Deck");
   const first = page.locator('[data-deck="deck-1"]');
   await first.focus();
   await page.keyboard.press("Delete");
@@ -80,10 +146,10 @@ test("a loose terminal dropped on a card joins that Deck, and a block removed fr
   request,
 }) => {
   const [, id] = ids as [string, string];
-  await page.getByRole("button", { name: "New deck block" }).click();
+  await railNew(page, "Block…");
   await page.getByRole("textbox", { name: "Block name" }).fill("Work");
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await page.getByRole("button", { name: "New deck", exact: true }).click();
+  await railNew(page, "Deck");
   await expect(tabs(page)).toHaveCount(2);
   // Onto the Deck that is not open: it goes there, and that Deck opens.
   await expect(loose(page, id)).toBeVisible();

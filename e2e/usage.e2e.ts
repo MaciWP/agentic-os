@@ -218,6 +218,9 @@ test("the bar's period and filters drive every tab and ride in the URL", async (
   await page.getByRole("button", { name: "Back to current" }).click();
   await expect(panel.getByText(/in progress/)).toBeVisible({ timeout: REPORT_MS });
 
+  // Scope and harness wait in the bar's "Filters" popover, which counts the ones on.
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await filters.click();
   const scope = page.getByRole("group", { name: "Scope" });
   await scope.getByRole("button", { name: "No ticket" }).click();
   await expect(scope.getByRole("button", { name: "No ticket" })).toHaveAttribute(
@@ -225,6 +228,8 @@ test("the bar's period and filters drive every tab and ride in the URL", async (
     "true",
   );
   await expect(page).toHaveURL(/scope=none/);
+  await page.keyboard.press("Escape");
+  await expect(filters).toHaveAccessibleName(/^Filters\s*1/);
   // Unit and colour share one menu, whose button names both.
   const view = page.getByRole("button", { name: /^View: / });
   await view.click();
@@ -260,10 +265,12 @@ test("the bar's period and filters drive every tab and ride in the URL", async (
   expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0);
   // A reload keeps every filter.
   await page.reload();
+  await filters.click();
   await expect(scope.getByRole("button", { name: "No ticket" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+  await page.keyboard.press("Escape");
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText(/^Spend and tickets/);
 
   await tabs.getByRole("tab", { name: /^General/ }).click();
