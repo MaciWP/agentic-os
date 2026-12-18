@@ -21,6 +21,7 @@ import {
   judgePrompt,
   judgeReport,
   judgeTurns,
+  type Verdict,
   verdictsOf,
 } from "./judge.ts";
 import { readLogPose } from "./logpose.ts";
@@ -246,6 +247,29 @@ describe("effort judge", () => {
     ]);
     const none = new EffortJudge(new JudgeStore(openDb(":memory:")), h, null);
     expect(() => none.start(CUT, "manual")).toThrow("cannot run here");
+  });
+
+  test("verdicts asOf a time keep only the passes finished by then", () => {
+    const store = new JudgeStore(openDb(":memory:"));
+    const v = (effort: "low" | "high"): Verdict => ({
+      sid: "s",
+      at: T,
+      effort,
+      gauge: 1,
+      why: "",
+      fixes: [],
+      missed: [],
+    });
+    const early = store.create(CUT, "manual", new Date(T));
+    store.progress(early.id, { turns: 1, unmatched: 0, usd: 0, verdicts: [v("low")] });
+    store.finish(early.id, "done", null, new Date(T + 1000));
+    const late = store.create(CUT, "manual", new Date(T + 5000));
+    store.progress(late.id, { turns: 1, unmatched: 0, usd: 0, verdicts: [v("high")] });
+    store.finish(late.id, "done", null, new Date(T + 9000));
+    const at = (asOf?: string) => [...store.verdicts(CUT.from, CUT.to, asOf).values()][0]?.effort;
+    expect(at()).toBe("high");
+    expect(at(new Date(T + 2000).toISOString())).toBe("low");
+    expect(at(new Date(T).toISOString())).toBeUndefined();
   });
 
   test("a pass a restart cut short is marked failed", () => {

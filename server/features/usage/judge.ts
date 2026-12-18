@@ -199,13 +199,16 @@ export class JudgeStore {
     );
   }
 
-  // The newest verdict of each turn in [from, to), from every pass over it.
-  verdicts(from: string, to: string): Map<string, Verdict> {
+  // The newest verdict of each turn in [from, to), from every pass over it. `asOf` keeps only
+  // the passes finished by then, so a historical reading does not move with a later pass.
+  verdicts(from: string, to: string, asOf?: string): Map<string, Verdict> {
     const out = new Map<string, Verdict>();
     const runs = this.rows(
-      `SELECT * FROM effort_judge_runs WHERE span_from < ? AND span_to > ? ORDER BY started_at`,
+      `SELECT * FROM effort_judge_runs WHERE span_from < ? AND span_to > ?
+         ${asOf === undefined ? "" : "AND finished_at <= ?"} ORDER BY started_at`,
       to,
       from,
+      ...(asOf === undefined ? [] : [asOf]),
     );
     for (const run of runs) {
       const list = Verdicts.safeParse(jsonOrNull(run.verdicts));
@@ -538,10 +541,11 @@ export function judgedTurns(
   store: JudgeStore | null,
   logs: LogPoseLogs,
   cut: Cut,
+  asOf?: string,
 ): { turn: Turn; v: Verdict | null }[] {
   const from = Date.parse(cut.from);
   const to = Date.parse(cut.to);
-  const verdicts = store?.verdicts(cut.from, cut.to) ?? new Map<string, Verdict>();
+  const verdicts = store?.verdicts(cut.from, cut.to, asOf) ?? new Map<string, Verdict>();
   return logs.files.flatMap((file) =>
     turnsOf(file)
       .filter((t) => t.at >= from && t.at < to && t.steps > 0)

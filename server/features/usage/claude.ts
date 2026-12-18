@@ -2,6 +2,7 @@ import { z } from "zod";
 import { jsonOrNull } from "../../json.ts";
 import { humanPrompt, judge, newTurn, Turn, turnAssistant, turnUser } from "./compliance.ts";
 import { clip, n, type Parsed, type Usage } from "./parsed.ts";
+import { askOutcome, claudeSpans, type Span, SpanState, spanWanted } from "./spans.ts";
 
 const ClaudeTokens = z.looseObject({
   input_tokens: n,
@@ -54,6 +55,11 @@ const ToolResult = z.looseObject({
   tool_use_id: z.string(),
   is_error: z.boolean().optional(),
   content: z.unknown(),
+});
+// A command whose exit code a pipe hid (`bun test | tail`) ends with is_error false; Claude Code
+// flags the failure it saw in the output ("tests" or "other") on the line itself.
+const HiddenFailure = z.looseObject({
+  toolUseResult: z.looseObject({ hiddenRunFailure: z.string().min(1) }),
 });
 const AttachmentLine = ClaudeLine.extend({
   type: z.literal("attachment"),
@@ -110,7 +116,7 @@ const textOf = (content: unknown): string => {
 // The lines worth parsing: the rest (file snapshots, listings, big tool outputs) are skipped
 // before JSON.parse, which is most of the time spent.
 // A user line without a tool result is a prompt or text Claude Code added; one with a failed
-// result counts for the turn's rules.
+// result counts for the turn's rules, and one with a failure a pipe hid marks its check.
 const claudeWanted = (line: string) =>
   line.includes('"type":"assistant"') ||
   line.includes('"type":"cost-state"') ||
@@ -118,6 +124,7 @@ const claudeWanted = (line: string) =>
   (line.includes('"type":"user"') &&
     (!line.includes('"tool_result"') ||
       line.includes('"is_error":true') ||
+      line.includes('"hiddenRunFailure"') ||
       line.includes("<command-name>") ||
       line.includes("hook error")));
 
@@ -138,6 +145,9 @@ export function claudeLines(
   state: ClaudeState,
 ): Parsed {
   const out: Parsed = { usage: [], events: [], drop: [], checks: [] };
+  const found: Span[] = [];
+  const spans = state.spans ?? {};
+  state.spans = spans;
   // Where the line happened; a line without cwd or branch keeps the last ones seen.
   const at = (d: z.infer<typeof ClaudeLine>) => {
     if (d.cwd) state.cwd = d.cwd;
@@ -148,15 +158,21 @@ export function claudeLines(
   const turns = !file.agent;
   const skills = state.skills ?? [];
   state.skills = skills;
+  const tools = state.tools ?? [];
+  state.tools = tools;
   for (const line of lines) {
-    if (!claudeWanted(line)) continue;
+    const usage = claudeWanted(line);
+    if (!usage && !spanWanted(line, spans)) continue;
     const json = jsonOrNull(line);
+    claudeSpans(line, json, file, state, spans, found);
+    // A line read for spans alone stays out of the rows below and of the turn's rules.
+    if (!usage) continue;
     // One schema per line, picked by its type: zod is most of the cost of a backfill.
     const type = (json as { type?: unknown } | null)?.type;
     if (type === "assistant") {
       const a = AssistantLine.safeParse(json);
       if (!a.success) continue;
-      claudeAssistant(a.data, at(a.data), out);
+      claudeAssistant(a.data, at(a.data), out, tools);
       const turn = state.turn;
       if (turns && turn && interactive(json)) {
         const m = a.data.message;
@@ -169,7 +185,7 @@ export function claudeLines(
       const u = UserLine.safeParse(json);
       if (!u.success) continue;
       const where = at(u.data);
-      claudeUser(u.data, where, out);
+      claudeUser(u.data, where, out, tools);
       const body = skillBody(u.data);
       if (body) out.events.push({ ...where, ...body });
       if (!turns || !interactive(json)) continue;
@@ -230,6 +246,7 @@ export function claudeLines(
   }
   // The open turn is judged as it stands; the next read writes it again under the same id.
   if (state.turn) out.events.push(turnEvent(file, state.turn));
+  if (found.length) out.spans = found;
   return out;
 }
 
@@ -287,10 +304,63 @@ function claudeTokens(u: z.infer<typeof ClaudeTokens>) {
   };
 }
 
+// Test, type, lint and e2e runs among Bash calls, by the command's shape; only the kind is
+// stored, never the command. The tool must stand where a command starts (the string's start or
+// after ; & | ( or a newline), past env assignments and wrappers such as nice or timeout, so a
+// name inside an argument (`git commit -m "tsc"`, `cat biome.json`) is not a run.
+const CHECK =
+  /(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*(?:(?:npx|bunx|pnpx|uv run|poetry run|time|nice(?: -n -?\d+)?|timeout \d+\w?)\s+)*(bun run (?:check|test|lint|typecheck|e2e[\w:-]*)|bun (?:test|lint)|tsc|biome|vitest|jest|pytest|(?:npm|pnpm|yarn) (?:run )?(?:test|lint|check|typecheck)|cargo (?:test|check|clippy)|go (?:test|vet)|ruff|mypy|playwright test|make (?:test|check|lint))(?![\w.-])/;
+const BashInput = z.looseObject({ command: z.string() });
+export function checkKind(command: string): string {
+  // Heredoc bodies and quoted strings are text, not commands (a commit message, a room post).
+  // ponytail: `bash -c "bun test"` goes uncounted; unwrap it if such runs show up.
+  const bare = command
+    .replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\1(?=\n|$)/g, "")
+    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '""');
+  const c = CHECK.exec(bare)?.[1];
+  if (!c) return "";
+  if (/e2e|playwright/.test(c)) return "e2e";
+  if (/tsc|mypy|cargo check|typecheck/.test(c)) return "types";
+  if (/biome|ruff|lint|clippy|vet/.test(c)) return "lint";
+  if (/\bcheck\b/.test(c)) return "suite";
+  return "test";
+}
+
+// Tool calls still waiting for their result, so an error result can mark the tool's row. Only
+// errors reach the reader (claudeWanted), so a call that is never marked ended without one.
+const OpenTool = z.object({
+  id: z.string(),
+  name: z.string(),
+  at: z.string(),
+  check: z.string(),
+  cwd: z.string().optional(),
+  branch: z.string().optional(),
+});
+type OpenTool = z.infer<typeof OpenTool>;
+// ponytail: a window of the last 50 tool calls per transcript, as successful results never reach
+// the reader to close them; an error more than 50 calls after its call goes untagged. Raise it, or
+// close calls on any result, if `ingest` shows untagged errors whose call was ever seen.
+const OPEN_TOOLS = 50;
+
+// The tool row's detail after its result: "" (no error), error, denied (a hook or the crew
+// guard), interrupted or declined (the user refused the permission). A check keeps its kind:
+// check:<kind>, check-fail:<kind> on an error (also one a pipe hid, which Claude Code flags as
+// hiddenRunFailure), check-<outcome>:<kind> otherwise.
+export function toolDetail(check: string, outcome: string): string {
+  if (!check) return outcome === "answered" ? "" : outcome;
+  if (outcome === "answered") return `check:${check}`;
+  return `${outcome === "error" ? "check-fail" : `check-${outcome}`}:${check}`;
+}
+
 // A level is a short lowercase word; anything else is not one.
 const EFFORT = /^[a-z]{1,12}$/;
 
-function claudeAssistant(line: z.infer<typeof AssistantLine>, where: Where, out: Parsed): void {
+function claudeAssistant(
+  line: z.infer<typeof AssistantLine>,
+  where: Where,
+  out: Parsed,
+  tools: OpenTool[],
+): void {
   const m = line.message;
   const u = m.usage;
   // A message spans several lines with the same id and usage; the id keeps one row.
@@ -334,7 +404,12 @@ function claudeAssistant(line: z.infer<typeof AssistantLine>, where: Where, out:
     const b = Block.safeParse(raw);
     if (!b.success || b.data.type !== "tool_use" || !b.data.id || !b.data.name) continue;
     const ev = { ...where, id: b.data.id, detail: "", ms: null };
-    out.events.push({ ...ev, kind: "tool", name: clip(b.data.name) });
+    const bash = b.data.name === "Bash" ? BashInput.safeParse(b.data.input) : null;
+    const check = bash?.success ? checkKind(bash.data.command) : "";
+    const name = clip(b.data.name);
+    out.events.push({ ...ev, kind: "tool", name, detail: toolDetail(check, "answered") });
+    tools.push({ id: b.data.id, name, at: where.at, check, cwd: where.cwd, branch: where.branch });
+    if (tools.length > OPEN_TOOLS) tools.splice(0, tools.length - OPEN_TOOLS);
     const skill = b.data.name === "Skill" ? SkillInput.safeParse(b.data.input) : null;
     if (skill?.success) out.events.push({ ...ev, kind: "skill", name: clip(skill.data.skill) });
     if (b.data.name === "Agent" || b.data.name === "Task") {
@@ -350,7 +425,12 @@ function claudeAssistant(line: z.infer<typeof AssistantLine>, where: Where, out:
   }
 }
 
-function claudeUser(line: z.infer<typeof UserLine>, where: Where, out: Parsed): void {
+function claudeUser(
+  line: z.infer<typeof UserLine>,
+  where: Where,
+  out: Parsed,
+  tools: OpenTool[],
+): void {
   const content = line.message.content;
   const command = typeof content === "string" ? COMMAND.exec(content) : null;
   if (command?.[1] && line.uuid)
@@ -362,9 +442,32 @@ function claudeUser(line: z.infer<typeof UserLine>, where: Where, out: Parsed): 
       detail: "",
       ms: null,
     });
+  const hidden = HiddenFailure.safeParse(line).success;
   for (const raw of Array.isArray(content) ? content : []) {
     const r = ToolResult.safeParse(raw);
-    if (!r.success || !r.data.is_error) continue;
+    if (!r.success || !(r.data.is_error || hidden)) continue;
+    // The tool's row again, at its own time, with how it ended.
+    const i = tools.findIndex((t) => t.id === r.data.tool_use_id);
+    const tool = tools[i];
+    if (tool) {
+      tools.splice(i, 1);
+      out.events.push({
+        ...where,
+        // Where and when the call was, not its result: a command may have switched branch.
+        at: tool.at,
+        cwd: tool.cwd ?? where.cwd,
+        branch: tool.branch ?? where.branch,
+        id: tool.id,
+        kind: "tool",
+        name: tool.name,
+        detail: toolDetail(
+          tool.check,
+          r.data.is_error ? askOutcome(true, r.data.content) : "error",
+        ),
+        ms: null,
+      });
+    }
+    if (!r.data.is_error) continue;
     const block = HOOK_BLOCK.exec(textOf(r.data.content));
     if (!block?.[1]) continue;
     out.events.push({
@@ -397,5 +500,8 @@ export const ClaudeState = z.object({
   branch: z.string(),
   turn: OpenTurn.optional().catch(undefined),
   skills: z.array(z.string()).optional().catch(undefined),
+  // Open questions, the next turn's starter and the last compaction (spans.ts).
+  spans: SpanState.optional().catch(undefined),
+  tools: z.array(OpenTool).max(OPEN_TOOLS).optional().catch(undefined),
 });
 export type ClaudeState = z.infer<typeof ClaudeState>;

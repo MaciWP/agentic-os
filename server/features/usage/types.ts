@@ -15,6 +15,9 @@ export type UsageLine = {
   // What the cache reads saved against the input price, for the priced models (null: none).
   saved: number | null;
 };
+// What some sessions spent (a crew's): the total, then each session with its spend split by
+// subagent type ("" is the session's own calls). `key` is the session id.
+export type SessionsUsage = { total: UsageLine; sessions: (UsageLine & { agents: UsageLine[] })[] };
 export type UsageSession = UsageLine & {
   harness: string;
   sessionId: string;

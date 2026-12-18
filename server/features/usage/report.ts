@@ -7,6 +7,7 @@ import { type Counts, costOf, LONG, type Price, priceOf } from "./pricing.ts";
 import type {
   DailySeries,
   HookLine,
+  SessionsUsage,
   TicketUsage,
   UsageLine,
   UsageReport,
@@ -192,6 +193,33 @@ function totalsOf(
     tickets.add(keyOf(r), r, price);
   }
   return { from, to, total: total.sorted()[0] ?? emptyLine("total"), byTicket: tickets.sorted() };
+}
+
+// What the given sessions spent since `from` (ISO), split by session and subagent type.
+export function sessionsUsage(
+  db: Database,
+  config: Config,
+  ids: string[],
+  from: string,
+  to = new Date(Date.now() + 60_000).toISOString(),
+): SessionsUsage {
+  const wanted = new Set(ids);
+  const total = new Tally();
+  const sessions = new Tally();
+  const agents = new Map<string, Tally>();
+  for (const r of rowsBetween(db, { from, to })) {
+    if (!wanted.has(r.session_id)) continue;
+    const price = priceOf(config.pricing, r.model, Boolean(r.long));
+    total.add("total", r, price);
+    sessions.add(r.session_id, r, price);
+    const byAgent = agents.get(r.session_id) ?? new Tally();
+    agents.set(r.session_id, byAgent);
+    byAgent.add(r.agent, r, price);
+  }
+  return {
+    total: total.sorted()[0] ?? emptyLine("total"),
+    sessions: sessions.sorted().map((l) => ({ ...l, agents: agents.get(l.key)?.sorted() ?? [] })),
+  };
 }
 
 // Days are local dates, inclusive: `to` covers that whole day. With no `from`, the range

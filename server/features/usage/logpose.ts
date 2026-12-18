@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Config } from "../../config.ts";
@@ -77,8 +77,9 @@ export type LogPoseLogs = { files: LogPoseFile[]; unreadable: number; errors: st
 const missing = (err: unknown) => (err as { code?: string }).code === "ENOENT";
 
 // Every session file. A file that cannot be read is an error to show; a line that does not
-// parse is counted, never fatal.
-export async function readLogPose(home: string): Promise<LogPoseLogs> {
+// parse is counted, never fatal. `since` (epoch ms) skips files last written before it: the mod
+// only appends, so such a file holds no row at or after `since`.
+export async function readLogPose(home: string, since?: number): Promise<LogPoseLogs> {
   const dir = join(home, ...DIR);
   const out: LogPoseLogs = { files: [], unreadable: 0, errors: [] };
   let names: string[];
@@ -91,6 +92,7 @@ export async function readLogPose(home: string): Promise<LogPoseLogs> {
   for (const name of names) {
     let text: string;
     try {
+      if (since !== undefined && (await stat(join(dir, name))).mtimeMs < since) continue;
       text = await readFile(join(dir, name), "utf8");
     } catch (err) {
       if (!missing(err)) out.errors.push(`${name}: ${errorMessage(err)}`);

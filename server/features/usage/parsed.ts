@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Span } from "./spans.ts";
 
 export type Usage = {
   id: string;
@@ -59,7 +60,14 @@ export type CostCheck = {
 
 // What a reader gets from new lines: rows to write, usage ids that no longer hold, and the
 // harness's own cost counts.
-export type Parsed = { usage: Usage[]; events: AgentEvent[]; drop: string[]; checks: CostCheck[] };
+// Spans (agent_spans) come from the Claude and Codex readers only.
+export type Parsed = {
+  usage: Usage[];
+  events: AgentEvent[];
+  drop: string[];
+  checks: CostCheck[];
+  spans?: Span[];
+};
 
 const MAX_NAME = 120;
 

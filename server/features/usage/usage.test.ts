@@ -17,7 +17,7 @@ import { grokUsage } from "./grok.ts";
 import { UsageIngest } from "./ingest.ts";
 import { placeOf } from "./place-of.ts";
 import { costOf, priceOf } from "./pricing.ts";
-import { usageReport } from "./report.ts";
+import { sessionsUsage, usageReport } from "./report.ts";
 import { usageRoutes } from "./routes.ts";
 
 const T = "2026-10-05T10:00:00.000Z";
@@ -1013,4 +1013,41 @@ describe("Jira briefs", () => {
     ).request("/?to=2026-10-05");
     expect(all.status).toBe(200);
   });
+});
+
+test("a crew's sessions: cost per session and by subagent type, and the route checks its ids", async () => {
+  const opus = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
+  const priced = ConfigSchema.parse({
+    jira: { site: "https://x.atlassian.net", project: "ABC" },
+    pricing: { "claude-opus-5-5": opus },
+  });
+  const db = openDb(":memory:");
+  db.query("INSERT INTO agent_places (id, cwd, branch) VALUES (1, '/r/x', '')").run();
+  const insert = db.query(
+    `INSERT INTO agent_usage (harness, id, session_id, place_id, agent, skill, model, at,
+       input, cache_read, cache_write, cache_write_1h, output, role)
+     VALUES ('claude', ?, ?, 1, ?, '', 'claude-opus-5-5', ?, 1000, 0, 0, 0, 1000, 'call')`,
+  );
+  insert.run("m1", "s-lead", "", T);
+  insert.run("m2", "s-lead", "Explore", T);
+  insert.run("m3", "s-ia", "", T);
+  insert.run("m4", "s-other", "", T);
+  insert.run("m5", "s-ia", "", "2026-10-04T10:00:00.000Z");
+  const call = (1000 * opus.input + 1000 * opus.output) / 1e6;
+  const r = sessionsUsage(db, priced, ["s-lead", "s-ia"], "2026-10-05T00:00:00.000Z");
+  expect(r.total.calls).toBe(3);
+  expect(r.total.cost).toBeCloseTo(3 * call, 12);
+  expect(r.sessions.map((s) => [s.key, s.calls, s.agents.map((a) => a.key).sort()])).toEqual([
+    ["s-lead", 2, ["", "Explore"]],
+    ["s-ia", 1, [""]],
+  ]);
+  const ingest = { last: { startedAt: new Date().toISOString() }, run: async () => {} };
+  const app = usageRoutes(
+    { config: priced, db, objectives: new ObjectiveStore(db) } as Services,
+    ingest as unknown as UsageIngest,
+  );
+  const ok = await app.request("/sessions?ids=s-lead,s-ia&from=2026-10-05T00:00:00.000Z");
+  expect(((await ok.json()) as { total: { calls: number } }).total.calls).toBe(3);
+  expect((await app.request("/sessions?ids=a;b&from=2026-10-05T00:00:00.000Z")).status).toBe(400);
+  expect((await app.request("/sessions?ids=s-ia")).status).toBe(400);
 });
