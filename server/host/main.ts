@@ -9,9 +9,10 @@ import { IDLE_TIMEOUT_S } from "../deadline.ts";
 import { executor } from "../features/coordination/adapters.ts";
 import { ConsultationRunner } from "../features/coordination/runner.ts";
 import { CoordinationStore } from "../features/coordination/store.ts";
+import { launchEnvs } from "../features/envs/provider.ts";
 import { Listeners } from "../features/terminals/contract.ts";
 import { loadLoginEnv, loginEnvLoader } from "../features/terminals/env.ts";
-import { markLost } from "../features/terminals/lost.ts";
+import { hibernatedRows, markLost } from "../features/terminals/lost.ts";
 import { TerminalManager } from "../features/terminals/pty.ts";
 import { log } from "../log.ts";
 import { acquireProcessLock } from "../process-lock.ts";
@@ -58,6 +59,14 @@ try {
   const env = loginEnvLoader(() => loadLoginEnv(config().terminals.shell));
   env().catch(() => {});
   const terminals = new TerminalManager(config, db, env);
+  // The env provider's list can take a minute on a busy Mac: read it now, so the first launch
+  // in an env after a restart has a good list to fall back on.
+  env()
+    .then((e) => {
+      const cfg = config().envs;
+      return cfg && launchEnvs(cfg, e);
+    })
+    .catch(() => {});
   const coordinationChanges = new Listeners();
   const consultations = new ConsultationRunner(
     new CoordinationStore(db, () => coordinationChanges.notify()),
@@ -105,7 +114,10 @@ try {
   );
 
   // The agents the last host lost come back on their own (ADR 0008).
-  void terminals.resumeLost(lost);
+  // The ones that were at rest come back hibernated: reopening every session at once took
+  // 5 GB and a load of 100 on a Mac with 24 of them, 23 waiting for the user.
+  terminals.restore(hibernatedRows(db));
+  void terminals.resumeLost(lost.filter((row) => !row.hibernatedAt));
 
   const running = () =>
     consultations.running() > 0 || terminals.list().some((t) => t.state === "running");

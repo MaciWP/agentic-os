@@ -7,6 +7,10 @@ import { importGraph } from "../import-graph.ts";
 import { log } from "../log.ts";
 import { type FoundHost, hostPaths, isHostPid, readHostFile } from "./files.ts";
 
+// The pid in the host file of a data folder; null with no file. Not proof of a live host:
+// isHostPid says that.
+export const hostPidFrom = (dataDir: string) => readHostFile(hostPaths(dataDir).file)?.pid ?? null;
+
 const HOST_ENTRY = join(import.meta.dir, "main.ts");
 const START_TIMEOUT_MS = 10_000;
 // How long an idle host being replaced has to answer its shutdown and exit.

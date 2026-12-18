@@ -12,6 +12,7 @@ export const MAX_DESCRIPTION_BYTES = 6 * 1024;
 // "Move to…" pastes into the PTY instead of passing argv, so it can carry far more; it stays
 // under the PTY host's MAX_INPUT (64 KiB) with room for the bracketed paste markers.
 export const MAX_BRING_BYTES = 60 * 1024;
+export const TEXT_TOO_LONG = "text too long (60 KB at most)";
 
 // How much a text may take, how much of it the description, and the check it ends with.
 type Budget = { limit: number; description: number; check: (text: string) => string };
@@ -25,7 +26,7 @@ export const BRING: Budget = {
   description: 24 * 1024,
   check: (text) => {
     if (text.includes("\0")) throw new LaunchError("text must not contain NUL");
-    if (Buffer.byteLength(text) > MAX_BRING_BYTES) throw new LaunchError("text too long");
+    if (Buffer.byteLength(text) > MAX_BRING_BYTES) throw new LaunchError(TEXT_TOO_LONG);
     return text;
   },
 };
@@ -46,13 +47,13 @@ const clean = quoted("ticket");
 const key = (k: string) => (ISSUE_KEY.test(k) ? k : "(invalid key)");
 
 // Cuts to a byte budget at a UTF-8 character boundary, keeping the start.
-export function fitBytes(text: string, budget: number): string {
+export function fitBytes(text: string, budget: number, mark = TRUNCATED): string {
   const buf = Buffer.from(text);
   if (buf.length <= budget) return text;
-  let end = Math.max(0, budget - Buffer.byteLength(TRUNCATED));
+  let end = Math.max(0, budget - Buffer.byteLength(mark));
   // A continuation byte at the cut means the character before it would be split.
   while (end > 0 && ((buf[end] ?? 0) & 0xc0) === 0x80) end--;
-  return buf.subarray(0, end).toString() + TRUNCATED;
+  return buf.subarray(0, end).toString() + mark;
 }
 
 function savedBlock(saved: SavedPrompt | undefined): string {

@@ -68,6 +68,7 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
     () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
     realClock,
     fakeSandbox,
+    async () => true,
   );
   const session = crypto.randomUUID();
   db.query(
@@ -87,6 +88,116 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
     const plain = await manager.create({ harness: "claude", location: "app" });
     await manager.waitFor(plain.id, { quietMs: 300, timeoutMs: 3000 });
     expect((await manager.read(plain.id))?.text ?? "").toContain("SANDBOXED= BASE= ");
+  } finally {
+    await manager.stopAll(200);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a session Claude never wrote (no message yet) comes back as a new one, not a failed resume", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "aos-unwritten-"));
+  const claude = join(dir, "claude");
+  writeFileSync(claude, '#!/bin/sh\necho "ARGS=$*"\nsleep 5\n');
+  chmodSync(claude, 0o755);
+  const config = ConfigSchema.parse({
+    ai: { machine: "win" },
+    terminals: { shell: "/bin/sh", bins: { claude } },
+  });
+  const db = openDb(":memory:");
+  const written = crypto.randomUUID();
+  const asked: string[] = [];
+  const manager = new TerminalManager(
+    config,
+    db,
+    () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+    realClock,
+    fakeSandbox,
+    async (id) => {
+      asked.push(id);
+      return id === written;
+    },
+  );
+  const empty = crypto.randomUUID();
+  const insert = db.query(
+    `INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, resumes, model, session_id)
+     VALUES (?, 'claude', 'app', '/x', 'lost', '2026-10-13T05:00:00Z', 0, 'local', ?)`,
+  );
+  insert.run("never-written", empty);
+  insert.run("written", written);
+  const args = async (id: string) => {
+    await manager.waitFor(id, { quietMs: 300, timeoutMs: 3000 });
+    return /ARGS=.*/.exec((await manager.read(id))?.text ?? "")?.[0] ?? "";
+  };
+  try {
+    expect((await manager.resume("never-written"))?.state).toBe("running");
+    const fresh = await args("never-written");
+    expect(fresh).toContain("--dangerously-skip-permissions");
+    expect(fresh).not.toContain("--resume");
+    expect((await manager.resume("written"))?.state).toBe("running");
+    expect(await args("written")).toContain(`--resume ${written}`);
+    expect(asked).toEqual([empty, written]);
+  } finally {
+    await manager.stopAll(200);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a Local Claude launched without the sandbox starts, lists and comes back unsandboxed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "aos-local-free-"));
+  const claude = join(dir, "claude");
+  writeFileSync(
+    claude,
+    '#!/bin/sh\necho "SANDBOXED=$SANDBOXED BASE=$ANTHROPIC_BASE_URL"\nsleep 5\n',
+  );
+  chmodSync(claude, 0o755);
+  const config = ConfigSchema.parse({
+    port: 4999,
+    ai: { machine: "win" },
+    terminals: { shell: "/bin/sh", bins: { claude } },
+  });
+  const db = openDb(":memory:");
+  const manager = new TerminalManager(
+    config,
+    db,
+    () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+    realClock,
+    fakeSandbox,
+    async () => true,
+  );
+  const terminals = withModels(manager, db);
+  try {
+    // Only the local model takes the pick; the host checks it again.
+    await expect(
+      terminals.create({ harness: "claude", location: "app", unsandboxed: true }),
+    ).rejects.toThrow("only the local model");
+    const free = await terminals.create({
+      harness: "claude",
+      location: "app",
+      model: "local",
+      unsandboxed: true,
+    });
+    const boxed = await terminals.create({ harness: "claude", location: "app", model: "local" });
+    await manager.waitFor(free.id, { quietMs: 300, timeoutMs: 3000 });
+    // Still on the local model, just not wrapped.
+    expect((await manager.read(free.id))?.text ?? "").toContain(
+      "SANDBOXED= BASE=http://127.0.0.1:4999/api/machines/win/ai",
+    );
+    expect(await terminals.get(free.id)).toMatchObject({ model: "local", unsandboxed: true });
+    expect(await terminals.get(boxed.id)).not.toHaveProperty("unsandboxed");
+    // A sandboxed one in the app's own folder could not come back, so it is never hibernated;
+    // the unsandboxed one can.
+    db.query("UPDATE terminal_sessions SET session_id = ? WHERE id IN (?, ?)").run(
+      crypto.randomUUID(),
+      free.id,
+      boxed.id,
+    );
+    expect(manager.hibernate(boxed.id)).toBe(false);
+    expect(manager.hibernate(free.id)).toBe(true);
+    await manager.waitFor(free.id, { timeoutMs: 3000 }).catch(() => {});
+    // Its wake reads the row: unsandboxed again.
+    await manager.resume(free.id);
+    await manager.waitFor(free.id, { quietMs: 300, timeoutMs: 3000 });
+    expect((await manager.read(free.id))?.text ?? "").toContain("SANDBOXED= BASE=http");
   } finally {
     await manager.stopAll(200);
     rmSync(dir, { recursive: true, force: true });
@@ -132,4 +243,22 @@ test("the first parent sticks: a retry or another agent never moves a worker", a
   terminals.setParent?.("worker", "someone-else");
   expect(await terminals.get("worker")).toMatchObject({ parent: "lead" });
   expect(changed).toBe(0);
+});
+
+test("a model and effort picked later are the row's: listed at once, and what a resume launches with", async () => {
+  const terminals = withModels(inner, parentsDb);
+  let changed = 0;
+  terminals.subscribe(() => changed++);
+  expect(await terminals.get("lead")).toMatchObject({ model: "opus", effort: null });
+
+  terminals.setLaunch?.("lead", { model: "sonnet", effort: "low" });
+  expect(await terminals.get("lead")).toMatchObject({ model: "sonnet", effort: "low" });
+  expect(
+    parentsDb.query("SELECT model, effort FROM terminal_sessions WHERE id = 'lead'").get(),
+  ).toEqual({ model: "sonnet", effort: "low" });
+  expect(changed).toBe(1);
+  // No such terminal: nothing written, nobody told.
+  terminals.setLaunch?.("gone", { model: "haiku", effort: null });
+  expect(changed).toBe(1);
+  expect(await terminals.get("worker")).not.toHaveProperty("effort");
 });

@@ -356,8 +356,12 @@ describe("bring a ticket or a PR to a terminal", () => {
       const res = await bring("sh", body);
       expect([body, res.status]).toEqual([body, 400]);
     }
-    const res = await bring("sh", { images: ["pasted:nope.png"] });
-    expect([res.status, (await res.json()).error]).toEqual([404, "unknown_image"]);
+    // A crew room's image is a note's: its id passes the shape, and the store still resolves it.
+    for (const id of ["pasted:nope.png", "note:nope.png"]) {
+      const res = await bring("sh", { images: [id] });
+      expect([id, res.status, (await res.json()).error]).toEqual([id, 404, "unknown_image"]);
+    }
+    expect((await bring("sh", { images: ["note:../x.png"] })).status).toBe(400);
     for (const [id, status] of [
       ["env", 409],
       ["done", 409],
@@ -546,6 +550,9 @@ describe("bring a ticket or a PR to a terminal", () => {
         { id: "idle", data: "Fix the test.", paste: true },
         { id: "idle", data: "\r", paste: undefined },
       ]);
+      writes.length = 0;
+      // A paste can be longer than a launch prompt.
+      expect((await bring("idle", { text: "x".repeat(20 * 1024) })).status).toBe(200);
       writes.length = 0;
       const cases: [string, number, string][] = [
         ["busy", 409, "agent_busy"],

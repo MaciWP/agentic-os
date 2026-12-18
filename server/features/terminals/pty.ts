@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
-import { type Harness, LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
+import { type Harness, isAgentHarness, LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
 import type { CreateEnvRequest, RunEnvRequest } from "../../../shared/host-contract.ts";
-import { clampSize, MAX_RUNNING } from "../../../shared/terminals.ts";
+import { clampSize, MAX_TOTAL } from "../../../shared/terminals.ts";
 import { APP_ROOT, type HostConfig } from "../../config-host.ts";
 import { errorMessage } from "../../error-message.ts";
 import { log } from "../../log.ts";
@@ -16,7 +17,7 @@ import {
   removeBlocker,
   runningCommands,
 } from "../envs/actions.ts";
-import { createArgv, listEnvs } from "../envs/provider.ts";
+import { createArgv, launchEnvs } from "../envs/provider.ts";
 import { resolveAnyLocation } from "../projects/locations.ts";
 import { Activity, type Clock, IDLE_BYTES, realClock } from "./activity.ts";
 import {
@@ -31,6 +32,7 @@ import {
   READ_LINES,
   type RestartOptions,
   type RestartResult,
+  type ScreenAnsi,
   type ScreenText,
   type TerminalInfo,
   type TerminalKind,
@@ -41,20 +43,30 @@ import {
 import { prependPath } from "./env.ts";
 import {
   argvFor,
-  codeModeLaunch,
+  CODE_MODE_ENV,
+  HarnessSchema,
   LaunchError,
   type Location,
   localModelEnv,
   terminalEnv,
 } from "./harness.ts";
 import { LaunchRequests } from "./launch-requests.ts";
-import { exitMessage, type Live, signalGroup, view, wake } from "./live.ts";
-import { type LostTerminal, lostRow, RelaunchRow, ResumeRow } from "./lost.ts";
+import { RUN_VAR, sweepLeftovers } from "./leftovers.ts";
+import { exitMessage, type Live, signalGroup, typedInput, view, wake } from "./live.ts";
+import {
+  canResume,
+  type HibernatedRow,
+  type LostTerminal,
+  lostRow,
+  RelaunchRow,
+  ResumeRow,
+} from "./lost.ts";
 import { sandboxed, sandboxRefusal } from "./sandbox.ts";
 import { Screen, type Snapshot } from "./screen.ts";
 import { Splitter } from "./splitter.ts";
+import { claudeTranscript } from "./transcript.ts";
 
-export { MAX_RUNNING };
+export { MAX_TOTAL };
 export const MAX_KEPT = 24;
 // How long to wait for the PTY's last output after the process exits. Background jobs that
 // keep the PTY open would otherwise hold the exit notice forever.
@@ -101,31 +113,38 @@ export class TerminalManager implements Terminals {
     private readonly clock: Clock = realClock,
     // Wraps a launch in the sandbox; tests pass a fake that marks the argv instead.
     private readonly sandbox: typeof sandboxed = sandboxed,
+    // Whether a Claude session was ever written; tests pass a fake instead of reading ~/.claude.
+    private readonly hasTranscript: (sessionId: string) => Promise<boolean> = (sessionId) =>
+      claudeTranscript(homedir(), sessionId).then((path) => path !== null),
   ) {
     this.config = typeof config === "function" ? config : () => config;
   }
 
   // Why a running local-model terminal could not come back in its folder, if it could not:
-  // restart and hibernate ask first, so they never stop one for good.
+  // restart and hibernate ask first, so they never stop one for good. One the user launched
+  // outside the sandbox comes back anywhere.
   private sandboxRefuses(id: string, row: { harness: string; model?: string | null }) {
     if (row.harness !== "claude" || row.model !== LOCAL_MODEL) return undefined;
     const at = this.db
-      .query<{ cwd: string | null }, [string]>("SELECT cwd FROM terminal_sessions WHERE id = ?")
+      .query<{ cwd: string | null; unsandboxed: number }, [string]>(
+        "SELECT cwd, unsandboxed FROM terminal_sessions WHERE id = ?",
+      )
       .get(id);
-    return at?.cwd ? sandboxRefusal(at.cwd) : undefined;
+    return at?.cwd && at.unsandboxed !== 1 ? sandboxRefusal(at.cwd) : undefined;
   }
 
-  // A Claude terminal on the local model starts inside the sandbox (sandbox.ts), resumes too;
-  // every other launch keeps its argv.
+  // A Claude terminal on the local model starts inside the sandbox (sandbox.ts), resumes too,
+  // unless the user launched it outside one (`unsandboxed`); every other launch keeps its argv.
   private contained(
     harness: Harness,
     model: string | null | undefined,
+    unsandboxed: boolean,
     argv: string[],
     cwd: string,
     env: Record<string, string>,
     config: HostConfig,
   ): Promise<string[]> {
-    if (harness !== "claude" || model !== LOCAL_MODEL) return Promise.resolve(argv);
+    if (harness !== "claude" || model !== LOCAL_MODEL || unsandboxed) return Promise.resolve(argv);
     return this.sandbox(argv, cwd, env, localModelEnv(config).ANTHROPIC_BASE_URL ?? "");
   }
 
@@ -173,18 +192,42 @@ export class TerminalManager implements Terminals {
     const env = await this.env;
     const config = this.config();
     const location = await resolveAnyLocation(config, env, spec.location);
-    const { prompt, model, effort, plan } = spec;
+    const { prompt, model, effort, plan, codeMode } = spec;
+    // The server checked it already; anything holding the token can call the host too.
+    if (spec.unsandboxed && (spec.harness !== "claude" || model !== LOCAL_MODEL))
+      throw new LaunchError("only the local model runs in or out of a sandbox");
     const argv = await this.contained(
       spec.harness,
       model,
-      installed(spec.harness, argvFor(spec.harness, config, { prompt, model, effort, plan })),
+      spec.unsandboxed === true,
+      installed(
+        spec.harness,
+        argvFor(spec.harness, config, {
+          prompt,
+          model,
+          effort,
+          plan,
+          codeMode,
+          cwd: location.cwd,
+          unsandboxed: spec.unsandboxed,
+        }),
+      ),
       location.cwd,
       env,
       config,
     );
     this.checkCapacity();
     const own = terminalEnv(spec.harness, config, model, spec.parent);
-    return this.start(spec.harness, location, argv, { ...env, ...own }, spec);
+    const info = this.start(
+      spec.harness,
+      location,
+      argv,
+      { ...env, ...own, ...(codeMode && CODE_MODE_ENV) },
+      spec,
+    );
+    // Its resumes stay in Code Mode, as a restart into it does.
+    if (codeMode) this.codeMode.add(info.id);
+    return info;
   }
 
   // Reopens the agent sessions the last host lost, with permission bypass and their id, so
@@ -204,8 +247,64 @@ export class TerminalManager implements Terminals {
     }
   }
 
-  // The user's "Resume" on a lost terminal: the same path, past the crash-loop cap, which
-  // it starts again. Undefined when no such terminal is lost.
+  // Stops an agent to free its memory and keeps it in the list, with its last screen, as
+  // hibernated. Only one that `resume` can bring back: false otherwise, with nothing stopped.
+  // `quietMs`: refused when something was typed or pasted into it that recently, which the
+  // caller's list, read before it decided, may not show.
+  hibernate(id: string, quietMs = 0): boolean {
+    const l = this.live.get(id);
+    if (!l?.proc || l.info.state !== "running") return false;
+    if (l.inputAt !== undefined && this.clock.now() - l.inputAt < quietMs) return false;
+    const row = lostRow(this.db, id, "running");
+    if (!row || !canResume(row) || this.sandboxRefuses(id, row)) return false;
+    l.hibernating = true;
+    return this.stop(id);
+  }
+
+  // The hibernated rows of the last host, back in the list with no process and no screen.
+  restore(rows: HibernatedRow[]): void {
+    for (const row of rows) {
+      const harness = HarnessSchema.safeParse(row.harness);
+      if (!harness.success || this.live.has(row.id)) continue;
+      const activity = new Activity(IDLE_BYTES[harness.data], () => {}, this.clock);
+      activity.end();
+      this.live.set(row.id, {
+        info: {
+          id: row.id,
+          harness: harness.data,
+          location: row.location,
+          cwd: row.cwd,
+          ticket: row.ticket,
+          name: row.name,
+          env: null,
+          action: null,
+          state: "hibernated",
+          exitCode: null,
+          signal: null,
+          error: null,
+          overflowed: false,
+          attached: false,
+          activity: null,
+          lastOutputAt: null,
+          lastInputAt: null,
+          pid: null,
+          startedAt: row.startedAt,
+          endedAt: row.hibernatedAt,
+        },
+        splitter: new Splitter(),
+        eof: Promise.resolve(),
+        reachedEof: () => {},
+        stopping: false,
+        snapshotBytes: 0,
+        waiters: new Set(),
+        activity,
+      });
+    }
+    if (rows.length > 0) this.changed();
+  }
+
+  // The user's "Resume" on a lost terminal, and the wake of a hibernated one: the same path,
+  // past the crash-loop cap, which it starts again. Undefined when no such terminal is lost.
   async resume(id: string): Promise<TerminalInfo | undefined> {
     const raw = lostRow(this.db, id);
     if (!raw) return undefined;
@@ -218,8 +317,9 @@ export class TerminalManager implements Terminals {
   // without the variable, so every later restart of the row passes it again, with the plugins
   // `terminals.codeModeOff` turns off. If Code Mode still did not start (a mod missing from that
   // list), the row keeps the variable anyway; Remove drops it.
-  // ponytail: in memory only, so after a host restart the resume of such a session fails; persist
-  // it in terminal_sessions if Code Mode leaves its trial.
+  // A terminal created in Code Mode (the tree's button) is marked here too.
+  // ponytail: in memory only, so after a host restart the resume of such a session fails; the
+  // owner declined the column on 2026-12-09: persist it in terminal_sessions when he asks.
   private readonly codeMode = new Set<string>();
 
   // "Restart": stops a running agent and reopens it in the same row, so its id (and with it
@@ -276,18 +376,37 @@ export class TerminalManager implements Terminals {
     const env = await this.env;
     const config = this.config();
     const location = await resolveAnyLocation(config, env, r.location);
-    const code = fresh || this.codeMode.has(r.id) ? codeModeLaunch(config) : { args: [], env: {} };
+    const codeMode = r.harness === "claude" && (fresh || this.codeMode.has(r.id));
+    // Claude names its session when it starts but writes it only after the first message, and
+    // `--resume` of one never written exits at once: such a row starts a new session instead.
+    const unwritten =
+      !fresh &&
+      r.harness === "claude" &&
+      r.sessionId !== null &&
+      !(await this.hasTranscript(r.sessionId));
+    if (unwritten)
+      log("terminals").info(
+        `${r.id}: session ${r.sessionId} was never written, starting a new one`,
+      );
     const argv = await this.contained(
       r.harness,
       r.model,
-      installed(r.harness, [
-        ...argvFor(r.harness, config, {
-          ...(fresh ? {} : r.sessionId === null ? { pick: true } : { resume: r.sessionId }),
+      r.unsandboxed,
+      installed(
+        r.harness,
+        argvFor(r.harness, config, {
+          cwd: location.cwd,
+          ...(fresh || unwritten
+            ? {}
+            : r.sessionId === null
+              ? { pick: true }
+              : { resume: r.sessionId }),
           model: r.model ?? undefined,
           effort: r.effort ?? undefined,
+          ...(codeMode && { codeMode }),
+          unsandboxed: r.unsandboxed,
         }),
-        ...code.args,
-      ]),
+      ),
       location.cwd,
       env,
       config,
@@ -300,7 +419,8 @@ export class TerminalManager implements Terminals {
         `UPDATE terminal_sessions SET state = 'running', error = NULL, exit_code = NULL,
            resumes = CASE WHEN ? THEN 1 ELSE resumes + 1 END,
            session_id = CASE WHEN ? THEN NULL ELSE session_id END,
-           signal = NULL, ended_at = NULL, cwd = ?, started_at = ?
+           signal = NULL, ended_at = NULL, hibernated_at = NULL, rest_since = NULL, cwd = ?,
+           started_at = ?
          WHERE id = ? AND state = ?`,
       )
       .run(manual ? 1 : 0, fresh ? 1 : 0, location.cwd, new Date().toISOString(), r.id, from);
@@ -311,7 +431,7 @@ export class TerminalManager implements Terminals {
       r.harness,
       location,
       argv,
-      { ...env, ...own, ...code.env },
+      { ...env, ...own, ...(codeMode && CODE_MODE_ENV) },
       {
         id: r.id,
         ticket: r.ticket ?? undefined,
@@ -352,7 +472,7 @@ export class TerminalManager implements Terminals {
     const argv = envActionArgv(cfg, req);
     if (!cfg) throw new LaunchError("no env provider configured");
     const name = req.name ?? null;
-    if (name !== null && !(await listEnvs(cfg, env)).some((e) => e.name === name))
+    if (name !== null && !(await launchEnvs(cfg, env)).some((e) => e.name === name))
       throw new LaunchError(`env ${name} is not listed by the env provider`);
     const root = await realpath(cfg.root).catch(() => {
       throw new LaunchError(`root ${cfg.root} does not exist`);
@@ -381,7 +501,7 @@ export class TerminalManager implements Terminals {
 
   private checkCapacity() {
     const running = [...this.live.values()].filter((l) => l.info.state === "running").length;
-    if (running >= MAX_RUNNING) throw new LaunchError(`at most ${MAX_RUNNING} terminals`);
+    if (running >= MAX_TOTAL) throw new LaunchError(`at most ${MAX_TOTAL} terminals`);
   }
 
   private start(
@@ -397,6 +517,7 @@ export class TerminalManager implements Terminals {
       model?: string;
       effort?: string;
       parent?: string;
+      unsandboxed?: boolean;
       cols?: number;
       rows?: number;
     },
@@ -421,6 +542,7 @@ export class TerminalManager implements Terminals {
       attached: false,
       activity: null,
       lastOutputAt: null,
+      lastInputAt: null,
       pid: null,
       startedAt: new Date().toISOString(),
       endedAt: null,
@@ -438,6 +560,7 @@ export class TerminalManager implements Terminals {
       snapshotBytes: 0,
       waiters: new Set(),
       activity: new Activity(IDLE_BYTES[kind], () => this.changed(), this.clock),
+      run: crypto.randomUUID(),
     };
     l.screen = new Screen(
       cols,
@@ -445,6 +568,8 @@ export class TerminalManager implements Terminals {
       (bytes) => this.forward(l, bytes),
       () => this.overflowed(l),
     );
+    // A hibernated terminal that wakes leaves its old screen behind.
+    this.live.get(info.id)?.screen?.dispose();
     this.live.set(info.id, l);
     this.evictExited();
 
@@ -453,8 +578,9 @@ export class TerminalManager implements Terminals {
         cwd: location.cwd,
         env: {
           ...prependPath(env, [join(APP_ROOT, "bin"), dirname(process.execPath)]),
-          ...(["claude", "codex", "grok"].includes(kind) ? { AOS_AGENT_ID: info.id } : {}),
+          ...(isAgentHarness(kind) ? { AOS_AGENT_ID: info.id } : {}),
           AOS_URL: `http://localhost:${this.config().port}`,
+          [RUN_VAR]: l.run,
         },
         terminal: {
           cols,
@@ -533,6 +659,7 @@ export class TerminalManager implements Terminals {
     if (l?.client !== client || l.info.state !== "running") return;
     // Keys typed echo back; the work they start lasts longer than the mute.
     l.activity.mute();
+    if (typedInput(data)) l.inputAt = this.clock.now();
     l.proc?.terminal?.write(data);
   }
 
@@ -557,6 +684,16 @@ export class TerminalManager implements Terminals {
     );
   }
 
+  peek(id: string): Promise<ScreenAnsi | undefined> {
+    const l = this.live.get(id);
+    const screen = l?.screen;
+    if (!l || !screen) return Promise.resolve(undefined);
+    const seq = screen.seq;
+    return new Promise((resolve) =>
+      screen.peek((shot) => resolve({ ...shot, seq, state: l.info.state })),
+    );
+  }
+
   // Input from an agent, not from the attached window. A paste is marked as one when the
   // program asked for it, so a multi-line text is not sent line by line; "only" sends nothing
   // when it did not.
@@ -566,6 +703,7 @@ export class TerminalManager implements Terminals {
     const marked = paste !== false && l.screen?.bracketedPaste === true;
     if (paste === "only" && !marked) return false;
     l.activity.mute();
+    l.inputAt = this.clock.now();
     l.proc.terminal.write(marked ? `${PASTE_START}${unmarked(data)}${PASTE_END}` : data);
     return true;
   }
@@ -629,6 +767,12 @@ export class TerminalManager implements Terminals {
   remove(id: string): boolean {
     const l = this.live.get(id);
     if (!l || l.info.state === "running") return false;
+    // Removed as it sleeps, or lost: the row ends, so the next host does not bring it back and
+    // a wake already under way finds nothing to claim (`relaunch` claims a `lost` row).
+    if (l.info.state === "hibernated" || l.info.state === "lost")
+      this.db
+        .query("UPDATE terminal_sessions SET hibernated_at = NULL, state = 'exited' WHERE id = ?")
+        .run(id);
     l.client?.close(4002, "removed");
     l.activity.end();
     l.screen?.dispose();
@@ -646,6 +790,10 @@ export class TerminalManager implements Terminals {
     for (const l of running) signalGroup(l.proc?.pid ?? 0, "SIGHUP");
     await Promise.race([Promise.all(running.map((l) => l.proc?.exited)), Bun.sleep(graceMs)]);
     for (const l of running) signalGroup(l.proc?.pid ?? 0, "SIGKILL");
+    // What left the groups (a detached broker, nohup): ended before the host goes.
+    await Promise.all(
+      running.map((l) => (l.run ? sweepLeftovers(l.run, l.info.id, { graceMs }) : null)),
+    );
   }
 
   private forward(l: Live, bytes: Uint8Array): void {
@@ -672,15 +820,30 @@ export class TerminalManager implements Terminals {
     if (l.killTimer && !l.stopping) clearTimeout(l.killTimer);
     l.screen?.write(l.splitter.flush());
     const signal = l.proc?.signalCode ?? null;
-    l.info.state = "exited";
+    const hibernated = l.hibernating === true && !this.closing;
+    l.info.state = hibernated ? "hibernated" : "exited";
     l.info.exitCode = signal ? null : code;
     l.info.signal = signal;
     l.info.endedAt = new Date().toISOString();
     l.activity.end();
     l.proc?.terminal?.close();
+    // Nothing a launch started outlives it, however it ended (stopped, hibernated, or on its
+    // own: a `nohup` child survived that until 2026-12-14). Its group gets SIGHUP, then SIGKILL
+    // (a system binary under SIP hides its environment, so only the group reaches it), and
+    // whatever carries its token, in the group or out of it, is ended (leftovers.ts).
+    const group = l.proc?.pid ?? 0;
+    signalGroup(group, "SIGHUP");
+    setTimeout(() => signalGroup(group, "SIGKILL"), KILL_AFTER_MS).unref();
+    if (l.run) void sweepLeftovers(l.run, l.info.id);
     // Killed by the host's own shutdown: its row stays running, so the next host marks it lost
     // and resumes it, as after a crash.
-    if (!this.closing)
+    if (hibernated)
+      this.db
+        .query(
+          "UPDATE terminal_sessions SET state = 'lost', hibernated_at = ?1, ended_at = ?1, resumes = 0 WHERE id = ?2",
+        )
+        .run(l.info.endedAt, l.info.id);
+    else if (!this.closing)
       this.db
         .query(
           "UPDATE terminal_sessions SET state = 'exited', exit_code = ?, signal = ?, ended_at = ? WHERE id = ?",
@@ -698,19 +861,19 @@ export class TerminalManager implements Terminals {
 
   private insert(
     info: TerminalInfo,
-    spec: { model?: string; effort?: string; parent?: string },
+    spec: { model?: string; effort?: string; parent?: string; unsandboxed?: boolean },
   ): void {
     // Rows of terminals that ended long ago go with each new one; Usage names its sessions
     // from this table, so the window covers its months.
     this.db
       .query(
-        "DELETE FROM terminal_sessions WHERE state IN ('exited', 'failed', 'lost') AND ended_at < ?",
+        "DELETE FROM terminal_sessions WHERE state IN ('exited', 'failed', 'lost') AND hibernated_at IS NULL AND ended_at < ?",
       )
       .run(new Date(Date.now() - TERMINAL_KEEP_MS).toISOString());
     this.db
       .query(
-        `INSERT INTO terminal_sessions (id, harness, location, cwd, ticket, state, error, started_at, ended_at, model, effort, parent_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO terminal_sessions (id, harness, location, cwd, ticket, state, error, started_at, ended_at, model, effort, parent_id, unsandboxed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         info.id,
@@ -726,11 +889,18 @@ export class TerminalManager implements Terminals {
         spec.effort ?? null,
         // The server's setParent stays the backfill for a launch whose answer it never got.
         spec.parent ?? null,
+        spec.unsandboxed ? 1 : 0,
       );
   }
 
   private evictExited(): void {
-    const ended = [...this.live.values()].filter((l) => l.info.state !== "running");
-    for (const l of ended.slice(0, Math.max(0, this.live.size - MAX_KEPT))) this.remove(l.info.id);
+    // A hibernated terminal is still the user's open one: it is never evicted, and does not
+    // push the ended ones out.
+    const ended = [...this.live.values()].filter(
+      (l) => l.info.state !== "running" && l.info.state !== "hibernated",
+    );
+    const open = this.live.size - ended.length;
+    for (const l of ended.slice(0, Math.max(0, ended.length - Math.max(0, MAX_KEPT - open))))
+      this.remove(l.info.id);
   }
 }

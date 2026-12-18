@@ -114,6 +114,10 @@ export function createHostApp(terminals: TerminalManager, token: string, hooks: 
         const text = await terminals.read(c.req.param("id"), lines);
         return text ? c.json(text) : c.json({ error: "not_found" }, 404);
       })
+      .get("/terminals/:id/screen", async (c) => {
+        const shot = await terminals.peek(c.req.param("id"));
+        return shot ? c.json(shot) : c.json({ error: "not_found" }, 404);
+      })
       .post("/terminals/:id/input", async (c) => {
         const body = InputBody.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
@@ -133,6 +137,15 @@ export function createHostApp(terminals: TerminalManager, token: string, hooks: 
         return c.json(terminals.rename(c.req.param("id"), body.data.name));
       })
       .post("/terminals/:id/stop", (c) => c.json(terminals.stop(c.req.param("id"))))
+      .post("/terminals/:id/hibernate", (c) => {
+        const quiet = z.coerce
+          .number()
+          .int()
+          .min(0)
+          .safeParse(c.req.query("quietMs") ?? 0);
+        if (!quiet.success) return c.json({ error: "bad_request" }, 400);
+        return c.json(terminals.hibernate(c.req.param("id"), quiet.data));
+      })
       .post("/terminals/:id/resume", async (c) => {
         const info = await terminals.resume(c.req.param("id"));
         return info ? c.json(info) : c.json({ error: "not_found" }, 404);

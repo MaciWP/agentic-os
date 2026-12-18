@@ -20,10 +20,14 @@ export type LostTerminal = {
   effort: string | null;
   parent: string | null;
   resumes: number;
+  // 1 when the user launched it on the local model outside the sandbox (migration 023).
+  unsandboxed?: number;
+  // Set by markLost on a session that was at rest: it comes back hibernated, not reopened.
+  hibernatedAt?: string | null;
 };
 
 const LOST_COLUMNS =
-  "id, harness, location, ticket, session_id AS sessionId, name, model, effort, parent_id AS parent, resumes";
+  "id, harness, location, ticket, session_id AS sessionId, name, model, effort, parent_id AS parent, resumes, unsandboxed";
 
 // PTYs die with the process that owns them. Only that process (the PTY host) calls this,
 // at its start: whatever was still running before it is lost. Returns what it marked.
@@ -32,11 +36,35 @@ export function markLost(db: Database): LostTerminal[] {
     .query<LostTerminal, [string, number]>(
       `UPDATE terminal_sessions SET state = 'lost', ended_at = ?1,
          resumes = CASE WHEN (julianday(?1) - julianday(started_at)) * 86400000 >= ?2
-                   THEN 0 ELSE resumes END
+                   THEN 0 ELSE resumes END,
+         hibernated_at = CASE WHEN rest_since IS NOT NULL AND session_id IS NOT NULL
+                         THEN ?1 ELSE NULL END
        WHERE state = 'running'
-       RETURNING ${LOST_COLUMNS}`,
+       RETURNING ${LOST_COLUMNS}, hibernated_at AS hibernatedAt`,
     )
     .all(new Date().toISOString(), STABLE_MS);
+}
+
+// The rows the host shows again at its start with no process: the hibernated ones.
+export type HibernatedRow = {
+  id: string;
+  harness: string;
+  location: string;
+  cwd: string;
+  ticket: string | null;
+  name: string | null;
+  startedAt: string;
+  hibernatedAt: string;
+};
+export function hibernatedRows(db: Database): HibernatedRow[] {
+  return db
+    .query<HibernatedRow, []>(
+      `SELECT id, harness, location, cwd, ticket, name, started_at AS startedAt,
+              hibernated_at AS hibernatedAt
+       FROM terminal_sessions
+       WHERE state = 'lost' AND hibernated_at IS NOT NULL AND session_id IS NOT NULL`,
+    )
+    .all();
 }
 
 // One row in a given state: lost for a manual resume, running for a restart.
@@ -52,7 +80,7 @@ export function lostRow(
     .get(id, state);
 }
 
-// Whether "Resume" can bring a lost row back: an agent with a session, or a Codex.
+// Whether "Resume" can bring a lost row back: an agent with a session, or a Codex or FreeHand.
 export const canResume = (row: LostTerminal) => ResumeRow.safeParse({ ...row, resumes: 0 }).success;
 
 // What a row needs to start a new session in it (a Code Mode restart): no session id. The row
@@ -68,11 +96,18 @@ export const RelaunchRow = z.object({
   effort: EffortSchema.nullable().catch(null),
   // The managed agent that launched it: a resumed worker stays a worker.
   parent: z.string().min(1).nullable().catch(null),
+  // Anything but 1 starts it sandboxed: the safe side.
+  unsandboxed: z
+    .number()
+    .transform((n) => n === 1)
+    .catch(false),
   resumes: z
     .number()
     .int()
     .max(MAX_RESUMES - 1),
 });
 // What may be resumed of a lost row: an agent with its session id, under the resume cap. A
-// Codex without one comes back on its session picker.
-export const ResumeRow = RelaunchRow.refine((r) => r.sessionId !== null || r.harness === "codex");
+// Codex or FreeHand without one comes back on its session picker.
+export const ResumeRow = RelaunchRow.refine(
+  (r) => r.sessionId !== null || r.harness === "codex" || r.harness === "freehand",
+);
