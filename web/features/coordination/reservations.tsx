@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { relativeTime } from "../../format.ts";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, GroupHead, InfoTip } from "../../ui.tsx";
@@ -50,14 +51,14 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
   return (
     <div className="flex max-w-5xl flex-col gap-4">
       <div className="flex items-center gap-1">
-        <GroupHead as="h2" title="File reservations" count={list.length} />
+        <GroupHead as="h2" title={t("File reservations")} count={list.length} />
         <InfoTip>
-          Reservations are cooperative: they warn and stop another harness from reserving the same
-          file. They do not stop an editor from changing it. An orphaned reservation is kept until
-          you release it.
+          {t(
+            "Reservations are cooperative: they warn and stop another harness from reserving the same file. They do not stop an editor from changing it. An orphaned reservation is kept until you release it.",
+          )}
         </InfoTip>
       </div>
-      {list.length === 0 && <p className="text-[12px] text-ink-2">No reserved files.</p>}
+      {list.length === 0 && <p className="text-[12px] text-ink-2">{t("No reserved files.")}</p>}
       {roots.map(([root, held]) => (
         <section key={root} aria-label={label(root)} className="flex flex-col">
           <GroupHead
@@ -96,7 +97,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
                   {row.r.status === "orphaned" && (
                     <span className="flex shrink-0 items-center gap-1 text-[12px] text-warn">
                       <Icon name="warning" size={13} />
-                      Orphaned
+                      {t("Orphaned")}
                     </span>
                   )}
                   <span className="flex max-w-[180px] min-w-0 shrink-0 text-[12px]">
@@ -112,14 +113,21 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
                   <button
                     type="button"
                     className="btn-ghost shrink-0"
-                    aria-label={`Release ${relPath(row.r)} in ${label(root)}`}
+                    aria-label={t("Release {path} in {project}", {
+                      path: relPath(row.r),
+                      project: label(root),
+                    })}
                     disabled={action.isPending}
                     onClick={() => {
-                      if (window.confirm(`Release the reservation on ${row.r.path}?`))
+                      if (
+                        window.confirm(
+                          t("Release the reservation on {path}?", { path: row.r.path }),
+                        )
+                      )
                         action.mutate({ path: `/reservations/${row.r.id}`, method: "DELETE" });
                     }}
                   >
-                    Release
+                    {t("Release")}
                   </button>
                 </li>
               ),
@@ -134,10 +142,10 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
             <span className="grid transition-transform group-open:rotate-90">
               <Icon name="chevron" size={14} />
             </span>
-            History
+            {t("History")}
             <span className="font-normal text-[11px] tabular-nums">{audit.length}</span>
           </summary>
-          <ul aria-label="Release history" className="flex flex-col pl-5">
+          <ul aria-label={t("Release history")} className="flex flex-col pl-5">
             {audit.map((e) => (
               <li
                 key={`${e.at}:${e.path}`}
@@ -151,12 +159,14 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
                   {relativeTime(e.at, now)}
                 </time>
                 <span className="shrink-0 text-ink">{partyName(data.agents, e.actor)}</span>
-                released
+                {t("released")}
                 <span className="min-w-0 truncate font-mono" title={e.path}>
                   {shortPath(e.path)}
                 </span>
                 {e.owner !== e.actor && (
-                  <span className="shrink-0">held by {partyName(data.agents, e.owner)}</span>
+                  <span className="shrink-0">
+                    {t("held by {name}", { name: partyName(data.agents, e.owner) })}
+                  </span>
                 )}
               </li>
             ))}
@@ -164,7 +174,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
         </details>
       )}
       <details className="rounded-md border border-line p-4">
-        <summary className="cursor-pointer font-medium">Reserve files for myself</summary>
+        <summary className="cursor-pointer font-medium">{t("Reserve files for myself")}</summary>
         <form
           className="mt-3 space-y-3"
           onSubmit={(e) => {
@@ -184,7 +194,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
           }}
         >
           <label className="block">
-            Project
+            {t("Project")}
             <select name="location" required className={`${field} mt-1`}>
               {terminals.data?.locations.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -194,7 +204,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
             </select>
           </label>
           <label className="block">
-            Relative paths · one per line
+            {t("Relative paths · one per line")}
             <textarea
               name="paths"
               required
@@ -204,11 +214,11 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
             />
           </label>
           <label className="block">
-            Reason
+            {t("Reason")}
             <input name="reason" required maxLength={500} className={`${field} mt-1`} />
           </label>
           <button type="submit" className="btn" disabled={action.isPending}>
-            Reserve files
+            {t("Reserve files")}
           </button>
         </form>
       </details>

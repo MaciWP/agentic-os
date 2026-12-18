@@ -15,6 +15,7 @@ import { GOAL_KEY } from "../../../shared/objectives.ts";
 import { PoneglyphWeeks } from "../../../shared/usage-poneglyph.ts";
 import { UsageWeeks } from "../../../shared/usage-weeks.ts";
 import { api, mutate, unwrap } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { pollEvery } from "../../poll.ts";
 import type { ColorBy, Filters, Scope, Unit } from "./period-view.ts";
@@ -72,9 +73,13 @@ export const filtersOf = (search: UsageSearch): Omit<Filters, "focus"> => ({
 export function notSplitBy(f: Omit<Filters, "focus">, shown: Unit | null): string | null {
   const cuts = [f.scope !== "all" && "ticket", f.hidden.size > 0 && "harness"].filter(Boolean);
   const unit = shown !== null && f.unit !== shown ? (shown === "money" ? "US$" : "tokens") : null;
-  if (cuts.length > 0)
-    return `Not split by ${cuts.join(" or ")}${unit ? `; amounts in ${unit}` : ""}.`;
-  return unit ? `Amounts in ${unit} only.` : null;
+  if (cuts.length > 0) {
+    const by = cuts.join(tx(" or "));
+    return unit
+      ? tx("Not split by {by}; amounts in {unit}.", { by, unit })
+      : tx("Not split by {by}.", { by });
+  }
+  return unit ? tx("Amounts in {unit} only.", { unit }) : null;
 }
 
 const SCOPES = ["ticket", "none"] as const;
@@ -204,4 +209,9 @@ export const totalTokens = (l: UsageLine) =>
   l.tokens.input + l.tokens.cacheRead + l.tokens.cacheWrite + l.tokens.output;
 
 export const tokenTitle = (l: UsageLine) =>
-  `input ${tokenText(l.tokens.input)} · cache read ${tokenText(l.tokens.cacheRead)} · cache write ${tokenText(l.tokens.cacheWrite)} · output ${tokenText(l.tokens.output)}`;
+  tx("input {input} · cache read {cacheRead} · cache write {cacheWrite} · output {output}", {
+    input: tokenText(l.tokens.input),
+    cacheRead: tokenText(l.tokens.cacheRead),
+    cacheWrite: tokenText(l.tokens.cacheWrite),
+    output: tokenText(l.tokens.output),
+  });

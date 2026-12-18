@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { RefreshCwIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { t as tx } from "../../i18n.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import { duration } from "../monitor/queries.ts";
 import type { InboxData } from "./data.ts";
@@ -55,18 +56,18 @@ export const waitText = (c: Case) => (c.waitMs === null ? "—" : duration(c.wai
 
 // The word for what the user does next, by what the case is.
 export function verb(c: Case): string {
-  if (c.item.kind === "pr") return c.item.pr.kind === "review" ? "Review" : "Open";
+  if (c.item.kind === "pr") return c.item.pr.kind === "review" ? tx("Review") : tx("Open");
   switch (c.level) {
     case "failed":
-      return "See error";
+      return tx("See error");
     case "asks":
-      return "Reply";
+      return tx("Reply");
     case "idle":
-      return "Resume";
+      return tx("Resume");
     case "todo":
-      return "Start";
+      return tx("Start");
     default:
-      return "See";
+      return tx("See");
   }
 }
 
@@ -82,35 +83,37 @@ export function SourceProblems({ data, className }: { data: InboxData; className
         {shown.map((s) =>
           s.state === "error" ? (
             <Alert key={s.id} variant="destructive">
-              <AlertTitle>Could not read {SOURCE_WORD[s.id]}</AlertTitle>
+              <AlertTitle>{tx("Could not read {what}", { what: SOURCE_WORD[s.id] })}</AlertTitle>
               <AlertDescription>{errorText(s.error)}</AlertDescription>
               <AlertAction>
                 <Button size="sm" variant="outline" onClick={s.retry}>
                   <RefreshCwIcon data-icon="inline-start" />
-                  Retry
+                  {tx("Retry")}
                 </Button>
               </AlertAction>
             </Alert>
           ) : s.state === "partial" ? (
             <Alert key={s.id}>
-              <AlertTitle>{s.label} arrived incomplete</AlertTitle>
+              <AlertTitle>{tx("{label} arrived incomplete", { label: s.label })}</AlertTitle>
               <AlertDescription>{s.problems.join(" · ")}</AlertDescription>
             </Alert>
           ) : s.state === "off" ? (
             <Alert key={s.id}>
-              <AlertTitle>{s.label} is turned off in this profile</AlertTitle>
+              <AlertTitle>
+                {tx("{label} is turned off in this profile", { label: s.label })}
+              </AlertTitle>
             </Alert>
           ) : (
             <Alert key={s.id}>
-              <AlertTitle>Loading {SOURCE_WORD[s.id]}…</AlertTitle>
+              <AlertTitle>{tx("Loading {what}…", { what: SOURCE_WORD[s.id] })}</AlertTitle>
             </Alert>
           ),
         )}
         {codexBlind && (
           <Alert>
-            <AlertTitle>Codex does not warn when it asks permission</AlertTitle>
+            <AlertTitle>{tx("Codex does not warn when it asks permission")}</AlertTitle>
             <AlertDescription>
-              If a Codex has been running for a while, check it in the Deck.
+              {tx("If a Codex has been running for a while, check it in the Deck.")}
             </AlertDescription>
           </Alert>
         )}
@@ -125,27 +128,32 @@ export function SourceLine({ data }: { data: InboxData }) {
   const shown = data.sources.filter((s) => s.state !== "ok");
   if (shown.length === 0 && !data.coverage.needs.codexBlind) return null;
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-ink-2">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-ink-2">
       {shown.map((s) =>
         s.state === "error" ? (
           <InlineError key={s.id} as="span" className="flex items-center gap-1">
-            <span title={errorText(s.error)}>Could not read {SOURCE_WORD[s.id]}</span>
-            <button type="button" className="btn-ghost text-[12px] text-ink" onClick={s.retry}>
-              Retry
+            <span title={errorText(s.error)}>
+              {tx("Could not read {what}", { what: SOURCE_WORD[s.id] })}
+            </span>
+            <button type="button" className="btn-ghost text-xs text-ink" onClick={s.retry}>
+              {tx("Retry")}
             </button>
           </InlineError>
         ) : (
           <span key={s.id} className={s.state === "partial" ? "text-warn" : undefined}>
             {s.state === "partial"
-              ? `${s.label} arrived incomplete: ${s.problems.join(" · ")}`
+              ? tx("{label} arrived incomplete: {problems}", {
+                  label: s.label,
+                  problems: s.problems.join(" · "),
+                })
               : s.state === "off"
-                ? `${s.label} is turned off`
-                : `Loading ${SOURCE_WORD[s.id]}…`}
+                ? tx("{label} is turned off", { label: s.label })
+                : tx("Loading {what}…", { what: SOURCE_WORD[s.id] })}
           </span>
         ),
       )}
       {data.coverage.needs.codexBlind && (
-        <span>Codex does not warn when it asks permission: check it in the Deck</span>
+        <span>{tx("Codex does not warn when it asks permission: check it in the Deck")}</span>
       )}
     </p>
   );
@@ -159,7 +167,7 @@ export function State({ c, className }: { c: Case; className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-medium",
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium",
         !jira && TONE_TEXT[s.tone],
         className,
       )}
@@ -180,8 +188,8 @@ export function State({ c, className }: { c: Case; className?: string }) {
 export function ageText(c: Case, now: number): string {
   const { item } = c;
   if (item.kind === "agent" && c.level === "running")
-    return `running ${duration(now - Date.parse(item.t.startedAt))}`;
+    return tx("running {time}", { time: duration(now - Date.parse(item.t.startedAt)) });
   if (item.kind === "agent" || item.kind === "outside")
-    return c.waitMs === null ? "—" : `waiting ${waitText(c)}`;
+    return c.waitMs === null ? "—" : tx("waiting {time}", { time: waitText(c) });
   return ago(c.s.when, now);
 }

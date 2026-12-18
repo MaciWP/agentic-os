@@ -1,4 +1,5 @@
 import type { UsageWeek, UsageWeeks } from "../../../shared/usage-weeks.ts";
+import { t } from "../../i18n.ts";
 import { pct } from "./charts.tsx";
 import {
   SUB_MIN_USD,
@@ -92,16 +93,16 @@ const fitCount = (f: { under: number; ok: number; over: number }) =>
 
 const NEAR: Record<"up" | "down", Record<Verdict | "none", string>> = {
   up: {
-    ok: "above the hook beyond noise",
-    warn: "level with the hook within noise",
-    bad: "below the hook beyond noise",
-    none: "has no data this week",
+    ok: t("above the hook beyond noise"),
+    warn: t("level with the hook within noise"),
+    bad: t("below the hook beyond noise"),
+    none: t("has no data this week"),
   },
   down: {
-    ok: "below the hook beyond noise",
-    warn: "level with the hook within noise",
-    bad: "above the hook beyond noise",
-    none: "has no data this week",
+    ok: t("below the hook beyond noise"),
+    warn: t("level with the hook within noise"),
+    bad: t("above the hook beyond noise"),
+    none: t("has no data this week"),
   },
 };
 
@@ -159,50 +160,57 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
   );
   const you: Lane = {
     key: "you",
-    title: "Your decisions",
-    who: "you change these",
+    title: t("Your decisions"),
+    who: t("you change these"),
     verdict: subVerdict,
     text:
       subVerdict === "ok"
-        ? "Subagents run off Opus as much as before Log Pose or more; the rest has no baseline yet."
+        ? t(
+            "Subagents run off Opus as much as before Log Pose or more; the rest has no baseline yet.",
+          )
         : subVerdict === "warn"
-          ? "Subagents run on Opus more than the median week before Log Pose."
+          ? t("Subagents run on Opus more than the median week before Log Pose.")
           : subVerdict === "bad"
-            ? "Subagents run on Opus more than any week before Log Pose."
-            : `Under ${SUB_MIN_USD} $ of subagent spend in the latest week: nothing to judge yet.`,
+            ? t("Subagents run on Opus more than any week before Log Pose.")
+            : t("Under {min} $ of subagent spend in the latest week: nothing to judge yet.", {
+                min: SUB_MIN_USD,
+              }),
     figures: [
       {
         key: "subOff",
-        label: "Subagent spend off Opus",
+        label: t("Subagent spend off Opus"),
         now: subNow,
         verdict: subVerdict,
         target: SUB_OFF_OPUS,
-        lines: [line("subOff", "off Opus", subOff)],
+        lines: [line("subOff", t("off Opus"), subOff)],
         base: null,
         counts: false,
-        sub: `green ≥ 50.2 % · amber ≥ 43.9 % · hollow = under ${SUB_MIN_USD} $ of subagent spend, no verdict`,
+        sub: t(
+          "green ≥ 50.2 % · amber ≥ 43.9 % · hollow = under {min} $ of subagent spend, no verdict",
+          { min: SUB_MIN_USD },
+        ),
       },
       {
         key: "floor",
-        label: "Turns your session floor raised",
+        label: t("Turns your session floor raised"),
         now: latest(floor),
         verdict: null,
         target: null,
-        lines: [line("floor", "raised", floor)],
+        lines: [line("floor", t("raised"), floor)],
         base: null,
         counts: true,
-        sub: "no baseline: the floor only exists with Log Pose",
+        sub: t("no baseline: the floor only exists with Log Pose"),
       },
       {
         key: "delegation",
-        label: "Delegation: subagent share of spend",
+        label: t("Delegation: subagent share of spend"),
         now: latest(delegation),
         verdict: null,
         target: null,
-        lines: [line("delegation", "subagents", delegation)],
+        lines: [line("delegation", t("subagents"), delegation)],
         base: null,
         counts: false,
-        sub: "no verdict: more delegation is not better by itself",
+        sub: t("no verdict: more delegation is not better by itself"),
       },
     ],
   };
@@ -216,57 +224,63 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
   const lastJudged = d.weeks.findLast((w) => w.judge)?.judge ?? null;
   const calibration: Lane = {
     key: "calibration",
-    title: "Log Pose calibration",
-    who: "the mod's rules",
+    title: t("Log Pose calibration"),
+    who: t("the mod's rules"),
     verdict: null,
-    text: "Nothing to compare before Log Pose; the judge gets a baseline at four judged weeks.",
+    text: t("Nothing to compare before Log Pose; the judge gets a baseline at four judged weeks."),
     figures: [
       {
         key: "effortFit",
-        label: "Effort well set",
+        label: t("Effort well set"),
         now: latest(effortFit),
         verdict: null,
         target: TARGETS.effortFit,
-        lines: [line("effortFit", "the judge agrees", effortFit)],
+        lines: [line("effortFit", t("the judge agrees"), effortFit)],
         base: null,
         counts: true,
         sub: lastJudged
-          ? `judge's verdict · latest week: ${lastJudged.judged} of ${lastJudged.turns} turns judged`
-          : "judge's verdict · no week judged yet",
+          ? t("judge's verdict · latest week: {judged} of {turns} turns judged", {
+              judged: lastJudged.judged,
+              turns: lastJudged.turns,
+            })
+          : t("judge's verdict · no week judged yet"),
       },
       {
         key: "gaugeFit",
-        label: "Gauge well set",
+        label: t("Gauge well set"),
         now: latest(gaugeFit),
         verdict: null,
         target: TARGETS.gaugeFit,
-        lines: [line("gaugeFit", "the judge agrees", gaugeFit)],
+        lines: [line("gaugeFit", t("the judge agrees"), gaugeFit)],
         base: null,
         counts: true,
         sub: lastJudged
-          ? `judge's verdict · latest week: set higher than the judge's in ${lastJudged.gauge.over}, lower in ${lastJudged.gauge.under}`
-          : "judge's verdict · no week judged yet",
+          ? t(
+              "judge's verdict · latest week: set higher than the judge's in {over}, lower in {under}",
+              { over: lastJudged.gauge.over, under: lastJudged.gauge.under },
+            )
+          : t("judge's verdict · no week judged yet"),
       },
       {
         key: "followed",
-        label: "Gauge followed",
+        label: t("Gauge followed"),
         now: latest(followed),
         verdict: null,
         target: TARGETS.gaugeFollowed,
-        lines: [line("followed", "followed", followed)],
+        lines: [line("followed", t("followed"), followed)],
         base: null,
         counts: true,
-        sub: "turns that called the advisor as many times as the gauge asked",
+        sub: t("turns that called the advisor as many times as the gauge asked"),
       },
       {
         key: "lead",
-        label: "Main agent at high or above",
+        label: t("Main agent at high or above"),
         now: latest(high),
         verdict: null,
         target: null,
         lines: [
-          line("high", "high or above", high),
-          line("xhigh", "xhigh or above", xhigh, {
+          line("high", t("high or above"), high),
+          line("xhigh", t("xhigh or above"), xhigh, {
             color: "var(--accent)",
             dash: "4 3",
             thin: true,
@@ -274,8 +288,8 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
         ],
         base: null,
         counts: false,
-        sub: `share of calls · no band: calls cluster in turns${
-          HIGH_DROP >= from && HIGH_DROP < to ? " · 10 Oct: high → medium, cause not found" : ""
+        sub: `${t("share of calls · no band: calls cluster in turns")}${
+          HIGH_DROP >= from && HIGH_DROP < to ? t(" · 10 Oct: high → medium, cause not found") : ""
         }`,
       },
     ],
@@ -301,21 +315,23 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
       : null;
   const shared: Lane = {
     key: "advisor",
-    title: "Advisor spend",
-    who: "shared: Log Pose's gauge and you",
+    title: t("Advisor spend"),
+    who: t("shared: Log Pose's gauge and you"),
     verdict: advVerdict,
     text: [
       advVerdict === "ok"
-        ? "Within the range of the weeks before Log Pose."
+        ? t("Within the range of the weeks before Log Pose.")
         : advVerdict === "warn"
-          ? "Above the median week before Log Pose, within the worst."
+          ? t("Above the median week before Log Pose, within the worst.")
           : advVerdict === "bad"
-            ? "Above every week before Log Pose."
-            : "No priced spend in the latest week.",
+            ? t("Above every week before Log Pose.")
+            : t("No priced spend in the latest week."),
       advVerdict && advVerdict !== "ok" && rest !== null
         ? verdictOf(rest, TARGETS.advisorShare) === "ok"
-          ? `Outside gauge turns it is ${pct(rest)}, in the old range: the rise is on gauge turns.`
-          : `Outside gauge turns it is ${pct(rest)}, also above the old range.`
+          ? t("Outside gauge turns it is {share}, in the old range: the rise is on gauge turns.", {
+              share: pct(rest),
+            })
+          : t("Outside gauge turns it is {share}, also above the old range.", { share: pct(rest) })
         : "",
     ]
       .filter(Boolean)
@@ -323,13 +339,13 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
     figures: [
       {
         key: "advisor",
-        label: "Advisor share of spend",
+        label: t("Advisor share of spend"),
         now: advNow,
         verdict: advVerdict,
         target: TARGETS.advisorShare,
         lines: [
-          line("advisor", "all advisor spend", advisor),
-          line("gauged", "on gauge turns (Log Pose)", gauged, {
+          line("advisor", t("all advisor spend"), advisor),
+          line("gauged", t("on gauge turns (Log Pose)"), gauged, {
             color: "var(--warn)",
             dash: "4 3",
             thin: true,
@@ -337,7 +353,7 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
         ],
         base: null,
         counts: false,
-        sub: "green ≤ 9.2 % · amber ≤ 11.5 % · from the 4 weeks before Log Pose",
+        sub: t("green ≤ 9.2 % · amber ≤ 11.5 % · from the 4 weeks before Log Pose"),
       },
     ],
   };
@@ -362,8 +378,8 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
   );
   const timeHook = series((w) => (w.hook ? [w.hook.delivered, w.hook.notes] : null), "hook", true);
   const timePose = series((w) => (w.mod ? [w.mod.delivered, w.mod.notes] : null), "pose", false);
-  const hitTarget = withBase(TARGETS.accepted, hitBase, "the hook's");
-  const missTarget = withBase(TARGETS.missed, missBase, "the hook's");
+  const hitTarget = withBase(TARGETS.accepted, hitBase, t("the hook's"));
+  const missTarget = withBase(TARGETS.missed, missBase, t("the hook's"));
   const hitNow = latest(hitPose);
   const missNow = latest(missPose);
   const hitVerdict = hitNow ? verdictOf(hitNow.value, hitTarget, hitNow.n) : null;
@@ -372,54 +388,63 @@ export function weeksView(d: UsageWeeks, now: number): WeeksView {
   const routerVerdict = missVerdict === "bad" ? "bad" : hitVerdict;
   const router: Lane = {
     key: "router",
-    title: "Skill routing: Log Pose against the hook",
-    who: "Poneglyph's router",
+    title: t("Skill routing: Log Pose against the hook"),
+    who: t("Poneglyph's router"),
     verdict: routerVerdict,
     text:
       hitBase === null
-        ? "No hook weeks to compare with."
-        : `Hit rate ${NEAR.up[hitVerdict ?? "none"]}; missed skills ${NEAR.down[missVerdict ?? "none"]}.`,
+        ? t("No hook weeks to compare with.")
+        : t("Hit rate {hit}; missed skills {missed}.", {
+            hit: NEAR.up[hitVerdict ?? "none"],
+            missed: NEAR.down[missVerdict ?? "none"],
+          }),
     figures: [
       {
         key: "hit",
-        label: "Hit rate",
+        label: t("Hit rate"),
         now: hitNow,
         verdict: hitVerdict,
         target: hitTarget,
-        lines: [line("pose", "Log Pose", hitPose), line("hook", "hook", hitHook, hook)],
-        base: hitBase === null ? null : { value: hitBase, label: `hook ${pct(hitBase)}` },
+        lines: [line("pose", "Log Pose", hitPose), line("hook", t("hook"), hitHook, hook)],
+        base:
+          hitBase === null
+            ? null
+            : { value: hitBase, label: t("hook {base}", { base: pct(hitBase) }) },
         counts: true,
-        sub: "green when the band is above the hook's last four weeks",
+        sub: t("green when the band is above the hook's last four weeks"),
       },
       {
         key: "missed",
-        label: "Missed skills, without the two phase-hint skills",
+        label: t("Missed skills, without the two phase-hint skills"),
         now: missNow,
         verdict: missVerdict,
         target: missTarget,
         lines: [
           line("pose", "Log Pose", missPose),
-          line("hook", "hook", missHook, hook),
-          line("raw", "with the phase-hint skills", missRaw, {
+          line("hook", t("hook"), missHook, hook),
+          line("raw", t("with the phase-hint skills"), missRaw, {
             color: "var(--ink-2)",
             dash: "2 3",
             thin: true,
           }),
         ],
-        base: missBase === null ? null : { value: missBase, label: `hook ${pct(missBase)}` },
+        base:
+          missBase === null
+            ? null
+            : { value: missBase, label: t("hook {base}", { base: pct(missBase) }) },
         counts: true,
-        sub: "green when the band is under the hook's last four weeks",
+        sub: t("green when the band is under the hook's last four weeks"),
       },
       {
         key: "time",
-        label: "Notes on time",
+        label: t("Notes on time"),
         now: latest(timePose),
         verdict: null,
         target: TARGETS.delivered,
-        lines: [line("pose", "Log Pose", timePose), line("hook", "hook", timeHook, hook)],
+        lines: [line("pose", "Log Pose", timePose), line("hook", t("hook"), timeHook, hook)],
         base: null,
         counts: true,
-        sub: "no verdict: Log Pose answers before the turn starts, so it is always on time",
+        sub: t("no verdict: Log Pose answers before the turn starts, so it is always on time"),
       },
     ],
   };

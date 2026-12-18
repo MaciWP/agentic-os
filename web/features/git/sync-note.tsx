@@ -1,5 +1,6 @@
 import { ApiError } from "../../api.ts";
 import { plural } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { InlineError } from "../../ui.tsx";
 import { sync } from "./changes.ts";
@@ -23,11 +24,11 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
   const canPush = Boolean(s.branch) && (!s.upstream || Boolean(s.ahead));
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
-      <span className="font-mono font-medium">{s.branch ?? "detached HEAD"}</span>
+      <span className="font-mono font-medium">{s.branch ?? tx("detached HEAD")}</span>
       {s.upstream ? (
         <span className="truncate font-mono text-ink-2">→ {s.upstream}</span>
       ) : (
-        s.branch && <span className="text-ink-2">no upstream</span>
+        s.branch && <span className="text-ink-2">{tx("no upstream")}</span>
       )}
       {text && (
         <span className="font-mono text-ink-2 tabular-nums" title={words}>
@@ -41,10 +42,10 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
             type="button"
             className="btn-ghost"
             disabled={busy}
-            title="git fetch: brings the remote branches without touching your files"
+            title={tx("git fetch: brings the remote branches without touching your files")}
             onClick={() => write.mutate("fetch")}
           >
-            {doing("fetch", "Fetch", "Fetching…")}
+            {doing("fetch", tx("Fetch"), tx("Fetching…"))}
           </button>
         )}
         {s.branch && s.upstream && Boolean(s.behind) && (
@@ -52,11 +53,14 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
             type="button"
             className="btn-ghost gap-1"
             disabled={busy}
-            title={`Advances ${s.branch} to ${s.upstream}, only if nothing has to be merged`}
+            title={tx("Advances {branch} to {upstream}, only if nothing has to be merged", {
+              branch: s.branch,
+              upstream: s.upstream,
+            })}
             onClick={() => write.mutate("pull")}
           >
             <Icon name="down" size={13} />
-            {doing("pull", "Advance", "Advancing…")}
+            {doing("pull", tx("Advance"), tx("Advancing…"))}
           </button>
         )}
         {canPush && (
@@ -66,13 +70,18 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
             disabled={busy}
             title={
               s.upstream
-                ? `Pushes ${plural(s.ahead ?? 0, "commit", "commits")} to ${s.upstream}; never forced`
-                : `Publishes ${s.branch} to the remote and makes it follow it`
+                ? tx("Pushes {commits} to {upstream}; never forced", {
+                    commits: plural(s.ahead ?? 0, "commit", "commits"),
+                    upstream: s.upstream,
+                  })
+                : tx("Publishes {branch} to the remote and makes it follow it", {
+                    branch: s.branch ?? "",
+                  })
             }
             onClick={() => write.mutate("push")}
           >
             <Icon name="up" size={13} />
-            {doing("push", s.upstream ? "Push" : "Publish branch", "Pushing…")}
+            {doing("push", s.upstream ? tx("Push") : tx("Publish branch"), tx("Pushing…"))}
           </button>
         )}
       </span>
@@ -98,15 +107,24 @@ export function SyncNote({
   if (error instanceof ApiError && error.terminals.length > 0) {
     return (
       <div className={`${line} text-ink-2`}>
-        <TerminalsInside location={location} terminals={error.terminals} refused="Not advanced" />
+        <TerminalsInside
+          location={location}
+          terminals={error.terminals}
+          refused={tx("Not advanced")}
+        />
       </div>
     );
   }
   if (error) {
-    const what = op === "fetch" ? "Could not fetch" : op === "push" ? "Not pushed" : "Not advanced";
+    const what =
+      op === "fetch"
+        ? tx("Could not fetch")
+        : op === "push"
+          ? tx("Not pushed")
+          : tx("Not advanced");
     return (
       <InlineError className={line}>
-        {what}: {gitErrorText(error)}
+        {tx("{what}: {error}", { what, error: gitErrorText(error) })}
       </InlineError>
     );
   }
@@ -115,8 +133,15 @@ export function SyncNote({
     return (
       <p role="status" className={`${line} text-ink-2`}>
         {result.upstreamSet
-          ? `${result.branch} published to ${result.remote}; it now follows it.`
-          : `${result.branch} pushed to ${result.remote}: ${plural(result.commits, "commit", "commits")}.`}
+          ? tx("{branch} published to {remote}; it now follows it.", {
+              branch: result.branch,
+              remote: result.remote,
+            })
+          : tx("{branch} pushed to {remote}: {commits}.", {
+              branch: result.branch,
+              remote: result.remote,
+              commits: plural(result.commits, "commit", "commits"),
+            })}
       </p>
     );
   }
@@ -124,11 +149,16 @@ export function SyncNote({
   return (
     <p role="status" className={`${line} ${pulled?.submodules?.error ? "text-bad" : "text-ink-2"}`}>
       {!pulled
-        ? "Remote checked: the counters now include what is new."
+        ? tx("Remote checked: the counters now include what is new.")
         : [
             pulled.result === "updated"
-              ? `${pulled.branch} advanced ${plural(pulled.commits, "commit", "commits")}: ${pulled.from?.slice(0, 7)} → ${pulled.to?.slice(0, 7)}.`
-              : `${pulled.branch} was already up to date with its upstream.`,
+              ? tx("{branch} advanced {commits}: {from} → {to}.", {
+                  branch: pulled.branch,
+                  commits: plural(pulled.commits, "commit", "commits"),
+                  from: String(pulled.from?.slice(0, 7)),
+                  to: String(pulled.to?.slice(0, 7)),
+                })
+              : tx("{branch} was already up to date with its upstream.", { branch: pulled.branch }),
             submoduleText(pulled.submodules),
           ]
             .filter(Boolean)

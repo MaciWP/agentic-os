@@ -3,6 +3,7 @@ import type { GitSummary } from "../../../server/features/git/routes.ts";
 import type { CommitResult, PushResult } from "../../../server/features/git/stage.ts";
 import type { PullResult, RepoUpdate, SubmoduleSync } from "../../../server/features/git/sync.ts";
 import { api, errorDetail, mutate, unwrap } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { pollEvery } from "../../poll.ts";
 
 export type { CommitResult, GitSummary, PullResult, PushResult, RepoUpdate, SubmoduleSync };
@@ -11,9 +12,9 @@ export type { CommitResult, GitSummary, PullResult, PushResult, RepoUpdate, Subm
 export function submoduleText(s: SubmoduleSync | null | undefined): string | null {
   if (!s) return null;
   const parts = [
-    ...(s.moved.length ? [`submodules up to date: ${s.moved.join(", ")}`] : []),
-    ...s.kept.map((k) => `${k.path} not moved: ${k.why}`),
-    ...(s.error ? [`the submodules were not updated: ${s.error}`] : []),
+    ...(s.moved.length ? [tx("submodules up to date: {list}", { list: s.moved.join(", ") })] : []),
+    ...s.kept.map((k) => tx("{path} not moved: {why}", { path: k.path, why: k.why })),
+    ...(s.error ? [tx("the submodules were not updated: {error}", { error: s.error })] : []),
   ];
   return parts.length ? parts.join(" · ") : null;
 }

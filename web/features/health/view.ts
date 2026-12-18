@@ -1,6 +1,7 @@
 import type { MachineStatus } from "../../../server/machines.ts";
 import type { Connection } from "../../../shared/contracts.ts";
 import type { TelemetryHealthOn } from "../../../shared/telemetry-health.ts";
+import { t as tx } from "../../i18n.ts";
 
 export type Tone = "warn" | "bad" | undefined;
 
@@ -11,6 +12,12 @@ export const LOOP_BAD_MS = 500;
 
 export const loopTone = (p99: number): Tone =>
   p99 >= LOOP_BAD_MS ? "bad" : p99 >= LOOP_WARN_MS ? "warn" : undefined;
+
+// A slower call is told in amber only past a 200 % rise; a smaller one reads in the secondary
+// ink, so the colour points at the few that matter.
+export const LOUD_CHANGE = 2;
+export const loudChange = (base: number, now: number): boolean =>
+  base > 0 && now / base - 1 > LOUD_CHANGE;
 
 // The CLI's own verdict: a file that will settle over its budget cuts the oldest evidence first.
 export const spaceTone = ({ steady, budget }: TelemetryHealthOn["space"]): Tone =>
@@ -53,10 +60,10 @@ const CONNECTION_NAME: Record<Connection["provider"], string> = {
 };
 
 const CONNECTION_STATE: Record<Connection["status"], [ProviderState, string]> = {
-  connected: ["ok", "Connected"],
-  error: ["bad", "Error"],
-  missing_credentials: ["warn", "Missing credentials"],
-  not_connected: ["idle", "Not connected"],
+  connected: ["ok", tx("Connected")],
+  error: ["bad", tx("Error")],
+  missing_credentials: ["warn", tx("Missing credentials")],
+  not_connected: ["idle", tx("Not connected")],
 };
 
 // Each provider the app talks to, from the queries the rest of the app already runs. An
@@ -82,16 +89,16 @@ export function providerRows(input: {
       id: `machine:${m.id}`,
       name: m.label,
       state: m.online ? "ok" : "bad",
-      word: m.online ? "Online" : "Offline",
+      word: m.online ? tx("Online") : tx("Offline"),
       detail: m.online ? (m.ms === null ? "" : `${m.ms} ms`) : (m.error ?? ""),
     });
   if (input.hostStale !== undefined)
     rows.push({
       id: "pty-host",
-      name: "Terminal host",
+      name: tx("Terminal host"),
       state: input.hostStale ? "warn" : "ok",
-      word: input.hostStale ? "Old code" : "Current",
-      detail: input.hostStale ? "Restart everything to load the new code" : "",
+      word: input.hostStale ? tx("Old code") : tx("Current"),
+      detail: input.hostStale ? tx("Restart everything to load the new code") : "",
     });
   return rows;
 }

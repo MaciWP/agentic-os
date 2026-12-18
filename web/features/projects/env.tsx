@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { Modal } from "../../ui.tsx";
 import { EnvBadge } from "./env-badge.tsx";
@@ -17,41 +18,47 @@ function EnvStatus({ envs }: { envs: Projects["envs"] }) {
   const s = status.data?.configured ? status.data : null;
   return (
     <div className="space-y-2 text-[12px]">
-      {status.isError && <Failure error={`Could not read the status: ${status.error.message}`} />}
-      {status.isPending && <p className="text-ink-2">Reading status…</p>}
+      {status.isError && (
+        <Failure error={t("Could not read the status: {error}", { error: status.error.message })} />
+      )}
+      {status.isPending && <p className="text-ink-2">{t("Reading status…")}</p>}
       {s && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          <dt className="text-ink-2">Shared services</dt>
+          <dt className="text-ink-2">{t("Shared services")}</dt>
           <dd>
             {s.shared.error ? (
               <span className="text-bad">{s.shared.error}</span>
             ) : s.shared.value && s.shared.value.running > 0 ? (
               <span className="text-ok">
-                {s.shared.value.running} running
+                {t("{n} running", { n: s.shared.value.running })}
                 {s.shared.value.envs.length > 0 && (
-                  <span className="text-ink-2"> · used by {s.shared.value.envs.join(", ")}</span>
+                  <span className="text-ink-2">
+                    {t(" · used by {envs}", { envs: s.shared.value.envs.join(", ") })}
+                  </span>
                 )}
               </span>
             ) : (
-              <span className="text-ink-2">stopped</span>
+              <span className="text-ink-2">{t("stopped", { ctx: "services" })}</span>
             )}
           </dd>
-          <dt className="text-ink-2">Proxy HTTPS</dt>
+          <dt className="text-ink-2">{t("Proxy HTTPS")}</dt>
           <dd>
             {s.proxy.error ? (
               <span className="text-bad">{s.proxy.error}</span>
             ) : s.proxy.value?.up ? (
-              <span className="text-ok">up · {s.proxy.value.hosts.length} addresses</span>
+              <span className="text-ok">
+                {t("up · {n} addresses", { n: s.proxy.value.hosts.length })}
+              </span>
             ) : (
-              <span className="text-ink-2">stopped</span>
+              <span className="text-ink-2">{t("stopped")}</span>
             )}
           </dd>
         </dl>
       )}
       {envs.error ? (
-        <Failure error={`Could not read the environments: ${envs.error}`} />
+        <Failure error={t("Could not read the environments: {error}", { error: envs.error })} />
       ) : envs.items.length === 0 ? (
-        <p className="text-ink-2">No environments yet.</p>
+        <p className="text-ink-2">{t("No environments yet.")}</p>
       ) : (
         <ul className="space-y-1">
           {envs.items.map((e) => (
@@ -71,7 +78,7 @@ function EnvStatus({ envs }: { envs: Projects["envs"] }) {
         disabled={status.isFetching}
         onClick={() => void status.refetch()}
       >
-        {status.isFetching ? "Updating…" : "Update status"}
+        {status.isFetching ? t("Updating…") : t("Update status")}
       </button>
     </div>
   );
@@ -98,10 +105,10 @@ export function CheckBody({ envs, check }: { envs: Projects["envs"]; check: Jobs
   const doctor = latestJob(list.data?.jobs, (j) => j.action === "doctor");
   return (
     <>
-      <Section title="Overall status">
+      <Section title={t("Overall status")}>
         <EnvStatus envs={envs} />
       </Section>
-      <Section title="Check-up">
+      <Section title={t("Check-up")}>
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <button
             type="button"
@@ -109,9 +116,9 @@ export function CheckBody({ envs, check }: { envs: Projects["envs"]; check: Jobs
             disabled={check.pending || doctor?.state === "running"}
             onClick={() => void check.start({ action: "doctor" })}
           >
-            Check
+            {t("Check")}
           </button>
-          <span className="text-ink-2">Docker, tools, repos and .env files</span>
+          <span className="text-ink-2">{t("Docker, tools, repos and .env files")}</span>
         </div>
         <Failure error={check.error} />
         {doctor && <JobOutput summary={doctor} />}
@@ -130,7 +137,7 @@ export function EnvsActions({ envs }: { envs: Projects["envs"] }) {
   const list = useEnvJobs();
   const creating = latestJob(list.data?.jobs, (j) => j.action === "create")?.state === "running";
   const close = () => setOpen(null);
-  const newLabel = creating ? "New environment (one is being created)" : "New environment";
+  const newLabel = creating ? t("New environment (one is being created)") : t("New environment");
   return (
     <span className="flex items-center gap-0.5">
       <button
@@ -141,7 +148,7 @@ export function EnvsActions({ envs }: { envs: Projects["envs"] }) {
         onClick={() => setOpen("new")}
       >
         <Icon name="plus" size={14} />
-        New
+        {t("New", { ctx: "environment" })}
         {creating && (
           <span
             aria-hidden
@@ -152,19 +159,19 @@ export function EnvsActions({ envs }: { envs: Projects["envs"] }) {
       <button
         type="button"
         className="btn-ghost"
-        aria-label="Diagnostics"
-        title="Diagnostics: shared services, proxy and check-up"
+        aria-label={t("Diagnostics")}
+        title={t("Diagnostics: shared services, proxy and check-up")}
         onClick={() => setOpen("check")}
       >
         <Icon name="doctor" size={14} />
       </button>
       {open === "new" && (
-        <Modal title="New environment" onClose={close}>
+        <Modal title={t("New environment")} onClose={close}>
           <NewEnvBody envs={envs} jobs={jobs} />
         </Modal>
       )}
       {open === "check" && (
-        <Modal title="Diagnostics" onClose={close}>
+        <Modal title={t("Diagnostics")} onClose={close}>
           <CheckBody envs={envs} check={check} />
         </Modal>
       )}

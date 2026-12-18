@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { Tip } from "@/components/ui/tooltip";
 import { ticketBranch } from "../../../shared/envs.ts";
 import type { Harness } from "../../../shared/harness-capabilities.ts";
+import { AGENT_HARNESSES } from "../../../shared/harness-capabilities.ts";
+import { isOpen } from "../../../shared/host-contract.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import {
@@ -39,7 +42,7 @@ import { Review } from "./review.tsx";
 
 const SECTION = "section-title";
 // The harnesses whose terminal on a ticket rings its dot in the age map.
-const AI = new Set<string>(["claude", "codex", "grok"]);
+const AI = new Set<string>(AGENT_HARNESSES);
 
 // Flow: one Jira board as Jira shows it (data/config.json copies its columns), the first
 // board by default. The user's own tickets on it by default, the whole team's or one person's
@@ -75,7 +78,7 @@ export function TicketsPage() {
     : !agesRead.data
       ? "loading"
       : isOff(agesRead.data)
-        ? new Error("Jira is not connected")
+        ? new Error(tx("Jira is not connected"))
         : readAges(agesRead.data.ages);
   const now = Date.now();
   const canStart = (t: TicketRow) =>
@@ -83,7 +86,7 @@ export function TicketsPage() {
   const agentsOf = (k: string): Harness[] => [
     ...new Set(
       (terminals.data?.terminals ?? [])
-        .filter((t) => t.state === "running" && t.ticket === k && AI.has(t.harness))
+        .filter((t) => isOpen(t.state) && t.ticket === k && AI.has(t.harness))
         .map((t) => t.harness as Harness),
     ),
   ];
@@ -126,16 +129,16 @@ export function TicketsPage() {
     <div className="flex min-h-0 flex-1">
       <div className={`min-h-0 min-w-0 flex-1 flex-col ${key ? "hidden md:flex" : "flex"}`}>
         <PageBar>
-          <PageTitle>Tickets</PageTitle>
+          <PageTitle>{tx("Tickets")}</PageTitle>
           {boardList.length < 2 && boardName && (
-            <span className="min-w-0 truncate text-[12px] text-ink-2" title={boardName}>
+            <span className="min-w-0 truncate text-xs text-ink-2" title={boardName}>
               {boardName}
             </span>
           )}
-          <Tip label="Reload from Jira" side="bottom">
+          <Tip label={tx("Reload from Jira")} side="bottom">
             <button
               type="button"
-              aria-label="Reload"
+              aria-label={tx("Reload")}
               className="btn-ghost ml-auto px-1.5"
               onClick={() => {
                 void mine.refresh();
@@ -145,7 +148,7 @@ export function TicketsPage() {
               disabled={mine.isFetching || board.isFetching}
               aria-busy={mine.isFetching || board.isFetching}
               // A disabled button shows no tooltip, so it says why in its title.
-              title={mine.isFetching || board.isFetching ? "Loading from Jira…" : undefined}
+              title={mine.isFetching || board.isFetching ? tx("Loading from Jira…") : undefined}
             >
               <Icon name="refresh" size={14} />
             </button>
@@ -172,12 +175,12 @@ export function TicketsPage() {
           </div>
           {mine.isError && (
             <StaleNotice error={mine.error} onRetry={() => void mine.refresh()}>
-              Could not read your Jira list; “Mine” is marked only by the board assignee
+              {tx("Could not read your Jira list; “Mine” is marked only by the board assignee")}
             </StaleNotice>
           )}
           {prProblems.length > 0 && (
-            <InlineError className="text-[12px]">
-              No GitHub PRs on the rows: {prProblems.join(" · ")}
+            <InlineError className="text-xs">
+              {tx("No GitHub PRs on the rows:")} {prProblems.join(" · ")}
             </InlineError>
           )}
           {board.isPending ? (
@@ -205,8 +208,10 @@ export function TicketsPage() {
               {!shown || shown.length === 0 ? (
                 <p className="px-2 text-ink-2">
                   {who === undefined
-                    ? `You have no open tickets in “${boardName}”.`
-                    : `Nobody has open tickets in “${boardName}” with this filter.`}
+                    ? tx("You have no open tickets in “{board}”.", { board: boardData.board.name })
+                    : tx("Nobody has open tickets in “{board}” with this filter.", {
+                        board: boardData.board.name,
+                      })}
                 </p>
               ) : (
                 <Board
@@ -223,12 +228,12 @@ export function TicketsPage() {
       </div>
       {key && (
         <aside
-          aria-label="Ticket"
+          aria-label={tx("Ticket")}
           className="flex min-h-0 w-full flex-col overflow-y-auto bg-panel md:w-[480px] md:shrink-0 md:border-l md:border-line"
         >
           <div className="hidden justify-end px-3 pt-3 md:flex">
             <Link to="/tickets" search={search} className="btn-ghost">
-              Close
+              {tx("Close")}
             </Link>
           </div>
           <TicketDetail
@@ -239,7 +244,7 @@ export function TicketsPage() {
                 {(isMine(t) || !t.assignee) && projects.data?.envs.configured && (
                   <section aria-labelledby="kickoff-title" className="flex flex-col gap-2.5">
                     <h2 id="kickoff-title" className={SECTION}>
-                      Start
+                      {tx("Start")}
                     </h2>
                     <KickoffButton ticketKey={t.key} mode="start" />
                   </section>
@@ -247,7 +252,7 @@ export function TicketsPage() {
                 {!isMine(t) && (
                   <section aria-labelledby="review-title" className="flex flex-col gap-2.5">
                     <h2 id="review-title" className={SECTION}>
-                      Review
+                      {tx("Review", { ctx: "noun" })}
                     </h2>
                     <Review key={t.key} t={t} me={me} prs={facts.prsOf(t.key)} prGap={prGap} />
                     {projects.data?.envs.configured &&
@@ -264,14 +269,15 @@ export function TicketsPage() {
                 {projects.data?.envs.configured && (
                   <section aria-labelledby="env-title" className="flex flex-col gap-1.5">
                     <h2 id="env-title" className={SECTION}>
-                      Environment
+                      {tx("Environment")}
                     </h2>
                     {ticketEnv(projects.data, t.key) === undefined && (
-                      <p className="text-[12px] text-ink-2">
-                        No one works on this ticket. “Create environment” creates{" "}
-                        <span className="font-mono text-ink">{t.key.toLowerCase()}</span> on the
-                        branch <span className="font-mono text-ink">{ticketBranch(t.key)}</span> and
-                        opens it in the Deck.
+                      <p className="text-xs text-ink-2">
+                        {tx("No one works on this ticket. “Create environment” creates")}{" "}
+                        <span className="font-mono text-ink">{t.key.toLowerCase()}</span>{" "}
+                        {tx("on the branch")}{" "}
+                        <span className="font-mono text-ink">{ticketBranch(t.key)}</span>{" "}
+                        {tx("and opens it in the Deck.")}
                       </p>
                     )}
                     <TicketEnv ticket={t.key} />

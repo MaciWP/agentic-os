@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { InlineError, Modal } from "../../ui.tsx";
 import { FolderPicker } from "../files/folder-picker.tsx";
@@ -18,14 +19,14 @@ export function AddRepo() {
       <button
         type="button"
         className="btn-ghost gap-1 text-[12px]"
-        title="Pick a folder with a git repo"
+        title={t("Pick a folder with a git repo")}
         onClick={() => setOpen(true)}
       >
         <Icon name="plus" size={13} />
-        Add repo
+        {t("Add repo")}
       </button>
       {open && (
-        <Modal title="Add repo" onClose={() => setOpen(false)}>
+        <Modal title={t("Add repo")} onClose={() => setOpen(false)}>
           <AddRepoPicker onDone={() => setOpen(false)} />
         </Modal>
       )}
@@ -40,10 +41,14 @@ function AddRepoPicker({ onDone }: { onDone: () => void }) {
     (useProjects().data?.repos ?? []).flatMap((r) => (r.main ? [r.main.path] : [])),
   );
   const check = (l: Listing) =>
-    !l.git ? "Pick the root of a git repo." : added.has(l.path) ? "Already on the list." : null;
+    !l.git
+      ? t("Pick the root of a git repo.")
+      : added.has(l.path)
+        ? t("Already on the list.")
+        : null;
   const mark = (e: FolderEntry) =>
     added.has(e.path) ? (
-      <span className="pill">already added</span>
+      <span className="pill">{t("already added")}</span>
     ) : e.git ? (
       <span className="pill">git</span>
     ) : null;
@@ -57,7 +62,7 @@ function AddRepoPicker({ onDone }: { onDone: () => void }) {
     <FolderPicker
       check={check}
       mark={mark}
-      action="Add this repo"
+      action={t("Add this repo")}
       busy={add.isPending}
       error={add.error}
       onPick={pick}
@@ -75,10 +80,10 @@ export function RemoveRepo({ id }: { id: string }) {
         type="button"
         className="btn"
         disabled={remove.isPending}
-        title="Removes it from the tree; the folder stays as it is"
+        title={t("Removes it from the tree; the folder stays as it is")}
         onClick={() => remove.mutate(id)}
       >
-        Remove from list
+        {t("Remove from list")}
       </button>
       {remove.error && (
         <InlineError as="span" className="text-[11px]">

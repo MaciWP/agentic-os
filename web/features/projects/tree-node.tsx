@@ -1,6 +1,13 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { storageKey } from "../../storage.ts";
 import { Fold, useOpen } from "../../ui.tsx";
@@ -24,39 +31,62 @@ export const RunningCount = ({ n }: { n: number }) =>
   n > 0 ? (
     <span
       className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-ink-2 tabular-nums"
-      title={`${n} running inside`}
+      title={tx("{n} running inside", { n })}
     >
       <Icon name="terminal" size={11} />
       {n}
-      <span className="sr-only"> running</span>
+      <span className="sr-only">{tx(" running")}</span>
     </span>
   ) : null;
 
 // What the bar over the tree opens in the row picked below it: a harness, Claude on the PC's
 // model (only with one configured), the checkout's git, or its code.
-export const TOOLS = ["claude", "local", "codex", "grok", "shell", "git", "code"] as const;
+export const TOOLS = [
+  "claude",
+  "code-mode",
+  "local",
+  "codex",
+  "grok",
+  "agy",
+  "freehand",
+  "shell",
+  "git",
+  "code",
+] as const;
 export type Tool = (typeof TOOLS)[number];
+// What opens the place itself rather than an agent in it: the bar's second group.
+const PLACE_TOOLS: ReadonlySet<Tool> = new Set(["shell", "git", "code"]);
+// A launcher: 28px wide at the default rail, 26 then 24 as the row narrows (Codex's sums,
+// round 10: ten buttons, two groups, 323px of content at 340px).
+const LAUNCHER =
+  "h-[26px] w-7 min-w-0 shrink-0 px-0 @max-[313px]/bar:w-[26px] @max-[293px]/bar:w-6";
 // The row picked to launch in, kept in this browser; "" for none.
 export const pickedNode = storageKey("aos.projects.picked", { schema: z.string(), fallback: "" });
 export const isHarness = (tool: Tool): tool is Harness =>
   (HARNESSES as readonly string[]).includes(tool);
 export const TOOL_LABEL: Record<Tool, string> = {
   claude: HARNESS_LABEL.claude,
+  "code-mode": tx("Claude in Code Mode"),
   local: LOCAL_LABEL,
   codex: HARNESS_LABEL.codex,
   grok: HARNESS_LABEL.grok,
+  agy: HARNESS_LABEL.agy,
+  freehand: HARNESS_LABEL.freehand,
   shell: HARNESS_LABEL.shell,
   git: "Git",
-  code: "Code",
+  code: tx("Code"),
 };
 export const ToolIcon = ({ tool, size = 14 }: { tool: Tool; size?: number }) =>
-  tool === "local" ? (
+  tool === "code-mode" ? (
     <span className="relative grid">
       <HarnessLogo kind="claude" size={size} />
-      <span className="absolute -right-1 -bottom-1 rounded-sm bg-panel px-px font-semibold text-[7px] leading-none">
-        PC
+      <span className="absolute -right-1 -bottom-1 grid rounded-sm bg-panel">
+        <Icon name="code" size={8} />
       </span>
     </span>
+  ) : tool === "local" ? (
+    // Its own glyph: beside Claude and Code Mode, a badge on the same logo was missed.
+    <Icon name="cpu" size={size} />
   ) : isHarness(tool) ? (
     <HarnessLogo kind={tool} size={size} />
   ) : (
@@ -65,44 +95,105 @@ export const ToolIcon = ({ tool, size = 14 }: { tool: Tool; size?: number }) =>
 
 // The bar over the tree: each tool opens in the row picked below, so a row carries no launch
 // buttons of its own. `local`: whether the PC's model is configured; `refused`: why a tool
-// cannot open there now.
+// cannot open there now. Local Claude starts in the sandbox; its right click (or the menu key)
+// offers `onRunFree`, the same launch without it, a step away on purpose.
 export function ToolBar({
   picked,
   busy,
   local,
   refused,
   onRun,
+  onRunFree,
 }: {
   picked: { id: string; label: string } | null;
   // A launch on its way: one at a time.
   busy: boolean;
-  local: boolean;
+  // Whether the PC's model is configured; "pending" while that is still being read, so its
+  // slot is kept and no icon moves under the pointer when it arrives.
+  local: boolean | "pending";
   refused: (t: Tool) => string | null;
   onRun: (t: Tool) => void;
+  onRunFree: () => void;
 }) {
+  const [freeMenu, setFreeMenu] = useState(false);
+  const localButton = useRef<HTMLButtonElement>(null);
+  const button = (t: Tool) => {
+    if (t === "local" && local === "pending")
+      return <span key={t} aria-hidden className={LAUNCHER} />;
+    if (t === "local" && !local) return null;
+    const why = picked ? refused(t) : tx("Mark an environment or a repository below");
+    const name = picked
+      ? tx("{tool} in {place}", { tool: TOOL_LABEL[t], place: picked.label })
+      : TOOL_LABEL[t];
+    const disabled = Boolean(why) || busy;
+    const tip = (
+      <Tip
+        key={t}
+        label={
+          t === "local"
+            ? tx("{name}, in the deck. Right click: without the sandbox", { name })
+            : tx("{name}, in the deck", { name })
+        }
+        side="bottom"
+      >
+        <button
+          ref={t === "local" ? localButton : undefined}
+          type="button"
+          className={`bar-item ${LAUNCHER}`}
+          aria-label={name}
+          // A disabled button shows no tooltip, so it says why in its title.
+          title={why ?? undefined}
+          disabled={disabled}
+          onClick={() => onRun(t)}
+          onContextMenu={
+            t === "local"
+              ? (e) => {
+                  e.preventDefault();
+                  if (!disabled) setFreeMenu(true);
+                }
+              : undefined
+          }
+        >
+          <ToolIcon tool={t} size={16} />
+        </button>
+      </Tip>
+    );
+    if (t !== "local") return tip;
+    // The menu hangs from a box over the button, so the button keeps its own click and keys.
+    return (
+      <span key={t} className="relative inline-grid">
+        {tip}
+        <DropdownMenu open={freeMenu} onOpenChange={setFreeMenu}>
+          <DropdownMenuTrigger asChild>
+            <span aria-hidden tabIndex={-1} className="pointer-events-none absolute inset-0" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              localButton.current?.focus();
+            }}
+          >
+            <DropdownMenuItem onSelect={onRunFree}>
+              <Icon name="cpu" />
+              {tx("Without the sandbox: it can change any file")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+    );
+  };
   return (
     // The marked row shows what the icons open in: its background differs. min-w-0: a fieldset
-    // is never narrower than its content otherwise, and would overflow the rail.
-    <fieldset aria-label="Open in the marked row" className="flex min-w-0 items-center gap-0.5">
-      {TOOLS.filter((t) => local || t !== "local").map((t) => {
-        const why = picked ? refused(t) : "Mark an environment or a repository below";
-        const name = picked ? `${TOOL_LABEL[t]} in ${picked.label}` : TOOL_LABEL[t];
-        return (
-          <Tip key={t} label={`${name}, in the deck`} side="bottom">
-            <button
-              type="button"
-              className="btn-ghost shrink-0 px-1"
-              aria-label={name}
-              // A disabled button shows no tooltip, so it says why in its title.
-              title={why ?? undefined}
-              disabled={Boolean(why) || busy}
-              onClick={() => onRun(t)}
-            >
-              <ToolIcon tool={t} />
-            </button>
-          </Tip>
-        );
-      })}
+    // is never narrower than its content otherwise, and would overflow the rail. Every tool in
+    // sight, the agents then what opens the place (round 10, his ask 12-14: no "⋯"); the
+    // buttons narrow with the row (`@container/bar` in tree.tsx) and the groups wrap only
+    // below 274px.
+    <fieldset
+      aria-label={tx("Open in the marked row")}
+      className="flex min-w-0 flex-wrap items-center justify-between gap-1.5"
+    >
+      <span className="bar-seg h-auto">{TOOLS.filter((t) => !PLACE_TOOLS.has(t)).map(button)}</span>
+      <span className="bar-seg h-auto">{TOOLS.filter((t) => PLACE_TOOLS.has(t)).map(button)}</span>
     </fieldset>
   );
 }
@@ -240,9 +331,13 @@ export function Node({
               className={`${nameClass} text-left`}
               aria-pressed={canLaunch ? marked : tree.picked === target}
               aria-label={
-                picks && !canLaunch ? `Mark ${picks.label} from ${label}` : `Mark ${label}`
+                picks && !canLaunch
+                  ? tx("Mark {pick} from {label}", { pick: picks.label, label })
+                  : tx("Mark {label}", { label })
               }
-              title={title ? `${title}\nMark it and open it with the bar above` : undefined}
+              title={
+                title ? tx("{title}\nMark it and open it with the bar above", { title }) : undefined
+              }
               onClick={pick}
             >
               <span className="block truncate">{name}</span>
@@ -277,8 +372,8 @@ export function Node({
               type="button"
               className={`btn-ghost shrink-0 px-1 ${moreOpen ? "" : "opacity-0 group-focus-within/node:opacity-100 group-hover/node:opacity-100 [@media(hover:none)]:opacity-100"}`}
               aria-expanded={moreOpen}
-              aria-label={`More actions on ${label}`}
-              title="More actions"
+              aria-label={tx("More actions on {label}", { label })}
+              title={tx("More actions")}
               onClick={() => setMoreOpen(!moreOpen)}
             >
               ⋯
@@ -291,7 +386,7 @@ export function Node({
           // biome-ignore lint/a11y/useSemanticElements: a strip of actions, not a form's fields
           <div
             role="group"
-            aria-label={`Actions of ${label}`}
+            aria-label={tx("Actions of {label}", { label })}
             className={`flex-wrap items-center gap-0.5 pb-0.5 pl-7 ${marked || current ? "flex" : "hidden group-has-[:focus-visible]/node:flex group-has-[[data-open]]/node:flex group-hover/node:flex [@media(hover:none)]:flex"}`}
           >
             {hoverActions}
@@ -303,7 +398,7 @@ export function Node({
         // biome-ignore lint/a11y/useSemanticElements: a strip of actions, not a form's fields
         <div
           role="group"
-          aria-label={`More actions on ${label}`}
+          aria-label={tx("More actions on {label}", { label })}
           className="flex flex-wrap items-center gap-1 px-2 pb-1 pl-6"
         >
           {more}

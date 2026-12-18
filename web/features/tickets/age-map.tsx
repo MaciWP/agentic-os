@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import type { Harness } from "../../../shared/harness-capabilities.ts";
+import { t as tx } from "../../i18n.ts";
 import { GroupHead, InlineError } from "../../ui.tsx";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import { ageWords, type ColumnAge } from "./age.ts";
@@ -14,7 +15,8 @@ const STEP = 14;
 // Day ticks on the log scale, and the tops the scale may end at.
 const TICKS = [0, 1, 7, 30, 90, 365, 730];
 const TOPS = [7, 30, 90, 365, 730, 1825];
-const tickText = (d: number) => (d === 0 ? "today" : d >= 365 ? `${d / 365} y` : `${d} d`);
+const tickText = (d: number) =>
+  d === 0 ? tx("today") : d >= 365 ? tx("{n} y", { n: d / 365 }) : tx("{n} d", { n: d });
 
 export type MapColumn = { name: string; tickets: TicketRow[] };
 
@@ -81,16 +83,17 @@ export function AgeMap({
     .flatMap((t) => {
       const a = read[t.key];
       if (ages instanceof Error || ages === "loading" || !shown.has(t.key)) return [];
-      if (!a) return coming ? [] : [{ key: t.key, error: "no age in the server's answer" }];
+      if (!a) return coming ? [] : [{ key: t.key, error: tx("no age in the server's answer") }];
       return "error" in a ? [{ key: t.key, error: a.error }] : [];
     });
   const notRead =
     ages instanceof Error
-      ? `Days in column not read: ${ages.message}`
+      ? tx("Days in column not read: {error}", { error: ages.message })
       : failed.length > 0
-        ? `Days in column not read for ${failed.map((f) => f.key).join(", ")}: ${[
-            ...new Set(failed.map((f) => f.error)),
-          ].join(" · ")}`
+        ? tx("Days in column not read for {keys}: {errors}", {
+            keys: failed.map((f) => f.key).join(", "),
+            errors: [...new Set(failed.map((f) => f.error))].join(" · "),
+          })
         : null;
   const aged = columns.map((c) => ({
     name: c.name,
@@ -114,31 +117,31 @@ export function AgeMap({
     <section
       aria-labelledby="age-map-title"
       aria-busy={ages === "loading" || coming}
-      className="hidden shrink-0 flex-col md:flex"
+      className="surface-card hidden shrink-0 flex-col p-3.5 md:flex"
     >
       <GroupHead
         as="h2"
         id="age-map-title"
-        title="Days in column"
+        title={tx("Days in column")}
         action={
-          <span className="flex items-center gap-3 text-[11px] text-ink-2">
+          <span className="flex items-center gap-3 text-2xs text-ink-2">
             <span className="flex items-center gap-1.5">
               <Swatch className="bg-[var(--accent)]" />
-              Mine
+              {tx("Mine")}
             </span>
             <span className="flex items-center gap-1.5">
               <Swatch className="border-[1.5px] border-ink" />
-              Team
+              {tx("Team")}
             </span>
             <span className="flex items-center gap-1.5">
               <Swatch className="border-[1.5px] border-dashed border-ink-2" />
-              Unassigned
+              {tx("Unassigned")}
             </span>
             <span className="flex items-center gap-1.5" data-harness="claude">
               <Swatch className={`border-[1.5px] border-ink ${RING}`} />
-              Agent on it
+              {tx("Agent on it")}
             </span>
-            <span>log scale</span>
+            <span>{tx("log scale")}</span>
           </span>
         }
       />
@@ -147,7 +150,7 @@ export function AgeMap({
           {TICKS.filter((d) => d <= top).map((d) => (
             <span
               key={d}
-              className="absolute right-2 text-[11px] leading-3 text-ink-2 tabular-nums"
+              className="absolute right-2 text-2xs leading-3 text-ink-2 tabular-nums"
               style={{ bottom: y(d) + HIT / 2 - 6 }}
             >
               {tickText(d)}
@@ -159,14 +162,14 @@ export function AgeMap({
             <span
               key={d}
               aria-hidden
-              className="absolute inset-x-0 h-px bg-[var(--line)] opacity-60"
+              className="absolute inset-x-0 h-px bg-white/[0.07]"
               style={{ bottom: y(d) + HIT / 2 }}
             />
           ))}
           {cols.map((c, i) => (
             <div
               key={c.name}
-              className={cn("relative min-w-0 flex-1", i > 0 && "border-l border-line")}
+              className={cn("relative min-w-0 flex-1", i > 0 && "border-l border-white/[0.07]")}
             >
               {c.dots.map((d) =>
                 d.shown ? (
@@ -196,7 +199,7 @@ export function AgeMap({
         {cols.map((c) => (
           <span
             key={c.name}
-            className="min-w-0 flex-1 truncate px-2 pt-1 text-center text-[11px] text-ink-2"
+            className="min-w-0 flex-1 truncate px-2 pt-1 text-center text-2xs text-ink-2"
             title={c.name}
           >
             {c.name} <span className="tabular-nums">{c.count}</span>
@@ -204,15 +207,15 @@ export function AgeMap({
         ))}
       </div>
       {ages === "loading" && (
-        <p className="mt-1 text-[12px] text-ink-2">Reading each ticket's history in Jira…</p>
+        <p className="mt-1 text-xs text-ink-2">{tx("Reading each ticket's history in Jira…")}</p>
       )}
       {notRead && (
-        <InlineError className="mt-1 flex items-center gap-2 text-[12px]">
+        <InlineError className="mt-1 flex items-center gap-2 text-xs">
           <span className="min-w-0 truncate" title={notRead}>
             {notRead}
           </span>
           <button type="button" className="btn-ghost shrink-0" onClick={onRetry}>
-            Retry
+            {tx("Retry")}
           </button>
         </InlineError>
       )}
@@ -235,9 +238,11 @@ function MapDot({
   picked: boolean;
   search: TicketsSearch;
 }) {
-  const who = mine ? "yours" : (d.t.assignee?.displayName ?? "unassigned");
+  const who = mine ? tx("yours") : (d.t.assignee?.displayName ?? tx("unassigned"));
   const working =
-    agents.length > 0 ? `, ${agents.map((h) => HARNESS_LABEL[h]).join(" and ")} on it` : "";
+    agents.length > 0
+      ? `, ${tx("{agents} on it", { agents: agents.map((h) => HARNESS_LABEL[h]).join(` ${tx("and")} `) })}`
+      : "";
   const name = `${d.t.key}, ${column}, ${d.long}, ${who}${working}`;
   return (
     <Link

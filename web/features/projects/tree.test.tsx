@@ -263,9 +263,10 @@ describe("ProjectsTree", () => {
   test("the bar above the tree opens its tools in the marked row, kept in this browser", async () => {
     const bar = (html: string) =>
       html.match(/<fieldset aria-label="Open in the marked row".*?<\/fieldset>/)?.[0] ?? "";
-    // Nothing marked: every tool waits for a row.
+    // Nothing marked: every tool waits for a row, all in sight (round 10: no "⋯").
     const none = bar(await render(projects()));
-    for (const name of ["Claude", "Codex", "Grok", "Shell", "Git", "Code"])
+    expect(none).not.toContain("More agents");
+    for (const name of ["Claude", "Codex", "Grok", "Antigravity", "Shell", "Git", "Code"])
       expect(none).toMatch(
         new RegExp(
           `aria-label="${name}" title="Mark an environment or a repository below[^"]*" disabled=""`,
@@ -469,12 +470,12 @@ describe("ProjectsTree", () => {
     expect(html).not.toContain("border-l-2");
     expect(html).not.toContain("section-title");
     expect(html).toMatch(
-      /<span aria-hidden="true" data-project-color="orange" class="size-2 [^"]*"><\/span><h3 class="font-semibold text-ink-2 text-\[12px\]">Work<\/h3>/,
+      /<span aria-hidden="true" data-project-color="orange" class="size-2 [^"]*"><\/span><h3 class="font-semibold text-ink-2 text-xs">Work<\/h3>/,
     );
     // A repo of the section takes its colour; one of no section, its own.
     expect(html).toMatch(/data-node="repo-group:alpha".*?data-project-color="orange"/s);
     expect(html).toMatch(/data-node="repo-group:beta".*?data-project-color="teal"/s);
-    expect(html).toMatch(/<h3 class="font-semibold text-ink-2 text-\[12px\]">Other projects<\/h3>/);
+    expect(html).toMatch(/<h3 class="font-semibold text-ink-2 text-xs">Other projects<\/h3>/);
   });
 
   test("envs whose repos share a section nest in it, over its repos; elsewhere they stand apart", async () => {
@@ -494,7 +495,7 @@ describe("ProjectsTree", () => {
       /aria-label="Repositories".*>Update repos<.*data-node="repo-group:alpha"/s,
     );
     expect(work).toContain('aria-label="New environment"');
-    expect(work).toMatch(/<h4 class="font-semibold text-ink-2 text-\[11px\]">Environments<\/h4>/);
+    expect(work).toMatch(/<h4 class="font-semibold text-ink-2 text-2xs">Environments<\/h4>/);
     // The fixture's envs check out repos of no section: Environments is a section of its own.
     const apart = await render(projects());
     expect(apart.indexOf('aria-label="Environments"')).toBeLessThan(

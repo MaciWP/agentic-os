@@ -1,4 +1,5 @@
 import { Fragment, type MouseEvent, useLayoutEffect, useMemo, useRef } from "react";
+import { t as tx } from "../../i18n.ts";
 import type { Token } from "./highlight.ts";
 import { wordAt } from "./nav.ts";
 
@@ -89,7 +90,7 @@ export function CodeViewer({
         <pre
           data-code-text
           className="relative flex-1 py-2 pr-6 pl-3 text-ink"
-          title="⌘/Ctrl+click a name: go to its definition"
+          title={tx("⌘/Ctrl+click a name: go to its definition")}
           onClick={onClick}
         >
           {line !== null && line <= lines.length && (

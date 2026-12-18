@@ -4,6 +4,7 @@ import type { MailThreadFull } from "../../../server/features/google/client.ts";
 import type { MailAccount } from "../../../shared/mail-sort.ts";
 import type { Meeting } from "../../../shared/meetings.ts";
 import type { Task } from "../../../shared/objectives.ts";
+import { t as tx } from "../../i18n.ts";
 import { errorText, GroupHead, InlineError, isOff } from "../../ui.tsx";
 import { useObjectiveActions, useTasks } from "../objectives/queries.ts";
 import { CleanupView } from "../today/cleanup.tsx";
@@ -133,13 +134,15 @@ export function HomePage() {
     meet
       .note(m.id, attendees)
       .then(({ meeting, noteId }) => setCentre({ kind: "note", meeting, noteId, join }))
-      .catch((err) => setError(`Could not open the note: ${errorText(err)}`));
+      .catch((err) => setError(tx("Could not open the note: {error}", { error: errorText(err) })));
   };
   const toTask = (m: MailItem) => {
     setError(null);
     act
       .create(taskFromMail(m))
-      .catch((err) => setError(`Could not create the task: ${errorText(err)}`));
+      .catch((err) =>
+        setError(tx("Could not create the task: {error}", { error: errorText(err) })),
+      );
   };
   // A Gmail thread opens by its id wherever it went; an Outlook mail only while it is in the
   // inbox this page read, since Mail's own id changes when it moves.
@@ -156,7 +159,7 @@ export function HomePage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <HomeBar />
       {error && (
-        <InlineError className="border-b border-line px-4 py-1 text-[12px]">{error}</InlineError>
+        <InlineError className="border-b border-line px-4 py-1 text-xs">{error}</InlineError>
       )}
       <div
         className={cn(
@@ -167,8 +170,8 @@ export function HomePage() {
             scroll-pb: a row reached by Tab stops above the sticky "New task", not under it, also
             with its chips or its error line under it (96px). */}
         <section
-          aria-label="Center"
-          className="relative min-w-0 border-b border-line lg:scroll-pb-24 lg:overflow-y-auto lg:border-r lg:border-b-0"
+          aria-label={tx("Center")}
+          className="relative min-w-0 border-b border-white/[0.07] lg:scroll-pb-24 lg:overflow-y-auto lg:border-r lg:border-b-0"
         >
           <div
             className={cn(
@@ -227,7 +230,7 @@ export function HomePage() {
         </section>
         {wide && (
           <section
-            aria-label="Agenda column"
+            aria-label={tx("Agenda column")}
             className="relative flex min-w-0 flex-col border-r border-line px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto"
           >
             <Agenda day={day} mailOf={mailOf} onNote={openNote} fill />
@@ -237,14 +240,14 @@ export function HomePage() {
             Work's list shrinks and scrolls on its own, and free height falls below them. */}
         <div className="flex min-w-0 flex-col px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto">
           <section
-            aria-label="Mail"
+            aria-label={tx("Mail")}
             className={cn(!wide && READABLE, "flex flex-col gap-1 lg:min-h-0 lg:flex-1")}
           >
-            <GroupHead as="h2" title="Mail" />
+            <GroupHead as="h2" title={tx("Mail")} />
             <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
-              <aside aria-label="Work" className="flex flex-col lg:min-h-0">
+              <aside aria-label={tx("Work")} className="flex flex-col lg:min-h-0">
                 <MailColumn
-                  label="Work"
+                  label={tx("Work")}
                   provider="Outlook"
                   q={outlook}
                   read={(d) => ({ items: d.messages.map(fromOutlook), total: d.total })}
@@ -265,11 +268,11 @@ export function HomePage() {
               {/* shrink-0: only Work's list gives way, so an error card here never runs under
                   its footer. */}
               <aside
-                aria-label="Personal"
+                aria-label={tx("Personal")}
                 className="flex flex-col lg:max-h-[50%] lg:min-h-0 lg:shrink-0"
               >
                 <MailColumn
-                  label="Personal"
+                  label={tx("Personal")}
                   provider="Google"
                   q={gmail}
                   read={(d) => ({ items: d.threads.map(fromGmail), total: d.total })}
@@ -286,11 +289,11 @@ export function HomePage() {
                       />
                       <button
                         type="button"
-                        className="btn-ghost self-start text-[12px]"
+                        className="btn-ghost self-start text-xs"
                         aria-pressed={center.kind === "cleanup"}
                         onClick={() => setCentre({ kind: "cleanup" })}
                       >
-                        See your mail profile
+                        {tx("See your mail profile")}
                       </button>
                     </div>
                   }
@@ -335,11 +338,11 @@ function LanesView({ onClose }: { onClose: () => void }) {
     <div className="flex min-h-0 flex-col">
       <button
         type="button"
-        className="btn-ghost mx-4 mt-3 self-start text-[12px]"
+        className="btn-ghost mx-4 mt-3 self-start text-xs"
         onClick={onClose}
         title="Esc"
       >
-        ← Back to Today
+        ← {tx("Back to Today")}
       </button>
       <TicketLanes />
     </div>

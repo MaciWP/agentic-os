@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Meeting } from "../../../shared/meetings.ts";
 import { renderWith } from "../../test-render.tsx";
-import { latest, MeetingDetail } from "./carried-over.tsx";
+import { CarriedOver, latest, MeetingDetail } from "./carried-over.tsx";
 
 const meeting: Meeting = {
   id: 7,
@@ -87,6 +87,8 @@ describe("a carried-over meeting, opened", () => {
       made(["call ana"]),
     ]);
     expect(html).toContain("Add as task: Send minutes");
+    // One button per line: none of them is Home's one primary.
+    expect(html).not.toContain("btn-primary");
     expect(html).not.toContain("Call Ana");
     expect(html).not.toContain("Add all as tasks");
   });
@@ -124,5 +126,42 @@ describe("a carried-over meeting, opened", () => {
     ];
     expect(latest(list, 7)?.id).toBe("new");
     expect(latest(list, 9)).toBeNull();
+  });
+
+  test("caps old meetings to the five most recent until expanded", async () => {
+    const day = {
+      day: "2026-10-27",
+      from: "2026-10-27T00:00:00.000Z",
+      to: "2026-10-28T00:00:00.000Z",
+    };
+    const mk = (n: number): Meeting => ({
+      ...meeting,
+      id: n,
+      eventKey: `o${n}`,
+      title: `Standup ${n}`,
+    });
+    const html = await renderWith(
+      <CarriedOver day={day} overdue={[]} mailOf={() => null} run={() => {}} onNote={() => {}} />,
+      [
+        [["meetings", "open", day.from], { meetings: [1, 2, 3, 4, 5, 6, 7].map(mk) }],
+        [["transcripts", "recordings"], { recordings: [] }],
+      ],
+    );
+    expect(html).toContain("Show 2 earlier meetings");
+    expect(html).toContain("Standup 7");
+    expect(html).toContain("Standup 3");
+    expect(html).not.toContain("Standup 1");
+    expect(html).not.toContain("Standup 2");
+
+    const few = await renderWith(
+      <CarriedOver day={day} overdue={[]} mailOf={() => null} run={() => {}} onNote={() => {}} />,
+      [
+        [["meetings", "open", day.from], { meetings: [1, 2, 3].map(mk) }],
+        [["transcripts", "recordings"], { recordings: [] }],
+      ],
+    );
+    expect(few).not.toContain("earlier meetings");
+    expect(few).toContain("Standup 1");
+    expect(few).toContain("Standup 3");
   });
 });

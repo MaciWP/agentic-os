@@ -1,3 +1,4 @@
+import { t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import {
   ALL,
@@ -35,7 +36,8 @@ export function ledgerOf(
   return {
     o,
     tickets,
-    fmt: (x) => (o.unit === "money" ? money(x) : `${tokenText(Math.round(x))} tokens`),
+    fmt: (x) =>
+      o.unit === "money" ? money(x) : tx("{tokens} tokens", { tokens: tokenText(Math.round(x)) }),
     buckets: bucketsOf(r.days),
     base: {
       perHour: inSessions > 0 ? o.amount / inSessions : null,

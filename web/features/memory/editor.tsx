@@ -2,33 +2,21 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ApiError, api, unwrap } from "../../api.ts";
-import { createStore } from "../../store.ts";
+import { createDrafts } from "../../drafts.ts";
+import { t } from "../../i18n.ts";
 import { errorText } from "../../ui.tsx";
 import { type Doc, deleteDoc, saveDoc, useInvalidateMemory } from "./queries.ts";
 
 // Unsaved text by note, kept while the editor is closed: opening another note, switching to
 // reading, or the page redrawing never drops it. A reload of the page asks first.
 type Draft = { text: string; base: { body: string; mtime: number } };
-const drafts = createStore<ReadonlyMap<string, Draft>>(new Map());
-export const hasDraft = (id: string) => drafts.get().has(id);
-function keepDraft(id: string, draft: Draft | null) {
-  drafts.update((all) => {
-    if (!draft && !all.has(id)) return all;
-    const next = new Map(all);
-    if (draft) next.set(id, draft);
-    else next.delete(id);
-    return next;
-  });
-}
-if (typeof window !== "undefined")
-  window.addEventListener("beforeunload", (e) => {
-    if (drafts.get().size > 0) e.preventDefault();
-  });
+const drafts = createDrafts<Draft>();
+export const hasDraft = (id: string) => drafts.get(id) !== undefined;
 
 // Edits a note of the user's, saving only over the version it opened. `onDeleted` says where to
 // go once it is gone; by default the notes page.
 export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void }) {
-  const draft = drafts.get().get(doc.id);
+  const draft = drafts.get(doc.id);
   const [text, setText] = useState(draft?.text ?? doc.body);
   // The version on disk this text started from: what a save must still match.
   const [base, setBase] = useState(draft?.base ?? { body: doc.body, mtime: doc.mtime });
@@ -42,7 +30,7 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
   const navigate = useNavigate();
   const dirty = text !== base.body;
   useEffect(() => {
-    keepDraft(doc.id, dirty ? { text, base } : null);
+    drafts.keep(doc.id, dirty ? { text, base } : null);
   }, [doc.id, dirty, text, base]);
 
   async function save() {
@@ -52,13 +40,15 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
       setBase({ body: saved.body, mtime: saved.mtime });
       client.setQueryData(["memory", "doc", doc.id], { doc: saved });
       await invalidate();
-      setStatus({ kind: "saved", text: "Saved." });
+      setStatus({ kind: "saved", text: t("Saved.") });
     } catch (err) {
       setStatus(
         err instanceof ApiError && err.code === "stale"
           ? {
               kind: "stale",
-              text: "The note has changed on disk since you opened it. Copy your text and reload to see the new version.",
+              text: t(
+                "The note has changed on disk since you opened it. Copy your text and reload to see the new version.",
+              ),
             }
           : { kind: "error", text: errorText(err) },
       );
@@ -82,7 +72,7 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
     setPending(true);
     try {
       await deleteDoc(doc.id, base.mtime, base.body);
-      keepDraft(doc.id, null);
+      drafts.keep(doc.id, null);
       await invalidate();
       if (onDeleted) onDeleted();
       else await navigate({ to: "/docs", search: {} });
@@ -95,7 +85,7 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <textarea
-        aria-label="Content"
+        aria-label={t("Content")}
         className="min-h-[50vh] flex-1 resize-none rounded-md border border-line bg-panel p-3 font-mono text-[13px] leading-relaxed text-ink"
         value={text}
         spellCheck={false}
@@ -114,19 +104,21 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
       )}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>
-          {pending ? "Saving…" : "Save"}
+          {pending ? t("Saving…") : t("Save")}
         </button>
         {status?.kind === "stale" && (
           <button type="button" className="btn" onClick={reload}>
-            Reload
+            {t("Reload")}
           </button>
         )}
-        {dirty && <span className="self-center text-[12px] text-ink-2">Unsaved changes</span>}
+        {dirty && (
+          <span className="self-center text-[12px] text-ink-2">{t("Unsaved changes")}</span>
+        )}
         <span className="ml-auto flex gap-2">
           {confirmDelete ? (
             <>
               <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="button"
@@ -134,12 +126,12 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
                 disabled={pending}
                 onClick={remove}
               >
-                Delete permanently
+                {t("Delete permanently")}
               </button>
             </>
           ) : (
             <button type="button" className="btn" onClick={() => setConfirmDelete(true)}>
-              Delete
+              {t("Delete")}
             </button>
           )}
         </span>

@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useState } from "react";
+import { plural, t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import type { RemovePreview } from "./env-jobs.ts";
 import { Failure } from "./job-output.tsx";
@@ -8,21 +9,21 @@ import { Failure } from "./job-output.tsx";
 // silently: the server removes it only if the provider still reports exactly what was shown.
 export type RemoveStep = "intro" | "losses" | "last";
 const STEP_TITLE: Record<RemoveStep, string> = {
-  intro: "Delete the environment?",
-  losses: "What would be lost",
-  last: "Last warning",
+  intro: tx("Delete the environment?"),
+  losses: tx("What would be lost"),
+  last: tx("Last warning"),
 };
 
 export function Stepper({ steps, current }: { steps: RemoveStep[]; current: RemoveStep }) {
   const at = steps.indexOf(current);
   return (
     <div className="space-y-1.5">
-      <ol aria-label="Steps" className="flex items-center">
+      <ol aria-label={tx("Steps")} className="flex items-center">
         {steps.map((s, i) => (
           <li
             key={s}
             aria-current={i === at ? "step" : undefined}
-            aria-label={`Step ${i + 1}: ${STEP_TITLE[s]}`}
+            aria-label={tx("Step {n}: {title}", { n: i + 1, title: STEP_TITLE[s] })}
             className="flex items-center"
           >
             {i > 0 && <span className={`h-px w-8 ${i <= at ? "bg-primary" : "bg-line"}`} />}
@@ -43,7 +44,11 @@ export function Stepper({ steps, current }: { steps: RemoveStep[]; current: Remo
         ))}
       </ol>
       <p className="text-[11px] text-ink-2">
-        Step {at + 1} of {steps.length} · {STEP_TITLE[current]}
+        {tx("Step {n} of {total} · {title}", {
+          n: at + 1,
+          total: steps.length,
+          title: STEP_TITLE[current],
+        })}
       </p>
     </div>
   );
@@ -52,12 +57,12 @@ export function Stepper({ steps, current }: { steps: RemoveStep[]; current: Remo
 // One porcelain line as a word and a path: "?? reports/" → new · reports/. A submodule's
 // own lines carry its name first ("contract:  M x"); anything else shows as it came.
 const STATUS_WORD: [RegExp, string][] = [
-  [/\?\?/, "new"],
-  [/D/, "deleted"],
-  [/A/, "added"],
-  [/R/, "renamed"],
-  [/U/, "conflicted"],
-  [/M/, "modified"],
+  [/\?\?/, tx("new", { ctx: "file" })],
+  [/D/, tx("deleted")],
+  [/A/, tx("added")],
+  [/R/, tx("renamed")],
+  [/U/, tx("conflicted")],
+  [/M/, tx("modified")],
 ];
 export function porcelain(line: string): { word: string | null; path: string } {
   const m = /^(?:(\S+): )?([ MADRCU?!]{2}) (.+)$/.exec(line);
@@ -132,17 +137,21 @@ export function RemoveIntro({
   return (
     <div className="space-y-3">
       <p>
-        The checkouts of <span className="font-mono">{name}</span> and its Docker data are deleted.
-        Git branches stay. Terminals open inside the environment close on delete.
+        {tx("The checkouts of")} <span className="font-mono">{name}</span>{" "}
+        {tx(
+          "and its Docker data are deleted. Git branches stay. Terminals open inside the environment close on delete.",
+        )}
       </p>
       {checking && (
-        <p className="text-ink-2">Checking what would be lost… A cold start takes a few seconds.</p>
+        <p className="text-ink-2">
+          {tx("Checking what would be lost… A cold start takes a few seconds.")}
+        </p>
       )}
       {error && (
         <div className="space-y-2">
-          <Failure error={`Could not check: ${error}`} />
+          <Failure error={tx("Could not check: {error}", { error })} />
           <button type="button" className="btn" onClick={onRecheck}>
-            Check again
+            {tx("Check again")}
           </button>
         </div>
       )}
@@ -156,7 +165,7 @@ export function RemoveIntro({
           disabled={checking || Boolean(error)}
           onClick={onNext}
         >
-          Yes, continue
+          {tx("Yes, continue")}
         </button>
       </Footer>
     </div>
@@ -179,25 +188,35 @@ export function RemoveLosses({
       <p className="flex items-start gap-2 rounded-md border border-warn/50 bg-warn/10 p-2 text-warn">
         <Icon name="warning" size={14} />
         <span>
-          {total === 1 ? "1 pending change" : `${total} pending changes`}. If you delete, they are
-          lost.
+          {plural(total, { one: "1 pending change", other: "{n} pending changes" })}
+          {tx(". If you delete, they are lost.")}
           {p.recoverableOnly &&
-            " These are only moved submodule pointers; their commits remain in the submodule clone."}
+            tx(
+              " These are only moved submodule pointers; their commits remain in the submodule clone.",
+            )}
         </span>
       </p>
-      <LossGroup title="Commits not on any remote" tone="bad" byRepo={p.unpublished} commits />
-      <LossGroup title="Uncommitted changes" tone="warn" byRepo={p.dirty} />
+      <LossGroup
+        title={tx("Commits not on any remote")}
+        tone="bad"
+        byRepo={p.unpublished}
+        commits
+      />
+      <LossGroup title={tx("Uncommitted changes")} tone="warn" byRepo={p.dirty} />
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-        I have reviewed{" "}
-        {total === 1 ? "the change that would be lost" : `the ${total} changes that would be lost`}
+        {tx("I have reviewed")}{" "}
+        {plural(total, {
+          one: "the change that would be lost",
+          other: "the {n} changes that would be lost",
+        })}
       </label>
       <Footer>
         <button type="button" className="btn" onClick={onBack}>
-          Back
+          {tx("Back")}
         </button>
         <button type="button" className="btn btn-primary" disabled={!reviewed} onClick={onNext}>
-          Yes, continue
+          {tx("Yes, continue")}
         </button>
       </Footer>
     </div>
@@ -211,14 +230,16 @@ function ClosingTerminals({ open }: { open: RemovePreview["open"] }) {
     <div className="space-y-1 rounded-md border border-warn/50 bg-warn/10 p-2 text-warn">
       <p className="flex items-center gap-2">
         <Icon name="warning" size={14} />
-        {open.length === 1
-          ? "1 open terminal will close. Check it has nothing half-done:"
-          : `${open.length} open terminals will close. Check they have nothing half-done:`}
+        {plural(open.length, {
+          one: "1 open terminal will close. Check it has nothing half-done:",
+          other: "{n} open terminals will close. Check they have nothing half-done:",
+        })}
       </p>
       <ul className="ml-6 list-disc">
         {open.map((t) => (
           <li key={t.id}>
-            “{t.name}” in <span className="font-mono">{t.folder}</span>
+            {tx("“{name}” in ", { name: t.name })}
+            <span className="font-mono">{t.folder}</span>
           </li>
         ))}
       </ul>
@@ -251,16 +272,23 @@ export function RemoveLastCall({
     if (sure && !pending) onRemove();
   };
   return (
-    <form onSubmit={submit} aria-label="Delete environment" className="space-y-3">
+    <form onSubmit={submit} aria-label={tx("Delete environment")} className="space-y-3">
       <div className="space-y-1 rounded-md border border-bad/40 bg-bad/5 p-3">
         <p className="flex items-center gap-2 font-semibold text-bad">
           <Icon name="warning" size={14} />
-          This cannot be undone
+          {tx("This cannot be undone")}
         </p>
         <p>
           {total === 0
-            ? "No work is lost: there are no uncommitted changes or unpushed commits."
-            : `${total === 1 ? "1 change" : `${total} changes`} in ${repos.join(", ")} would be lost.`}
+            ? tx("No work is lost: there are no uncommitted changes or unpushed commits.")
+            : plural(
+                total,
+                {
+                  one: "1 change in {repos} would be lost.",
+                  other: "{n} changes in {repos} would be lost.",
+                },
+                { repos: repos.join(", ") },
+              )}
         </p>
       </div>
       <ClosingTerminals open={p.open} />
@@ -272,25 +300,25 @@ export function RemoveLastCall({
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
         <span>
-          Yes, delete <span className="font-mono">{name}</span>
-          {total > 0 && " and lose these changes"}
+          {tx("Yes, delete")} <span className="font-mono">{name}</span>
+          {total > 0 && tx(" and lose these changes")}
         </span>
       </label>
       {error && (
         <div className="space-y-2">
           <Failure error={error} />
           <button type="button" className="btn" onClick={onRecheck}>
-            Check again
+            {tx("Check again")}
           </button>
         </div>
       )}
       <Footer>
         <button type="button" className="btn" onClick={onBack}>
-          Back
+          {tx("Back")}
         </button>
         <button type="submit" className="btn btn-danger gap-1.5" disabled={!sure || pending}>
           <Icon name="trash" size={13} />
-          {pending ? "Checking and deleting…" : `Delete ${name}`}
+          {pending ? tx("Checking and deleting…") : tx("Delete {name}", { name })}
         </button>
       </Footer>
     </form>

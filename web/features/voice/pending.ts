@@ -40,15 +40,21 @@ export function createPendingStore(deps: Deps) {
         listeners.delete(listener);
       };
     },
-    // Text that comes back after a cancel, or after a newer dictation, goes nowhere.
-    async transcribe(terminal: string, pcm: Int16Array): Promise<PendingOutcome> {
+    // Text that comes back after a cancel, or after a newer dictation, goes nowhere. `to`: a
+    // field of the view's own (field-target.ts) that takes the text first; when it cannot (it is
+    // gone), the text goes where this store sends it.
+    async transcribe(
+      terminal: string,
+      pcm: Int16Array,
+      to?: (text: string) => boolean,
+    ): Promise<PendingOutcome> {
       const run = ++runs;
       set(terminal, { run, error: null });
       const current = () => get(terminal).run === run;
       try {
         const text = (await deps.transcribe(pcm)).trim();
         if (!current()) return { outcome: "cancelled" };
-        if (text) await deps.send(terminal, `${text} `);
+        if (text && !to?.(`${text} `)) await deps.send(terminal, `${text} `);
         if (current()) set(terminal, IDLE);
         return { outcome: "done", text };
       } catch (err) {

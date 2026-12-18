@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Proposals } from "../../../server/features/transcripts/proposals.ts";
 import { api, mutate, unwrap } from "../../api.ts";
+import { backoff } from "../../poll.ts";
 
 export type { Proposals };
 export type ProposalView = Proposals["items"][number];
@@ -18,7 +19,9 @@ export function useRecording(id: string) {
     queryFn: async () => unwrap(await api.api.transcripts[":id"].$get({ param: { id } })),
     refetchInterval: (q) => {
       const status = q.state.data?.transcript.status;
-      return status === "ready" || status === "failed" ? false : REC_POLL_MS;
+      return status === "ready" || status === "failed"
+        ? false
+        : backoff(REC_POLL_MS, q.state.status === "error");
     },
   });
 }
@@ -32,7 +35,7 @@ export function useRecordings(enabled = true) {
     enabled,
     refetchInterval: (q) =>
       q.state.data?.recordings.some((r) => r.status !== "ready" && r.status !== "failed")
-        ? REC_POLL_MS
+        ? backoff(REC_POLL_MS, q.state.status === "error")
         : false,
   });
 }
@@ -44,7 +47,7 @@ export function useProposals(id: string) {
     refetchInterval: (q) => {
       const at = q.state.data?.reviewAt;
       return q.state.data?.proposals === null && at && Date.now() - Date.parse(at) < REVIEW_WAIT_MS
-        ? REC_POLL_MS
+        ? backoff(REC_POLL_MS, q.state.status === "error")
         : false;
     },
   });

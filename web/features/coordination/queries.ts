@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Consultation, MessageRecord } from "../../../shared/coordination.ts";
 import { api, mutate, unwrap } from "../../api.ts";
+import { t } from "../../i18n.ts";
 import { money, tokenText } from "../usage/queries.ts";
 
 const load = async () => unwrap(await api.api.coordination.$get());
@@ -56,25 +57,25 @@ export function useCoordAction() {
   });
 }
 export const STATE: Record<string, string> = {
-  preparing: "Preparing snapshot",
-  pending: "Pending approval",
-  approved: "Approved",
-  running: "Running",
-  finished: "Finished",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  queued: "Pending",
-  succeeded: "Completed",
-  timed_out: "Timed out",
-  interrupted: "Interrupted",
-  delivering: "Delivering",
-  delivered: "Delivered",
-  answered: "Answered",
-  uncertain: "Delivery uncertain",
-  active: "Active",
-  orphaned: "Orphaned",
-  lost: "Lost",
-  exited: "Exited",
+  preparing: t("Preparing snapshot"),
+  pending: t("Pending approval"),
+  approved: t("Approved"),
+  running: t("Running"),
+  finished: t("Finished"),
+  failed: t("Failed"),
+  cancelled: t("Cancelled"),
+  queued: t("Pending"),
+  succeeded: t("Completed"),
+  timed_out: t("Timed out"),
+  interrupted: t("Interrupted", { ctx: "status" }),
+  delivering: t("Delivering"),
+  delivered: t("Delivered"),
+  answered: t("Answered", { ctx: "status" }),
+  uncertain: t("Delivery uncertain"),
+  active: t("Active"),
+  orphaned: t("Orphaned"),
+  lost: t("Lost"),
+  exited: t("Exited"),
 };
 export const field = "w-full min-w-0 rounded-md border border-line bg-panel px-3 py-2 text-[13px]";
 
@@ -174,11 +175,11 @@ export function usageFacts(usage: Record<string, unknown> | null): string[] {
     n === undefined ? [] : [`${label} ${tokenText(n)}`];
   return [
     ...(u.total_cost_usd === undefined ? [] : [money(u.total_cost_usd)]),
-    ...part(u.input_tokens, "input"),
-    ...part(u.cached_input_tokens, "cached"),
-    ...part(u.cache_read_input_tokens, "cache read"),
-    ...part(u.cache_creation_input_tokens, "cache write"),
-    ...part(u.output_tokens, "output"),
-    ...part(u.reasoning_output_tokens, "reasoning"),
+    ...part(u.input_tokens, t("input")),
+    ...part(u.cached_input_tokens, t("cached")),
+    ...part(u.cache_read_input_tokens, t("cache read")),
+    ...part(u.cache_creation_input_tokens, t("cache write")),
+    ...part(u.output_tokens, t("output")),
+    ...part(u.reasoning_output_tokens, t("reasoning")),
   ];
 }

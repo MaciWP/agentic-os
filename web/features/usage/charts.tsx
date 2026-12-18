@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import type { Delta } from "./ledger.ts";
@@ -22,20 +23,21 @@ export const harnessName = (h: string) => HARNESS_LABEL[h as keyof typeof HARNES
 export function DeltaText({
   d,
   className,
-  against = "Against the same number of days just before",
+  against = t("Against the same number of days just before"),
 }: {
   d: Delta;
   className?: string;
   against?: string;
 }) {
   if (!d) return null;
-  if (d.kind === "new") return <span className={cn("text-[11px] text-ink-2", className)}>new</span>;
+  if (d.kind === "new")
+    return <span className={cn("text-2xs text-ink-2", className)}>{t("new")}</span>;
   const up = d.value > 0;
   const big = Math.abs(d.value) >= 0.25;
   return (
     <span
       className={cn(
-        "text-[11px] whitespace-nowrap tabular-nums",
+        "text-2xs whitespace-nowrap tabular-nums",
         big ? (up ? "text-warn" : "text-ok") : "text-ink-2",
         className,
       )}
@@ -138,6 +140,8 @@ export type Bar = {
   value: number;
   valueText: string;
   color?: string;
+  // The label is data (a folder, a model), not interface text: marked data-i18n="server".
+  data?: boolean;
 };
 
 // A ranked list as bars: name, a bar as long as its share of the largest, and the figure. With
@@ -155,10 +159,10 @@ export function BarList({
   picked?: string | null;
   onPick?: (key: string) => void;
 }) {
-  if (bars.length === 0) return <p className="px-3 py-3 text-[12px] text-ink-2">{empty}</p>;
+  if (bars.length === 0) return <p className="px-3 py-3 text-xs text-ink-2">{empty}</p>;
   const max = Math.max(...bars.map((b) => b.value), 0);
   return (
-    <ul aria-label={label} className="flex flex-col py-1 text-[12px]">
+    <ul aria-label={label} className="flex flex-col py-1 text-xs">
       {bars.map((b) => {
         const body = (
           <>
@@ -169,7 +173,11 @@ export function BarList({
                 style={{ background: b.color }}
               />
             )}
-            <span className="w-[38%] min-w-0 shrink-0 truncate text-left" title={b.text}>
+            <span
+              data-i18n={b.data ? "server" : undefined}
+              className="w-[38%] min-w-0 shrink-0 truncate text-left"
+              title={b.text}
+            >
               {b.label}
             </span>
             <span className="h-2 min-w-0 flex-1 rounded-r-[4px] bg-[var(--hover)]">

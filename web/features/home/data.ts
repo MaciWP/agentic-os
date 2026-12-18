@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { isOff } from "../../ui.tsx";
 import { useAgents } from "../monitor/queries.ts";
 import { usePullRequests } from "../prs/panel.tsx";
@@ -47,7 +48,11 @@ export function agentsSource(
   if (agents.data && agents.data.missing.length > 0)
     return {
       state: "partial",
-      problems: [`No data from ${agents.data.missing.map((h) => HARNESS_LABEL[h]).join(", ")}`],
+      problems: [
+        t("No data from {harnesses}", {
+          harnesses: agents.data.missing.map((h) => HARNESS_LABEL[h]).join(", "),
+        }),
+      ],
     };
   return { state: "ok" };
 }
@@ -95,7 +100,7 @@ export function useInboxData(): InboxData {
       terminals.data?.terminals,
     ),
     sources: [
-      { id: "agents", label: "Agents", ...agentsState },
+      { id: "agents", label: t("Agents"), ...agentsState },
       { id: "prs", label: "GitHub", ...prState },
       { id: "tickets", label: "Jira", ...ticketState },
     ],

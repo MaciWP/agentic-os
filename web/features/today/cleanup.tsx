@@ -4,6 +4,7 @@ import type {
   SenderCount,
   SenderStat,
 } from "../../../server/features/google/client.ts";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { DisabledState, ErrorState, isOff, SkeletonRows } from "../../ui.tsx";
 import { Quiet } from "./parts.tsx";
@@ -23,11 +24,11 @@ type Read = {
 };
 
 const CATEGORY: Record<string, string> = {
-  PROMOTIONS: "Promotions",
-  SOCIAL: "Social",
-  UPDATES: "Updates",
-  FORUMS: "Forums",
-  PERSONAL: "Primary",
+  PROMOTIONS: t("Promotions"),
+  SOCIAL: t("Social"),
+  UPDATES: t("Updates"),
+  FORUMS: t("Forums"),
+  PERSONAL: t("Primary"),
 };
 
 export function CleanupView({
@@ -48,25 +49,26 @@ export function CleanupView({
     >
       <div className="flex items-center gap-2 text-[12px] text-ink-2">
         <button type="button" className="btn-ghost -ml-2" onClick={onClose} title="Esc">
-          <Icon name="close" size={12} /> Close
+          <Icon name="close" size={12} /> {t("Close")}
         </button>
         <span className="flex-1" />
         {p && (
           <button type="button" className="btn-ghost" onClick={onReload} disabled={q.isFetching}>
-            {q.isFetching ? "Reading…" : "Read again"}
+            {q.isFetching ? t("Reading…") : t("Read again")}
           </button>
         )}
       </div>
       <h1 id="cleanup-title" className="mt-3 text-[20px] leading-7 font-semibold">
-        Your mail profile
+        {t("Your mail profile")}
       </h1>
       <p className="mt-1 text-[13px] text-ink-2">
-        What you already do with your mail. “Categorize” learns from here; nothing moves without
-        your confirmation on the Mac.
+        {t(
+          "What you already do with your mail. “Categorize” learns from here; nothing moves without your confirmation on the Mac.",
+        )}
       </p>
       {q.isPending ? (
         <div className="mt-4">
-          <p className="text-[12px] text-ink-2">Reading your mail: it can take a minute.</p>
+          <p className="text-[12px] text-ink-2">{t("Reading your mail: it can take a minute.")}</p>
           <SkeletonRows count={6} />
         </div>
       ) : q.isError ? (
@@ -84,21 +86,28 @@ function Profile({ p }: { p: MailProfile }) {
   return (
     <div className="mt-5 flex flex-col gap-6">
       <p className="text-[12px] text-ink-2">
-        Sample: {p.sampled.trash} in the trash, {p.sampled.sent} sent, {p.sampled.recent} recent
-        received mails and {p.sampled.labels} in your labels.
+        {t(
+          "Sample: {trash} in the trash, {sent} sent, {recent} recent received mails and {labels} in your labels.",
+          {
+            trash: p.sampled.trash,
+            sent: p.sampled.sent,
+            recent: p.sampled.recent,
+            labels: p.sampled.labels,
+          },
+        )}
       </p>
-      <Block title="What you delete" hint="trash, last 30 days">
+      <Block title={t("What you delete")} hint={t("trash, last 30 days")}>
         {p.trash.length === 0 ? (
           <Quiet>
-            The trash is empty: I will start from a default profile that you can correct.
+            {t("The trash is empty: I will start from a default profile that you can correct.")}
           </Quiet>
         ) : (
           <Counts rows={p.trash} />
         )}
       </Block>
-      <Block title="Where you file" hint="your labels">
+      <Block title={t("Where you file")} hint={t("your labels")}>
         {p.labels.length === 0 ? (
-          <Quiet>You have no labels of your own with mail.</Quiet>
+          <Quiet>{t("You have no labels of your own with mail.")}</Quiet>
         ) : (
           <ul className="flex flex-col gap-3">
             {p.labels.map((l) => (
@@ -110,15 +119,19 @@ function Profile({ p }: { p: MailProfile }) {
           </ul>
         )}
       </Block>
-      <Block title="Who you talk to" hint="sent: never junk">
+      <Block title={t("Who you talk to")} hint={t("sent: never junk")}>
         {p.correspondents.length === 0 ? (
-          <Quiet>No sent mail.</Quiet>
+          <Quiet>{t("No sent mail.")}</Quiet>
         ) : (
           <Counts rows={p.correspondents} />
         )}
       </Block>
-      <Block title="Who writes to you most" hint="recent received">
-        {p.senders.length === 0 ? <Quiet>No received mail.</Quiet> : <Senders rows={p.senders} />}
+      <Block title={t("Who writes to you most")} hint={t("recent received")}>
+        {p.senders.length === 0 ? (
+          <Quiet>{t("No received mail.")}</Quiet>
+        ) : (
+          <Senders rows={p.senders} />
+        )}
       </Block>
     </div>
   );
@@ -155,10 +168,10 @@ function Senders({ rows }: { rows: SenderStat[] }) {
     <table className="w-full text-[13px]">
       <thead className="text-left text-[12px] text-ink-2">
         <tr>
-          <th className="py-1 font-normal">Sender</th>
-          <th className="py-1 font-normal">Category</th>
-          <th className="py-1 text-right font-normal">Mails</th>
-          <th className="py-1 text-right font-normal">Unread</th>
+          <th className="py-1 font-normal">{t("Sender")}</th>
+          <th className="py-1 font-normal">{t("Category")}</th>
+          <th className="py-1 text-right font-normal">{t("Mails")}</th>
+          <th className="py-1 text-right font-normal">{t("Unread")}</th>
         </tr>
       </thead>
       <tbody>

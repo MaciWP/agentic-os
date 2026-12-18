@@ -31,9 +31,9 @@ describe("RailSources", () => {
     const disk = memoryStorage("local", {});
     try {
       const html = await renderWith(<RailSources />, seeds());
-      expect(tabs(html)).toMatch(/aria-pressed="true"[^>]*>Projects<\/button>/);
-      expect(tabs(html)).toMatch(/>Tickets<span[^>]*>2<\/span><\/button>/);
-      expect(tabs(html)).toMatch(/>PRs<span[^>]*>1<\/span><\/button>/);
+      expect(tabs(html)).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Projects<\/span><\/button>/);
+      expect(tabs(html)).toMatch(/>Tickets<\/span><span[^>]*>2<\/span><\/button>/);
+      expect(tabs(html)).toMatch(/>PRs<\/span><span[^>]*>1<\/span><\/button>/);
       expect(html).toContain('aria-label="Other projects"');
       expect(html).not.toContain("ABC-2");
     } finally {
@@ -45,14 +45,14 @@ describe("RailSources", () => {
     const disk = memoryStorage("local", { "aos.rail.source": "prs" });
     try {
       const prs = await renderWith(<RailSources />, seeds());
-      expect(tabs(prs)).toMatch(/aria-pressed="true"[^>]*>PRs/);
+      expect(tabs(prs)).toMatch(/aria-pressed="true"[^>]*><span[^>]*>PRs/);
       expect(prs).toContain("alpha#7");
       expect(prs).not.toContain("elsewhere#8");
       railSource.set("tickets");
       const tickets = await renderWith(<RailSources />, seeds());
       expect(tickets).toContain("ABC-2");
       const linked = await renderWith(<RailSources node="repo:alpha" />, seeds());
-      expect(tabs(linked)).toMatch(/aria-pressed="true"[^>]*>Projects/);
+      expect(tabs(linked)).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Projects/);
     } finally {
       disk.restore();
     }
@@ -76,7 +76,7 @@ describe("RailSources", () => {
         seeds().filter(([k]) => k[0] !== "tickets"),
         failQuery(["tickets"], undefined, "Jira 503"),
       );
-      expect(tabs(html)).toMatch(/>Tickets<\/button>/);
+      expect(tabs(html)).toMatch(/>Tickets<\/span><\/button>/);
       expect(html).toContain("Jira 503");
     } finally {
       disk.restore();

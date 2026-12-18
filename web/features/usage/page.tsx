@@ -1,14 +1,16 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { t as tx } from "../../i18n.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
-import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { HarnessUse, Hooks } from "./breakdown.tsx";
 import { EffortPanel, SpendStats } from "./effort.tsx";
 import { goalsOf, healthFaults, offByTab } from "./goals.ts";
 import { Note, Section, type TabMarks, UsageTabList } from "./kit.tsx";
 import { ALL, unitOf } from "./ledger.ts";
 import { ledgerOf } from "./ledger-view.ts";
+import { Loading } from "./loading.tsx";
 import { LogPose } from "./logpose.tsx";
 import { Models } from "./models.tsx";
 import { IngestNote, Meta, PriceNote, useBriefs } from "./notes.tsx";
@@ -77,7 +79,10 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   // Every tab but General reads the period's report: loading, failed, or kept with a warning.
   const report = (body: (r: UsageReport) => ReactNode) =>
     usage.isPending ? (
-      <SkeletonRows count={6} />
+      <Loading
+        count={6}
+        source={tx("the agent transcripts, router logs and Log Pose logs for this period")}
+      />
     ) : usage.isError && !data ? (
       <ErrorState error={usage.error} onRetry={() => usage.refetch()} />
     ) : data ? (
@@ -90,7 +95,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <PageTitle>Usage</PageTitle>
+        <PageTitle>{tx("Usage")}</PageTitle>
         <UsageFilters search={search} go={go} />
       </PageBar>
       <Tabs
@@ -129,7 +134,11 @@ export function UsagePage({ search }: { search: UsageSearch }) {
               {report((r) => (
                 <>
                   <Router r={r.router} pose={r.logPose ?? null} />
-                  <Section id="usage-skills" title="Skills" hint="share of spend with a skill">
+                  <Section
+                    id="usage-skills"
+                    title={tx("Skills")}
+                    hint={tx("share of spend with a skill")}
+                  >
                     <SkillReach r={r} />
                   </Section>
                 </>
@@ -181,9 +190,9 @@ function SpendTab({
       <SpendStats r={r} L={L} />
       <Section
         id="usage-tickets"
-        title="Tickets"
-        hint="pick one to see its whole story"
-        why="if a ticket spikes, open its story and see what made it dearer"
+        title={tx("Tickets")}
+        hint={tx("pick one to see its whole story")}
+        why={tx("if a ticket spikes, open its story and see what made it dearer")}
       >
         <TicketLedger
           L={L}
@@ -212,12 +221,12 @@ function HealthTab({ r, now }: { r: UsageReport; now: number }) {
     <>
       <HealthStats r={r} />
       <Hooks r={r} />
-      <Section id="usage-sources" title="Where these figures come from">
+      <Section id="usage-sources" title={tx("Where these figures come from")}>
         <Meta r={r} now={now} />
         <PriceNote L={L} r={r} />
         <IngestNote errors={r.ingest.errors} />
         {r.router && r.router.errors.length > 0 && (
-          <Note tone="bad" title="Could not read a router log">
+          <Note tone="bad" title={tx("Could not read a router log")}>
             <span className="font-mono">{r.router.errors.join(" · ")}</span>
           </Note>
         )}
@@ -238,7 +247,7 @@ function Panel({
 }) {
   return (
     <TabsContent value={tab} className="flex min-w-0 flex-col gap-3 text-[13px]">
-      {note && <p className="text-[12px] text-ink-2">{note}</p>}
+      {note && <p className="text-xs text-ink-2">{note}</p>}
       <div className="flex min-w-0 flex-col gap-10">{children}</div>
     </TabsContent>
   );

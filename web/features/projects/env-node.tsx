@@ -1,4 +1,5 @@
 import { Tip } from "@/components/ui/tooltip";
+import { t } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
 import { jobTile } from "../terminals/grid-state.ts";
 import { EnvDot } from "./env-badge.tsx";
@@ -27,7 +28,7 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
   const detail = env.repos
     .map(
       (r) =>
-        `${r.repo}${r.docker ? ` · Docker ${r.docker}` : ""}${r.servers ? ` · servers ${r.servers}` : ""}`,
+        `${r.repo}${r.docker ? ` · Docker ${r.docker}` : ""}${r.servers ? t(" · servers {servers}", { servers: r.servers }) : ""}`,
     )
     .join("\n");
   const off = tree.pending || state === "busy" || Boolean(env.problem);
@@ -49,7 +50,7 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
           disabled={disabled}
           aria-label={`${label} ${env.name}`}
           // A disabled button shows no tooltip, so it says why in its title.
-          title={disabled ? "Wait for the current action to finish" : undefined}
+          title={disabled ? t("Wait for the current action to finish") : undefined}
           onClick={() => tree.envCommand(action, env.name)}
         >
           <Icon name={icon} size={word ? 10 : 13} />
@@ -66,7 +67,7 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
     <Node
       id={id}
       name={env.name}
-      title={usual ? `Branch: ${usual}` : undefined}
+      title={usual ? t("Branch: {branch}", { branch: usual }) : undefined}
       canLaunch={!env.problem}
       defaultOpen={false}
       holds={env.checkouts.some((c) => c.location === tree.selected.node)}
@@ -81,16 +82,16 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
       hoverActions={
         <>
           {state !== "up" &&
-            command("start", "Start", "play", "Starts its containers and servers", true)}
+            command("start", t("Start"), "play", t("Starts its containers and servers"), true)}
           {(state === "up" || state === "partial") &&
-            command("stop", "Stop", "stop", "Stops its containers and servers", true)}
-          {command("update", "Update", "refresh", "Update: pulls the latest of its branches")}
-          {command("logs", "Logs", "logs", "Logs: opens its logs in a terminal")}
-          <Tip label="View output: what its last action wrote">
+            command("stop", t("Stop"), "stop", t("Stops its containers and servers"), true)}
+          {command("update", t("Update"), "refresh", t("Update: pulls the latest of its branches"))}
+          {command("logs", t("Logs"), "logs", t("Logs: opens its logs in a terminal"))}
+          <Tip label={t("View output: what its last action wrote")}>
             <button
               type="button"
               className="btn-ghost px-1"
-              aria-label="View output"
+              aria-label={t("View output")}
               onClick={output}
             >
               <Icon name="output" size={13} />
@@ -111,13 +112,13 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
           detail={c.branch !== usual && <Branch name={c.branch} />}
           actions={
             c.link && (
-              <Tip label={`Open ${new URL(c.link).host}`}>
+              <Tip label={t("Open {host}", { host: new URL(c.link).host })}>
                 <a
                   href={c.link}
                   target="_blank"
                   rel="noreferrer"
                   className="btn-ghost px-1"
-                  aria-label={`Open the site of ${env.name}/${c.dir}`}
+                  aria-label={t("Open the site of {place}", { place: `${env.name}/${c.dir}` })}
                 >
                   <Icon name="link" size={13} />
                 </a>

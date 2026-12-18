@@ -57,7 +57,14 @@ describe("Home's bar line", () => {
     expect(html).toContain("Next ");
     expect(html).toContain("Daily sync");
     expect(html).toContain("1 asking");
+    expect(html).toContain('href="/agents"');
     expect(html).toContain("3 unread");
+  });
+
+  test("asking count renders plain text with no link when zero", async () => {
+    const html = await render({ asking: 0 });
+    expect(html).toContain("0 asking");
+    expect(html).not.toContain('href="/agents"');
   });
 
   test("a source not read is said, never a zero", async () => {

@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { typingIn } from "../../keys.ts";
 import { ErrorState, InlineError, SkeletonRows, StaleNotice } from "../../ui.tsx";
@@ -115,12 +116,14 @@ export function GitView({
         title={location ?? ""}
         drag={drag}
       >
-        <span className="hidden text-white/45 @[40rem]:inline">j/k file · n/p hunk · s stage</span>
+        <span className="hidden text-white/45 @[40rem]:inline">
+          {tx("j/k file · n/p hunk · s stage")}
+        </span>
         <button
           type="button"
           className={`${TERM_ICON} disabled:opacity-40`}
-          aria-label="Refresh"
-          title="Read the git status again"
+          aria-label={tx("Refresh")}
+          title={tx("Read the git status again")}
           disabled={!location || status.isFetching}
           onClick={() => void status.refetch()}
         >
@@ -130,8 +133,9 @@ export function GitView({
       </TileHeader>
       {!location ? (
         <p className="px-4 py-3 text-[12px] text-ink-2">
-          This tile does not say which checkout it is for: remove it and open it again from a
-          project.
+          {tx(
+            "This tile does not say which checkout it is for: remove it and open it again from a project.",
+          )}
         </p>
       ) : status.isPending ? (
         <SkeletonRows count={4} />
@@ -139,7 +143,7 @@ export function GitView({
         <ErrorState error={status.error} onRetry={() => status.refetch()} />
       ) : !s ? (
         <p className="px-4 py-3 text-[12px] text-ink-2">
-          Not a git repo: there is no status to show.
+          {tx("Not a git repo: there is no status to show.")}
         </p>
       ) : (
         <>
@@ -153,7 +157,7 @@ export function GitView({
           )}
           <div className="flex min-h-0 flex-1 @[44rem]:grid @[44rem]:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]">
             <aside
-              aria-label={`Source control of ${label}`}
+              aria-label={tx("Source control of {label}", { label: label ?? "" })}
               className={`min-h-0 min-w-0 flex-1 border-line bg-panel @[44rem]:block @[44rem]:border-r ${
                 reading ? "hidden" : "block"
               }`}
@@ -173,7 +177,7 @@ export function GitView({
                 <span className="inline-flex rotate-180">
                   <Icon name="chevron" size={12} />
                 </span>
-                Files
+                {tx("Files")}
               </button>
               {act.error && (
                 <InlineError className="border-b border-line px-3 py-2 text-[12px]">
@@ -192,7 +196,7 @@ export function GitView({
                 />
               ) : (
                 <p className="px-4 py-3 text-[12px] text-ink-2">
-                  No changes: the working tree is clean.
+                  {tx("No changes: the working tree is clean.")}
                 </p>
               )}
             </main>

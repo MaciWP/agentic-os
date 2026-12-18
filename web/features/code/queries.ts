@@ -13,7 +13,6 @@ export const codeTreeQuery = (location: string, dir: string) => ({
   queryFn: async () => unwrap(await api.api.code.tree.$get({ query: { location, dir } })),
 });
 export type CodeListing = Awaited<ReturnType<ReturnType<typeof codeTreeQuery>["queryFn"]>>;
-export type CodeEntry = CodeListing["entries"][number];
 
 export const codeFileQuery = (location: string, path: string) => ({
   queryKey: [...CODE, "file", location, path],

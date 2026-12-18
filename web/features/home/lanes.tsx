@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type ComponentType, useState } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { plural } from "../../format.ts";
+import { plural, t as tx } from "../../i18n.ts";
+import { LOCALE } from "../../locale.ts";
 import { SkeletonRows } from "../../ui.tsx";
 import type { TicketRow } from "../tickets/groups.ts";
 import { JiraStatus } from "../tickets/icons.tsx";
@@ -24,15 +25,15 @@ const RULE: Record<Urgency, string> = {
   idle: "before:bg-ink-2/50",
 };
 
-const STATUS = "text-[12px] whitespace-nowrap text-ink-2";
+const STATUS = "text-xs whitespace-nowrap text-ink-2";
 
 const RANK: Record<Urgency, number> = { failed: 0, asks: 1, review: 2, idle: 3 };
 const rank = (u: Urgency | null) => (u === null ? 4 : RANK[u]);
 
 // A count read from sources that did not all answer is a floor, and a zero from them says
 // nothing: "at least 2 …" or the gap, never "0 …".
-const known = (complete: boolean, n: number, one: string, many: string, gap: string) =>
-  complete ? plural(n, one, many) : n === 0 ? gap : `at least ${plural(n, one, many)}`;
+const known = (complete: boolean, n: number, text: string, gap: string) =>
+  complete ? text : n === 0 ? gap : tx("at least {what}", { what: text });
 
 type Lane = {
   id: string;
@@ -90,29 +91,39 @@ export function Lanes({
   // is said above, and the empty message waits for every source.
   const reading = data.sources.some((s) => s.state === "loading" || s.state === "error");
   const partial = data.sources.some((s) => s.state === "partial");
+  const running = busy.filter((l) => l.ticket).length;
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[1360px] flex-col gap-6 px-6 pt-6 pb-28">
         <header>
-          <h1 className="text-[20px] font-semibold tracking-[-0.01em]">Ticket by ticket</h1>
+          <h1 className="text-[20px] font-semibold tracking-[-0.01em]">{tx("Ticket by ticket")}</h1>
           <p className="mt-1 text-ink-2">
             {known(
               data.coverage.running.complete,
-              busy.filter((l) => l.ticket).length,
-              "ticket with something running",
-              "tickets with something running",
-              "data missing to know what is running",
+              running,
+              plural(
+                running,
+                {
+                  one: "{n} ticket with something running",
+                  other: "{n} tickets with something running",
+                },
+                { n: running.toLocaleString(LOCALE) },
+              ),
+              tx("data missing to know what is running"),
             )}{" "}
             ·{" "}
             {data.coverage.needs.complete && interrupts === 0
-              ? "nothing interrupts you"
+              ? tx("nothing interrupts you")
               : known(
                   data.coverage.needs.complete,
                   interrupts,
-                  "thing interrupts you",
-                  "things interrupt you",
-                  "data missing to know if anything interrupts you",
+                  plural(
+                    interrupts,
+                    { one: "{n} thing interrupts you", other: "{n} things interrupt you" },
+                    { n: interrupts.toLocaleString(LOCALE) },
+                  ),
+                  tx("data missing to know if anything interrupts you"),
                 )}
           </p>
         </header>
@@ -123,17 +134,17 @@ export function Lanes({
           <Empty>
             <EmptyHeader>
               <EmptyTitle>
-                {partial ? "No tickets or agents in what was read" : "No tickets or agents"}
+                {partial ? tx("No tickets or agents in what was read") : tx("No tickets or agents")}
               </EmptyTitle>
               <EmptyDescription>
                 {partial
-                  ? "Part of the data is missing (above): what was not read does not show here."
-                  : "When Jira assigns you something or you start an agent, it will show here."}
+                  ? tx("Part of the data is missing (above): what was not read does not show here.")
+                  : tx("When Jira assigns you something or you start an agent, it will show here.")}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
-          <ol className="flex flex-col gap-3" aria-label="Tickets with work">
+          <ol className="flex flex-col gap-3" aria-label={tx("Tickets with work")}>
             {busy.map((l) => (
               <LaneRow
                 key={l.id}
@@ -148,9 +159,11 @@ export function Lanes({
         )}
         {quiet.length > 0 && (
           <section className="flex flex-col gap-1">
-            <h2 className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-ink-2 uppercase">
-              Nothing running{data.coverage.running.complete ? "" : " (data missing)"} ·{" "}
-              {quiet.length}
+            <h2 className="px-1 pb-1 text-2xs font-semibold tracking-wide text-ink-2 uppercase">
+              {data.coverage.running.complete
+                ? tx("Nothing running")
+                : tx("Nothing running (data missing)")}{" "}
+              · {quiet.length}
             </h2>
             <ul className="overflow-hidden rounded-lg border border-line">
               {quiet.map((l) =>
@@ -159,12 +172,12 @@ export function Lanes({
                     key={l.id}
                     className="grid h-10 grid-cols-[96px_minmax(0,1fr)_minmax(0,220px)_96px_auto] items-center gap-4 border-b border-line px-4 last:border-b-0"
                   >
-                    <span className="font-mono text-[12px] text-ink-2">{l.ticket.key}</span>
+                    <span className="font-mono text-xs text-ink-2">{l.ticket.key}</span>
                     <span className="truncate" title={l.ticket.summary}>
                       {l.ticket.summary}
                     </span>
                     <JiraStatus status={l.ticket.status} className={STATUS} />
-                    <span className="text-right text-[12px] text-ink-2">
+                    <span className="text-right text-xs text-ink-2">
                       {ago(l.ticket.updated, data.now)}
                     </span>
                     <TicketAction t={l.ticket} cases={cases} Action={Action} />
@@ -220,45 +233,54 @@ function LaneRow({
         {ticket ? (
           <>
             <div className="flex items-center justify-between gap-3">
-              <span className="shrink-0 font-mono text-[12px] whitespace-nowrap text-ink-2">
+              <span className="shrink-0 font-mono text-xs whitespace-nowrap text-ink-2">
                 {ticket.key}
               </span>
               <JiraStatus status={ticket.status} className={STATUS} />
             </div>
-            <p className="line-clamp-2 text-[13px] leading-snug font-medium" title={ticket.summary}>
+            <p className="line-clamp-2 text-ui leading-snug font-medium" title={ticket.summary}>
               {ticket.summary}
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">
-              <span className="text-[12px] text-ink-2">
-                {plural(items.length, "item", "items")} · {ago(ticket.updated, now)}
+              <span className="text-xs text-ink-2">
+                {plural(
+                  items.length,
+                  { one: "{n} item", other: "{n} items" },
+                  { n: items.length.toLocaleString(LOCALE) },
+                )}{" "}
+                · {ago(ticket.updated, now)}
               </span>
               <TicketAction t={ticket} cases={cases} Action={Action} />
             </div>
           </>
         ) : goal ? (
           <>
-            <span className="text-[12px] text-ink-2">Goal</span>
-            <p className="line-clamp-2 text-[13px] leading-snug font-medium" title={goal.title}>
+            <span className="text-xs text-ink-2">{tx("Goal")}</span>
+            <p className="line-clamp-2 text-ui leading-snug font-medium" title={goal.title}>
               {goal.title}
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">
-              <span className="text-[12px] text-ink-2">
-                {plural(items.length, "item", "items")}
+              <span className="text-xs text-ink-2">
+                {plural(
+                  items.length,
+                  { one: "{n} item", other: "{n} items" },
+                  { n: items.length.toLocaleString(LOCALE) },
+                )}
               </span>
               <Link
                 to="/usage"
                 search={{ ticket: `goal:${goal.id}` }}
-                className="text-[12px] text-ink-2 hover:text-ink"
+                className="text-xs text-ink-2 hover:text-ink"
               >
-                Usage
+                {tx("Usage")}
               </Link>
             </div>
           </>
         ) : (
           <>
-            <span className="text-[12px] text-ink-2">No ticket</span>
-            <p className="text-[13px] leading-snug font-medium">
-              Agents and PRs that name none of your tickets
+            <span className="text-xs text-ink-2">{tx("No ticket")}</span>
+            <p className="text-ui leading-snug font-medium">
+              {tx("Agents and PRs that name none of your tickets")}
             </p>
           </>
         )}
@@ -276,7 +298,7 @@ function LaneRow({
             aria-expanded={all}
             onClick={() => setAll(!all)}
           >
-            {all ? "Show less" : `Show all ${items.length}`}
+            {all ? tx("Show less") : tx("Show all {n}", { n: items.length })}
           </button>
         )}
       </div>
@@ -314,13 +336,13 @@ function Piece({
         <State c={c} />
       </div>
       <p
-        className={cn("truncate text-[12px]", c.error ? "font-mono text-bad" : "text-ink-2")}
+        className={cn("truncate text-xs", c.error ? "font-mono text-bad" : "text-ink-2")}
         title={c.error ?? c.s.title}
       >
         {c.error ?? c.s.title}
       </p>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] text-ink-2 tabular-nums">{ageText(c, now)}</span>
+        <span className="text-xs text-ink-2 tabular-nums">{ageText(c, now)}</span>
         <Action c={c} />
       </div>
     </li>

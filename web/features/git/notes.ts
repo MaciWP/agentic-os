@@ -7,6 +7,7 @@ import {
   type NoteKind,
 } from "../../../shared/terminals.ts";
 import { mutate } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { storageFamily } from "../../storage.ts";
 import { createStore, useStore } from "../../store.ts";
 import type { DiffLine } from "./diff.ts";
@@ -32,16 +33,16 @@ export type Note = {
 };
 
 export const KIND_LABEL: Record<NoteKind, string> = {
-  change: "change",
-  question: "question",
-  nit: "nit",
-  keep: "keep as is",
+  change: tx("change"),
+  question: tx("question"),
+  nit: tx("nit"),
+  keep: tx("keep as is"),
 };
 export const PHRASES = [
-  "Out of the ticket’s scope.",
-  "Where else is it used? Check that it does not break other uses.",
-  "Make it simpler, with fewer lines.",
-  "Add a test that covers it.",
+  tx("Out of the ticket’s scope."),
+  tx("Where else is it used? Check that it does not break other uses."),
+  tx("Make it simpler, with fewer lines."),
+  tx("Add a test that covers it."),
 ];
 
 const MAX_KEPT = 200;

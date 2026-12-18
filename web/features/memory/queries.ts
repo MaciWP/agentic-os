@@ -41,7 +41,7 @@ export function useSourcesDocs(sources: SourceId[]) {
   });
 }
 
-// The work bar's buttons: the saved prompts marked `bar: true`.
+// The rituals: the saved prompts marked `bar: true`, sent from a tile's pills and its "⋯".
 export function useWorkBar() {
   return useQuery({
     queryKey: ["memory", "bar"],

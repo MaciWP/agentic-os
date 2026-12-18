@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { minSec } from "../../format.ts";
+import { t } from "../../i18n.ts";
 import { InlineError } from "../../ui.tsx";
 import { ENV_ACTION_LABEL } from "../terminals/queries.ts";
 import { type JobSummary, useEnvJob } from "./env-jobs.ts";
@@ -37,22 +38,30 @@ export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill
   const what = `${ENV_ACTION_LABEL[shown.action]}${shown.env ? ` ${shown.env}` : ""}`;
   return (
     <section
-      aria-label={`Result: ${what}`}
+      aria-label={t("Result: {what}", { what })}
       className={`text-[12px] ${fill ? "flex min-h-0 flex-1 flex-col gap-1 p-3" : "space-y-1"}`}
     >
       <p className="flex flex-wrap items-center gap-x-2">
         <span className="font-medium">{what}</span>
         {running ? (
-          <span className="text-primary">running · {elapsed(shown.startedAt, null)}</span>
+          <span className="text-primary">
+            {t("running · {time}", { time: elapsed(shown.startedAt, null) })}
+          </span>
         ) : shown.state === "ok" ? (
-          <span className="text-ok">finished · {elapsed(shown.startedAt, shown.endedAt)}</span>
+          <span className="text-ok">
+            {t("finished · {time}", { time: elapsed(shown.startedAt, shown.endedAt) })}
+          </span>
         ) : (
-          <span className="text-bad">failed: {shown.error ?? "no reason"}</span>
+          <span className="text-bad">
+            {t("failed: {reason}", { reason: shown.error ?? t("no reason") })}
+          </span>
         )}
       </p>
-      {job.error && <Failure error={`Could not read the output: ${job.error.message}`} />}
+      {job.error && (
+        <Failure error={t("Could not read the output: {error}", { error: job.error.message })} />
+      )}
       {shown.truncated && (
-        <p className="text-ink-2">The output is long: showing its last 256 KB.</p>
+        <p className="text-ink-2">{t("The output is long: showing its last 256 KB.")}</p>
       )}
       {shown.output ? (
         <pre
@@ -62,7 +71,7 @@ export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill
           {shown.output}
         </pre>
       ) : (
-        running && <p className="text-ink-2">Waiting for the provider’s first line…</p>
+        running && <p className="text-ink-2">{t("Waiting for the provider’s first line…")}</p>
       )}
     </section>
   );

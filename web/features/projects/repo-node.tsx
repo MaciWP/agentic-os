@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { InlineError } from "../../ui.tsx";
 import { shortPath } from "../terminals/panel.tsx";
@@ -70,7 +71,7 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
           )
         }
         // A detached worktree has no branch to name it by, so it takes no launch.
-        detail={!w.location && <span className="text-[11px] text-ink-2">no branch</span>}
+        detail={!w.location && <span className="text-[11px] text-ink-2">{t("no branch")}</span>}
       />
     );
   });

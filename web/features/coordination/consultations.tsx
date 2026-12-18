@@ -3,6 +3,7 @@ import { type CSSProperties, useState } from "react";
 import { type Attempt, Consultation, type Participant } from "../../../shared/coordination.ts";
 import { HARNESS_CAPABILITIES } from "../../../shared/harness-capabilities.ts";
 import { relativeTime } from "../../format.ts";
+import { plural, t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, GroupHead, InfoTip, InlineError, SkeletonRows } from "../../ui.tsx";
 import { duration } from "../monitor/queries.ts";
@@ -39,11 +40,13 @@ export function Consultations({ data }: { data: Summary }) {
   const now = Date.now();
   return (
     <div className="grid min-h-0 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <section aria-label="Consultations" className="flex min-w-0 flex-col gap-1">
+      <section aria-label={t("Consultations")} className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center gap-1">
-          <GroupHead as="h2" title="Consultations" count={data.consultations.length} />
+          <GroupHead as="h2" title={t("Consultations")} count={data.consultations.length} />
           <InfoTip>
-            Independent opinions on the same snapshot of the code. Each batch needs your approval.
+            {t(
+              "Independent opinions on the same snapshot of the code. Each batch needs your approval.",
+            )}
           </InfoTip>
           <button
             type="button"
@@ -51,11 +54,11 @@ export function Consultations({ data }: { data: Summary }) {
             onClick={() => create(!creating)}
             aria-expanded={creating}
           >
-            New consultation
+            {t("New consultation")}
           </button>
         </div>
         {data.consultations.length === 0 && (
-          <p className="text-[12px] text-ink-2">No consultations yet.</p>
+          <p className="text-[12px] text-ink-2">{t("No consultations yet.")}</p>
         )}
         <ul className="flex flex-col gap-0.5">
           {data.consultations.map((q) => (
@@ -100,7 +103,7 @@ export function Consultations({ data }: { data: Summary }) {
         </ul>
       </section>
       <section
-        aria-label={creating ? "Prepare consultation" : "Consultation detail"}
+        aria-label={creating ? t("Prepare consultation") : t("Consultation detail")}
         className="min-w-0"
       >
         {creating ? (
@@ -153,11 +156,11 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         );
       }}
     >
-      <h2 className="text-[15px] font-semibold">Prepare consultation</h2>
+      <h2 className="text-[15px] font-semibold">{t("Prepare consultation")}</h2>
       <label className="block">
-        Project
+        {t("Project")}
         <select name="location" required className={`${field} mt-1`}>
-          <option value="">Select a project</option>
+          <option value="">{t("Select a project")}</option>
           {locations.map((l) => (
             <option key={l.id} value={l.id}>
               {l.label}
@@ -166,40 +169,40 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         </select>
       </label>
       <label className="block">
-        Question
+        {t("Question")}
         <textarea name="prompt" required rows={4} maxLength={12000} className={`${field} mt-1`} />
       </label>
       <label className="block">
-        Additional context
+        {t("Additional context")}
         <textarea name="context" rows={2} maxLength={32000} className={`${field} mt-1`} />
       </label>
       {caps.isPending && <SkeletonRows count={2} />}
       {caps.isError && <ErrorState error={caps.error} onRetry={() => caps.refetch()} />}
       <fieldset className="space-y-3">
-        <legend className="mb-2 font-medium">Models · pick at least two harnesses</legend>
+        <legend className="mb-2 font-medium">{t("Models · pick at least two harnesses")}</legend>
         {caps.data?.adapters.map((a) => (
           <div key={a.harness} className="grid gap-2 sm:grid-cols-2">
             <label>
               {HARNESS_LABEL[a.harness]}
               <input
-                aria-label={`Model for ${HARNESS_LABEL[a.harness]}`}
+                aria-label={t("Model for {harness}", { harness: HARNESS_LABEL[a.harness] })}
                 className={`${field} mt-1`}
                 disabled={!a.available}
                 value={models[a.harness] ?? ""}
                 onChange={(e) => setModels({ ...models, [a.harness]: e.target.value })}
-                placeholder="Model identifier"
+                placeholder={t("Model identifier")}
               />
             </label>
             <label>
-              Effort
+              {t("Effort")}
               <select
                 className={`${field} mt-1`}
-                aria-label={`Effort for ${HARNESS_LABEL[a.harness]}`}
+                aria-label={t("Effort for {harness}", { harness: HARNESS_LABEL[a.harness] })}
                 disabled={!a.available}
                 value={efforts[a.harness] ?? ""}
                 onChange={(e) => setEfforts({ ...efforts, [a.harness]: e.target.value })}
               >
-                <option value="">Model default</option>
+                <option value="">{t("Model default")}</option>
                 {HARNESS_CAPABILITIES[a.harness].consultation.map((e) => (
                   <option key={e} value={e}>
                     {e}
@@ -210,15 +213,25 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
             {!a.available && (
               <p className="text-[12px] text-warn sm:col-span-2">
                 {a.harness === "grok"
-                  ? "Grok is not available for consultations: its output and read-only isolation are not verified yet."
-                  : a.reason}
+                  ? t(
+                      "Grok is not available for consultations: its output and read-only isolation are not verified yet.",
+                    )
+                  : a.harness === "agy"
+                    ? t(
+                        "Antigravity is not available for consultations: it loads your MCP servers and hooks, and no flag keeps them out.",
+                      )
+                    : a.harness === "freehand"
+                      ? t(
+                          "FreeHand is not available for consultations: it has no read-only mode and runs commands without asking.",
+                        )
+                      : a.reason}
               </p>
             )}
           </div>
         ))}
       </fieldset>
       <label className="block">
-        Minutes per answer
+        {t("Minutes per answer")}
         <input
           name="minutes"
           type="number"
@@ -236,11 +249,12 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
           className="btn btn-primary"
           disabled={action.isPending || Object.values(models).filter((m) => m.trim()).length < 2}
         >
-          {action.isPending ? "Capturing code…" : "Prepare batch"}
+          {action.isPending ? t("Capturing code…") : t("Prepare batch")}
         </button>
         <InfoTip>
-          Local changes and non-ignored files will be saved. You can review the batch before
-          launching it. There are no automatic retries.
+          {t(
+            "Local changes and non-ignored files will be saved. You can review the batch before launching it. There are no automatic retries.",
+          )}
         </InfoTip>
       </div>
     </form>
@@ -264,16 +278,20 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
           {q.input.prompt}
         </h2>
         <p className="mt-2 text-[12px] text-ink-2">
-          {STATE[q.state]} · {q.input.location} · {q.input.timeoutMs / 60_000} min per answer
+          {t("{state} · {location} · {minutes} min per answer", {
+            state: STATE[q.state] ?? "",
+            location: q.input.location,
+            minutes: q.input.timeoutMs / 60_000,
+          })}
         </p>
         {q.fingerprint && (
           <p className="mt-1 break-all font-mono text-[11px] text-ink-2" title={q.fingerprint}>
-            Snapshot: {q.fingerprint}
+            {t("Snapshot: {fingerprint}", { fingerprint: q.fingerprint })}
           </p>
         )}
         {q.contextText && (
           <details className="mt-3">
-            <summary className="cursor-pointer">Batch context</summary>
+            <summary className="cursor-pointer">{t("Batch context")}</summary>
             <pre className="mt-2 whitespace-pre-wrap break-words text-[12px]">{q.contextText}</pre>
           </details>
         )}
@@ -283,16 +301,17 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
             {queued.map((a) => (
               <li key={a.id}>
                 {HARNESS_LABEL[a.participant.harness]} · <strong>{a.participant.model}</strong> ·{" "}
-                {a.participant.effort ?? "default effort"}
-                {a.kind === "synthesis" ? " · synthesis" : ""}
+                {a.participant.effort ?? t("default effort")}
+                {a.kind === "synthesis" ? ` · ${t("synthesis")}` : ""}
               </li>
             ))}
           </ul>
         )}
         {q.state === "approved" && (
           <p role="status" className="mt-2 text-warn">
-            Approved; the start is not confirmed yet. Check the state before creating another
-            consultation.
+            {t(
+              "Approved; the start is not confirmed yet. Check the state before creating another consultation.",
+            )}
           </p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
@@ -303,7 +322,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               disabled={action.isPending}
               onClick={() => action.mutate({ path: `/consultations/${id}/start` })}
             >
-              Retry approved start
+              {t("Retry approved start")}
             </button>
           )}
           {q.state === "pending" && (
@@ -318,7 +337,10 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
                 })
               }
             >
-              Approve and launch {queued.length} {queued.length === 1 ? "answer" : "answers"}
+              {plural(queued.length, {
+                one: "Approve and launch {n} answer",
+                other: "Approve and launch {n} answers",
+              })}
             </button>
           )}
           {!closed && (
@@ -328,7 +350,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               disabled={action.isPending}
               onClick={() => action.mutate({ path: `/consultations/${id}/cancel` })}
             >
-              Cancel consultation
+              {t("Cancel consultation")}
             </button>
           )}
           {closed && q.attempts.some((a) => a.kind === "opinion" && a.state === "succeeded") && (
@@ -338,7 +360,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               onClick={() => setSynthesis(!synthesis)}
               aria-expanded={synthesis}
             >
-              Prepare synthesis
+              {t("Prepare synthesis")}
             </button>
           )}
           {closed && (
@@ -347,14 +369,16 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               className="btn"
               disabled={action.isPending}
               onClick={() => {
-                if (window.confirm("Delete this consultation, its answers and the local snapshot?"))
+                if (
+                  window.confirm(t("Delete this consultation, its answers and the local snapshot?"))
+                )
                   action.mutate(
                     { path: `/consultations/${id}`, method: "DELETE", body: { confirm: id } },
                     { onSuccess: onDeleted },
                   );
               }}
             >
-              Delete consultation
+              {t("Delete consultation")}
             </button>
           )}
         </div>
@@ -373,30 +397,37 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
           }}
         >
           <label>
-            Harness
+            {t("Harness")}
             <select name="harness" className={field}>
               <option value="claude">Claude</option>
               <option value="codex">Codex</option>
             </select>
           </label>
           <label>
-            Model
+            {t("Model")}
             <input name="model" required className={field} />
           </label>
           <button type="submit" className="btn" disabled={action.isPending}>
-            Prepare synthesis for approval
+            {t("Prepare synthesis for approval")}
           </button>
         </form>
       )}
       {q.snapshotInfo && (
         <p className="mt-2 text-[12px] text-ink-2">
-          {q.snapshotInfo.files} files · {Math.ceil(q.snapshotInfo.bytes / 1024)} KiB · revision{" "}
-          {q.snapshotInfo.head}
+          {t("{files} files · {size} KiB · revision {head}", {
+            files: q.snapshotInfo.files,
+            size: Math.ceil(q.snapshotInfo.bytes / 1024),
+            head: q.snapshotInfo.head,
+          })}
         </p>
       )}
       {Boolean(q.snapshotInfo?.excluded.length) && (
         <details className="mt-2 text-warn">
-          <summary>Links excluded from the snapshot ({q.snapshotInfo?.excluded.length})</summary>
+          <summary>
+            {t("Links excluded from the snapshot ({n})", {
+              n: q.snapshotInfo?.excluded.length ?? 0,
+            })}
+          </summary>
           <ul>
             {q.snapshotInfo?.excluded.map((path) => (
               <li key={path} className="break-all">
@@ -436,12 +467,12 @@ function Answer({ a, closed, id }: { a: Attempt; closed: boolean; id: string }) 
     <article className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line bg-panel">
       <header
         data-harness={a.participant.harness}
-        className="flex h-9 shrink-0 items-center gap-1.5 border-b border-white/10 bg-[color-mix(in_oklab,var(--h,var(--term-header))_24%,var(--term-header))] px-2 text-[12px] text-term-ink"
+        className="flex h-9 shrink-0 items-center gap-1.5 border-b border-term-line bg-term-header px-2 text-[12px] text-term-ink"
       >
         <HarnessLogo kind={a.participant.harness} size={13} />
         <h3 className="min-w-0 truncate font-semibold" title={a.participant.model}>
           {HARNESS_LABEL[a.participant.harness]} · {a.participant.model}
-          {a.kind === "synthesis" ? " · Synthesis" : ""}
+          {a.kind === "synthesis" ? ` · ${t("Synthesis")}` : ""}
         </h3>
         {a.participant.effort && <span className="shrink-0">{a.participant.effort}</span>}
         <span className="ml-auto shrink-0">{STATE[a.state]}</span>
@@ -456,7 +487,7 @@ function Answer({ a, closed, id }: { a: Attempt; closed: boolean; id: string }) 
         )}
         {a.usage && (
           <details className="text-[12px] text-ink-2">
-            <summary className="cursor-pointer">Recorded usage</summary>
+            <summary className="cursor-pointer">{t("Recorded usage")}</summary>
             <pre className="whitespace-pre-wrap">{JSON.stringify(a.usage, null, 2)}</pre>
           </details>
         )}
@@ -472,7 +503,7 @@ function Answer({ a, closed, id }: { a: Attempt; closed: boolean; id: string }) 
               })
             }
           >
-            Prepare retry
+            {t("Prepare retry")}
           </button>
         )}
         {action.isError && <ErrorState error={action.error} />}

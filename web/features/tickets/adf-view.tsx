@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { type AdfNode, isNode } from "../../../shared/adf.ts";
+import { t } from "../../i18n.ts";
 import { safeHref } from "../../links.ts";
 import { LOCALE } from "../../locale.ts";
 
@@ -146,7 +147,7 @@ function render(node: AdfNode, key: number): ReactNode {
     case "mediaGroup":
       return (
         <p key={key} className="text-ink-2 italic">
-          [attachment: open it in Jira]
+          {t("[attachment: open it in Jira]")}
         </p>
       );
     default:
@@ -159,7 +160,7 @@ function render(node: AdfNode, key: number): ReactNode {
 }
 
 export function AdfView({ doc }: { doc: unknown }) {
-  if (!isNode(doc)) return <p className="text-ink-2">No description.</p>;
+  if (!isNode(doc)) return <p className="text-ink-2">{t("No description.")}</p>;
   return <div className="adf">{render(doc, 0)}</div>;
 }
 

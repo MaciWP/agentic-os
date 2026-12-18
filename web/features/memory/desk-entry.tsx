@@ -41,15 +41,15 @@ export function Entry({
           open === d.id ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]",
         )}
       >
-        <span className="text-[12px] leading-[18px] whitespace-nowrap text-ink-2 tabular-nums">
+        <span className="text-xs leading-[18px] whitespace-nowrap text-ink-2 tabular-nums">
           {when}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-[13px] leading-[18px] font-medium" title={d.title}>
+          <span className="truncate text-ui leading-[18px] font-medium" title={d.title}>
             {d.title}
           </span>
           {(keys.length > 0 || source || sub) && (
-            <span className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-ink-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-2xs leading-4 text-ink-2">
               {keys.slice(0, 3).map((k) => {
                 const t = tk.of(k);
                 return (
@@ -72,9 +72,7 @@ export function Entry({
               )}
             </span>
           )}
-          {detail && (
-            <span className="line-clamp-2 text-[12px] leading-snug text-ink-2">{detail}</span>
-          )}
+          {detail && <span className="line-clamp-2 text-xs leading-snug text-ink-2">{detail}</span>}
         </span>
       </button>
     </li>

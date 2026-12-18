@@ -1,8 +1,9 @@
-import { cn } from "cn";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { plural, t as tx } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { InfoTip } from "../../ui.tsx";
 import type { UsageTab } from "./queries.ts";
 import { hasGoal, type Target, type Verdict, verdictOf } from "./targets.ts";
@@ -14,7 +15,7 @@ import { hasGoal, type Target, type Verdict, verdictOf } from "./targets.ts";
 // What a figure is for: the decision it serves, behind an info icon beside its name, so the
 // page reads as figures and the reason is one hover or one Tab away.
 export function Why({ children }: { children: string }) {
-  return <InfoTip>{`What it is for: ${children}`}</InfoTip>;
+  return <InfoTip>{tx("What it is for: {why}", { why: children })}</InfoTip>;
 }
 
 export function Section({
@@ -37,7 +38,7 @@ export function Section({
           {title}
         </h2>
         {why && <Why>{why}</Why>}
-        {hint && <span className="min-w-0 text-[12px] text-ink-2 tabular-nums">{hint}</span>}
+        {hint && <span className="min-w-0 text-xs text-ink-2 tabular-nums">{hint}</span>}
       </header>
       {children}
     </section>
@@ -47,21 +48,19 @@ export function Section({
 // The page's topics, one tab each: the period at a glance, what was spent, by which model,
 // whether Log Pose and the skill router help, what Poneglyph costs and changes, what is broken,
 // and what was used. Each keeps its colour on its underline.
-export const TABS: Record<UsageTab, { label: string; icon: IconName; color: string }> = {
-  general: { label: "General", icon: "usage", color: "var(--accent)" },
-  spend: { label: "Spend and tickets", icon: "receipt", color: "var(--cat-4)" },
-  models: { label: "Models", icon: "cpu", color: "var(--cat-2)" },
-  logpose: { label: "Log Pose", icon: "compass", color: "var(--cat-1)" },
-  router: { label: "Router and skills", icon: "route", color: "var(--cat-1)" },
-  poneglyph: { label: "Poneglyph", icon: "book", color: "var(--cat-5)" },
-  health: { label: "Tooling", icon: "doctor", color: "var(--cat-3)" },
-  inventory: { label: "Inventory", icon: "package", color: "var(--ink-2)" },
+export const TABS: Record<UsageTab, { label: string; icon: IconName }> = {
+  general: { label: tx("General"), icon: "usage" },
+  spend: { label: tx("Spend and tickets"), icon: "receipt" },
+  models: { label: tx("Models"), icon: "cpu" },
+  logpose: { label: "Log Pose", icon: "compass" },
+  router: { label: tx("Router and skills"), icon: "route" },
+  poneglyph: { label: "Poneglyph", icon: "book" },
+  health: { label: tx("Tooling"), icon: "doctor" },
+  inventory: { label: tx("Inventory"), icon: "package" },
 };
 
 // What marks a tab from any other: its goals off, and for Tooling the faults it lists.
 export type TabMarks = Partial<Record<UsageTab, { off?: number; faults?: number }>>;
-
-const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 // One count per tab, named in full: the faults when there are any (they hold the goal they
 // break), else the goals off.
@@ -69,8 +68,8 @@ function Mark({ off = 0, faults = 0 }: { off?: number; faults?: number }) {
   const n = faults || off;
   if (n === 0) return null;
   const parts = [
-    faults > 0 && plural(faults, "failure", "failures"),
-    off > 0 && plural(off, "goal off", "goals off"),
+    faults > 0 && plural(faults, { one: "{n} failure", other: "{n} failures" }),
+    off > 0 && plural(off, { one: "{n} goal off", other: "{n} goals off" }),
   ].filter(Boolean);
   const label = parts.join(", ");
   return (
@@ -78,7 +77,7 @@ function Mark({ off = 0, faults = 0 }: { off?: number; faults?: number }) {
       role="img"
       aria-label={label}
       title={label}
-      className="rounded-full bg-[color-mix(in_oklch,var(--bad)_18%,transparent)] px-1.5 text-[11px] leading-4 font-semibold text-bad tabular-nums"
+      className="rounded-full bg-[color-mix(in_oklch,var(--bad)_18%,transparent)] px-1.5 text-2xs leading-4 font-semibold text-bad tabular-nums"
     >
       {n}
     </span>
@@ -90,10 +89,10 @@ function Mark({ off = 0, faults = 0 }: { off?: number; faults?: number }) {
 // once: no fade on the label or the underline.
 export function UsageTabList({ marks }: { marks: TabMarks }) {
   return (
-    <div className="shrink-0 border-b border-line px-4 md:px-8 xl:px-10">
+    <div className="shrink-0 border-b border-white/[0.07] bg-[rgb(13_16_23_/_0.38)] px-4 md:px-8 xl:px-10">
       <TabsList
         variant="line"
-        aria-label="Usage topics"
+        aria-label={tx("Usage topics")}
         className="flex-wrap justify-start gap-x-6 p-0 group-data-horizontal/tabs:h-auto"
       >
         {(Object.keys(TABS) as UsageTab[]).map((id) => {
@@ -102,10 +101,9 @@ export function UsageTabList({ marks }: { marks: TabMarks }) {
             <TabsTrigger
               key={id}
               value={id}
-              style={{ "--tab": t.color } as CSSProperties}
-              className="h-10 flex-none gap-2 rounded-none px-0 text-[13px] font-medium text-ink-2 transition-none after:bg-[var(--tab)] after:transition-none group-data-horizontal/tabs:after:-bottom-px hover:text-ink data-active:text-ink dark:text-ink-2 dark:hover:text-ink dark:data-active:text-ink [&_svg]:size-auto"
+              className="h-10 flex-none gap-2 rounded-none px-0 text-[13px] font-medium text-ink-2 transition-none after:bg-ink after:transition-none group-data-horizontal/tabs:after:-bottom-px hover:text-ink data-active:text-ink dark:text-ink-2 dark:hover:text-ink dark:data-active:text-ink [&_svg]:size-auto"
             >
-              <span className="text-[var(--tab)]">
+              <span className="text-ink-2">
                 <Icon name={t.icon} size={15} />
               </span>
               {t.label}
@@ -119,9 +117,9 @@ export function UsageTabList({ marks }: { marks: TabMarks }) {
 }
 
 export const VERDICTS: Record<Verdict, { icon: IconName; text: string; className: string }> = {
-  ok: { icon: "done", text: "on goal", className: "text-ok" },
-  warn: { icon: "warning", text: "watch", className: "text-warn" },
-  bad: { icon: "bad", text: "off goal", className: "text-bad" },
+  ok: { icon: "done", text: tx("on goal"), className: "text-ok" },
+  warn: { icon: "warning", text: tx("watch"), className: "text-warn" },
+  bad: { icon: "bad", text: tx("off goal"), className: "text-bad" },
 };
 
 // A figure's target: its verdict in a shape and a word, never colour alone, and the goal.
@@ -132,25 +130,25 @@ export function Goal({ value, target, n }: GoalOf) {
   const verdict = value === null ? null : verdictOf(value, target, n);
   if (verdict === null)
     return (
-      <span className="text-[11px] text-ink-2">
-        {hasGoal(target) ? `goal ${target.text} · no data` : target.text}
+      <span className="text-2xs text-ink-2">
+        {hasGoal(target) ? tx("goal {goal} · no data", { goal: target.text }) : target.text}
       </span>
     );
   const v = VERDICTS[verdict];
   return (
-    <span className="flex items-center gap-1.5 text-[11px]">
+    <span className="flex items-center gap-1.5 text-2xs">
       <span className={cn("inline-flex", v.className)}>
         <Icon name={v.icon} size={12} />
       </span>
       <span className={v.className}>{v.text}</span>
-      <span className="text-ink-2">· goal {target.text}</span>
+      <span className="text-ink-2">{tx("· goal {goal}", { goal: target.text })}</span>
     </span>
   );
 }
 
 // What names a figure, a list or a chart inside a section.
 export function Label({ children, className }: { children: ReactNode; className?: string }) {
-  return <h3 className={cn("text-[12px] text-ink-2", className)}>{children}</h3>;
+  return <h3 className={cn("text-xs text-ink-2", className)}>{children}</h3>;
 }
 
 const COLS = {
@@ -160,7 +158,7 @@ const COLS = {
   5: "md:grid-cols-3 xl:grid-cols-5",
 } as const;
 
-// Figures side by side, split by a rule, between two lines.
+// Figures side by side inside a smoked obsidian card band with specular top rim.
 export function StatStrip({
   label,
   cols = 4,
@@ -174,7 +172,7 @@ export function StatStrip({
     <section
       aria-label={label}
       className={cn(
-        "grid grid-cols-2 divide-x divide-[var(--line)] rounded-lg border border-line",
+        "surface-card grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden md:divide-x md:divide-y-0",
         COLS[cols],
       )}
     >
@@ -183,12 +181,14 @@ export function StatStrip({
   );
 }
 
-// The only way the page shows a figure: what it is, the figure, and a line or two that read it.
+// The only way the page shows a figure: micro-label, tabular hero figure, optional progress bar
+// and one or two context lines (aligned with KpiStat grammar).
 export function Stat({
   label,
   value,
   sub,
   chart,
+  progress,
   tone,
   title,
   why,
@@ -198,7 +198,8 @@ export function Stat({
   value: string;
   sub?: ReactNode;
   chart?: ReactNode;
-  tone?: "warn" | "bad";
+  progress?: number;
+  tone?: "ok" | "warn" | "bad";
   title?: string;
   // The decision the figure serves.
   why?: string;
@@ -207,26 +208,48 @@ export function Stat({
 }) {
   const verdict = goal && goal.value !== null ? verdictOf(goal.value, goal.target, goal.n) : null;
   const shade = tone ?? (verdict === "ok" || verdict === null ? undefined : verdict);
+  const barTone =
+    shade === "bad"
+      ? "bg-bad"
+      : shade === "warn"
+        ? "bg-warn"
+        : shade === "ok"
+          ? "bg-ok"
+          : "bg-[var(--block,var(--accent))]";
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3" title={title}>
+    <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5" title={title}>
       <div className="flex min-w-0 items-center gap-1.5">
-        <Label className="min-w-0">{label}</Label>
+        <Label className="min-w-0 text-[10px] font-semibold uppercase tracking-[0.07em]">
+          {label}
+        </Label>
         {why && <Why>{why}</Why>}
       </div>
       <span
         className={cn(
-          "text-[18px] leading-none font-semibold tracking-[-0.01em] break-words tabular-nums",
+          "text-[22px] leading-tight font-medium tracking-[-0.015em] break-words tabular-nums",
+          shade === "ok" && "text-ok",
           shade === "warn" && "text-warn",
           shade === "bad" && "text-bad",
         )}
       >
         {value}
       </span>
+      {progress !== undefined && (
+        <div
+          aria-hidden="true"
+          className="h-[3px] w-full max-w-28 overflow-hidden rounded-full bg-white/10"
+        >
+          <div
+            className={`h-full rounded-full ${barTone}`}
+            style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
+          />
+        </div>
+      )}
       {goal && <Goal {...goal} />}
       {/* A figure is never cut: in a narrow column it breaks before its unit. A note says
           what the figure means: it wraps rather than lose its end. A row that
           must stay on one line truncates itself, with a title. */}
-      {sub && <div className="flex min-w-0 flex-col gap-0.5 text-[12px] text-ink-2">{sub}</div>}
+      {sub && <div className="flex min-w-0 flex-col gap-0.5 text-xs text-ink-2">{sub}</div>}
       {chart}
     </div>
   );
@@ -254,17 +277,17 @@ export function Table<T>({
   rowKey: (row: T) => string;
   empty: string;
 }) {
-  if (rows.length === 0) return <p className="px-4 py-3 text-[12px] text-ink-2">{empty}</p>;
+  if (rows.length === 0) return <p className="px-4 py-3 text-xs text-ink-2">{empty}</p>;
   return (
     <div className="overflow-x-auto">
-      <table aria-label={label} className="w-full text-[12px]">
+      <table aria-label={label} className="w-full text-xs">
         <thead>
-          <tr className="text-left text-ink-2">
+          <tr className="border-b border-white/[0.07] bg-white/[0.02] text-left text-[10px] uppercase tracking-[0.07em] text-ink-2">
             {cols.map((c) => (
               <th
                 key={c.head}
                 scope="col"
-                className={cn("px-4 py-2 font-normal", c.num && "text-right", c.className)}
+                className={cn("px-4 py-2.5 font-semibold", c.num && "text-right", c.className)}
               >
                 {c.head}
               </th>
@@ -273,7 +296,7 @@ export function Table<T>({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={rowKey(r)} className="border-t border-line hover:bg-[var(--hover)]">
+            <tr key={rowKey(r)} className="border-t border-white/[0.06] hover:bg-white/[0.03]">
               {cols.map((c) => (
                 <td
                   key={c.head}
@@ -295,13 +318,9 @@ export function Table<T>({
   );
 }
 
-// A table, or anything list-like, lives in one of these.
+// Framed smoked obsidian card for tables, charts and list panels.
 export function Box({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("min-w-0 overflow-hidden rounded-lg border border-line", className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn("surface-card min-w-0 overflow-hidden", className)}>{children}</div>;
 }
 
 // Rows a panel shows before "See all".
@@ -331,9 +350,9 @@ export function Panel({
   return (
     <section aria-label={title} className="flex min-w-0 flex-col gap-3">
       <header className="flex min-w-0 items-baseline gap-2">
-        <h3 className="shrink-0 text-[13px] font-medium">{title}</h3>
+        <h3 className="shrink-0 text-ui font-medium">{title}</h3>
         {why && <Why>{why}</Why>}
-        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2" title={hint}>
+        <span className="min-w-0 flex-1 truncate text-xs text-ink-2" title={hint}>
           {hint}
         </span>
         {table && (
@@ -343,7 +362,7 @@ export function Panel({
             aria-pressed={asTable}
             onClick={() => setAsTable((t) => !t)}
           >
-            {asTable ? "View as chart" : "View as table"}
+            {asTable ? tx("View as chart") : tx("View as table")}
           </button>
         )}
       </header>
@@ -352,11 +371,11 @@ export function Panel({
         {rows > PANEL_ROWS && (
           <button
             type="button"
-            className="btn-ghost w-full rounded-none border-t border-line py-1.5 text-[12px]"
+            className="btn-ghost w-full rounded-none border-t border-line py-1.5 text-xs"
             aria-expanded={all}
             onClick={() => setAll((a) => !a)}
           >
-            {all ? "See less" : `See all (${rows})`}
+            {all ? tx("See less") : tx("See all ({rows})", { rows })}
           </button>
         )}
       </Box>
@@ -384,8 +403,8 @@ export function Note({
       className="flex items-center gap-4 px-4 py-2.5"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <AlertTitle className="text-[12px]">{title}</AlertTitle>
-        <AlertDescription className="text-[12px]">{children}</AlertDescription>
+        <AlertTitle className="text-xs">{title}</AlertTitle>
+        <AlertDescription className="text-xs">{children}</AlertDescription>
       </div>
       {action && <div className="flex shrink-0 gap-2">{action}</div>}
     </Alert>

@@ -3,6 +3,7 @@ import type { MailThread, OutlookInbox } from "../../../shared/mail-inbox.ts";
 import type { Meeting, MeetingSync } from "../../../shared/meetings.ts";
 import type { NewGoal, Task } from "../../../shared/objectives.ts";
 import { parseTask } from "../../../shared/task-parse.ts";
+import { t as tx } from "../../i18n.ts";
 import { LANGUAGE } from "../../locale.ts";
 
 // "Today", the center of Home, as plain data: the day's meetings and timed tasks by the clock,
@@ -27,7 +28,7 @@ export function carried(createdAt: string, dayFrom: string) {
   const created = new Date(createdAt);
   const midnight = new Date(created.getFullYear(), created.getMonth(), created.getDate());
   const days = Math.round((Date.parse(dayFrom) - midnight.getTime()) / DAY_MS);
-  return days <= 0 ? null : days === 1 ? "since yesterday" : `for ${days} days`;
+  return days <= 0 ? null : days === 1 ? tx("since yesterday") : tx("for {n} days", { n: days });
 }
 
 // How many days past its due day a task is, by local dates.

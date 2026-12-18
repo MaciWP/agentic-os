@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { t as tx } from "../../i18n.ts";
 import { harnessName, share, widthOf } from "./charts.tsx";
 import { amountOf, type Bucket, sumBuckets, type TicketCost } from "./ledger.ts";
 import { DAY_MS, dateText, type Ledger, startOf } from "./ledger-view.ts";
@@ -10,9 +11,10 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
   const n = values.length;
   if (n < 2)
     return (
-      <p className="rounded-md border border-dashed border-line px-4 py-6 text-[12px] text-ink-2">
-        With a single day there is no curve to tell: the timeline says when it was spent. Pick 7
-        days or more to see how it grows.
+      <p className="rounded-md border border-dashed border-line px-4 py-6 text-xs text-ink-2">
+        {tx(
+          "With a single day there is no curve to tell: the timeline says when it was spent. Pick 7 days or more to see how it grows.",
+        )}
       </p>
     );
   const weekly = L.buckets.length !== t.daily.length;
@@ -39,26 +41,28 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
   });
   const labels = [0, Math.floor((n - 1) / 2), n - 1];
   const barTitle = (b: Bucket, x: number) =>
-    `${weekly ? `Week of ${dateText(startOf(b.day), { day: "numeric", month: "long" })}` : dateText(startOf(b.day), { weekday: "long", day: "numeric", month: "long" })}: ${L.fmt(x)}`;
+    `${weekly ? tx("Week of {date}", { date: dateText(startOf(b.day), { day: "numeric", month: "long" }) }) : dateText(startOf(b.day), { weekday: "long", day: "numeric", month: "long" })}: ${L.fmt(x)}`;
   return (
     <figure className="flex flex-col gap-2">
-      <figcaption className="flex items-baseline justify-between text-[11px] text-ink-2">
+      <figcaption className="flex items-baseline justify-between text-2xs text-ink-2">
         <span>
           <span
             aria-hidden
             className="mr-1.5 inline-block size-2 rounded-[2px] bg-[var(--cat-other)]"
           />
-          per {weekly ? "week" : "day"} · max {L.fmt(max)}
+          {weekly
+            ? tx("per week · max {max}", { max: L.fmt(max) })
+            : tx("per day · max {max}", { max: L.fmt(max) })}
         </span>
         <span>
           <span aria-hidden className="mr-1.5 inline-block h-0.5 w-3 bg-primary align-middle" />
-          cumulative · {L.fmt(total)}
+          {tx("cumulative · {total}", { total: L.fmt(total) })}
         </span>
       </figcaption>
       {/* Two plots on one clock, each with its own scale: a day's spend and the running total
           never share an axis. */}
       <ol
-        aria-label={weekly ? "Per week" : "Per day"}
+        aria-label={weekly ? tx("Per week") : tx("Per day")}
         className="flex h-[96px] items-end gap-px border-b border-line"
       >
         {L.buckets.map((b, i) => (
@@ -89,7 +93,16 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
         {dots.map(({ s, left, top }) => (
           <span
             key={s.key}
-            title={`${s.terminal ?? harnessName(s.harness)} · ${L.fmt(amountOf(s, L.o.unit))} · ended ${dateText(Date.parse(s.last), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}
+            title={tx("{who} · {amount} · ended {moment}", {
+              who: s.terminal ?? harnessName(s.harness),
+              amount: L.fmt(amountOf(s, L.o.unit)),
+              moment: dateText(Date.parse(s.last), {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              }),
+            })}
             className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--bg)]"
             style={{
               left: `${left}%`,
@@ -99,7 +112,7 @@ export function CostCurve({ L, t }: { L: Ledger; t: TicketCost }) {
           />
         ))}
       </div>
-      <div className="relative h-4 text-[11px] text-ink-2">
+      <div className="relative h-4 text-2xs text-ink-2">
         {labels.map((i) => (
           <span
             key={i}

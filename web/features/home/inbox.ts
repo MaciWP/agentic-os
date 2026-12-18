@@ -1,17 +1,12 @@
 import type { Pr } from "../../../server/features/github/prs.ts";
 import type { AgentsSnapshot } from "../../../server/features/monitor/monitor.ts";
+import { isAgentHarness } from "../../../shared/harness-capabilities.ts";
 import { agentState } from "../monitor/queries.ts";
 import { STATUS } from "../sessions/panel.tsx";
 import type { TerminalInfo } from "../terminals/queries.ts";
 import type { TicketRow } from "../tickets/groups.ts";
 
 export type BucketId = "needs" | "running" | "todo";
-
-export const BUCKETS: { id: BucketId; title: string }[] = [
-  { id: "needs", title: "Needs you" },
-  { id: "running", title: "Running" },
-  { id: "todo", title: "To start" },
-];
 
 type Outside = AgentsSnapshot["outside"][number];
 
@@ -41,8 +36,6 @@ export type InboxSources = {
   tickets?: TicketRow[];
 };
 
-const AGENTS = new Set(["claude", "codex", "grok"]);
-
 type Placed =
   | { bucket: "needs"; urgency: Urgency; label: string }
   | { bucket: "running"; label: string };
@@ -52,7 +45,7 @@ function placeTerminal(t: TerminalInfo, status: string | null | undefined): Plac
   if (state.bucket === "ended") return null;
   if (state.bucket === "failed") return { bucket: "needs", urgency: "failed", label: state.label };
   // A shell or an env command waiting at its prompt asks nothing of the user.
-  if (!AGENTS.has(t.harness))
+  if (!isAgentHarness(t.harness))
     return state.bucket === "working" ? { bucket: "running", label: state.label } : null;
   // Running with no word for what it does (Grok records none): it runs, it is not waiting.
   if (state.bucket !== "waiting") return { bucket: "running", label: state.label };
@@ -153,8 +146,3 @@ export function coverage(
   };
   return { needs: of("needs"), running: of("running"), todo: of("todo") };
 }
-
-// The same window the sessions scan calls "recent" (server/features/sessions/scan.ts).
-export const RECENT_MS = 10 * 60_000;
-
-export type Change = { id: string; at: string; what: string; item: InboxItem };

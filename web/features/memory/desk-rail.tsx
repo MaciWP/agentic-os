@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import { type ReactNode, useState } from "react";
-import { plural } from "../../format.ts";
+import { plural, t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { errorText, GroupHead, InlineError } from "../../ui.tsx";
 import type { TicketRow } from "../tickets/groups.ts";
@@ -43,12 +43,12 @@ function Heat({
   const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n <= 4 ? 3 : 4);
   const inWindow = days.reduce((n, day) => n + (counts.get(day) ?? 0), 0);
   return (
-    <section aria-label="Activity" className="flex flex-col gap-2 px-2.5">
+    <section aria-label={tx("Activity")} className="flex flex-col gap-2 px-2.5">
       <div className="grid grid-flow-col grid-rows-7 gap-[3px]">
         {days.map((day) => {
           if (day > today) return <span key={day} className="size-[13px]" />;
           const n = counts.get(day) ?? 0;
-          const text = `${dayLabel(day, now)}, ${shortDate(day)}: ${plural(n, "note", "notes")}`;
+          const text = `${dayLabel(day, now)}, ${shortDate(day)}: ${plural(n, { one: "{n} note", other: "{n} notes" }, { n: n.toLocaleString(LOCALE) })}`;
           return (
             <button
               key={day}
@@ -66,9 +66,14 @@ function Heat({
           );
         })}
       </div>
-      <p className="flex items-center gap-1 text-[11px] text-ink-2">
+      <p className="flex items-center gap-1 text-2xs text-ink-2">
         <span className="mr-auto tabular-nums">
-          {plural(inWindow, "note", "notes")} · {WEEKS} weeks
+          {plural(
+            inWindow,
+            { one: "{n} note", other: "{n} notes" },
+            { n: inWindow.toLocaleString(LOCALE) },
+          )}{" "}
+          · {tx("{n} weeks", { n: WEEKS })}
         </span>
         {LEVEL.map((l) => (
           <span key={l} aria-hidden className="size-2 rounded-[2px]" style={{ background: l }} />
@@ -97,13 +102,13 @@ function RailItem({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1 text-left text-[13px]",
+        "flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1 text-left text-ui",
         active ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]",
         className,
       )}
     >
       {children}
-      <span className="ml-auto shrink-0 text-[12px] text-ink-2 tabular-nums">
+      <span className="ml-auto shrink-0 text-xs text-ink-2 tabular-nums">
         {count.toLocaleString(LOCALE)}
       </span>
     </button>
@@ -130,15 +135,15 @@ function RailTickets({
   const [allTickets, setAllTickets] = useState(false);
   const { jira } = tk;
   if (jira.state === "loading")
-    return <p className="px-2.5 text-[12px] text-ink-2">Loading your tickets…</p>;
+    return <p className="px-2.5 text-xs text-ink-2">{tx("Loading your tickets…")}</p>;
   if (jira.state === "off")
-    return <p className="px-2.5 text-[12px] text-ink-2">Jira is not configured.</p>;
+    return <p className="px-2.5 text-xs text-ink-2">{tx("Jira is not configured.")}</p>;
   if (jira.state === "error")
     return (
-      <InlineError className="px-2.5 text-[12px]">
-        Could not load your Jira tickets: {errorText(jira.error)}{" "}
+      <InlineError className="px-2.5 text-xs">
+        {tx("Could not load your Jira tickets:")} {errorText(jira.error)}{" "}
         <button type="button" className="btn-ghost" onClick={jira.retry}>
-          Retry
+          {tx("Retry")}
         </button>
       </InlineError>
     );
@@ -151,7 +156,7 @@ function RailTickets({
   return (
     <>
       {keys.length === 0 && (
-        <p className="px-2.5 text-[12px] text-ink-2">No note names a ticket.</p>
+        <p className="px-2.5 text-xs text-ink-2">{tx("No note names a ticket.")}</p>
       )}
       {shown.map(([k, n]) => {
         const t = tk.of(k);
@@ -159,7 +164,7 @@ function RailTickets({
           <RailItem key={k} active={is("ticket", k)} onClick={() => toggle("ticket", k)} count={n}>
             <TicketMark k={k} t={t} />
             <span
-              className="truncate font-mono text-[12px] whitespace-nowrap"
+              className="truncate font-mono text-xs whitespace-nowrap"
               title={t ? `${k} · ${t.summary} · ${t.status.name}` : `${k} · ${tk.absent}`}
             >
               {k}
@@ -170,10 +175,10 @@ function RailTickets({
       {keys.length > TICKETS_SHOWN && (
         <button
           type="button"
-          className="btn-ghost mx-2.5 mt-0.5 self-start text-[12px] text-ink-2"
+          className="btn-ghost mx-2.5 mt-0.5 self-start text-xs text-ink-2"
           onClick={() => setAllTickets(!allTickets)}
         >
-          {allTickets ? "Show less" : `Show ${keys.length - TICKETS_SHOWN} more`}
+          {allTickets ? tx("Show less") : tx("Show {n} more", { n: keys.length - TICKETS_SHOWN })}
         </button>
       )}
       {counts.has(NONE) && (
@@ -213,33 +218,35 @@ export function Rail({
   const today = dayKey(now);
   return (
     <nav
-      aria-label="Filters"
+      aria-label={tx("Filters")}
       className="hidden shrink-0 flex-col overflow-y-auto border-r border-line px-2 pt-2 pb-16 md:flex md:w-[232px]"
     >
       <RailItem active={!filter} onClick={() => setFilter(null)} count={all.length}>
-        All
+        {tx("All", { ctx: "notes" })}
       </RailItem>
       <RailItem
         active={is("day", today)}
         onClick={() => toggle("day", today)}
         count={all.filter((x) => dayKey(x.mtime) === today).length}
       >
-        Today
+        {tx("Today")}
       </RailItem>
-      <RailHead>Activity</RailHead>
+      <RailHead>{tx("Activity")}</RailHead>
       <Heat
         docs={all}
         now={now}
         picked={filter?.kind === "day" ? filter.value : null}
         onPick={(day) => toggle("day", day)}
       />
-      <RailHead>Tickets</RailHead>
+      <RailHead>{tx("Tickets")}</RailHead>
       <RailTickets all={all} tk={tk} is={is} toggle={toggle} />
-      <RailHead>Sources</RailHead>
+      <RailHead>{tx("Sources")}</RailHead>
       {foldersOf(d).map((f, i) => (
         <div key={f.id}>
           {i === 3 && (
-            <p className="px-2.5 pt-2 pb-1 text-[11px] text-ink-2">Harness memory · read only</p>
+            <p className="px-2.5 pt-2 pb-1 text-2xs text-ink-2">
+              {tx("Harness memory · read only")}
+            </p>
           )}
           <RailItem
             active={is("source", f.id)}
@@ -248,7 +255,7 @@ export function Rail({
             className={f.note ? "text-ink-2" : undefined}
           >
             <span className="truncate">{f.label}</span>
-            {f.note && <span className="shrink-0 text-[11px]">{f.note}</span>}
+            {f.note && <span className="shrink-0 text-2xs">{f.note}</span>}
           </RailItem>
         </div>
       ))}

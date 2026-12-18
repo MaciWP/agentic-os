@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import type { Summary } from "./queries.ts";
 
@@ -10,7 +11,7 @@ const agentOf = (agents: Agent[], id: string) => agents.find((a) => a.id === id)
 
 // "You", the agent's name or harness, or the id's first eight characters (and its machine).
 export function partyName(agents: Agent[], id: string): string {
-  if (id === "user") return "You";
+  if (id === "user") return t("You");
   const a = agentOf(agents, id);
   if (a) return a.name ?? HARNESS_LABEL[a.harness as keyof typeof HARNESS_LABEL] ?? a.harness;
   const [local = id, machine] = id.split("@");

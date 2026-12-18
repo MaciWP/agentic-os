@@ -1,5 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { type KeyboardEvent, useState } from "react";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { errorText, InlineError, SkeletonRows } from "../../ui.tsx";
 import { ancestors } from "./nav.ts";
@@ -83,12 +84,12 @@ function Folder({ dir, depth, ...p }: Props & Roving & { dir: string; depth: num
       })}
       {entries.length === 0 && (
         <p className="py-1 text-[12px] text-ink-2" style={indent(depth + 1)}>
-          Empty
+          {tx("Empty")}
         </p>
       )}
       {truncated && (
         <p className="py-1 text-[12px] text-warn" style={indent(depth + 1)}>
-          Only the first 2000 entries are shown.
+          {tx("Only the first 2000 entries are shown.")}
         </p>
       )}
     </>
@@ -144,7 +145,7 @@ export function CodeTree(p: Props) {
   return (
     <div
       role="tree"
-      aria-label="Files"
+      aria-label={tx("Files")}
       className="h-full overflow-auto py-1"
       onKeyDown={(e) => onKeys(e, p)}
     >

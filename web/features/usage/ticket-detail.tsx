@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { relativeTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { StatusIcon } from "../tickets/icons.tsx";
 import { DeltaText, harnessName, pct, share, widthOf } from "./charts.tsx";
@@ -17,9 +18,9 @@ export function TicketName({ t, wrap }: { t: TicketCost; wrap?: boolean }) {
     return (
       <span className="flex min-w-0 items-center gap-2">
         <span aria-hidden className="size-[14px] shrink-0 rounded-full bg-primary/30" />
-        <span className="font-medium">All tickets</span>
-        <span className="truncate text-ink-2" title="with and without a ticket">
-          with and without a ticket
+        <span className="font-medium">{tx("All tickets")}</span>
+        <span className="truncate text-ink-2" title={tx("with and without a ticket")}>
+          {tx("with and without a ticket")}
         </span>
       </span>
     );
@@ -27,9 +28,9 @@ export function TicketName({ t, wrap }: { t: TicketCost; wrap?: boolean }) {
     return (
       <span className="flex min-w-0 items-center gap-2">
         <span aria-hidden className="size-[14px] shrink-0 rounded-full bg-warn/25" />
-        <span className="font-medium text-warn">No ticket</span>
-        <span className="truncate text-ink-2" title="branches or folders with no key">
-          branches or folders with no key
+        <span className="font-medium text-warn">{tx("No ticket")}</span>
+        <span className="truncate text-ink-2" title={tx("branches or folders with no key")}>
+          {tx("branches or folders with no key")}
         </span>
       </span>
     );
@@ -41,12 +42,13 @@ export function TicketName({ t, wrap }: { t: TicketCost; wrap?: boolean }) {
           className="size-[14px] shrink-0 rounded-full border-2 border-primary/60"
         />
         <span
+          data-i18n="server"
           className={cn("min-w-0 font-medium", wrap ? "line-clamp-2" : "truncate")}
           title={t.goal}
         >
           {t.goal}
         </span>
-        <span className="shrink-0 text-ink-2">goal</span>
+        <span className="shrink-0 text-ink-2">{tx("goal")}</span>
       </span>
     );
   return (
@@ -59,13 +61,16 @@ export function TicketName({ t, wrap }: { t: TicketCost; wrap?: boolean }) {
           className="size-[14px] shrink-0 rounded-full border border-dashed border-ink-2/60"
         />
       )}
-      <span className="shrink-0 font-mono text-[12.5px] whitespace-nowrap">{t.key}</span>
+      <span data-i18n="server" className="shrink-0 font-mono text-ui whitespace-nowrap">
+        {t.key}
+      </span>
       {t.jira !== undefined && (
         <span
+          data-i18n={t.jira ? "server" : undefined}
           className={cn("min-w-0", wrap ? "line-clamp-2" : "truncate", !t.jira && "text-warn")}
           title={t.jira?.title}
         >
-          {t.jira ? t.jira.title : "Jira does not know this key"}
+          {t.jira ? t.jira.title : tx("Jira does not know this key")}
         </span>
       )}
     </span>
@@ -77,9 +82,15 @@ export function Head({ L, t, whole = false }: { L: Ledger; t: TicketCost; whole?
   const context = [
     t.jira?.status.name,
     t.key !== ALL &&
-      `${pct(share(t.amount, L.o.amount))} of the usage ${whole ? "of the whole history" : "of this period"}`,
+      (whole
+        ? tx("{share} of the usage of the whole history", {
+            share: pct(share(t.amount, L.o.amount)),
+          })
+        : tx("{share} of the usage of this period", { share: pct(share(t.amount, L.o.amount)) })),
     t.usage.first &&
-      `since ${new Date(t.usage.first).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })}`,
+      tx("since {date}", {
+        date: new Date(t.usage.first).toLocaleDateString(LOCALE, { day: "numeric", month: "long" }),
+      }),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -89,18 +100,18 @@ export function Head({ L, t, whole = false }: { L: Ledger; t: TicketCost; whole?
         <h3 className="text-[18px] font-semibold">
           <TicketName t={t} wrap />
         </h3>
-        <p className="text-[12px] text-ink-2">{context}</p>
+        <p className="text-xs text-ink-2">{context}</p>
       </div>
       <div className="flex shrink-0 items-start gap-5">
         <div className="flex flex-col items-end gap-1">
           <span className="text-[18px] leading-none font-semibold tracking-[-0.01em] tabular-nums">
             {L.fmt(t.amount)}
           </span>
-          <DeltaText d={t.delta} className="text-[12px]" />
+          <DeltaText d={t.delta} className="text-xs" />
         </div>
         {t.key && t.key !== ALL && t.goal === undefined && (
           <Link to="/tickets/$key" params={{ key: t.key }} className="btn">
-            Open ticket
+            {tx("Open ticket")}
           </Link>
         )}
       </div>
@@ -117,17 +128,19 @@ function Timeline({ L, t, now }: { L: Ledger; t: TicketCost; now: number }) {
     .slice(0, SESSIONS_SHOWN)
     .sort((a, b) => a.first.localeCompare(b.first));
   if (sessions.length === 0)
-    return <p className="text-[12px] text-ink-2">No sessions in this period.</p>;
+    return <p className="text-xs text-ink-2">{tx("No sessions in this period.")}</p>;
   const a = Math.min(...sessions.map((s) => Date.parse(s.first)));
   const b = Math.max(...sessions.map((s) => Date.parse(s.last)), a + 3_600_000);
   const when = (ms: number) =>
     dateText(ms, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const rest = t.usage.sessionCount - sessions.length;
   return (
-    <section aria-label="Sessions" className="flex flex-col gap-1.5">
+    <section aria-label={tx("Sessions")} className="flex flex-col gap-1.5">
       <Label>
-        Sessions · {t.usage.sessionCount} ·{" "}
-        {t.usage.activeHours.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} h active
+        {tx("Sessions · {count} · {hours} h active", {
+          count: t.usage.sessionCount,
+          hours: t.usage.activeHours.toLocaleString(LOCALE, { maximumFractionDigits: 1 }),
+        })}
       </Label>
       <ul className="flex flex-col">
         {sessions.map((s) => {
@@ -135,8 +148,9 @@ function Timeline({ L, t, now }: { L: Ledger; t: TicketCost; now: number }) {
           const to = (Date.parse(s.last) - a) / (b - a);
           return (
             <li
+              data-i18n="server"
               key={s.key}
-              className="grid grid-cols-[150px_minmax(0,1fr)_112px] items-center gap-3 py-1 text-[12px]"
+              className="grid grid-cols-[150px_minmax(0,1fr)_112px] items-center gap-3 py-1 text-xs"
               title={`${s.sessionId}\n${s.cwd}\n${when(Date.parse(s.first))} → ${when(Date.parse(s.last))}`}
             >
               <span className="flex min-w-0 items-center gap-2">
@@ -162,8 +176,8 @@ function Timeline({ L, t, now }: { L: Ledger; t: TicketCost; now: number }) {
           );
         })}
       </ul>
-      <p className="grid grid-cols-[150px_minmax(0,1fr)_112px] gap-3 text-[11px] text-ink-2">
-        <span>{rest > 0 && `and ${rest} smaller`}</span>
+      <p className="grid grid-cols-[150px_minmax(0,1fr)_112px] gap-3 text-2xs text-ink-2">
+        <span>{rest > 0 && tx("and {count} smaller", { count: rest })}</span>
         <span className="flex justify-between">
           <span>{when(a)}</span>
           <span>{relativeTime(new Date(b).toISOString(), now)}</span>
@@ -181,13 +195,13 @@ function Ranked({ title, rows, unit }: { title: string; rows: UsageLine[]; unit:
     <section aria-label={title} className="flex min-w-0 flex-col gap-1.5">
       <Label>{title}</Label>
       {rows.length === 0 ? (
-        <p className="text-[12px] text-ink-2">None.</p>
+        <p className="text-xs text-ink-2">{tx("None.")}</p>
       ) : (
         <ul className="flex flex-col gap-1.5">
           {rows.slice(0, 5).map((l) => (
-            <li key={l.key} className="flex flex-col gap-1 text-[12px]">
+            <li key={l.key} className="flex flex-col gap-1 text-xs">
               <span className="flex justify-between gap-3">
-                <span className="truncate font-mono" title={l.key}>
+                <span data-i18n="server" className="truncate font-mono" title={l.key}>
                   {l.key}
                 </span>
                 <span className="shrink-0 font-mono text-ink-2 tabular-nums">
@@ -215,21 +229,21 @@ function Efficiency({ L, t }: { L: Ledger; t: TicketCost }) {
   const own = t.key !== ALL;
   const or = (x: number | null) => (x === null ? "—" : L.fmt(x));
   return (
-    <StatStrip label="Efficiency" cols={3}>
+    <StatStrip label={tx("Efficiency")} cols={3}>
       <Stat
-        label="Per active hour"
+        label={tx("Per active hour")}
         value={t.usage.activeHours > 0 ? L.fmt(t.amount / t.usage.activeHours) : "—"}
-        sub={own && <span>average: {or(L.base.perHour)}</span>}
+        sub={own && <span>{tx("average: {value}", { value: or(L.base.perHour) })}</span>}
       />
       <Stat
-        label="Read from cache"
+        label={tx("Read from cache")}
         value={pct(share(t.line.tokens.cacheRead, totalTokens(t.line)))}
-        sub={own && <span>average: {pct(L.base.cache)}</span>}
+        sub={own && <span>{tx("average: {value}", { value: pct(L.base.cache) })}</span>}
       />
       <Stat
-        label="Per call"
+        label={tx("Per call")}
         value={t.line.calls > 0 ? L.fmt(t.amount / t.line.calls) : "—"}
-        sub={own && <span>average: {or(L.base.perCall)}</span>}
+        sub={own && <span>{tx("average: {value}", { value: or(L.base.perCall) })}</span>}
       />
     </StatStrip>
   );
@@ -244,9 +258,9 @@ export function TicketDetail({ L, t, now }: { L: Ledger; t: TicketCost; now: num
         <Timeline L={L} t={t} now={now} />
       </div>
       <div className="grid grid-cols-3 gap-5">
-        <Ranked title="Models" rows={t.usage.models} unit={L.o.unit} />
-        <Ranked title="Skills" rows={t.usage.skills} unit={L.o.unit} />
-        <Ranked title="Subagents" rows={t.usage.subagents} unit={L.o.unit} />
+        <Ranked title={tx("Models")} rows={t.usage.models} unit={L.o.unit} />
+        <Ranked title={tx("Skills")} rows={t.usage.skills} unit={L.o.unit} />
+        <Ranked title={tx("Subagents")} rows={t.usage.subagents} unit={L.o.unit} />
       </div>
       <Efficiency L={L} t={t} />
     </div>

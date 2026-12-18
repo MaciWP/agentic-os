@@ -1,4 +1,5 @@
 import { minSec } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { isMacClient } from "../../keys.ts";
 import { TERM_ICON } from "../terminals/panel.tsx";
@@ -21,8 +22,12 @@ export function DictationButton({
       <button
         type="button"
         className={`${TERM_ICON} bg-bad/15 text-bad hover:bg-bad/25 hover:text-bad`}
-        aria-label="Stop dictation"
-        title={`${mac ? "Release ⌃⌘ or click" : "Click"} to insert the text; Esc discards it`}
+        aria-label={tx("Stop dictation")}
+        title={
+          mac
+            ? tx("Release ⌃⌘ or click to insert the text; Esc discards it")
+            : tx("Click to insert the text; Esc discards it")
+        }
         onClick={() => void dictation.stop()}
       >
         <Icon name="mic" size={14} />
@@ -32,7 +37,7 @@ export function DictationButton({
     return (
       <span
         className="inline-flex size-6 shrink-0 items-center justify-center text-white/40"
-        title="Transcribing; Esc discards it"
+        title={tx("Transcribing; Esc discards it")}
       >
         <Icon name="mic" size={14} />
       </span>
@@ -41,13 +46,13 @@ export function DictationButton({
     <button
       type="button"
       className={`${TERM_ICON} disabled:opacity-40 disabled:hover:bg-transparent`}
-      aria-label="Dictate"
+      aria-label={tx("Dictate")}
       title={
         !configured
-          ? "Dictation: add voice.model to config.json"
+          ? tx("Dictation: add voice.model to config.json")
           : mac
-            ? "Dictate (hold ⌃⌘)"
-            : "Dictate (click to start)"
+            ? tx("Dictate (hold ⌃⌘)")
+            : tx("Dictate (click to start)")
       }
       disabled={!configured}
       onClick={dictation.start}
@@ -105,12 +110,12 @@ export function DictationOverlay({ dictation }: { dictation: Dictation }) {
         role="status"
         className={`pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3 motion-safe:slide-in-from-top-2 ${APPEAR}`}
       >
-        <div className="flex max-w-full items-center gap-2.5 rounded-full border border-white/10 bg-term-header/95 px-3.5 py-1.5 text-[12px] text-term-ink shadow-[var(--shadow-2)]">
+        <div className="flex max-w-full items-center gap-2.5 rounded-full border border-term-line bg-term-header/95 px-3.5 py-1.5 text-[12px] text-term-ink shadow-[var(--shadow-2)]">
           {recording && !live ? (
             // The microphone is still opening: a word said now is lost, so the pill says wait.
             <>
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-white/40" />
-              <span className="text-white/75">Opening the microphone…</span>
+              <span className="text-white/75">{tx("Opening the microphone…")}</span>
             </>
           ) : recording ? (
             <>
@@ -119,12 +124,12 @@ export function DictationOverlay({ dictation }: { dictation: Dictation }) {
                 className="size-2 shrink-0 rounded-full bg-bad motion-safe:animate-pulse"
               />
               <Meter level={level} />
-              <span className="font-medium">Listening</span>
+              <span className="font-medium">{tx("Listening")}</span>
               <span aria-hidden className="font-mono text-white/60 tabular-nums">
                 {minSec(seconds)}
               </span>
               <span className="hidden whitespace-nowrap text-white/45 @[28rem]:inline">
-                Esc to discard
+                {tx("Esc to discard")}
               </span>
             </>
           ) : (
@@ -133,7 +138,7 @@ export function DictationOverlay({ dictation }: { dictation: Dictation }) {
                 aria-hidden
                 className="size-3 shrink-0 rounded-full border-2 motion-safe:animate-spin border-white/20 border-t-white/70"
               />
-              <span className="text-white/75">Transcribing…</span>
+              <span className="text-white/75">{tx("Transcribing…")}</span>
             </>
           )}
         </div>

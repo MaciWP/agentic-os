@@ -1,3 +1,4 @@
+import { t as tx } from "../../i18n.ts";
 import { pct } from "./charts.tsx";
 
 // What each controlled figure should be, so a figure reads as on target, to watch or off.
@@ -21,15 +22,15 @@ export const TARGETS = {
   // Router and Log Pose. Hits and misses are judged against the hook's last four weeks before
   // Log Pose (`withBase`); on time has no goal, since Log Pose holds the prompt until it
   // answers.
-  accepted: { base: null, better: "up", text: "no goal: no hook weeks to compare" },
-  missed: { base: null, better: "down", text: "no goal: no hook weeks to compare" },
-  delivered: { text: "no goal: Log Pose is on time by design" },
+  accepted: { base: null, better: "up", text: tx("no goal: no hook weeks to compare") },
+  missed: { base: null, better: "down", text: tx("no goal: no hook weeks to compare") },
+  delivered: { text: tx("no goal: Log Pose is on time by design") },
   failed: { ok: 0.02, warn: 0.05, better: "down", text: "≤ 2 %" },
   overrides: { ok: 0.15, warn: 0.25, better: "down", text: "≤ 15 %" },
-  gaugeFollowed: { text: "no goal yet: nothing before Log Pose" },
+  gaugeFollowed: { text: tx("no goal yet: nothing before Log Pose") },
   // The weekly judge's verdicts: its median once it has judged four weeks.
-  effortFit: { text: "no goal yet: needs four judged weeks" },
-  gaugeFit: { text: "no goal yet: needs four judged weeks" },
+  effortFit: { text: tx("no goal yet: needs four judged weeks") },
+  gaugeFit: { text: tx("no goal yet: needs four judged weeks") },
   fixesRight: { ok: 0.9, warn: 0.8, better: "up", text: "≥ 90 %" },
   cacheBreaks: { ok: 0, warn: 1, better: "down", text: "0" },
   // Spend and health. The advisor's share: the median and the worst of the four quota weeks
@@ -51,7 +52,14 @@ export const hasGoal = (t: Target) => "ok" in t || ("base" in t && t.base !== nu
 // A target against a measured rate, null when there is none to compare with.
 export function withBase(t: Target, base: number | null, label: string): Target {
   if (!("base" in t) || base === null) return t;
-  return { ...t, base, text: `${t.better === "up" ? "above" : "below"} ${label} ${pct(base)}` };
+  return {
+    ...t,
+    base,
+    text:
+      t.better === "up"
+        ? tx("above {label} {base}", { label, base: pct(base) })
+        : tx("below {label} {base}", { label, base: pct(base) }),
+  };
 }
 
 // The 95 % Wilson interval of `k` in `n`, as shares: honest at small `n` and near 0 or 1.

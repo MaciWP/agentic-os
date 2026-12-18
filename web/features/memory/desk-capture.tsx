@@ -1,4 +1,5 @@
 import { type FormEvent, type Ref, useState } from "react";
+import { t } from "../../i18n.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import type { Tk } from "./desk-tickets.ts";
 import { captureTarget, entryLine } from "./journal.ts";
@@ -17,9 +18,9 @@ export function SearchBox({
     <input
       ref={ref}
       type="search"
-      aria-label="Search notes and memory"
+      aria-label={t("Search notes and memory")}
       className="btn h-8 min-w-0 flex-1 basis-40 md:max-w-80"
-      placeholder="Search notes  /"
+      placeholder={t("Search notes  /")}
       value={q}
       onChange={(e) => onSearch(e.target.value)}
       onKeyDown={(e) => {
@@ -40,7 +41,7 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
   const invalidate = useInvalidateMemory();
   const target = captureTarget(text, tk.projects, (k) => tk.of(k)?.summary, Date.now());
   // The note's own name: the ticket's note, or the day's ("Journal 2026-10-26").
-  const where = target.key ? `the ${target.key} note` : target.name;
+  const where = target.key ? t("the {key} note", { key: target.key }) : target.name;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -51,9 +52,9 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
       const doc = await appendToNote(target.name, target.title, entryLine(Date.now(), text));
       await invalidate();
       setText("");
-      setResult({ kind: "ok", text: `Added to ${where}.`, id: doc.id });
+      setResult({ kind: "ok", text: t("Added to {where}.", { where }), id: doc.id });
     } catch (err) {
-      setResult({ kind: "error", text: `Not saved: ${errorText(err)}` });
+      setResult({ kind: "error", text: t("Not saved: {error}", { error: errorText(err) }) });
     } finally {
       setPending(false);
     }
@@ -62,12 +63,14 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
   return (
     <form onSubmit={submit} className="flex flex-col gap-1">
       <input
-        aria-label="Quick note"
-        className="h-9 w-full rounded-md border border-line bg-panel px-3 text-[13px] placeholder:text-ink-2 focus-visible:border-ink-2 focus-visible:outline-none"
+        aria-label={t("Quick note")}
+        className="h-9 w-full rounded-md border border-line bg-panel px-3 text-sm placeholder:text-ink-2 focus-visible:border-ink-2 focus-visible:outline-none"
         placeholder={
           tk.projects.size > 0
-            ? `Quick note · name ${[...tk.projects][0]}-123 to file it under the ticket`
-            : "Quick note"
+            ? t("Quick note · name {project}-123 to file it under the ticket", {
+                project: String([...tk.projects][0]),
+              })
+            : t("Quick note")
         }
         value={text}
         maxLength={500}
@@ -81,20 +84,20 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
         }}
       />
       {text.trim() && !result && (
-        <p className="px-1 text-[11px] text-ink-2">
-          {pending ? "Saving…" : <>Enter adds it to {where}</>}
+        <p className="px-1 text-2xs text-ink-2">
+          {pending ? t("Saving…") : t("Enter adds it to {where}", { where })}
         </p>
       )}
       {result?.kind === "ok" && (
-        <p role="status" className="flex items-center gap-2 px-1 text-[11px] text-ok">
+        <p role="status" className="flex items-center gap-2 px-1 text-2xs text-ok">
           {result.text}
-          <button type="button" className="btn-ghost text-[11px]" onClick={() => onOpen(result.id)}>
-            Open
+          <button type="button" className="btn-ghost text-2xs" onClick={() => onOpen(result.id)}>
+            {t("Open")}
           </button>
         </p>
       )}
       {result?.kind === "error" && (
-        <InlineError className="px-1 text-[11px]">{result.text}</InlineError>
+        <InlineError className="px-1 text-2xs">{result.text}</InlineError>
       )}
     </form>
   );

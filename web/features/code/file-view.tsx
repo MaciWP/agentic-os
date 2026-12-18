@@ -3,6 +3,7 @@ import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState } from "
 import type { Components } from "react-markdown";
 import { ApiError } from "../../api.ts";
 import { byteSize as size } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { machineUrl } from "../../machine.ts";
 import { ErrorState, errorText, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { Prose } from "../memory/prose.tsx";
@@ -212,15 +213,15 @@ export function FileView({
               }
               onClick={() => (editing ? setFormatAsk((n) => n + 1) : setFormatted((f) => !f))}
             >
-              Format
+              {tx("Format", { ctx: "verb" })}
             </button>
           )}
           {switchable && (
-            <fieldset aria-label="How the file is shown" className="flex gap-0.5">
+            <fieldset aria-label={tx("How the file is shown")} className="flex gap-0.5">
               {(
                 [
-                  ["view", "View"],
-                  ["code", "Code"],
+                  ["view", tx("View")],
+                  ["code", tx("Code")],
                 ] as const
               ).map(([m, label]) => (
                 <button
@@ -250,7 +251,7 @@ export function FileView({
               role="status"
               className="m-2 rounded-md border border-line px-3 py-2 text-[12px] text-warn"
             >
-              This file no longer exists: what you see is the last version read.
+              {tx("This file no longer exists: what you see is the last version read.")}
             </p>
           ) : (
             file.isError && (
@@ -283,7 +284,7 @@ export function FileView({
             </p>
           ) : mode === "view" && MARKDOWN.test(path) ? (
             <section
-              aria-label={`View of ${path}`}
+              aria-label={tx("View of {path}", { path })}
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus so the keyboard can scroll it
               tabIndex={0}
               className="min-h-0 flex-1 overflow-auto px-6 py-5 focus-visible:-outline-offset-2"
@@ -295,7 +296,7 @@ export function FileView({
               <CodeEditor
                 location={location}
                 path={path}
-                label={`Code of ${path}`}
+                label={tx("Code of {path}", { path })}
                 file={data}
                 line={line}
                 formatAsk={formatAsk}
@@ -308,7 +309,7 @@ export function FileView({
             </Suspense>
           ) : (
             <CodeViewer
-              label={`Code of ${path}`}
+              label={tx("Code of {path}", { path })}
               text={shown}
               tokens={painted?.tokens ?? null}
               line={formatted ? null : line}

@@ -1,9 +1,10 @@
 import { cn } from "cn";
 import { type PointerEvent, useState } from "react";
 import type { QuotaSample } from "../../../server/features/usage/types.ts";
+import { t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { harnessName } from "./charts.tsx";
-import type { Pace, Series } from "./period-view.ts";
+import { isDataSeries, type Pace, type Series } from "./period-view.ts";
 
 const HOUR = 3_600_000;
 const x = (h: number, hours: number) => (h / hours) * 100;
@@ -227,9 +228,11 @@ function Tip({
       )}
       style={{ left: `${left}%` }}
     >
-      <span className="text-ink-2">until {hourText(start + (at + 1) * HOUR)}</span>
+      <span className="text-ink-2">
+        {tx("until {moment}", { moment: hourText(start + (at + 1) * HOUR) })}
+      </span>
       <span className="flex justify-between font-semibold tabular-nums">
-        <span>Total</span>
+        <span>{tx("Total")}</span>
         {fmt(total)}
       </span>
       {series.map((s) => (
@@ -239,7 +242,11 @@ function Tip({
             className="size-2 shrink-0 rounded-[2px]"
             style={{ background: s.color }}
           />
-          <span className="min-w-0 flex-1 truncate" title={s.label}>
+          <span
+            data-i18n={isDataSeries(s.key) ? "server" : undefined}
+            className="min-w-0 flex-1 truncate"
+            title={s.label}
+          >
             {s.label}
           </span>
           {fmt(s.cum[at] ?? 0)}
@@ -247,7 +254,7 @@ function Tip({
       ))}
       {before !== null && (
         <span className="flex justify-between border-t border-line pt-1 text-ink-2 tabular-nums">
-          <span>Previous period</span>
+          <span>{tx("Previous period")}</span>
           {fmt(before)}
         </span>
       )}
@@ -315,16 +322,22 @@ export function QuotaStrip({
         </svg>
       </div>
       <p className="flex flex-wrap gap-3 text-[11px] text-ink-2">
-        {[...byHarness].map(([harness, list]) => (
-          <span key={harness} className="flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className="inline-block h-0.5 w-3"
-              style={{ background: `var(--h-${harness}, var(--ink-2))` }}
-            />
-            {harnessName(harness)} {list.at(-1)?.percent} % of the quota
-          </span>
-        ))}
+        {[...byHarness].map(([harness, list]) => {
+          const lastPct = list.at(-1)?.percent;
+          return (
+            <span key={harness} className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="inline-block h-0.5 w-3"
+                style={{ background: `var(--h-${harness}, var(--ink-2))` }}
+              />
+              {tx("{harness} {percent} % of the quota", {
+                harness: harnessName(harness),
+                percent: lastPct == null ? "" : Math.round(lastPct),
+              })}
+            </span>
+          );
+        })}
       </p>
     </div>
   );

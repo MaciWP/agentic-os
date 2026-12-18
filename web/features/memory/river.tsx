@@ -1,6 +1,6 @@
 import { type PointerEvent, useRef } from "react";
 import type { SourceInfo } from "../../../server/features/memory/store.ts";
-import { plural } from "../../format.ts";
+import { plural, t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { GroupHead, InfoTip } from "../../ui.tsx";
 import { dayKey, dayLabel, shortDate } from "./journal.ts";
@@ -21,10 +21,10 @@ import {
 // shows. Marks of notes outside what the page narrows to (a search, a filter) stay dim.
 
 const LABEL: Record<SourceId, string> = {
-  notes: "Notes",
-  memory: "App memory",
-  prompts: "Prompts",
-  "claude-memory": "Claude memory",
+  notes: t("Notes"),
+  memory: t("App memory"),
+  prompts: t("Prompts"),
+  "claude-memory": t("Claude memory"),
   "claude-md": "CLAUDE.md",
   codex: "Codex",
   grok: "Grok",
@@ -95,11 +95,16 @@ export function River({
     (s) => `${LABEL[s]} ${(rows.get(s) ?? []).reduce((n, b) => n + b.n, 0)}`,
   ).join(", ");
   const head = range
-    ? `Last change · ${range.from === range.to ? dayText(range.from) : `${shortDate(range.from)} – ${shortDate(range.to)}`}`
-    : `Last change · ${WEEKS} weeks`;
+    ? t("Last change · {days}", {
+        days:
+          range.from === range.to
+            ? dayText(range.from)
+            : `${shortDate(range.from)} – ${shortDate(range.to)}`,
+      })
+    : t("Last change · {n} weeks", { n: WEEKS });
 
   return (
-    <section aria-label="River" className="hidden flex-col md:flex">
+    <section aria-label={t("River")} className="hidden flex-col md:flex">
       <div title={head} className="px-1">
         <GroupHead
           as="h2"
@@ -109,18 +114,20 @@ export function River({
             <span className="flex items-center gap-1">
               {/* The server returns at most 50 hits. */}
               {hits !== null && (
-                <span className="text-[11px] text-ink-2">
-                  {hits >= 50 ? "First 50 hits" : plural(hits, "hit", "hits")}
+                <span className="text-2xs text-ink-2">
+                  {hits >= 50
+                    ? t("First 50 hits")
+                    : plural(
+                        hits,
+                        { one: "{n} hit", other: "{n} hits" },
+                        { n: hits.toLocaleString(LOCALE) },
+                      )}
                 </span>
               )}
-              <InfoTip>Last change, not creation date. Drag across to pick days.</InfoTip>
+              <InfoTip>{t("Last change, not creation date. Drag across to pick days.")}</InfoTip>
               {range && (
-                <button
-                  type="button"
-                  className="btn-ghost text-[12px]"
-                  onClick={() => setRange(null)}
-                >
-                  Clear
+                <button type="button" className="btn-ghost text-xs" onClick={() => setRange(null)}>
+                  {t("Clear")}
                 </button>
               )}
             </span>
@@ -133,13 +140,21 @@ export function River({
             const info = sources.find((x) => x.id === s);
             const n = (rows.get(s) ?? []).reduce((sum, b) => sum + b.n, 0);
             const text = info?.missing
-              ? `${LABEL[s]} · not found`
-              : `${LABEL[s]}: ${plural(n, "note", "notes")} in ${WEEKS} weeks`;
+              ? t("{source} · not found", { source: LABEL[s] })
+              : t("{source}: {notes} in {weeks} weeks", {
+                  source: LABEL[s],
+                  notes: plural(
+                    n,
+                    { one: "{n} note", other: "{n} notes" },
+                    { n: n.toLocaleString(LOCALE) },
+                  ),
+                  weeks: WEEKS,
+                });
             return (
               <li
                 key={s}
                 title={text}
-                className="flex items-center gap-1.5 text-[11px] leading-[14px] text-ink-2"
+                className="flex items-center gap-1.5 text-2xs leading-[14px] text-ink-2"
               >
                 <span
                   aria-hidden
@@ -147,7 +162,7 @@ export function River({
                   style={{ background: COLOUR[s] }}
                 />
                 <span className="truncate">
-                  {info?.missing ? `${LABEL[s]} · not found` : LABEL[s]}
+                  {info?.missing ? t("{source} · not found", { source: LABEL[s] }) : LABEL[s]}
                 </span>
               </li>
             );
@@ -156,7 +171,10 @@ export function River({
         <div className="relative min-w-0 flex-1 rounded outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-[var(--accent)]">
           <svg
             role="img"
-            aria-label={`Notes by last change over ${WEEKS} weeks: ${summary}`}
+            aria-label={t("Notes by last change over {weeks} weeks: {summary}", {
+              weeks: WEEKS,
+              summary,
+            })}
             viewBox={`0 0 ${days.length} ${HEIGHT}`}
             preserveAspectRatio="none"
             className="block w-full cursor-crosshair touch-none select-none"
@@ -225,10 +243,7 @@ export function River({
               ));
             })}
           </svg>
-          <div
-            aria-hidden
-            className="relative h-4 overflow-hidden text-[11px] leading-4 text-ink-2"
-          >
+          <div aria-hidden className="relative h-4 overflow-hidden text-2xs leading-4 text-ink-2">
             {monthStarts.map((m) => (
               <span
                 key={m.i}
@@ -241,7 +256,7 @@ export function River({
           </div>
           <input
             type="range"
-            aria-label="Range start"
+            aria-label={t("Range start")}
             className="sr-only"
             min={0}
             max={last}
@@ -251,7 +266,7 @@ export function River({
           />
           <input
             type="range"
-            aria-label="Range end"
+            aria-label={t("Range end")}
             className="sr-only"
             min={0}
             max={last}

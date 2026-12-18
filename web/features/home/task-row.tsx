@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type CSSProperties, type KeyboardEvent, useState } from "react";
 import type { Task } from "../../../shared/objectives.ts";
+import { plural, t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { useObjectiveActions } from "../objectives/queries.ts";
 import { type Day, daysLate, isDone, TASK_DRAG, type TaskRow } from "./today-model.ts";
@@ -79,20 +80,33 @@ export function TaskItem({
         onDropTask(id);
       }}
       className={cn(
-        "group flex gap-2 rounded-md px-2 text-[13px]",
+        "group flex gap-2 rounded-md px-2 text-sm",
         style
-          ? "items-start overflow-hidden bg-bg py-px hover:bg-[var(--hover)]"
+          ? "@container items-start overflow-hidden bg-bg py-px hover:bg-[var(--hover)]"
           : "min-h-8 items-center py-0.5 hover:bg-[var(--hover)]",
         target && "shadow-[inset_0_2px_0_var(--color-primary)]",
       )}
     >
       {at !== undefined && (
-        <span className="flex h-6 shrink-0 items-center text-[12px] text-ink-2 tabular-nums">
+        <span
+          className={cn(
+            "flex h-6 shrink-0 items-center text-xs text-ink-2 tabular-nums",
+            // In a lane too narrow for the whole row the clock already says when.
+            style && "@max-[13rem]:sr-only",
+          )}
+        >
           {at}
         </span>
       )}
-      {/* The title keeps a floor: chips and links around it give way first. */}
-      <label className="flex h-6 min-w-[12ch] flex-1 cursor-pointer items-center gap-2.5">
+      {/* The title keeps a floor: chips and links around it give way first. In a lane narrower
+          than the whole row (13rem: time, 12ch of title, a chip, the flag) the time and the chip
+          go to screen readers and the title gives way, so the flag stays in the lane. */}
+      <label
+        className={cn(
+          "flex h-6 min-w-[12ch] flex-1 cursor-pointer items-center gap-2.5",
+          style && "@max-[13rem]:min-w-0",
+        )}
+      >
         <span className="relative grid size-4 shrink-0 place-items-center">
           <input
             type="checkbox"
@@ -119,10 +133,10 @@ export function TaskItem({
       </label>
       {late > 0 ? (
         <Chip tone="bad" squeeze={!!style}>
-          {late === 1 ? "1 day overdue" : `${late} days overdue`}
+          {plural(late, { one: "{n} day overdue", other: "{n} days overdue" })}
         </Chip>
       ) : !done && t.dueOn === day.day && !t.dueHm ? (
-        <Chip squeeze={!!style}>Due today</Chip>
+        <Chip squeeze={!!style}>{tx("Due today")}</Chip>
       ) : (
         r.note && r.note !== "overdue" && <Chip squeeze={!!style}>{r.note}</Chip>
       )}
@@ -135,8 +149,8 @@ export function TaskItem({
             t.priority ? "text-warn hover:text-warn" : REVEAL,
           )}
           aria-pressed={t.priority === 1}
-          aria-label={`Priority: ${t.title}`}
-          title={t.priority ? "Remove priority" : "Mark as priority"}
+          aria-label={tx("Priority: {title}", { title: t.title })}
+          title={t.priority ? tx("Remove priority") : tx("Mark as priority")}
           onClick={() => run(act.patch(t.id, { priority: t.priority ? 0 : 1 }))}
         >
           <Icon name="flag" size={14} filled={t.priority === 1} />
@@ -146,8 +160,8 @@ export function TaskItem({
   );
 }
 
-// `squeeze`: in a lane of the day's line, the chip gives way first, so the row's own button
-// stays in the lane.
+// `squeeze`: in a lane of the day's line, the chip gives way first, and below 13rem it is read
+// only by screen readers, so the row's own button stays in the lane.
 function Chip({
   tone,
   squeeze = false,
@@ -161,8 +175,10 @@ function Chip({
     <span
       title={squeeze ? children : undefined}
       className={cn(
-        "h-5 rounded-full px-1.5 text-[11px] whitespace-nowrap",
-        squeeze ? "mt-0.5 block min-w-0 truncate leading-5" : "flex shrink-0 items-center",
+        "h-5 rounded-full px-1.5 text-2xs whitespace-nowrap",
+        squeeze
+          ? "mt-0.5 block min-w-0 truncate leading-5 @max-[13rem]:sr-only"
+          : "flex shrink-0 items-center",
         tone === "bad" ? "bg-bad/12 text-bad" : "bg-[var(--hover)] text-ink-2",
       )}
     >
@@ -181,23 +197,26 @@ function Origin({ task: t, mail }: { task: Task; mail: MailLink }) {
           to="/tickets/$key"
           params={{ key: t.about }}
           title={t.about}
-          className="btn-ghost h-6 min-w-0 max-w-[16ch] gap-1 px-1.5 font-mono text-[11px]"
+          className="btn-ghost h-6 min-w-0 max-w-[16ch] gap-1 px-1.5 font-mono text-2xs"
         >
           <Icon name="ticket" size={14} className="shrink-0" />
           <span className="truncate">{t.about}</span>
         </Link>
       )}
       {mail === "moved" ? (
-        <span className="flex h-6 shrink-0 items-center px-1 text-ink-2/60" title="Mail moved">
+        <span
+          className="flex h-6 shrink-0 items-center px-1 text-ink-2/60"
+          title={tx("Mail moved")}
+        >
           <Icon name="mail" size={14} />
-          <span className="sr-only">Mail moved</span>
+          <span className="sr-only">{tx("Mail moved")}</span>
         </span>
       ) : mail ? (
         <button
           type="button"
           className="btn-ghost h-6 shrink-0 px-1"
-          aria-label={`Open the mail for ${t.title}`}
-          title="Open the mail"
+          aria-label={tx("Open the mail for {title}", { title: t.title })}
+          title={tx("Open the mail")}
           onClick={mail.open}
         >
           <Icon name="mail" size={14} />
@@ -205,15 +224,18 @@ function Origin({ task: t, mail }: { task: Task; mail: MailLink }) {
       ) : source.startsWith("meeting:") ? (
         <span
           className="flex h-6 shrink-0 items-center px-1 text-ink-2"
-          title="From a meeting note"
+          title={tx("From a meeting note")}
         >
           <Icon name="today" size={14} />
-          <span className="sr-only">From a meeting note</span>
+          <span className="sr-only">{tx("From a meeting note")}</span>
         </span>
       ) : source.startsWith("recording:") ? (
-        <span className="flex h-6 shrink-0 items-center px-1 text-ink-2" title="From a recording">
+        <span
+          className="flex h-6 shrink-0 items-center px-1 text-ink-2"
+          title={tx("From a recording")}
+        >
           <Icon name="mic" size={14} />
-          <span className="sr-only">From a recording</span>
+          <span className="sr-only">{tx("From a recording")}</span>
         </span>
       ) : null}
     </>

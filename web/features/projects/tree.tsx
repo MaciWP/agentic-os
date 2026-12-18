@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import {
   Block,
@@ -59,11 +60,11 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   const picked = found?.canLaunch ? { id: markedId, label: found.label } : null;
   const refused = (t: Tool) =>
     t === "git" && found?.kind === "env"
-      ? "No git: the environment is not a checkout"
+      ? tx("No git: the environment is not a checkout")
       : t === "local" && ai?.state.gameMode
-        ? "Game mode is on on the PC"
+        ? tx("Game mode is on on the PC")
         : null;
-  const launch = (t: Tool) => {
+  const launch = (t: Tool, unsandboxed = false) => {
     if (!picked) return;
     const location = picked.id;
     if (t === "git") return openTile(gitTile(location), location);
@@ -71,21 +72,27 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
     void run.launch(() =>
       isHarness(t)
         ? createTerminal(t, location)
-        : createTerminal("claude", location, { model: LOCAL_MODEL }),
+        : t === "code-mode"
+          ? createTerminal("claude", location, { codeMode: true })
+          : createTerminal("claude", location, {
+              model: LOCAL_MODEL,
+              ...(unsandboxed && { unsandboxed: true as const }),
+            }),
     );
   };
   const head = (
-    <div className="sticky top-0 z-10 flex items-center gap-1 border-line border-b bg-panel px-2 py-1">
-      <h2 className="px-1 font-semibold text-[12px]">Projects</h2>
-      <span className="ml-auto min-w-0">
-        <ToolBar
-          picked={picked}
-          busy={run.pending || jobs.pending}
-          local={Boolean(ai)}
-          refused={refused}
-          onRun={launch}
-        />
-      </span>
+    // No heading: the rail's tab above names it (round 10, 12-14).
+    // Glass like the rail around it, so it is no dark slab over the rail's light (round 10, his
+    // capture 12-14); the blur keeps the rows under it unreadable.
+    <div className="@container/bar sticky top-0 z-10 border-glass-line border-b bg-glass px-2 pt-1 pb-2 backdrop-blur-xl">
+      <ToolBar
+        picked={picked}
+        busy={run.pending || jobs.pending}
+        local={ai === undefined ? "pending" : Boolean(ai)}
+        refused={refused}
+        onRun={launch}
+        onRunFree={() => launch("local", true)}
+      />
     </div>
   );
 
@@ -100,30 +107,32 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
       {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
       {envJobs.isError && (
         <InlineError className="text-[12px]">
-          Could not read the environment actions: {envJobs.error.message}
+          {tx("Could not read the environment actions: {error}", { error: envJobs.error.message })}
         </InlineError>
       )}
       {terminals.isError &&
         (terminals.data ? (
           <StaleNotice error={terminals.error} onRetry={() => terminals.refetch()}>
-            The terminal list may be out of date
+            {tx("The terminal list may be out of date")}
           </StaleNotice>
         ) : (
           <InlineError className="text-[12px]">
-            Could not list the terminals: {terminals.error.message}
+            {tx("Could not list the terminals: {error}", { error: terminals.error.message })}
           </InlineError>
         ))}
       {/* Without it every checkout would read as clean and in step with its upstream. */}
       {git.isError &&
         (git.data ? (
           <StaleNotice error={git.error} onRetry={() => git.refetch()}>
-            No fresh git status; the counters may be out of date
+            {tx("No fresh git status; the counters may be out of date")}
           </StaleNotice>
         ) : (
           <InlineError className="text-[12px]">
-            No git status, the change counters are not shown: {git.error.message}{" "}
+            {tx("No git status, the change counters are not shown: {error}", {
+              error: git.error.message,
+            })}{" "}
             <button type="button" className="underline" onClick={() => git.refetch()}>
-              Retry
+              {tx("Retry")}
             </button>
           </InlineError>
         ))}
@@ -184,10 +193,10 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
       type="button"
       className="btn-ghost"
       disabled={update.isPending}
-      title="Fetches every repo and fast-forwards the clean ones that are behind"
+      title={tx("Fetches every repo and fast-forwards the clean ones that are behind")}
       onClick={() => update.mutate()}
     >
-      {update.isPending ? "Updating repos…" : "Update repos"}
+      {update.isPending ? tx("Updating repos…") : tx("Update repos")}
     </button>
   );
   const updateLines = <UpdateLines items={update.data?.items} error={update.error} />;
@@ -197,7 +206,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
   const envGroup = envGroups.size === 1 ? ([...envGroups][0] ?? null) : null;
   const envs = (
     <Block
-      title="Environments"
+      title={tx("Environments")}
       plain
       collapsible
       nested={envGroup !== null}
@@ -211,8 +220,8 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
           <button
             type="button"
             className="btn-ghost"
-            aria-label={projects.isFetching ? "Updating…" : "Update"}
-            title={projects.isFetching ? "Updating…" : "Update"}
+            aria-label={projects.isFetching ? tx("Updating…") : tx("Update")}
+            title={projects.isFetching ? tx("Updating…") : tx("Update")}
             disabled={projects.isFetching}
             onClick={() => projects.refresh()}
           >
@@ -224,7 +233,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
       }
     >
       {!p.envs.configured ? (
-        <DisabledState provider="The environment provider" />
+        <DisabledState provider={tx("The environment provider")} />
       ) : p.envs.error ? (
         <ErrorState
           error={new Error(p.envs.error)}
@@ -233,7 +242,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
         />
       ) : p.envs.items.length === 0 ? (
         <p className="px-4 pb-3 text-[12px] text-ink-2">
-          No environments yet; create them with “New” or from a ticket.
+          {tx("No environments yet; create them with “New” or from a ticket.")}
         </p>
       ) : (
         <ul className="px-2 pb-2">
@@ -272,7 +281,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
           >
             {envs}
             <Block
-              title="Repositories"
+              title={tx("Repositories")}
               plain
               collapsible
               nested
@@ -299,7 +308,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
         );
       })}
       <Block
-        title="Other projects"
+        title={tx("Other projects")}
         plain
         count={others.length + (appFolder ? 1 : 0)}
         collapsible

@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
+import { t as tx } from "../../i18n.ts";
 import { shortcut } from "../../keys.ts";
 import { InlineError } from "../../ui.tsx";
 import { gitErrorText, useCommit } from "./queries.ts";
@@ -15,11 +16,11 @@ export function CommitBox({
   const [message, setMessage] = useState("");
   const commit = useCommit(location);
   const why = conflicts
-    ? "Resolve the conflicts before the commit."
+    ? tx("Resolve the conflicts before the commit.")
     : stagedCount === 0
-      ? "Stage files for the commit."
+      ? tx("Stage files for the commit.")
       : !message.trim()
-        ? "Write the commit message."
+        ? tx("Write the commit message.")
         : null;
   const submit = () => {
     if (why || commit.isPending) return;
@@ -34,7 +35,7 @@ export function CommitBox({
   };
   return (
     <form
-      aria-label="Commit"
+      aria-label={tx("Commit")}
       className="shrink-0 space-y-2 border-t border-line p-3"
       onSubmit={(e) => {
         e.preventDefault();
@@ -42,9 +43,9 @@ export function CommitBox({
       }}
     >
       <textarea
-        aria-label="Commit message"
+        aria-label={tx("Commit message")}
         className="block h-20 w-full resize-y rounded-md border border-line bg-bg px-2 py-1.5 font-mono text-[12px] text-ink placeholder:text-ink-2 focus:border-primary focus:outline-none"
-        placeholder={`Commit message (${shortcut("↵")} to commit)`}
+        placeholder={tx("Commit message ({key} to commit)", { key: shortcut("↵") })}
         value={message}
         maxLength={10_000}
         onChange={(e) => setMessage(e.target.value)}
@@ -55,9 +56,9 @@ export function CommitBox({
           type="submit"
           className="btn btn-primary"
           disabled={Boolean(why) || commit.isPending}
-          title={why ?? "Commits what is staged; the repo hooks run"}
+          title={why ?? tx("Commits what is staged; the repo hooks run")}
         >
-          {commit.isPending ? "Committing…" : `Commit (${stagedCount})`}
+          {commit.isPending ? tx("Committing…") : tx("Commit ({n})", { n: stagedCount })}
         </button>
         {why && stagedCount === 0 && !conflicts && (
           <span className="text-[12px] text-ink-2">{why}</span>

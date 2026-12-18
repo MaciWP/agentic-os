@@ -1,6 +1,7 @@
 import type { Fit, JudgeReport } from "../../../server/features/usage/judge.ts";
 import type { LogPoseReport } from "../../../server/features/usage/logpose.ts";
 import { useAccess } from "../../access.ts";
+import { t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { errorText } from "../../ui.tsx";
 import { pct, share, widthOf } from "./charts.tsx";
@@ -13,9 +14,9 @@ import { useJudge } from "./queries.ts";
 // have set; the page compares.
 
 const FIT = [
-  { key: "under", name: "falls short", color: "var(--cat-1)" },
-  { key: "ok", name: "on target", color: "var(--cat-other)" },
-  { key: "over", name: "overshoots", color: "var(--cat-2)" },
+  { key: "under", name: t("falls short"), color: "var(--cat-1)" },
+  { key: "ok", name: t("on target"), color: "var(--cat-other)" },
+  { key: "over", name: t("overshoots"), color: "var(--cat-2)" },
 ] as const;
 
 export const fitTotal = (f: Fit) => f.under + f.ok + f.over;
@@ -45,7 +46,9 @@ export function JudgeNote({ j }: { j: JudgeReport }) {
   return (
     <Note
       tone={failed ? "bad" : "info"}
-      title="Weekly judge: Sonnet reads each prompt without seeing the level or gauge the mod set"
+      title={t(
+        "Weekly judge: Sonnet reads each prompt without seeing the level or gauge the mod set",
+      )}
       action={
         <button
           type="button"
@@ -53,33 +56,55 @@ export function JudgeNote({ j }: { j: JudgeReport }) {
           disabled={busy || remote || !j.available || j.turns === 0}
           title={
             remote
-              ? "Run it from the Mac: it spends on a Sonnet call"
+              ? t("Run it from the Mac: it spends on a Sonnet call")
               : j.available
                 ? undefined
-                : "This server cannot call Claude"
+                : t("This server cannot call Claude")
           }
           onClick={() => judge.mutate(j.span)}
         >
-          {busy ? "Judging…" : `${j.judged > 0 ? "Repeat" : "Judge this period"}${price}`}
+          {busy ? t("Judging…") : `${j.judged > 0 ? t("Repeat") : t("Judge this period")}${price}`}
         </button>
       }
     >
       <span className="flex flex-col gap-0.5">
         <span>
-          {j.judged} of {j.turns} turns in this period have a verdict.{" "}
+          {t("{part} of {whole} turns in this period have a verdict.", {
+            part: j.judged,
+            whole: j.turns,
+          })}{" "}
           {j.auto
-            ? "Each Monday it judges only the previous week; the button judges this period."
-            : "The Monday pass is off; the button judges this period."}
+            ? t("Each Monday it judges only the previous week; the button judges this period.")
+            : t("The Monday pass is off; the button judges this period.")}
         </span>
         {last && (
           <span>
             {last.state === "running"
-              ? `Judging ${day(last.from)} to ${day(last.to)}: ${last.judged} of ${last.turns} turns.`
-              : `Last pass on ${when(last.startedAt)} (${last.trigger === "auto" ? "automatic" : "manual"}), ${day(last.from)} to ${day(last.to)}: ${last.judged} of ${last.turns} turns, ${usd(last.usd)}.`}
-            {last.state === "capped" && " Stopped at the $5 cap."}
-            {last.state === "failed" && ` Failed: ${last.error ?? "no reason given"}.`}
+              ? t("Judging {from} to {to}: {part} of {whole} turns.", {
+                  from: day(last.from),
+                  to: day(last.to),
+                  part: last.judged,
+                  whole: last.turns,
+                })
+              : t(
+                  "Last pass on {when} ({trigger}), {from} to {to}: {part} of {whole} turns, {usd}.",
+                  {
+                    when: when(last.startedAt),
+                    trigger: last.trigger === "auto" ? t("automatic") : t("manual"),
+                    from: day(last.from),
+                    to: day(last.to),
+                    part: last.judged,
+                    whole: last.turns,
+                    usd: usd(last.usd),
+                  },
+                )}
+            {last.state === "capped" && t(" Stopped at the $5 cap.")}
+            {last.state === "failed" &&
+              t(" Failed: {error}.", { error: last.error ?? t("no reason given") })}
             {last.unmatched > 0 &&
-              ` ${last.unmatched} turns not judged: their transcript has no prompt.`}
+              t(" {count} turns not judged: their transcript has no prompt.", {
+                count: last.unmatched,
+              })}
           </span>
         )}
         {judge.isError && <span>{errorText(judge.error)}</span>}
@@ -90,7 +115,7 @@ export function JudgeNote({ j }: { j: JudgeReport }) {
 
 function FitLegend() {
   return (
-    <p className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-2">
+    <p className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-ink-2">
       {FIT.map((f) => (
         <span key={f.key} className="flex items-center gap-1.5">
           <span aria-hidden className="size-2 rounded-[2px]" style={{ background: f.color }} />
@@ -104,12 +129,14 @@ function FitLegend() {
 // One stacked bar per row: the turns short of the judge's level, on it and past it.
 function FitBars({ rows }: { rows: { name: string; fit: Fit }[] }) {
   return (
-    <ul className="flex flex-col gap-1.5 text-[12px]">
+    <ul className="flex flex-col gap-1.5 text-xs">
       {rows.map(({ name, fit }) => {
         const total = fitTotal(fit);
         return (
           <li key={name} className="flex items-center gap-2">
-            <span className="w-16 shrink-0 font-mono">{name}</span>
+            <span data-i18n="server" className="w-16 shrink-0 font-mono">
+              {name}
+            </span>
             <span className="flex h-2.5 min-w-0 flex-1 gap-[2px]">
               {FIT.map((f) =>
                 fit[f.key] > 0 ? (
@@ -117,13 +144,22 @@ function FitBars({ rows }: { rows: { name: string; fit: Fit }[] }) {
                     key={f.key}
                     className="h-full first:rounded-l-[2px] last:rounded-r-[4px]"
                     style={{ width: widthOf(share(fit[f.key], total)), background: f.color }}
-                    title={`${name} · ${f.name}: ${fit[f.key]} of ${total}`}
+                    title={t("{level} · {fit}: {part} of {whole}", {
+                      level: name,
+                      fit: f.name,
+                      part: fit[f.key],
+                      whole: total,
+                    })}
                   />
                 ) : null,
               )}
             </span>
             <span className="min-w-24 shrink-0 text-right font-mono whitespace-nowrap tabular-nums">
-              {fit.ok} of {total} · {pct(share(fit.ok, total))}
+              {t("{part} of {whole} · {share}", {
+                part: fit.ok,
+                whole: total,
+                share: pct(share(fit.ok, total)),
+              })}
             </span>
           </li>
         );
@@ -137,19 +173,34 @@ function FitBars({ rows }: { rows: { name: string; fit: Fit }[] }) {
 export function EffortFit({ j, floor }: { j: JudgeReport; floor: string | null }) {
   const applied = fitShare(j.effort.applied);
   return (
-    <section aria-label="Effort fit" className="flex min-w-0 flex-col gap-2">
-      <Label>Effort fit · the mod's level against the judge's</Label>
+    <section aria-label={t("Effort fit")} className="flex min-w-0 flex-col gap-2">
+      <Label>{t("Effort fit · the mod's level against the judge's")}</Label>
       {j.judged === 0 ? (
-        <p className="text-[12px] text-ink-2">No judge verdicts in this period.</p>
+        <p className="text-xs text-ink-2">{t("No judge verdicts in this period.")}</p>
       ) : (
         <>
           <FitLegend />
           <FitBars rows={j.byChosen.map((r) => ({ name: r.effort, fit: r }))} />
           {applied !== null && (
-            <p className="max-w-[90ch] text-[12px] text-ink-2">
-              {floor ? `With your level fixed (${floor}), the level` : "The level"} that ran is on
-              target {pct(applied)}: it falls short in {j.effort.applied.under} turns and overshoots
-              in {j.effort.applied.over}.
+            <p className="max-w-[90ch] text-xs text-ink-2">
+              {floor
+                ? t(
+                    "With your level fixed ({floor}), the level that ran is on target {share}: it falls short in {under} turns and overshoots in {over}.",
+                    {
+                      floor,
+                      share: pct(applied),
+                      under: j.effort.applied.under,
+                      over: j.effort.applied.over,
+                    },
+                  )
+                : t(
+                    "The level that ran is on target {share}: it falls short in {under} turns and overshoots in {over}.",
+                    {
+                      share: pct(applied),
+                      under: j.effort.applied.under,
+                      over: j.effort.applied.over,
+                    },
+                  )}
             </p>
           )}
           <Worst rows={j.worst} />
@@ -162,17 +213,22 @@ export function EffortFit({ j, floor }: { j: JudgeReport; floor: string | null }
 function Worst({ rows }: { rows: JudgeReport["worst"] }) {
   if (rows.length === 0) return null;
   return (
-    <details className="text-[12px]">
+    <details className="text-xs">
       <summary className="cursor-pointer text-ink-2">
         {rows.length === 1
-          ? "The turn furthest from the judge"
-          : `The ${rows.length} turns furthest from the judge`}
+          ? t("The turn furthest from the judge")
+          : t("The {count} turns furthest from the judge", { count: rows.length })}
       </summary>
       <ul className="mt-2 flex flex-col gap-2.5">
         {rows.map((w) => (
           <li key={w.at} className="flex min-w-0 flex-col gap-0.5">
             <span className="font-mono">
-              {when(w.at)} · mod {w.chosen || "—"} · ran {w.applied || "—"} · judge {w.judged}
+              {t("{when} · mod {chosen} · ran {applied} · judge {judged}", {
+                when: when(w.at),
+                chosen: w.chosen || "—",
+                applied: w.applied || "—",
+                judged: w.judged,
+              })}
             </span>
             <span className="text-ink-2">{w.why}</span>
             {w.prompt && (
@@ -192,40 +248,45 @@ function Worst({ rows }: { rows: JudgeReport["worst"] }) {
 export function LevelSignals({ r }: { r: LogPoseReport }) {
   const { underSteps, overSteps, overTools } = r.leads;
   return (
-    <section aria-label="Signals by level" className="flex min-w-0 flex-col gap-2">
-      <Label>Signals by level that ran · leads with no AI, the judge decides</Label>
+    <section aria-label={t("Signals by level")} className="flex min-w-0 flex-col gap-2">
+      <Label>{t("Signals by level that ran · leads with no AI, the judge decides")}</Label>
       <Box>
         <Table
-          label="Signals by level"
+          label={t("Signals by level")}
           rows={r.byLevel}
           rowKey={(l) => l.effort}
-          empty="No turns in this period."
+          empty={t("No turns in this period.")}
           cols={[
             {
-              head: "Level",
-              cell: (l) => <span className="font-mono">{l.effort || "no level"}</span>,
+              head: t("Level"),
+              cell: (l) => (
+                <span data-i18n={l.effort ? "server" : undefined} className="font-mono">
+                  {l.effort || t("no level")}
+                </span>
+              ),
             },
-            { head: "Turns", num: true, cell: (l) => l.turns },
+            { head: t("Turns"), num: true, cell: (l) => l.turns },
             {
-              head: "Steps",
+              head: t("Steps"),
               num: true,
               cell: (l) => l.stepsP50 ?? "—",
-              title: () => "median model calls per turn",
+              title: () => t("median model calls per turn"),
             },
             {
-              head: "Average cost",
+              head: t("Average cost"),
               num: true,
               cell: (l) => (l.priced > 0 ? usd(l.usd / l.priced) : "—"),
             },
-            { head: "Short", num: true, cell: (l) => l.under },
-            { head: "Over", num: true, cell: (l) => l.over },
+            { head: t("Short"), num: true, cell: (l) => l.under },
+            { head: t("Over"), num: true, cell: (l) => l.over },
           ]}
         />
       </Box>
-      <p className="max-w-[90ch] text-[11px] text-ink-2">
-        Short?: low or medium with {underSteps} steps or more, or Opus raised the level. Over?: high
-        or above with {overSteps} steps or fewer and {overTools} tool at most. Cost at Opus price,
-        with no advisor or subagents.
+      <p className="max-w-[90ch] text-2xs text-ink-2">
+        {t(
+          "Short?: low or medium with {under} steps or more, or Opus raised the level. Over?: high or above with {over} steps or fewer and {tools} tool at most. Cost at Opus price, with no advisor or subagents.",
+          { under: underSteps, over: overSteps, tools: overTools },
+        )}
       </p>
     </section>
   );
@@ -233,10 +294,10 @@ export function LevelSignals({ r }: { r: LogPoseReport }) {
 
 // What each gauge asks, in the words of the mod's note.
 const ASKS = [
-  "do not call it",
-  "only when stuck or before a risky step",
-  "once before calling it done",
-  "before the plan, when stuck and before finishing",
+  t("do not call it"),
+  t("only when stuck or before a risky step"),
+  t("once before calling it done"),
+  t("before the plan, when stuck and before finishing"),
 ];
 // A gauge with no floor cannot fall short; one with no ceiling cannot go over.
 const CANNOT: Record<number, "under" | "over"> = { 0: "under", 1: "under", 3: "over" };
@@ -248,40 +309,40 @@ export function AdvisorFit({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
     CANNOT[g.gauge] === key ? "—" : g[key];
   const judged = fitTotal(j.gauge);
   return (
-    <section aria-label="Advisor gauge fit" className="flex min-w-0 flex-col gap-2">
-      <Label>Advisor gauge fit · calls per turn against what the gauge asks</Label>
+    <section aria-label={t("Advisor gauge fit")} className="flex min-w-0 flex-col gap-2">
+      <Label>{t("Advisor gauge fit · calls per turn against what the gauge asks")}</Label>
       <Box>
         <Table
-          label="Gauge against the advisor"
+          label={t("Gauge against the advisor")}
           rows={r.gauges}
           rowKey={(g) => String(g.gauge)}
-          empty="No turns with a gauge in this period."
+          empty={t("No turns with a gauge in this period.")}
           cols={[
             {
-              head: "Gauge",
+              head: t("Gauge"),
               cell: (g) => (
                 <span className="flex flex-col">
-                  <span>gauge {g.gauge}</span>
-                  <span className="text-[11px] text-ink-2">{ASKS[g.gauge]}</span>
+                  <span>{t("gauge {n}", { n: g.gauge })}</span>
+                  <span className="text-2xs text-ink-2">{ASKS[g.gauge]}</span>
                 </span>
               ),
             },
-            { head: "Turns", num: true, cell: (g) => g.turns },
+            { head: t("Turns"), num: true, cell: (g) => g.turns },
             {
-              head: "Meets",
+              head: t("Meets"),
               num: true,
               className: "whitespace-nowrap",
               cell: (g) => `${g.ok} · ${pct(share(g.ok, g.turns))}`,
             },
-            { head: "Short", num: true, cell: (g) => count(g, "under") },
+            { head: t("Short"), num: true, cell: (g) => count(g, "under") },
             {
-              head: "Over",
+              head: t("Over"),
               num: true,
               className: "whitespace-nowrap",
               cell: (g) => count(g, "over"),
             },
             {
-              head: "Advisor",
+              head: t("Advisor"),
               num: true,
               className: "whitespace-nowrap",
               cell: (g) => usd(g.advisorUsd),
@@ -289,10 +350,13 @@ export function AdvisorFit({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
           ]}
         />
       </Box>
-      <p className="max-w-[90ch] text-[12px] text-ink-2">
+      <p className="max-w-[90ch] text-xs text-ink-2">
         {judged === 0
-          ? "Gauge well set: no judge verdicts in this period."
-          : `The judge would set the same gauge in ${j.gauge.ok} of ${judged} turns; a higher one in ${j.gauge.under} and a lower one in ${j.gauge.over}.`}
+          ? t("Gauge well set: no judge verdicts in this period.")
+          : t(
+              "The judge would set the same gauge in {part} of {whole} turns; a higher one in {under} and a lower one in {over}.",
+              { part: j.gauge.ok, whole: judged, under: j.gauge.under, over: j.gauge.over },
+            )}
       </p>
     </section>
   );
@@ -303,22 +367,27 @@ export function Dictation({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
   const d = r.dictation;
   const judged = j.fixes.ok + j.fixes.wrong;
   return (
-    <section aria-label="Dictation" className="flex min-w-0 flex-col gap-2">
-      <Label>Dictation · fixes to what the microphone mishears</Label>
-      <p className="text-[12px]">
-        {d.total} fixes in {d.prompts} of {r.classified} classified prompts.
+    <section aria-label={t("Dictation")} className="flex min-w-0 flex-col gap-2">
+      <Label>{t("Dictation · fixes to what the microphone mishears")}</Label>
+      <p className="text-xs">
+        {t("{count} fixes in {part} of {whole} classified prompts.", {
+          count: d.total,
+          part: d.prompts,
+          whole: r.classified,
+        })}
       </p>
       {d.logged === 0 ? (
-        <p className="max-w-[90ch] text-[12px] text-ink-2">
-          No prompt in this period carries the heard → fixed pairs: the mod stores them since its
-          version 0.3.2.
+        <p className="max-w-[90ch] text-xs text-ink-2">
+          {t(
+            "No prompt in this period carries the heard → fixed pairs: the mod stores them since its version 0.3.2.",
+          )}
         </p>
       ) : d.pairs.length === 0 ? (
-        <p className="max-w-[90ch] text-[12px] text-ink-2">
-          {d.logged} prompts carry the pairs, and none with a fix.
+        <p className="max-w-[90ch] text-xs text-ink-2">
+          {t("{count} prompts carry the pairs, and none with a fix.", { count: d.logged })}
         </p>
       ) : (
-        <ul aria-label="Most repeated fixes" className="flex flex-col gap-1 text-[12px]">
+        <ul aria-label={t("Most repeated fixes")} className="flex flex-col gap-1 text-xs">
           {d.pairs.map((p) => (
             <li key={`${p.heard}\0${p.meant}`} className="flex min-w-0 items-baseline gap-2">
               <span className="min-w-0 truncate font-mono" title={`${p.heard} → ${p.meant}`}>
@@ -329,14 +398,17 @@ export function Dictation({ r, j }: { r: LogPoseReport; j: JudgeReport }) {
           ))}
         </ul>
       )}
-      <p className="max-w-[90ch] text-[12px] text-ink-2">
+      <p className="max-w-[90ch] text-xs text-ink-2">
         {judged === 0
-          ? "The judge has not seen any fixes in this period yet."
-          : `The judge accepts ${j.fixes.ok} of ${judged} fixes.`}
+          ? t("The judge has not seen any fixes in this period yet.")
+          : t("The judge accepts {part} of {whole} fixes.", { part: j.fixes.ok, whole: judged })}
         {j.fixes.missed > 0 &&
-          ` ${j.fixes.missed} words were left unfixed: ${j.fixes.missedTop
-            .map((m) => (m.count > 1 ? `${m.word} ×${m.count}` : m.word))
-            .join(", ")}.`}
+          t(" {count} words were left unfixed: {words}.", {
+            count: j.fixes.missed,
+            words: j.fixes.missedTop
+              .map((m) => (m.count > 1 ? `${m.word} ×${m.count}` : m.word))
+              .join(", "),
+          })}
       </p>
     </section>
   );

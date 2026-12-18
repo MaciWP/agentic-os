@@ -1,4 +1,4 @@
-import { plural } from "../../format.ts";
+import { plural, t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { PCT0, pct, share } from "./charts.tsx";
 import { healthGoals, healthOf, unreadOf } from "./goals.ts";
@@ -18,10 +18,14 @@ const perSession = (n: number, sessions: number) => (sessions > 0 ? NUM.format(n
 // The hooks card's figure: no hook ran is no data, not a clean run.
 export const hooksValue = (hooks: { runs: number; failures: number }) =>
   hooks.runs === 0
-    ? "No data"
+    ? t("No data")
     : hooks.failures === 0
-      ? "No failures"
-      : plural(hooks.failures, "failure", "failures");
+      ? t("No failures")
+      : plural(
+          hooks.failures,
+          { one: "{count} failure", other: "{count} failures" },
+          { count: hooks.failures.toLocaleString(LOCALE) },
+        );
 
 // What is broken: hooks that fail, a router that does not answer, models with no price and
 // files the page could not read. Each one makes a figure above less true.
@@ -35,28 +39,37 @@ export function HealthStats({ r }: { r: UsageReport }) {
   const pose = r.logPose?.report;
   const unpriced =
     r.unpriced.length === 0
-      ? "every model has a price in the configuration"
+      ? t("every model has a price in the configuration")
       : r.unpriced.join(", ");
   const unread = unreadOf(r);
   return (
-    <StatStrip label="Health in this period" cols={5}>
+    <StatStrip label={t("Health in this period")} cols={5}>
       <Stat
-        label="Hooks"
+        label={t("Hooks")}
         value={hooksValue(hooks)}
         goal={{ value: g.hookFailures, target: TARGETS.hookFailures }}
-        why="which hook to fix"
+        why={t("which hook to fix")}
         sub={
           <>
             <span>
-              {hooks.runs.toLocaleString(LOCALE)} runs · {hooks.blocks} blocks (
-              {pct(share(hooks.blocks, hooks.runs))})
+              {t("{runs} runs · {blocks} blocks ({share})", {
+                runs: hooks.runs.toLocaleString(LOCALE),
+                blocks: hooks.blocks,
+                share: pct(share(hooks.blocks, hooks.runs)),
+              })}
             </span>
             <span>
-              {seconds(hooks.ms)} in total · {h.sessions > 0 ? seconds(hooks.ms / h.sessions) : "—"}{" "}
-              per session
+              {t("{total} in total · {perSession} per session", {
+                total: seconds(hooks.ms),
+                perSession: h.sessions > 0 ? seconds(hooks.ms / h.sessions) : "—",
+              })}
             </span>
             {hooks.worst.length > 0 && (
-              <span className="truncate font-mono text-bad" title={hooks.worst.join(", ")}>
+              <span
+                data-i18n="server"
+                className="truncate font-mono text-bad"
+                title={hooks.worst.join(", ")}
+              >
                 {hooks.worst.join(", ")}
               </span>
             )}
@@ -64,60 +77,75 @@ export function HealthStats({ r }: { r: UsageReport }) {
         }
       />
       <Stat
-        label="Router answers"
+        label={t("Router answers")}
         value={!router || router.runs === 0 ? "—" : pct(share(failed, router.runs))}
         goal={{ value: g.failed, target: TARGETS.failed }}
-        why="if it rises, go back to the hook or review the classifying model"
+        why={t("if it rises, go back to the hook or review the classifying model")}
         sub={
           o && router ? (
             <>
               <span>
-                no answer or error · {o.timeout} late · {o.error + o["bad-output"]} errors of{" "}
-                {router.runs.toLocaleString(LOCALE)}
+                {t("no answer or error · {late} late · {errors} errors of {runs}", {
+                  late: o.timeout,
+                  errors: o.error + o["bad-output"],
+                  runs: router.runs.toLocaleString(LOCALE),
+                })}
               </span>
               <span>
-                median {router.latency.p50 === null ? "—" : seconds(router.latency.p50)} · p90{" "}
-                {router.latency.p90 === null ? "—" : seconds(router.latency.p90)}
+                {t("median {p50} · p90 {p90}", {
+                  p50: router.latency.p50 === null ? "—" : seconds(router.latency.p50),
+                  p90: router.latency.p90 === null ? "—" : seconds(router.latency.p90),
+                })}
               </span>
             </>
           ) : (
-            <span>no router data in this period</span>
+            <span>{t("no router data in this period")}</span>
           )
         }
       />
       <Stat
-        label="Cache breaks"
+        label={t("Cache breaks")}
         value={pose ? String(pose.cacheBreaks) : "—"}
         goal={{ value: g.cacheBreaks, target: TARGETS.cacheBreaks }}
-        why="two in a row switch Log Pose to notify only (steer)"
+        why={t("two in a row switch Log Pose to notify only (steer)")}
         sub={
           <span>
             {pose
-              ? `in ${pose.levelChanges} level changes · ${pose.steer} prompts in steer`
-              : "no Log Pose in this period"}
+              ? t("in {changes} level changes · {steer} prompts in steer", {
+                  changes: pose.levelChanges,
+                  steer: pose.steer,
+                })
+              : t("no Log Pose in this period")}
           </span>
         }
       />
       <Stat
-        label="No price"
-        value={r.unpriced.length === 0 ? "None" : String(r.unpriced.length)}
+        label={t("No price")}
+        value={r.unpriced.length === 0 ? t("None") : String(r.unpriced.length)}
         tone={r.unpriced.length > 0 ? "warn" : undefined}
-        why="a model with no price leaves its spend out of the cost"
+        why={t("a model with no price leaves its spend out of the cost")}
         sub={
-          <span className="truncate font-mono" title={unpriced}>
+          <span
+            data-i18n={r.unpriced.length > 0 ? "server" : undefined}
+            className="truncate font-mono"
+            title={unpriced}
+          >
             {unpriced}
           </span>
         }
       />
       <Stat
-        label="Unreadable"
-        value={unread === 0 ? "None" : String(unread)}
+        label={t("Unreadable")}
+        value={unread === 0 ? t("None") : String(unread)}
         tone={unread > 0 ? "warn" : undefined}
-        why="what is not read is missing from every figure"
+        why={t("what is not read is missing from every figure")}
         sub={
           <span>
-            {r.ingest.errors.length} transcripts · {router?.unreadable ?? 0} router lines ·{" "}
-            {r.logPose?.report.unreadable ?? 0} from Log Pose
+            {t("{transcripts} transcripts · {router} router lines · {pose} from Log Pose", {
+              transcripts: r.ingest.errors.length,
+              router: router?.unreadable ?? 0,
+              pose: r.logPose?.report.unreadable ?? 0,
+            })}
           </span>
         }
       />
@@ -130,20 +158,23 @@ export function SkillReach({ r }: { r: UsageReport }) {
   const h = healthOf(r);
   const { skills } = h;
   return (
-    <StatStrip label="Skill reach" cols={2}>
+    <StatStrip label={t("Skill reach")} cols={2}>
       <Stat
-        label="Skill reach"
+        label={t("Skill reach")}
         value={PCT0.format(skills.share)}
-        why="if it drops, the skills do not cover the daily work"
-        sub={<span>of usage, with a skill active</span>}
+        why={t("if it drops, the skills do not cover the daily work")}
+        sub={<span>{t("of usage, with a skill active")}</span>}
       />
       <Stat
-        label="Loads"
+        label={t("Loads")}
         value={perSession(skills.loads, h.sessions)}
-        why="few distinct ones point to skills nobody loads: check the Inventory to see which"
+        why={t("few distinct ones point to skills nobody loads: check the Inventory to see which")}
         sub={
           <span>
-            per session · {skills.loads} loads · {skills.distinct} distinct
+            {t("per session · {loads} loads · {distinct} distinct", {
+              loads: skills.loads,
+              distinct: skills.distinct,
+            })}
           </span>
         }
       />

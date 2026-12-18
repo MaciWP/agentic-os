@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { useId, useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import type { Task } from "../../../shared/objectives.ts";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, errorText, GroupHead, InlineError, SkeletonRows } from "../../ui.tsx";
@@ -40,6 +41,10 @@ const shortDay = (iso: string) =>
     new Date(iso),
   );
 
+// Show the newest unclosed meetings by default so a backlog of old standups never buries
+// today's tasks, tickets and reviews (Von Restorff / Hick, A6).
+const RECENT_MEETINGS = 5;
+
 export function CarriedOver({
   day,
   overdue,
@@ -56,6 +61,9 @@ export function CarriedOver({
   const earlier = useOpenMeetings(day.from);
   const meet = useMeetingActions();
   const meetings = earlier.data?.meetings ?? [];
+  const [allMeetings, setAllMeetings] = useState(false);
+  const hiddenCount = allMeetings ? 0 : Math.max(0, meetings.length - RECENT_MEETINGS);
+  const shownMeetings = hiddenCount > 0 ? meetings.slice(-RECENT_MEETINGS) : meetings;
   const recordings = useRecordings(meetings.length > 0);
   const head = useId();
   if (overdue.length === 0 && meetings.length === 0 && !earlier.isError) return null;
@@ -63,28 +71,38 @@ export function CarriedOver({
     <section aria-labelledby={head} className="mt-2 flex flex-col">
       <GroupHead
         id={head}
-        title="Carried over"
+        title={t("Carried over")}
         count={overdue.length + meetings.length}
         action={
           meetings.length > 1 && (
             <button
               type="button"
-              className="btn-ghost text-[12px]"
+              className="btn-ghost text-xs"
               onClick={() => run(meet.closeBefore(day.from))}
             >
-              Close those from earlier days
+              {t("Close those from earlier days")}
             </button>
           )
         }
       />
       {earlier.isError && <ErrorState error={earlier.error} onRetry={() => earlier.refetch()} />}
       {recordings.isError && (
-        <InlineError className="px-1 text-[12px]">
-          Could not read the recordings: {errorText(recordings.error)}
+        <InlineError className="px-1 text-xs">
+          {t("Could not read the recordings: {error}", { error: errorText(recordings.error) })}
         </InlineError>
       )}
+      {meetings.length > RECENT_MEETINGS && (
+        <button
+          type="button"
+          className="btn-ghost my-0.5 self-start text-xs text-ink-2"
+          aria-expanded={allMeetings}
+          onClick={() => setAllMeetings((v) => !v)}
+        >
+          {allMeetings ? t("Show fewer") : t("Show {n} earlier meetings", { n: hiddenCount })}
+        </button>
+      )}
       <ol className="flex flex-col">
-        {meetings.map((m) => (
+        {shownMeetings.map((m) => (
           <MeetingRow
             key={m.id}
             meeting={m}
@@ -128,7 +146,7 @@ function MeetingRow({
 }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
-  const title = m.title ?? "(untitled)";
+  const title = m.title ?? t("(untitled)");
   const opens = recording !== null || m.noteId !== null;
   const head = (
     <>
@@ -147,7 +165,7 @@ function MeetingRow({
         title={`${title} · ${shortDay(m.start)} · ${SOURCE_NAME[m.source]}`}
       >
         <span className="font-medium">{title}</span>
-        <span className="text-[12px] text-ink-2">
+        <span className="text-xs text-ink-2">
           {" "}
           · {shortDay(m.start)} · {SOURCE_NAME[m.source]}
         </span>
@@ -156,7 +174,7 @@ function MeetingRow({
   );
   return (
     <li className="flex flex-col">
-      <div className="group flex min-h-8 items-center gap-2 rounded-md px-2 text-[13px] hover:bg-[var(--hover)]">
+      <div className="group flex min-h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-[var(--hover)]">
         {opens ? (
           <button
             type="button"
@@ -175,7 +193,7 @@ function MeetingRow({
       {open && (
         <div
           id={panel}
-          className="mb-2 ml-8 rounded-md border border-line bg-panel px-3 py-2 text-[12px]"
+          className="mb-2 ml-8 rounded-md border border-line bg-panel px-3 py-2 text-xs"
         >
           <MeetingDetail meeting={m} recording={recording} known={known} run={run} />
         </div>
@@ -198,12 +216,18 @@ export function MeetingDetail({
 }) {
   if (recording?.status === "ready") return <Review id={recording.id} />;
   if (recording?.status === "failed")
-    return <InlineError>{recording.error ?? "The recording failed."}</InlineError>;
+    return <InlineError>{recording.error ?? t("The recording failed.")}</InlineError>;
   if (recording)
-    return <p className="text-ink-2">Recording: {STATUS[recording.status] ?? recording.status}</p>;
+    return (
+      <p className="text-ink-2">
+        {t("Recording: {status}", { status: STATUS[recording.status] ?? recording.status })}
+      </p>
+    );
   if (known === "pending") return <SkeletonRows count={2} />;
   if (known === "error")
-    return <p className="text-ink-2">The note's lines show once the recordings can be read.</p>;
+    return (
+      <p className="text-ink-2">{t("The note's lines show once the recordings can be read.")}</p>
+    );
   if (meeting.noteId) return <NoteLines meeting={meeting} noteId={meeting.noteId} run={run} />;
   return null;
 }
@@ -222,14 +246,15 @@ function NoteLines({ meeting, noteId, run }: { meeting: Meeting; noteId: string;
     setBusy(true);
     run(act.createMany(tasksFromNote(meeting.id, lines)).finally(() => setBusy(false)));
   };
-  if (pending.length === 0) return <p className="text-ink-2">No open lines left in the note.</p>;
+  if (pending.length === 0)
+    return <p className="text-ink-2">{t("No open lines left in the note.")}</p>;
   return (
-    <section aria-label="From the note" className="flex flex-col gap-1">
+    <section aria-label={t("From the note")} className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <h3 className="flex-1 font-semibold text-ink">From the note</h3>
+        <h3 className="flex-1 font-semibold text-ink">{t("From the note")}</h3>
         {pending.length > 1 && (
           <button type="button" className="btn-ghost" disabled={busy} onClick={() => add(pending)}>
-            Add all as tasks
+            {t("Add all as tasks")}
           </button>
         )}
       </div>
@@ -237,17 +262,17 @@ function NoteLines({ meeting, noteId, run }: { meeting: Meeting; noteId: string;
         {pending.map((line) => (
           <li
             key={line}
-            className="flex items-center gap-2 rounded border border-line px-2 py-1 text-[13px]"
+            className="flex items-center gap-2 rounded border border-line px-2 py-1 text-ui"
           >
             <span className="min-w-0 flex-1">{line}</span>
             <button
               type="button"
-              className="btn btn-primary shrink-0 text-[12px]"
-              aria-label={`Add as task: ${line}`}
+              className="btn shrink-0 text-xs"
+              aria-label={t("Add as task: {line}", { line })}
               disabled={busy}
               onClick={() => add([line])}
             >
-              Add as task
+              {t("Add as task")}
             </button>
           </li>
         ))}

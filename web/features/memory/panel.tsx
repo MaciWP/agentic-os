@@ -1,13 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { t } from "../../i18n.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import { createDoc, type SourceId, snippetParts, useInvalidateMemory } from "./queries.ts";
 
 export const SOURCE_LABEL: Record<SourceId, string> = {
-  notes: "Note",
-  memory: "App memory",
-  prompts: "Prompt",
-  "claude-memory": "Claude Code · memory",
+  notes: t("Note"),
+  memory: t("App memory"),
+  prompts: t("Prompt"),
+  "claude-memory": t("Claude Code · memory"),
   "claude-md": "Claude Code · CLAUDE.md",
   codex: "Codex",
   grok: "Grok",
@@ -52,7 +53,7 @@ export function NewDoc({
       <div className="flex gap-2">
         {sources.length > 1 && (
           <select
-            aria-label="Where"
+            aria-label={t("Where")}
             className="btn"
             value={source}
             onChange={(e) => setSource(e.target.value as SourceId)}
@@ -65,9 +66,9 @@ export function NewDoc({
           </select>
         )}
         <input
-          aria-label="Name"
+          aria-label={t("Name")}
           className="btn min-w-0 flex-1"
-          placeholder="Name"
+          placeholder={t("Name")}
           value={name}
           maxLength={80}
           onChange={(e) => setName(e.target.value)}
@@ -75,13 +76,13 @@ export function NewDoc({
           autoFocus
         />
       </div>
-      {error && <InlineError className="text-[12px]">{error}</InlineError>}
+      {error && <InlineError className="text-xs">{error}</InlineError>}
       <div className="flex gap-2">
         <button type="submit" className="btn btn-primary" disabled={pending || !name.trim()}>
-          {pending ? "Creating…" : "Create"}
+          {pending ? t("Creating…") : t("Create")}
         </button>
         <button type="button" className="btn" onClick={onDone}>
-          Cancel
+          {t("Cancel")}
         </button>
       </div>
     </form>

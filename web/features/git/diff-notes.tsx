@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { MAX_BRING_NOTES, NOTE_KINDS, type NoteKind } from "../../../shared/terminals.ts";
+import { plural, t as tx } from "../../i18n.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import { HARNESS_LABEL, type TerminalInfo, useTerminals } from "../terminals/queries.ts";
 import type { Pick } from "./changes.ts";
@@ -33,9 +34,9 @@ export type NotesLayer = {
 type Edit = { anchor: number; from: number; to: number; kind: NoteKind; text: string };
 
 const STATUS: Record<Exclude<NoteStatus, "pending">, [string, string]> = {
-  sent: ["sent", "text-primary border-primary/40"],
-  touched: ["touched", "text-ok border-ok/40"],
-  untouched: ["untouched", "text-bad border-bad/40"],
+  sent: [tx("sent"), "text-primary border-primary/40"],
+  touched: [tx("touched"), "text-ok border-ok/40"],
+  untouched: [tx("untouched"), "text-bad border-bad/40"],
 };
 
 // A card spans the whole diff grid, which long lines make wider than the tile: its content
@@ -43,7 +44,7 @@ const STATUS: Record<Exclude<NoteStatus, "pending">, [string, string]> = {
 const IN_VIEW = "sticky left-0 flex w-[min(100cqw,640px)] flex-col pr-3 pl-4 text-[12.5px]";
 
 const where = (n: { side: "old" | "new"; start: number; end: number }) =>
-  `${n.start === n.end ? `line ${n.start}` : `lines ${n.start}–${n.end}`}${n.side === "old" ? " (deleted)" : ""}`;
+  `${n.start === n.end ? tx("line {n}", { n: n.start }) : tx("lines {from}–{to}", { from: n.start, to: n.end })}${n.side === "old" ? tx(" (deleted)") : ""}`;
 
 function NoteCard({
   note,
@@ -69,9 +70,11 @@ function NoteCard({
               className={`rounded-full border px-1.5 ${tone}`}
               title={
                 status === "touched"
-                  ? "Those lines are no longer the same in the diff: the agent changed them. Whether the change is right is up to you."
+                  ? tx(
+                      "Those lines are no longer the same in the diff: the agent changed them. Whether the change is right is up to you.",
+                    )
                   : status === "untouched"
-                    ? "Those lines are still the same in the diff."
+                    ? tx("Those lines are still the same in the diff.")
                     : undefined
               }
             >
@@ -81,10 +84,10 @@ function NoteCard({
           <button
             type="button"
             className="ml-auto text-ink-2 hover:text-ink"
-            aria-label={`Delete the note of ${where(note)}`}
+            aria-label={tx("Delete the note of {where}", { where: where(note) })}
             onClick={onRemove}
           >
-            Delete
+            {tx("Delete")}
           </button>
         </span>
         <p className="whitespace-pre-wrap text-ink">{note.text}</p>
@@ -113,10 +116,10 @@ function NoteEditor({
     <div className="col-span-full border-y border-warn/40 bg-warn/5 font-sans">
       <div className={`${IN_VIEW} gap-1.5 py-2`}>
         <span className="font-mono text-[11px] text-warn">
-          New note · {label}
-          {edit.from === edit.to && " · Shift+click another line of the block for a range"}
+          {tx("New note · {label}", { label })}
+          {edit.from === edit.to && tx(" · Shift+click another line of the block for a range")}
         </span>
-        <fieldset aria-label="Note type" className="flex flex-wrap gap-1">
+        <fieldset aria-label={tx("Note type")} className="flex flex-wrap gap-1">
           {NOTE_KINDS.map((k) => (
             <button
               key={k}
@@ -131,8 +134,8 @@ function NoteEditor({
         </fieldset>
         <textarea
           ref={box}
-          aria-label="Note text"
-          placeholder="What should the agent do here?"
+          aria-label={tx("Note text")}
+          placeholder={tx("What should the agent do here?")}
           maxLength={2000}
           rows={2}
           value={edit.text}
@@ -148,7 +151,7 @@ function NoteEditor({
             }
           }}
         />
-        <fieldset className="flex flex-wrap gap-1" aria-label="Quick phrases">
+        <fieldset className="flex flex-wrap gap-1" aria-label={tx("Quick phrases")}>
           {PHRASES.map((p) => (
             <button
               key={p}
@@ -170,12 +173,14 @@ function NoteEditor({
             disabled={!edit.text.trim()}
             onClick={onSave}
           >
-            Save note
+            {tx("Save note")}
           </button>
           <button type="button" className="btn h-6 text-[12px]" onClick={onCancel}>
-            Discard
+            {tx("Discard")}
           </button>
-          <span className="self-center text-[11px] text-ink-2">⌘↵ saves · Esc discards</span>
+          <span className="self-center text-[11px] text-ink-2">
+            {tx("⌘↵ saves · Esc discards")}
+          </span>
         </div>
       </div>
     </div>
@@ -205,21 +210,21 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
   if (notes.length === 0) return null;
   const files = new Set(pendingOf(notes).map((n) => n.path)).size;
   const reason = terminals.isError
-    ? "could not read the terminal list"
+    ? tx("could not read the terminal list")
     : agents.length === 0
-      ? "no agent is running in this checkout"
+      ? tx("no agent is running in this checkout")
       : null;
   return (
     <section
-      aria-label="Diff notes"
+      aria-label={tx("Diff notes")}
       className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-line bg-[var(--hover)] px-3 py-1.5 text-[12px]"
     >
       <span className="font-mono font-medium text-warn">
-        {pending === 1 ? "1 note" : `${pending} notes`}
+        {plural(pending, { one: "1 note", other: "{n} notes" })}
       </span>
       <span className="text-ink-2">
-        {pending ? `in ${files} ${files === 1 ? "file" : "files"}` : "all sent"}
-        {pending > MAX_BRING_NOTES && ` · the first ${MAX_BRING_NOTES} are sent`}
+        {pending ? plural(files, { one: "in {n} file", other: "in {n} files" }) : tx("all sent")}
+        {pending > MAX_BRING_NOTES && tx(" · the first {max} are sent", { max: MAX_BRING_NOTES })}
       </span>
       {sent > 0 && (
         <button
@@ -227,7 +232,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
           className="text-ink-2 hover:text-ink"
           onClick={() => clearSent(location)}
         >
-          Clear sent
+          {tx("Clear sent")}
         </button>
       )}
       <span className="ml-auto flex items-center gap-1.5">
@@ -236,7 +241,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
         ) : (
           <>
             <label htmlFor={`notes-to-${location}`} className="text-ink-2">
-              Send to
+              {tx("Send to")}
             </label>
             <select
               id={`notes-to-${location}`}
@@ -258,7 +263,9 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
           disabled={!target || pending === 0 || send.isPending}
           onClick={() => target && send.mutate(target.id)}
         >
-          {pending ? `Send ${Math.min(pending, MAX_BRING_NOTES)}` : "Nothing to send"}
+          {pending
+            ? tx("Send {n}", { n: Math.min(pending, MAX_BRING_NOTES) })
+            : tx("Nothing to send")}
         </button>
       </span>
       {send.error && (
@@ -345,11 +352,11 @@ export function useDiffNotes(location: string, pick: Pick, lines: readonly DiffL
   const top =
     gone.length > 0 ? (
       <section
-        aria-label="Notes on lines that are no longer there"
+        aria-label={tx("Notes on lines that are no longer there")}
         className="border-b border-line"
       >
         <p className="px-3 py-1 text-[11.5px] text-ink-2">
-          Notes on lines that are no longer in this diff
+          {tx("Notes on lines that are no longer in this diff")}
         </p>
         {gone.map((p) => (
           <NoteCard

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Tip } from "@/components/ui/tooltip";
 import { isClean } from "../../../shared/envs.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { Modal } from "../../ui.tsx";
 import { type RemovePreview, useRemovePreview, useStartJob } from "./env-jobs.ts";
@@ -74,7 +75,7 @@ function RemoveEnvDialog({
     });
   };
   return (
-    <Modal title={`Delete ${name}`} onClose={onClose}>
+    <Modal title={tx("Delete {name}", { name })} onClose={onClose}>
       <div className="space-y-4 px-4 py-3 text-[12px]">
         <Stepper steps={steps} current={step} />
         {step === "intro" || !approved ? (
@@ -118,7 +119,7 @@ export function RemoveEnv({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Tip label={`Delete ${name}: its repos, containers and data`}>
+      <Tip label={tx("Delete {name}: its repos, containers and data", { name })}>
         <button
           type="button"
           className="btn-ghost px-1"
@@ -126,9 +127,9 @@ export function RemoveEnv({
           // Keeps the row's hover strip shown while the modal is open, so closing it can give
           // the focus back here (tree-node.tsx).
           data-open={open || undefined}
-          aria-label="Delete environment…"
+          aria-label={tx("Delete environment…")}
           // A disabled button shows no tooltip, so it says why in its title.
-          title={busy ? "Wait for the current action to finish" : undefined}
+          title={busy ? tx("Wait for the current action to finish") : undefined}
           onClick={() => setOpen(true)}
         >
           <Icon name="trash" size={13} />

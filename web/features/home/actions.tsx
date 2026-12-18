@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { isOff } from "../../ui.tsx";
 import { ReviewButton } from "../prs/panel.tsx";
 import { useTickets } from "../tickets/queries.ts";
@@ -14,7 +15,7 @@ export function Action({ c, className = "btn-ghost text-ink" }: { c: Case; class
   return (
     <span className="flex shrink-0 items-center gap-1">
       <ReviewButton pr={c.item.pr} className={className} />
-      <ItemAction item={c.item} className={className} label="Open" />
+      <ItemAction item={c.item} className={className} label={t("Open")} />
     </span>
   );
 }

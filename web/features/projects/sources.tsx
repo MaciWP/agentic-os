@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { DisabledState, ErrorState, errorText, InlineError, isOff } from "../../ui.tsx";
 import { usePalette } from "../palette/palette.tsx";
@@ -45,13 +46,15 @@ export function useSourceTickets() {
 const MODES: { id: BringMode; title: string; hint: string }[] = [
   {
     id: "content",
-    title: "Content only",
-    hint: "An agent gets the whole ticket or PR with its comments, with no instruction; you write the instruction",
+    title: tx("Content only"),
+    hint: tx(
+      "An agent gets the whole ticket or PR with its comments, with no instruction; you write the instruction",
+    ),
   },
   {
     id: "task",
-    title: "With task",
-    hint: "An agent gets the content and the task: Work on your own, Review teammates’ and PRs",
+    title: tx("With task"),
+    hint: tx("An agent gets the content and the task: Work on your own, Review teammates’ and PRs"),
   },
 ];
 
@@ -59,10 +62,10 @@ const MODES: { id: BringMode; title: string; hint: string }[] = [
 function BringModeSwitch({ mode, onMode }: { mode: BringMode; onMode: (m: BringMode) => void }) {
   return (
     <fieldset
-      aria-label="What a row brings to an agent"
+      aria-label={tx("What a row brings to an agent")}
       className="flex min-w-0 flex-wrap items-center gap-0.5 px-4 pb-1 text-[11px]"
     >
-      <span className="mr-1 text-ink-2">On drag:</span>
+      <span className="mr-1 text-ink-2">{tx("On drag:")}</span>
       {MODES.map((m) => (
         <button
           key={m.id}
@@ -97,7 +100,7 @@ function SourceRow({
       draggable
       onPointerDown={() => window.getSelection()?.removeAllRanges()}
       onDragStart={startBring(item)}
-      title={`Drag ${bringLabel(item)} to a terminal in the deck`}
+      title={tx("Drag {item} to a terminal in the deck", { item: bringLabel(item) })}
       className="group/src flex min-h-7 min-w-0 cursor-grab flex-wrap items-center gap-x-1 rounded px-1 hover:bg-[var(--hover)] active:cursor-grabbing"
     >
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px]">{children}</span>
@@ -106,8 +109,8 @@ function SourceRow({
         <button
           type="button"
           className="btn-ghost px-1"
-          aria-label={`Copy context of ${bringLabel(copy)}`}
-          title="Copy context: the whole text, to paste anywhere"
+          aria-label={tx("Copy context of {item}", { item: bringLabel(copy) })}
+          title={tx("Copy context: the whole text, to paste anywhere")}
           onClick={() => palette?.copy(copy)}
         >
           <Icon name="copy" size={13} />
@@ -124,12 +127,16 @@ const TicketLine = ({ t, mine }: { t: TicketRow; mine: boolean }) => (
     search={mine ? {} : { w: "all" }}
     draggable={false}
     className="flex min-w-0 flex-1 items-center gap-1.5 text-ink hover:underline"
-    title={`${t.key}: ${t.summary}\n${t.status.name} · ${t.assignee?.displayName ?? "Unassigned"}`}
+    title={`${t.key}: ${t.summary}\n${t.status.name} · ${t.assignee?.displayName ?? tx("Unassigned")}`}
   >
     <TypeIcon type={t.issuetype} />
     <span className="shrink-0 font-mono text-ink-2">{t.key}</span>
     <span className="min-w-0 truncate">{t.summary}</span>
-    {!mine && <span className="pill shrink-0 bg-primary/10 text-primary">Review</span>}
+    {!mine && (
+      <span className="pill shrink-0 bg-primary/10 text-primary">
+        {tx("Review", { ctx: "noun" })}
+      </span>
+    )}
   </Link>
 );
 
@@ -140,7 +147,7 @@ export function TicketsList() {
   if (q.isPending)
     return (
       <p role="status" className="px-4 py-2 text-[12px] text-ink-2">
-        Loading tickets…
+        {tx("Loading tickets…")}
       </p>
     );
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
@@ -150,20 +157,20 @@ export function TicketsList() {
       <BringModeSwitch mode={mode} onMode={setMode} />
       {team.isPending ? (
         <p role="status" className="px-4 py-1 text-[12px] text-ink-2">
-          Loading team tickets…
+          {tx("Loading team tickets…")}
         </p>
       ) : team.isError ? (
         <InlineError as="div" className="px-4 py-1 text-[12px]">
-          No team tickets: {errorText(team.error)}{" "}
+          {tx("No team tickets: {error}", { error: errorText(team.error) })}{" "}
           <button type="button" className="btn-ghost" onClick={() => team.refresh()}>
-            Retry
+            {tx("Retry")}
           </button>
         </InlineError>
       ) : (
         !isOff(team.data) &&
         tickets.length === 0 && (
           <p className="px-4 py-2 text-[12px] text-ink-2">
-            No open tickets of yours or teammates’ in progress or review.
+            {tx("No open tickets of yours or teammates’ in progress or review.")}
           </p>
         )
       )}
@@ -206,7 +213,7 @@ export function PrsList({ repos }: { repos: string[] }) {
     <>
       {q.isPending ? (
         <p role="status" className="px-4 py-2 text-[12px] text-ink-2">
-          Loading PRs…
+          {tx("Loading PRs…")}
         </p>
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -218,7 +225,7 @@ export function PrsList({ repos }: { repos: string[] }) {
             </InlineError>
           ))}
           {prs.length === 0 && errors.length === 0 && (
-            <p className="px-4 py-2 text-[12px] text-ink-2">No open PRs in your repos.</p>
+            <p className="px-4 py-2 text-[12px] text-ink-2">{tx("No open PRs in your repos.")}</p>
           )}
           <ul className="px-2 pb-2">
             {prs.map((pr) => (
@@ -242,9 +249,11 @@ export function PrsList({ repos }: { repos: string[] }) {
                   </span>
                   <span className="min-w-0 truncate">{pr.title}</span>
                   {pr.kind === "review" && (
-                    <span className="pill shrink-0 bg-primary/10 text-primary">Review</span>
+                    <span className="pill shrink-0 bg-primary/10 text-primary">
+                      {tx("Review", { ctx: "noun" })}
+                    </span>
                   )}
-                  {pr.draft && <span className="pill shrink-0">Draft</span>}
+                  {pr.draft && <span className="pill shrink-0">{tx("Draft")}</span>}
                 </a>
               </SourceRow>
             ))}

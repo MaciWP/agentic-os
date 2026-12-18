@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { barOf, withBar } from "../../../shared/work-bar.ts";
 import { ApiError } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { ErrorState, errorText, InlineError, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { Related } from "./desk-lists.tsx";
 import { ago } from "./desk-model.ts";
@@ -16,7 +17,7 @@ import { type Doc, saveDoc, useInvalidateMemory, useMemoryDoc } from "./queries.
 export const isEmptyNote = (d: Doc) =>
   d.writable && d.body.replace(/^#[^\n]*\n?/, "").trim() === "";
 
-// A saved prompt in the Deck's work bar, or out of it: rewrites its `bar:` field on disk. A
+// A saved prompt among the rituals every tile offers, or out of them: rewrites its `bar:` field on disk. A
 // file changed since it was read is refused (409 stale), so nothing is lost.
 function BarToggle({ doc }: { doc: Doc }) {
   const invalidate = useInvalidateMemory();
@@ -29,7 +30,7 @@ function BarToggle({ doc }: { doc: Doc }) {
       className={`btn ${error ? "text-bad" : ""}`}
       aria-pressed={on}
       disabled={pending}
-      title={error ?? (on ? "Remove it from the Deck’s bar" : "Put it on the Deck’s bar")}
+      title={error ?? (on ? tx("Remove it from the Deck’s bar") : tx("Put it on the Deck’s bar"))}
       onClick={async () => {
         setPending(true);
         try {
@@ -43,7 +44,7 @@ function BarToggle({ doc }: { doc: Doc }) {
         }
       }}
     >
-      {on ? "On the bar ✓" : "On the bar"}
+      {on ? tx("On the bar ✓") : tx("On the bar")}
     </button>
   );
 }
@@ -70,16 +71,16 @@ export function Reader({
   const q = useMemoryDoc(id ?? "");
   if (!id)
     return (
-      <p className="grid h-full place-items-center text-[13px] text-ink-2">
+      <p className="grid h-full place-items-center text-ui text-ink-2">
         {hasDocs
-          ? "Pick a note, or move with j and k."
-          : "What you write shows up here, already formatted."}
+          ? tx("Pick a note, or move with j and k.")
+          : tx("What you write shows up here, already formatted.")}
       </p>
     );
   if (!q.data) {
     if (q.isPending) return <SkeletonRows count={6} />;
     if (q.error instanceof ApiError && q.error.status === 404)
-      return <InlineError>That note no longer exists or cannot be opened.</InlineError>;
+      return <InlineError>{tx("That note no longer exists or cannot be opened.")}</InlineError>;
     return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   }
   const doc = q.data.doc;
@@ -89,13 +90,13 @@ export function Reader({
       {/* A failed background refetch keeps the open note, so unsaved text survives. */}
       {q.isError && (
         <StaleNotice error={q.error} className="mb-4">
-          Could not check whether the note has changed
+          {tx("Could not check whether the note has changed")}
         </StaleNotice>
       )}
       <header className="flex flex-col gap-2 pb-6">
         <div className="flex items-start gap-3">
           <p
-            className="min-w-0 truncate pt-1 text-[12px] text-ink-2"
+            className="min-w-0 truncate pt-1 text-xs text-ink-2"
             title={`${SOURCE_LABEL[doc.source]} · ${doc.rel} · ${ago(doc, now)}`}
           >
             {SOURCE_LABEL[doc.source]} · <span className="font-mono">{doc.rel}</span> ·{" "}
@@ -103,8 +104,8 @@ export function Reader({
           </p>
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {doc.writable && !editing && hasDraft(doc.id) && (
-              <span className="pill text-warn" title="Press Edit to recover them">
-                Unsaved changes
+              <span className="pill text-warn" title={tx("Press Edit to recover them")}>
+                {tx("Unsaved changes")}
               </span>
             )}
             {doc.writable && doc.source === "prompts" && !editing && <BarToggle doc={doc} />}
@@ -114,16 +115,16 @@ export function Reader({
                 className="btn"
                 aria-pressed={editing}
                 onClick={() => setEditing(!editing)}
-                title="Shortcut: e"
+                title={tx("Shortcut: e")}
               >
-                {editing ? "Read" : "Edit"}
+                {editing ? tx("Read") : tx("Edit")}
               </button>
             ) : (
               <span
                 className="pill text-ink-2"
-                title="This is harness memory: the app shows it but never changes it"
+                title={tx("This is harness memory: the app shows it but never changes it")}
               >
-                Read only
+                {tx("Read only")}
               </span>
             )}
           </span>
@@ -134,7 +135,7 @@ export function Reader({
         >
           {doc.title}
         </h1>
-        {doc.description && <p className="text-[13px] text-ink-2">{doc.description}</p>}
+        {doc.description && <p className="text-ui text-ink-2">{doc.description}</p>}
         {keys.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-1">
             {keys.map((k) => {
@@ -144,8 +145,8 @@ export function Reader({
                   key={k}
                   type="button"
                   onClick={() => onTicket(k)}
-                  title={`See the notes of ${k}`}
-                  className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[12px] hover:bg-[var(--hover)]"
+                  title={tx("See the notes of {key}", { key: k })}
+                  className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-[var(--hover)]"
                 >
                   <TicketMark k={k} t={t} />
                   <span className="shrink-0 font-mono whitespace-nowrap">{k}</span>

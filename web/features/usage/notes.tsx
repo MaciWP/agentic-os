@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
 import { ApiError } from "../../api.ts";
 import { relativeTime } from "../../format.ts";
+import { t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { Reconnect } from "../../ui.tsx";
 import { pct } from "./charts.tsx";
@@ -28,24 +29,24 @@ export function useBriefs(r: UsageReport) {
   const note: ReactNode = q.isError ? (
     <Note
       tone="bad"
-      title={reconnect ? "Jira needs to reconnect" : "Jira is not responding"}
+      title={reconnect ? t("Jira needs to reconnect") : t("Jira is not responding")}
       action={
         <>
           {reconnect && (
             <Reconnect provider="atlassian" className="btn">
-              Reconnect Jira
+              {t("Reconnect Jira")}
             </Reconnect>
           )}
           <button type="button" className="btn" onClick={() => q.refetch()}>
-            Retry
+            {t("Retry")}
           </button>
         </>
       }
     >
-      Tickets show only their key, with no title or status.
+      {t("Tickets show only their key, with no title or status.")}
     </Note>
   ) : q.data && "disabled" in q.data ? (
-    <Note title="Jira is not configured">Tickets show only their key.</Note>
+    <Note title={t("Jira is not configured")}>{t("Tickets show only their key.")}</Note>
   ) : null;
   return { briefs, note };
 }
@@ -53,12 +54,19 @@ export function useBriefs(r: UsageReport) {
 // One line on what the figures are made of, where the page used to open and close with it.
 export function Meta({ r, now }: { r: UsageReport; now: number }) {
   return (
-    <p className="max-w-[90ch] text-[12px] text-ink-2 tabular-nums">
-      {r.total.cost !== null && <span>{money(r.total.cost)} API equivalent · </span>}
-      <span title={tokenTitle(r.total)}>{tokenText(totalTokens(r.total))} tokens</span> ·{" "}
-      <span>{r.total.calls.toLocaleString(LOCALE)} calls</span>
+    <p className="max-w-[90ch] text-xs text-ink-2 tabular-nums">
+      {r.total.cost !== null && (
+        <span>{t("{amount} API equivalent · ", { amount: money(r.total.cost) })}</span>
+      )}
+      <span title={tokenTitle(r.total)}>
+        {t("{tokens} tokens", { tokens: tokenText(totalTokens(r.total)) })}
+      </span>{" "}
+      · <span>{t("{count} calls", { count: r.total.calls.toLocaleString(LOCALE) })}</span>
       {r.ingest.lastRunAt &&
-        ` · transcripts read ${relativeTime(r.ingest.lastRunAt, now)}, ${r.ingest.files.toLocaleString(LOCALE)} Claude, Codex and Grok files`}
+        t(" · transcripts read {when}, {files} Claude, Codex and Grok files", {
+          when: relativeTime(r.ingest.lastRunAt, now),
+          files: r.ingest.files.toLocaleString(LOCALE),
+        })}
     </p>
   );
 }
@@ -68,20 +76,26 @@ export function Meta({ r, now }: { r: UsageReport; now: number }) {
 export function PriceNote({ L, r }: { L: Ledger; r: UsageReport }) {
   if (L.o.unit === "tokens")
     return (
-      <Note title="No prices">
-        No model in this period has a price in data/config.json, so the figures are in tokens, and
-        {pct(L.o.cacheShare)} of them are cache reads. With prices, everything switches to cost.
+      <Note title={t("No prices")}>
+        {t(
+          "No model in this period has a price in data/config.json, so the figures are in tokens, and{share} of them are cache reads. With prices, everything switches to cost.",
+          { share: pct(L.o.cacheShare) },
+        )}
       </Note>
     );
   return (
-    <Note title="Equivalent API cost">
-      Using the prices under pricing in data/config.json; a subscription is not billed per token.
-      Tokens include the cache.
+    <Note title={t("Equivalent API cost")}>
+      {t(
+        "Using the prices under pricing in data/config.json; a subscription is not billed per token. Tokens include the cache.",
+      )}
       {r.unpriced.length > 0 && (
         <>
           {" "}
-          No price, left out of the cost: <span className="font-mono">{r.unpriced.join(", ")}</span>
-          {". Rows with * carry some of their tokens."}
+          {t("No price, left out of the cost:")}{" "}
+          <span data-i18n="server" className="font-mono">
+            {r.unpriced.join(", ")}
+          </span>
+          {t(". Rows with * carry some of their tokens.")}
         </>
       )}
     </Note>
@@ -91,9 +105,9 @@ export function PriceNote({ L, r }: { L: Ledger; r: UsageReport }) {
 export function IngestNote({ errors }: { errors: string[] }) {
   if (errors.length === 0) return null;
   return (
-    <Note tone="bad" title={`Could not read ${errors.length} files`}>
-      What they contain is missing from the figures.
-      <span className="mt-1 flex flex-col font-mono text-[11px]">
+    <Note tone="bad" title={t("Could not read {n} files", { n: errors.length })}>
+      {t("What they contain is missing from the figures.")}
+      <span data-i18n="server" className="mt-1 flex flex-col font-mono text-2xs">
         {errors.slice(0, 5).map((e) => (
           <span key={e} className="truncate" title={e}>
             {e}

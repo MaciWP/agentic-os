@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Pr } from "../../../server/features/github/prs.ts";
 import type { Kickoff, KickoffStep } from "../../../server/features/kickoff/run.ts";
 import { api, mutate, unwrap } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import { useEnvJobs } from "../projects/env-jobs.ts";
 import { JobOutput } from "../projects/job-output.tsx";
@@ -21,33 +22,38 @@ export function useKickoffs() {
 }
 
 const STEP: Record<KickoffStep, string> = {
-  context: "gathering the context",
-  env: "preparing the environment",
-  branch: "checking the PR branches",
-  services: "starting the services",
-  agent: "launching Claude",
-  jira: "moving the ticket in Jira",
+  context: tx("gathering the context"),
+  env: tx("preparing the environment"),
+  branch: tx("checking the PR branches"),
+  services: tx("starting the services"),
+  agent: tx("launching Claude"),
+  jira: tx("moving the ticket in Jira"),
 };
 
 // What the ticket's kickoff is doing or how it ended, in one line.
 export function kickoffText(k: Kickoff): string {
   if (k.state === "running") return `${STEP[k.step]}…`;
-  if (k.state === "failed") return `Failed while ${STEP[k.step]}: ${k.error}`;
-  if (!k.reused) return "Claude is running.";
-  if (k.mode === "start") return "Claude was already working on this ticket.";
+  if (k.state === "failed")
+    return tx("Failed while {step}: {error}", { step: STEP[k.step], error: k.error ?? "" });
+  if (!k.reused) return tx("Claude is running.");
+  if (k.mode === "start") return tx("Claude was already working on this ticket.");
   return k.sent
-    ? "I passed Claude what is new in the PRs."
-    : "Nothing new in the PRs since the last round.";
+    ? tx("I passed Claude what is new in the PRs.")
+    : tx("Nothing new in the PRs since the last round.");
 }
 
 const WHAT = {
   start: {
-    label: "Start ticket",
-    help: "Creates or reuses the environment on feature/{key}, starts the services and opens Claude in plan mode with all the context. If the ticket is to do, it moves it to in progress, and if nobody has it, it assigns it to you.",
+    label: tx("Start ticket"),
+    help: tx(
+      "Creates or reuses the environment on feature/{key}, starts the services and opens Claude in plan mode with all the context. If the ticket is to do, it moves it to in progress, and if nobody has it, it assigns it to you.",
+    ),
   },
   review: {
-    label: "Review ticket",
-    help: "Creates or reuses an environment on the PR branches, starts the services and opens Claude with the review skills. Leaves a pending review on GitHub: you send it. If its Claude is still open, it only passes it what is new in the PRs.",
+    label: tx("Review ticket"),
+    help: tx(
+      "Creates or reuses an environment on the PR branches, starts the services and opens Claude with the review skills. Leaves a pending review on GitHub: you send it. If its Claude is still open, it only passes it what is new in the PRs.",
+    ),
   },
 } as const;
 
@@ -100,7 +106,7 @@ export function KickoffButton({
     <div className="flex flex-col gap-2 text-[12px]">
       {pulls.length > 1 && (
         <fieldset className="flex flex-col gap-1">
-          <legend className="text-ink-2">PRs it reviews</legend>
+          <legend className="text-ink-2">{tx("PRs it reviews")}</legend>
           {pulls.map((p) => (
             <label key={id(p)} className="flex items-center gap-1.5 font-mono">
               <input
@@ -132,7 +138,9 @@ export function KickoffButton({
       <p className="text-[11px] text-ink-2">{WHAT[mode].help.replace("{key}", ticketKey)}</p>
       {start.error && <InlineError>{errorText(start.error)}</InlineError>}
       {kickoffs.error && (
-        <InlineError>Could not read the kickoff: {errorText(kickoffs.error)}</InlineError>
+        <InlineError>
+          {tx("Could not read the kickoff: {error}", { error: errorText(kickoffs.error) })}
+        </InlineError>
       )}
       {k && (
         <p
@@ -142,7 +150,7 @@ export function KickoffButton({
           {kickoffText(k)}{" "}
           {k.terminal && (
             <Link to="/terminals" search={deckSearch({ t: k.terminal })} className="underline">
-              Open in the Deck
+              {tx("Open in the Deck")}
             </Link>
           )}
         </p>

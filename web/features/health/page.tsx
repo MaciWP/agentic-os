@@ -2,21 +2,24 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { HealthSince, TelemetryHealthOn } from "../../../shared/telemetry-health.ts";
 import { copyText } from "../../clipboard.ts";
 import { byteSize, clockTime, msText, plural, relativeTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { pollEvery } from "../../poll.ts";
-import { ErrorState, errorText, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { ErrorState, errorText, StaleNotice } from "../../ui.tsx";
 import { useMachines } from "../machines/queries.ts";
 import { useSystem } from "../system/queries.ts";
 import { useConnections } from "../tickets/queries.ts";
 import { Spark } from "../usage/charts.tsx";
 import { Box, Label, Note, Section, Stat, StatStrip, Table } from "../usage/kit.tsx";
+import { Loading } from "../usage/loading.tsx";
 import { Choice } from "../usage/period.tsx";
 import { HEALTH_POLL_MS, useHealth } from "./queries.ts";
 import {
   downCount,
   loopTone,
+  loudChange,
   type ProviderRow,
   providerRows,
   spaceTone,
@@ -24,9 +27,9 @@ import {
 } from "./view.ts";
 
 const WINDOWS: [HealthSince, string][] = [
-  ["1h", "1 hour"],
-  ["24h", "24 hours"],
-  ["7d", "7 days"],
+  ["1h", tx("1 hour")],
+  ["24h", tx("24 hours")],
+  ["7d", tx("7 days")],
 ];
 
 const NUM = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
@@ -68,9 +71,9 @@ export function HealthPage() {
   // Each source by name: one that failed is unknown, never counted as fine.
   const failed = (
     [
-      ["Connections", connections.error],
-      ["Machines", machines.error],
-      ["System", system.error],
+      [tx("Connections"), connections.error],
+      [tx("Machines"), machines.error],
+      [tx("System"), system.error],
     ] as const
   ).filter(([, error]) => error);
   const data = q.data;
@@ -79,13 +82,13 @@ export function HealthPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <PageTitle>Health</PageTitle>
-        <Choice label="Window" options={WINDOWS} value={since} onChange={setSince} />
+        <PageTitle>{tx("Health")}</PageTitle>
+        <Choice label={tx("Window")} options={WINDOWS} value={since} onChange={setSince} />
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-8 px-4 pt-5 pb-16 md:px-8 xl:px-10">
           {q.isPending ? (
-            <SkeletonRows count={6} />
+            <Loading count={6} source={tx("the telemetry for this window")} />
           ) : q.isError && !data ? (
             <ErrorState error={q.error} onRetry={() => q.refetch()} />
           ) : data ? (
@@ -101,18 +104,21 @@ export function HealthPage() {
                   <Server h={data} rows={rows} unread={failed.length} now={now} />
                 </div>
               ) : (
-                <Note title="Telemetry is off">
-                  TELEMETRY=off in the server's environment: nothing is stored, so there is nothing
-                  to judge.
+                <Note title={tx("Telemetry is off")}>
+                  {tx(
+                    "TELEMETRY=off in the server's environment: nothing is stored, so there is nothing to judge.",
+                  )}
                 </Note>
               )}
             </>
           ) : null}
           <Section
             id="health-providers"
-            title="Providers"
-            hint="what the app reads from"
-            why="a provider that fails shows as an empty or stale screen elsewhere, so it is named here"
+            title={tx("Providers")}
+            hint={tx("what the app reads from")}
+            why={tx(
+              "a provider that fails shows as an empty or stale screen elsewhere, so it is named here",
+            )}
           >
             <Providers rows={rows} failed={failed} />
           </Section>
@@ -140,63 +146,81 @@ function Server({
   const last = h.series.at(-1);
   return (
     <>
-      <StatStrip label="Health at a glance" cols={5}>
+      <StatStrip label={tx("Health at a glance")} cols={5}>
         <Stat
-          label="New errors"
+          label={tx("New errors")}
           value={String(h.newErrors.length)}
           tone={h.newErrors.length > 0 ? "bad" : undefined}
           sub={
             h.errorBase === 0
-              ? "nothing earlier to compare"
-              : h.errorBase < 1
-                ? `not seen in the ${plural(Math.max(1, Math.round(h.errorBase * 24)), "hour", "hours")} before`
-                : `not seen in the ${plural(Math.round(h.errorBase), "day", "days")} before`
+              ? tx("nothing earlier to compare")
+              : tx("not seen in the {span} before", {
+                  span:
+                    h.errorBase < 1
+                      ? plural(Math.max(1, Math.round(h.errorBase * 24)), tx("hour"), tx("hours"))
+                      : plural(Math.round(h.errorBase), tx("day"), tx("days")),
+                })
           }
-          why="a failure that is new is the one to read first"
+          why={tx("a failure that is new is the one to read first")}
         />
         {h.base.enough ? (
           <Stat
-            label="Slower than before"
+            label={tx("Slower than before")}
             value={String(h.regressions.length)}
-            tone={h.regressions.length > 0 ? "warn" : undefined}
-            sub={`p95 against the ${plural(Math.round(h.base.days), "day", "days")} before`}
-            why="a call whose p95 grew 30 % and 100 ms or more"
+            tone={h.regressions.some((r) => loudChange(r.base, r.now)) ? "warn" : undefined}
+            sub={tx("p95 against the {span} before", {
+              span: plural(Math.round(h.base.days), tx("day"), tx("days")),
+            })}
+            why={tx("a call whose p95 grew 30 % and 100 ms or more")}
           />
         ) : (
-          <Stat label="Slower than before" value="Not judged" sub="baseline under a day" />
+          <Stat
+            label={tx("Slower than before")}
+            value={tx("Not judged")}
+            sub={tx("baseline under a day")}
+          />
         )}
         <Stat
-          label="Event loop p99"
-          value={h.loop ? msText(h.loop.p99) : "No data"}
+          label={tx("Event loop p99")}
+          value={h.loop ? msText(h.loop.p99) : tx("No data")}
           tone={h.loop ? loopTone(h.loop.p99) : undefined}
-          sub={h.loop ? `worst ${msText(h.loop.worst)}` : "no reading in this window"}
-          why="how late the server answers when it is busy"
+          sub={
+            h.loop
+              ? tx("worst {time}", { time: msText(h.loop.worst) })
+              : tx("no reading in this window")
+          }
+          why={tx("how late the server answers when it is busy")}
         />
         <Stat
-          label="Telemetry space"
+          label={tx("Telemetry space")}
           value={byteSize(h.space.bytes)}
           tone={spaceTone(h.space)}
           sub={
             h.space.steady === null
-              ? `budget ${byteSize(h.space.budget)}`
-              : `settles near ${byteSize(h.space.steady)} · budget ${byteSize(h.space.budget)}`
+              ? tx("budget {size}", { size: byteSize(h.space.budget) })
+              : tx("settles near {steady} · budget {size}", {
+                  steady: byteSize(h.space.steady),
+                  size: byteSize(h.space.budget),
+                })
           }
-          why="past the budget the oldest evidence is cut first"
+          why={tx("past the budget the oldest evidence is cut first")}
         />
         {unread > 0 ? (
           <Stat
-            label="Providers down"
-            value="Unknown"
+            label={tx("Providers down")}
+            value={tx("Unknown")}
             tone="bad"
-            sub={`${plural(unread, "source", "sources")} not read`}
+            sub={tx("{sources} not read", { sources: plural(unread, tx("source"), tx("sources")) })}
           />
         ) : (
           <Stat
-            label="Providers down"
-            value={rows.length === 0 ? "No data" : String(down)}
+            label={tx("Providers down")}
+            value={rows.length === 0 ? tx("No data") : String(down)}
             tone={down > 0 ? "bad" : undefined}
             sub={
-              rows.length === 0 ? "not read yet" : `of ${plural(rows.length, "source", "sources")}`
+              rows.length === 0
+                ? tx("not read yet")
+                : tx("of {sources}", { sources: plural(rows.length, tx("source"), tx("sources")) })
             }
           />
         )}
@@ -204,28 +228,33 @@ function Server({
 
       <Section
         id="health-traffic"
-        title="Traffic"
-        why="the p95 leaves out the long polls (coordination and terminal waits): their time is the wait they ask for"
+        title={tx("Traffic")}
+        why={tx(
+          "the p95 leaves out the long polls (coordination and terminal waits): their time is the wait they ask for",
+        )}
         hint={
           // Before the oldest minute stored there is no telemetry, which is not a stop.
           first && first.at > h.from
-            ? `${h.stepMin} min per step · stored since ${stepTime(first.at, h.since)}`
-            : `${h.stepMin} min per step`
+            ? tx("{n} min per step · stored since {time}", {
+                n: h.stepMin,
+                time: stepTime(first.at, h.since),
+              })
+            : tx("{n} min per step", { n: h.stepMin })
         }
       >
         {first && last ? (
           <div className="grid gap-4 md:grid-cols-3">
             <Trend
-              label="Requests"
-              figure={plural(totals.requests, "request", "requests")}
+              label={tx("Requests")}
+              figure={plural(totals.requests, tx("request"), tx("requests"))}
               values={h.series.map((p) => p.requests)}
               from={first.at}
               to={last.at + h.stepMin * 60_000}
               since={h.since}
             />
             <Trend
-              label="Errors"
-              figure={plural(totals.errors, "error", "errors")}
+              label={tx("Errors")}
+              figure={plural(totals.errors, tx("error"), tx("errors"))}
               values={h.series.map((p) => p.errors)}
               color="var(--bad)"
               from={first.at}
@@ -233,8 +262,12 @@ function Server({
               since={h.since}
             />
             <Trend
-              label="p95 latency"
-              figure={totals.peak === null ? "No requests" : `peak ${msText(totals.peak)}`}
+              label={tx("p95 latency")}
+              figure={
+                totals.peak === null
+                  ? tx("No requests")
+                  : tx("peak {time}", { time: msText(totals.peak) })
+              }
               values={h.series.map((p) => p.p95)}
               from={first.at}
               to={last.at + h.stepMin * 60_000}
@@ -242,36 +275,41 @@ function Server({
             />
           </div>
         ) : (
-          <Note title="No traffic stored yet">
-            The telemetry holds no minute in this window; the charts start with the first one.
+          <Note title={tx("No traffic stored yet")}>
+            {tx(
+              "The telemetry holds no minute in this window; the charts start with the first one.",
+            )}
           </Note>
         )}
         {totals.down > 0 && (
-          <Note title="The server was not running">
-            {`${plural(totals.down, "step", "steps")} of ${steps} have no reading; the charts leave them blank.`}
+          <Note title={tx("The server was not running")}>
+            {tx("{steps} of {total} have no reading; the charts leave them blank.", {
+              steps: plural(totals.down, tx("step"), tx("steps")),
+              total: steps,
+            })}
           </Note>
         )}
       </Section>
 
-      <Section id="health-errors" title="Errors" hint="new in this window">
+      <Section id="health-errors" title={tx("Errors")} hint={tx("new in this window")}>
         <Box>
           <Table
-            label="New error groups"
+            label={tx("New error groups")}
             rows={h.newErrors}
             rowKey={(g) => `${g.name}\n${g.cause}`}
-            empty="No new errors in this window."
+            empty={tx("No new errors in this window.")}
             cols={[
-              { head: "Trace", cell: (g) => <CopyTrace id={g.trace} /> },
-              { head: "Call", cell: (g) => g.name },
+              { head: tx("Trace"), cell: (g) => <CopyTrace id={g.trace} /> },
+              { head: tx("Call"), cell: (g) => g.name },
               {
-                head: "Cause",
+                head: tx("Cause"),
                 cell: (g) => g.cause,
                 title: (g) => g.error,
                 className: "max-w-[28rem] truncate",
               },
-              { head: "Count", cell: (g) => g.count.toLocaleString(LOCALE), num: true },
+              { head: tx("Count"), cell: (g) => g.count.toLocaleString(LOCALE), num: true },
               {
-                head: "Last seen",
+                head: tx("Last seen"),
                 cell: (g) => relativeTime(new Date(g.last).toISOString(), now),
                 num: true,
               },
@@ -281,46 +319,59 @@ function Server({
       </Section>
 
       {h.base.enough ? (
-        <Section id="health-regressions" title="Slower than before" hint="p95 against the base">
+        <Section
+          id="health-regressions"
+          title={tx("Slower than before")}
+          hint={tx("p95 against the base")}
+        >
           <Box>
             <Table
-              label="Calls slower than before"
+              label={tx("Calls slower than before")}
               rows={h.regressions}
               rowKey={(r) => `${r.metric}\n${r.key}`}
-              empty="No call got slower."
+              empty={tx("No call got slower.")}
               cols={[
-                { head: "Call", cell: (r) => r.key },
-                { head: "Before", cell: (r) => msText(r.base), num: true },
-                { head: "Now", cell: (r) => msText(r.now), num: true },
+                { head: tx("Call"), cell: (r) => r.key },
+                { head: tx("Before"), cell: (r) => msText(r.base), num: true },
+                { head: tx("Now"), cell: (r) => msText(r.now), num: true },
                 {
-                  head: "Change",
+                  head: tx("Change"),
                   cell: (r) => (
-                    <span className="text-warn">{`▲ ${Math.round((r.now / r.base - 1) * 100)} %`}</span>
+                    <span className={loudChange(r.base, r.now) ? "text-warn" : "text-ink-2"}>
+                      {`▲ ${Math.round((r.now / r.base - 1) * 100)} %`}
+                    </span>
                   ),
                   num: true,
                 },
-                { head: "Calls", cell: (r) => r.nNow.toLocaleString(LOCALE), num: true },
+                { head: tx("Calls"), cell: (r) => r.nNow.toLocaleString(LOCALE), num: true },
               ]}
             />
           </Box>
         </Section>
       ) : (
-        <Note title="Not judged: baseline under a day">
-          {`The telemetry holds ${NUM.format(h.base.days)} days before this window; slowdowns need a day to compare with.`}
+        <Note title={tx("Not judged: baseline under a day")}>
+          {tx(
+            "The telemetry holds {days} days before this window; slowdowns need a day to compare with.",
+            { days: NUM.format(h.base.days) },
+          )}
         </Note>
       )}
 
-      <Section id="health-heaviest" title="Most time spent" hint="by total time in this window">
+      <Section
+        id="health-heaviest"
+        title={tx("Most time spent")}
+        hint={tx("by total time in this window")}
+      >
         <Box>
           <Table
-            label="Most time spent"
+            label={tx("Most time spent")}
             rows={h.heaviest}
             rowKey={(r) => `${r.metric}\n${r.key}`}
-            empty="No calls in this window."
+            empty={tx("No calls in this window.")}
             cols={[
-              { head: "Call", cell: (r) => r.key, title: (r) => r.metric },
-              { head: "Calls", cell: (r) => r.n.toLocaleString(LOCALE), num: true },
-              { head: "Total", cell: (r) => msText(r.total), num: true },
+              { head: tx("Call"), cell: (r) => r.key, title: (r) => r.metric },
+              { head: tx("Calls"), cell: (r) => r.n.toLocaleString(LOCALE), num: true },
+              { head: tx("Total"), cell: (r) => msText(r.total), num: true },
             ]}
           />
         </Box>
@@ -328,25 +379,25 @@ function Server({
 
       <Section
         id="health-slowest"
-        title="Slowest calls"
-        why="the long polls are left out, as in the traffic p95"
-        hint="by p95 in this window"
+        title={tx("Slowest calls")}
+        why={tx("the long polls are left out, as in the traffic p95")}
+        hint={tx("by p95 in this window")}
       >
         <Box>
           <Table
-            label="Slowest calls"
+            label={tx("Slowest calls")}
             rows={h.slowest}
             rowKey={(r) => `${r.metric}\n${r.key}`}
-            empty="No calls in this window."
+            empty={tx("No calls in this window.")}
             cols={[
-              { head: "Trace", cell: (r) => (r.trace ? <CopyTrace id={r.trace} /> : "") },
-              { head: "Call", cell: (r) => r.key, title: (r) => r.metric },
-              { head: "Calls", cell: (r) => r.n.toLocaleString(LOCALE), num: true },
+              { head: tx("Trace"), cell: (r) => (r.trace ? <CopyTrace id={r.trace} /> : "") },
+              { head: tx("Call"), cell: (r) => r.key, title: (r) => r.metric },
+              { head: tx("Calls"), cell: (r) => r.n.toLocaleString(LOCALE), num: true },
               { head: "p50", cell: (r) => msText(r.p50), num: true },
               { head: "p95", cell: (r) => msText(r.p95), num: true },
-              { head: "Total", cell: (r) => msText(r.total), num: true },
+              { head: tx("Total"), cell: (r) => msText(r.total), num: true },
               {
-                head: "Errors",
+                head: tx("Errors"),
                 cell: (r) => (r.errors > 0 ? <span className="text-bad">{r.errors}</span> : "0"),
                 num: true,
               },
@@ -357,21 +408,23 @@ function Server({
 
       <Section
         id="health-blind"
-        title="Time under no span"
-        hint="waits the telemetry cannot see into"
-        why="a trace that waits half a second or more with nothing recorded hides what it waits for"
+        title={tx("Time under no span")}
+        hint={tx("waits the telemetry cannot see into")}
+        why={tx(
+          "a trace that waits half a second or more with nothing recorded hides what it waits for",
+        )}
       >
         <Box>
           <Table
-            label="Time under no span"
+            label={tx("Time under no span")}
             rows={h.blind}
             rowKey={(b) => b.name}
-            empty="No trace waits on something unrecorded."
+            empty={tx("No trace waits on something unrecorded.")}
             cols={[
-              { head: "Trace", cell: (b) => <CopyTrace id={b.trace} /> },
-              { head: "Call", cell: (b) => b.name },
-              { head: "Blind", cell: (b) => msText(b.blind), num: true },
-              { head: "Trace took", cell: (b) => msText(b.dur), num: true },
+              { head: tx("Trace"), cell: (b) => <CopyTrace id={b.trace} /> },
+              { head: tx("Call"), cell: (b) => b.name },
+              { head: tx("Blind"), cell: (b) => msText(b.blind), num: true },
+              { head: tx("Trace took"), cell: (b) => msText(b.dur), num: true },
             ]}
           />
         </Box>
@@ -401,11 +454,11 @@ function Trend({
   return (
     <Box className="flex flex-col gap-2 p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <Label>{label}</Label>
-        <span className="text-[12px] tabular-nums">{figure}</span>
+        <Label className="text-[10px] font-semibold uppercase tracking-[0.07em]">{label}</Label>
+        <span className="font-mono text-xs tabular-nums">{figure}</span>
       </div>
       <Spark values={values} color={color} />
-      <div className="flex justify-between text-[11px] text-ink-2 tabular-nums">
+      <div className="flex justify-between text-2xs text-ink-2 tabular-nums">
         <span>{stepTime(from, since)}</span>
         <span>{stepTime(to, since)}</span>
       </div>
@@ -437,13 +490,21 @@ function CopyTrace({ id }: { id: string }) {
   return (
     <button
       type="button"
-      className="btn gap-1.5 px-2 font-mono text-[11px]"
-      aria-label={`Copy the command for trace ${id}`}
-      title={state.kind === "failed" ? `Not copied: ${state.why}` : `bin/aos trace ${id}`}
+      className="btn gap-1.5 px-2 font-mono text-2xs"
+      aria-label={tx("Copy the command for trace {id}", { id })}
+      title={
+        state.kind === "failed"
+          ? tx("Not copied: {why}", { why: state.why })
+          : `bin/aos trace ${id}`
+      }
       onClick={() => void copy()}
     >
       <Icon name={state.kind === "copied" ? "check" : "copy"} size={12} />
-      {state.kind === "copied" ? "Copied" : state.kind === "failed" ? "Not copied" : id.slice(0, 8)}
+      {state.kind === "copied"
+        ? tx("Copied")
+        : state.kind === "failed"
+          ? tx("Not copied")
+          : id.slice(0, 8)}
     </button>
   );
 }
@@ -458,7 +519,7 @@ function Providers({
   return (
     <>
       {failed.length > 0 ? (
-        <Note tone="bad" title="Some sources could not be read">
+        <Note tone="bad" title={tx("Some sources could not be read")}>
           <ul>
             {failed.map(([name, error]) => (
               <li key={name}>{`${name}: ${errorText(error)}`}</li>
@@ -468,17 +529,17 @@ function Providers({
       ) : null}
       <Box>
         <Table
-          label="Providers"
+          label={tx("Providers")}
           rows={rows}
           rowKey={(r) => r.id}
-          empty="Nothing read yet."
+          empty={tx("Nothing read yet.")}
           cols={[
-            { head: "Provider", cell: (r) => r.name },
+            { head: tx("Provider"), cell: (r) => r.name },
             {
-              head: "State",
+              head: tx("State"),
               cell: (r) => <span className={STATE_TEXT[r.state]}>{r.word}</span>,
             },
-            { head: "Detail", cell: (r) => r.detail, className: "text-ink-2" },
+            { head: tx("Detail"), cell: (r) => r.detail, className: "text-ink-2" },
           ]}
         />
       </Box>

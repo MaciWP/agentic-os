@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { errorDetail } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { shortcut } from "../../keys.ts";
 import { useActiveOption } from "../../listbox.ts";
@@ -93,7 +94,7 @@ export function FolderPicker({
   return (
     <div className="flex min-h-0 flex-col">
       {(places.data?.places.length ?? 0) > 0 && (
-        <fieldset aria-label="Places" className="flex flex-wrap gap-1.5 px-3 pt-3">
+        <fieldset aria-label={tx("Places")} className="flex flex-wrap gap-1.5 px-3 pt-3">
           {places.data?.places.map((p) => (
             <button
               key={p.id}
@@ -113,8 +114,8 @@ export function FolderPicker({
         <button
           type="button"
           className="btn-ghost"
-          aria-label="Up to the parent folder"
-          title="Up to the parent folder"
+          aria-label={tx("Up to the parent folder")}
+          title={tx("Up to the parent folder")}
           disabled={!shown?.parent}
           onClick={() => shown?.parent && go(shown.parent)}
         >
@@ -127,7 +128,7 @@ export function FolderPicker({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={activeId}
-          aria-label="Folder path"
+          aria-label={tx("Folder path")}
           spellCheck={false}
           autoCapitalize="off"
           autoComplete="off"
@@ -144,7 +145,7 @@ export function FolderPicker({
         {folders.isFetching && (
           <span
             role="status"
-            aria-label="Reading the folder"
+            aria-label={tx("Reading the folder")}
             className="grid text-ink-2 motion-safe:animate-spin"
           >
             <Icon name="refresh" size={13} />
@@ -159,7 +160,7 @@ export function FolderPicker({
           go={goHint ? display(elsewhere, home) : null}
           truncated={shown?.truncated ?? false}
         />
-        <div id={listId} role="listbox" aria-label="Folders" className="option-list">
+        <div id={listId} role="listbox" aria-label={tx("Folders")} className="option-list">
           {rows.map((e, i) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: keys reach the row through the combobox.
             <div
@@ -189,7 +190,7 @@ export function FolderPicker({
           {reason && <span className="block text-ink-2">{reason}</span>}
         </p>
         <button type="button" className="btn" onClick={onCancel}>
-          Cancel
+          {tx("Cancel")}
         </button>
         <button
           type="button"
@@ -199,14 +200,16 @@ export function FolderPicker({
           title={shortcut("Enter")}
           onClick={() => shown && onPick(shown.path)}
         >
-          {busy ? "One moment…" : action}
+          {busy ? tx("One moment…") : action}
         </button>
         {error && (
           <InlineError className="w-full break-words text-[12px]">{errorDetail(error)}</InlineError>
         )}
       </div>
       <p className="border-t border-line px-3 py-1.5 text-[11px] text-ink-2">
-        ↑↓ move · Enter open · {shortcut("Enter")} choose this folder · Esc close
+        {tx("↑↓ move · Enter open · {key} choose this folder · Esc close", {
+          key: shortcut("Enter"),
+        })}
       </p>
     </div>
   );
@@ -238,9 +241,9 @@ function ListNote({
   return (
     <>
       {go && note(`Enter: go to ${go}`)}
-      {!go && empty && note("No subfolders.")}
-      {!go && unmatched && note("No folder starts like that.")}
-      {truncated && note("More than 2000 folders: type the path.")}
+      {!go && empty && note(tx("No subfolders."))}
+      {!go && unmatched && note(tx("No folder starts like that."))}
+      {truncated && note(tx("More than 2000 folders: type the path."))}
     </>
   );
 }

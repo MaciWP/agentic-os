@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { useState } from "react";
 import type { Pr } from "../../../server/features/github/prs.ts";
 import type { Ticket } from "../../../server/features/jira/issues.ts";
+import { t as tx } from "../../i18n.ts";
 import { InlineError } from "../../ui.tsx";
 import { jiraStep, prStep, type ReviewStep, type StepState, useTakeReview } from "./queries.ts";
 
@@ -9,14 +10,14 @@ const names = (people: { displayName: string }[]) => people.map((p) => p.display
 
 // Why a PR takes no review request: it was asked of the user already, or the user wrote it.
 const PR_NOTE: Partial<Record<Pr["kind"], string>> = {
-  review: "already asked of you",
-  mine: "it is yours",
+  review: tx("already asked of you"),
+  mine: tx("it is yours"),
 };
 
 const STEP_TEXT: Record<StepState["state"], string> = {
-  running: "in progress…",
-  ok: "done",
-  failed: "failed",
+  running: tx("in progress…"),
+  ok: tx("done"),
+  failed: tx("failed"),
 };
 
 // A teammate's ticket: who owns it, who reviews it, its PRs, and "Review it myself". That adds the
@@ -58,23 +59,27 @@ export function Review({
   };
 
   return (
-    <div className="flex flex-col gap-2.5 text-[12px]">
+    <div className="flex flex-col gap-2.5 text-xs">
       <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
-        <dt className="text-ink-2">Assignee</dt>
-        <dd className="truncate">{t.assignee?.displayName ?? "Unassigned"}</dd>
-        <dt className="text-ink-2">Reviewers</dt>
+        <dt className="text-ink-2">{tx("Assignee")}</dt>
+        <dd className="truncate">{t.assignee?.displayName ?? tx("Unassigned")}</dd>
+        <dt className="text-ink-2">{tx("Reviewers")}</dt>
         <dd className={cn("min-w-0", t.reviewers.length === 0 && "text-warn")}>
           {t.reviewers.length === 0
-            ? "Nobody yet"
-            : [...(inJira ? ["You"] : []), ...others.map((r) => r.displayName)].join(", ")}
+            ? tx("Nobody yet")
+            : [...(inJira ? [tx("You")] : []), ...others.map((r) => r.displayName)].join(", ")}
         </dd>
         <dt className="text-ink-2">PR</dt>
         <dd className="flex min-w-0 flex-col gap-1">
-          {loading && <span className="text-ink-2">Loading PRs…</span>}
-          {prGap === "off" && <span className="text-ink-2">GitHub is not configured</span>}
-          {unread && <span className="text-warn">Not all PRs could be read: {prGap}</span>}
+          {loading && <span className="text-ink-2">{tx("Loading PRs…")}</span>}
+          {prGap === "off" && <span className="text-ink-2">{tx("GitHub is not configured")}</span>}
+          {unread && (
+            <span className="text-warn">
+              {tx("Not all PRs could be read:")} {prGap}
+            </span>
+          )}
           {prGap === null && prs.length === 0 && (
-            <span className="text-ink-2">No open PR names the ticket</span>
+            <span className="text-ink-2">{tx("No open PR names the ticket")}</span>
           )}
           {prs.map((p) => (
             <span key={`${p.repo}#${p.number}`} className="flex min-w-0 items-center gap-2">
@@ -87,7 +92,7 @@ export function Review({
               >
                 {p.repo}#{p.number} ↗
               </a>
-              {p.draft && <span className="pill shrink-0">draft</span>}
+              {p.draft && <span className="pill shrink-0">{tx("draft")}</span>}
               {PR_NOTE[p.kind] && <span className="shrink-0 text-ink-2">{PR_NOTE[p.kind]}</span>}
             </span>
           ))}
@@ -95,7 +100,7 @@ export function Review({
       </dl>
 
       {steps.length === 0 && ran.length === 0 && (
-        <p className="text-ink-2">You already review this ticket in Jira and in its PRs.</p>
+        <p className="text-ink-2">{tx("You already review this ticket in Jira and in its PRs.")}</p>
       )}
       {pending.length > 0 && !asking && (
         <button
@@ -104,47 +109,55 @@ export function Review({
           disabled={loading || take.running}
           onClick={() => setAsking(true)}
         >
-          Review it myself
+          {tx("Review it myself")}
         </button>
       )}
 
       {asking && (
         <fieldset className="flex flex-col gap-2 rounded-md border border-line p-3">
-          <legend className="px-1 font-medium">You take over reviewing {t.key}</legend>
+          <legend className="px-1 font-medium">
+            {tx("You take over reviewing {key}", { key: t.key })}
+          </legend>
           <ul className="flex list-disc flex-col gap-1 pl-4">
             {pending.map((s) =>
               s.id === "jira" ? (
                 <li key={s.id}>
-                  In Jira it adds you to the reviewers
-                  {others.length > 0 ? `; ${names(others)} stay.` : "."}
+                  {others.length > 0
+                    ? tx("In Jira it adds you to the reviewers; {names} stay.", {
+                        names: names(others),
+                      })
+                    : tx("In Jira it adds you to the reviewers.")}
                 </li>
               ) : (
                 <li key={s.id}>
-                  On GitHub it requests your review on <span className="font-mono">{s.id}</span>
+                  {tx("On GitHub it requests your review on")}{" "}
+                  <span className="font-mono">{s.id}</span>
                   {";"}
-                  its reviewers stay.
+                  {tx("its reviewers stay.")}
                 </li>
               ),
             )}
             {unread && (
               <li className="text-warn">
-                PRs that could not be read do not get your request; come back when GitHub answers.
+                {tx(
+                  "PRs that could not be read do not get your request; come back when GitHub answers.",
+                )}
               </li>
             )}
           </ul>
           <span className="flex gap-2">
             <button type="button" className="btn btn-primary" onClick={confirm}>
-              Confirm
+              {tx("Confirm")}
             </button>
             <button type="button" className="btn" onClick={() => setAsking(false)}>
-              Cancel
+              {tx("Cancel")}
             </button>
           </span>
         </fieldset>
       )}
 
       {ran.length > 0 && (
-        <ul aria-label="Review" className="flex flex-col gap-1">
+        <ul aria-label={tx("Review", { ctx: "noun" })} className="flex flex-col gap-1">
           {ran.map((s) => {
             const st = take.steps[s.id];
             return (
@@ -169,7 +182,7 @@ export function Review({
                       disabled={take.running}
                       onClick={() => void take.run([s])}
                     >
-                      Retry
+                      {tx("Retry")}
                     </button>
                     <span className="basis-full text-bad">{st.error}</span>
                   </>
@@ -181,7 +194,9 @@ export function Review({
       )}
       {failed.length > 0 && !take.running && (
         <InlineError>
-          Not everything was done: {failed.map((s) => s.label).join(" and ")}. What was done stays.
+          {tx("Not everything was done: {steps}. What was done stays.", {
+            steps: failed.map((s) => s.label).join(` ${tx("and")} `),
+          })}
         </InlineError>
       )}
     </div>

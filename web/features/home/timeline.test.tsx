@@ -82,7 +82,7 @@ describe("the day by the clock", () => {
     expect(line).not.toContain("Planning");
   });
 
-  test("a closed block drops the fill and keeps an accent edge; an open one is filled", async () => {
+  test("a closed block drops the tint and keeps its line; an open one is tinted", async () => {
     const open = event("a", "Daily", in_(-180), in_(-165));
     const shut = event("b", "Retro", in_(-120), in_(-60));
     const html = await render(
@@ -93,9 +93,11 @@ describe("the day by the clock", () => {
       const at = html.indexOf(`>${title}<`);
       return html.slice(html.lastIndexOf("<li", at), at);
     };
-    expect(block("Daily")).toContain("bg-primary");
-    expect(block("Retro")).not.toContain("bg-primary");
-    expect(block("Retro")).toContain("border-primary");
+    const tint = "bg-[var(--selected)]";
+    expect(block("Daily")).toContain(tint);
+    expect(block("Retro")).not.toContain(tint);
+    expect(block("Retro")).toContain("bg-panel");
+    expect(block("Retro")).toContain("border-line");
     expect(block("Retro")).not.toContain("opacity-55");
   });
 

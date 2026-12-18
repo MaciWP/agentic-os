@@ -9,8 +9,10 @@ import {
 } from "../../../shared/mail-sort.ts";
 import { useAccess } from "../../access.ts";
 import { ApiError } from "../../api.ts";
-import { plural, relativeTime } from "../../format.ts";
+import { relativeTime } from "../../format.ts";
+import { plural, t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { LOCALE } from "../../locale.ts";
 import { storageFamily } from "../../storage.ts";
 import { errorText, InlineError, Reconnect } from "../../ui.tsx";
 import {
@@ -29,8 +31,14 @@ import { useEscape } from "../today/thread.tsx";
 // what it proposes is reviewed here, in the center, and applied only after the user's click in
 // AgenticMac's dialog on the Mac (server/features/mail). Nothing is ever sent or deleted for good.
 
-export const ACCOUNT_LABEL: Record<MailAccount, string> = { work: "Work", personal: "Personal" };
-const TRASH: Record<MailAccount, string> = { work: "Deleted items", personal: "Trash" };
+export const ACCOUNT_LABEL: Record<MailAccount, string> = {
+  work: tx("Work"),
+  personal: tx("Personal"),
+};
+const TRASH: Record<MailAccount, string> = {
+  work: tx("Deleted items"),
+  personal: tx("Trash"),
+};
 
 export type ProposalGroup = {
   key: string;
@@ -58,7 +66,7 @@ export function proposalGroups(account: MailAccount, items: ProposalItem[]): Pro
         key === "trash"
           ? TRASH[account]
           : key === "archive"
-            ? "Archive (no label)"
+            ? tx("Archive (no label)")
             : key.slice("move:".length),
       isNew: items.some((i) => i.newFolder),
       items,
@@ -66,13 +74,13 @@ export function proposalGroups(account: MailAccount, items: ProposalItem[]): Pro
 }
 
 const RESULT: Record<ItemResult, [string, string]> = {
-  ok: ["sorted", "sorted"],
-  skipped: ["not marked", "not marked"],
-  gone: ["no longer in the inbox", "no longer in the inbox"],
-  not_found: ["not found", "not found"],
-  no_folder: ["no folder", "no folder"],
-  error: ["failed", "failed"],
-  unknown: ["left the inbox unconfirmed", "left the inbox unconfirmed"],
+  ok: [tx("sorted"), tx("sorted")],
+  skipped: [tx("not marked"), tx("not marked")],
+  gone: [tx("no longer in the inbox"), tx("no longer in the inbox")],
+  not_found: [tx("not found"), tx("not found")],
+  no_folder: [tx("no folder"), tx("no folder")],
+  error: [tx("failed"), tx("failed")],
+  unknown: [tx("left the inbox unconfirmed"), tx("left the inbox unconfirmed")],
 };
 
 // "12 sorted · 1 failed", in the order RESULT names them.
@@ -90,12 +98,12 @@ export function resultLine(items: ProposalItem[]): string {
 // What a failed apply means; a cancel or a timeout moved nothing.
 export function applyError(error: unknown): string {
   if (error instanceof ApiError && error.code === "cancelled")
-    return "Cancelled on the Mac: nothing was moved.";
+    return tx("Cancelled on the Mac: nothing was moved.");
   if (error instanceof ApiError && error.code === "timeout")
-    return "Nobody confirmed on the Mac in time: nothing was moved.";
+    return tx("Nobody confirmed on the Mac in time: nothing was moved.");
   if (error instanceof ApiError && error.code === "busy")
-    return "This proposal is already being applied. Wait until it ends.";
-  return `Could not apply: ${errorText(error)}`;
+    return tx("This proposal is already being applied. Wait until it ends.");
+  return tx("Could not apply: {error}", { error: errorText(error) });
 }
 
 // After an apply cut short, what moved ("ok") is never ticked nor sent again, and what the
@@ -109,8 +117,10 @@ export const toSend = (items: ProposalItem[], kept: ReadonlySet<string>) =>
 // against what was sorted plus what was sent at the click.
 export type Started = { sorted: number; total: number };
 export function applyLabel(left: number, sorted: number, started: Started | null): string {
-  if (!started) return `Apply all ${left}`;
-  return sorted > started.sorted ? `Sorting… ${sorted} of ${started.total}` : "Confirm on the Mac…";
+  if (!started) return tx("Apply all {n}", { n: left });
+  return sorted > started.sorted
+    ? tx("Sorting… {sorted} of {total}", { sorted, total: started.total })
+    : tx("Confirm on the Mac…");
 }
 
 // The agent "Categorize" started, per account, so a reload still knows it is running.
@@ -212,33 +222,35 @@ export function SortActions({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="btn text-[12px]"
+          className="btn text-xs"
           disabled={busy}
-          title="Starts an agent in the background that proposes where each mail goes; the review shows here when it is ready. It moves nothing."
+          title={tx(
+            "Starts an agent in the background that proposes where each mail goes; the review shows here when it is ready. It moves nothing.",
+          )}
           onClick={start}
         >
-          {busy ? "Categorizing…" : "Categorize"}
+          {busy ? tx("Categorizing…") : tx("Categorize")}
         </button>
         {pending && (
-          <button type="button" className="btn btn-primary text-[12px]" onClick={onReview}>
-            Review proposal · {pending.items.length}
+          <button type="button" className="btn text-xs" onClick={onReview}>
+            {tx("Review proposal · {n}", { n: pending.items.length })}
           </button>
         )}
       </div>
       {q.isError && (
-        <InlineError className="text-[12px]">
-          Could not read the proposal: {errorText(q.error)}
+        <InlineError className="text-xs">
+          {tx("Could not read the proposal: {error}", { error: errorText(q.error) })}
         </InlineError>
       )}
       {state === "stopped" && (
-        <p className="text-[12px] text-ink-2">
-          The agent stopped without a proposal.{" "}
+        <p className="text-xs text-ink-2">
+          {tx("The agent stopped without a proposal.")}{" "}
           <button type="button" className="underline" onClick={() => openTerminalWindow(agentId)}>
-            Open it
+            {tx("Open it")}
           </button>
         </p>
       )}
-      {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
+      {run.error && <InlineError className="text-xs">{run.error}</InlineError>}
     </div>
   );
 }
@@ -255,22 +267,24 @@ export function ProposalView({ account, onClose }: { account: MailAccount; onClo
       aria-labelledby="sort-title"
       className="mx-auto w-full max-w-[760px] px-5 py-5 md:px-8"
     >
-      <button type="button" className="btn-ghost -ml-2 text-[12px]" onClick={onClose} title="Esc">
-        <Icon name="close" size={12} /> Close
+      <button type="button" className="btn-ghost -ml-2 text-xs" onClick={onClose} title="Esc">
+        <Icon name="close" size={12} /> {tx("Close")}
       </button>
       <h1 id="sort-title" className="mt-3 text-[20px] leading-7 font-semibold">
-        Sort {ACCOUNT_LABEL[account]}
+        {tx("Sort {account}", { account: ACCOUNT_LABEL[account] })}
       </h1>
       {q.isPending && !done ? (
-        <p className="mt-2 text-[13px] text-ink-2">Reading the proposal…</p>
+        <p className="mt-2 text-ui text-ink-2">{tx("Reading the proposal…")}</p>
       ) : q.isError && !done ? (
-        <InlineError className="mt-2 text-[13px]">
-          Could not read the proposal: {errorText(q.error)}
+        <InlineError className="mt-2 text-ui">
+          {tx("Could not read the proposal: {error}", { error: errorText(q.error) })}
         </InlineError>
       ) : !proposal ? (
-        <p className="mt-2 text-[13px] text-ink-2">
-          No pending proposal. Press “Categorize” in the {ACCOUNT_LABEL[account]} column so an agent
-          prepares one.
+        <p className="mt-2 text-ui text-ink-2">
+          {tx(
+            "No pending proposal. Press “Categorize” in the {account} column so an agent prepares one.",
+            { account: ACCOUNT_LABEL[account] },
+          )}
         </p>
       ) : done ? (
         <Applied proposal={done} />
@@ -336,15 +350,29 @@ function Review({
 
   return (
     <>
-      <p className="mt-1 text-[13px] text-ink-2">
-        {plural(proposal.items.length, "mail", "mails")} · proposal{" "}
-        {relativeTime(proposal.createdAt, Date.now())}. Untick what should stay where it is; nothing
-        moves until you confirm on the Mac.
+      <p className="mt-1 text-ui text-ink-2">
+        {tx(
+          "{mails} · proposal {when}. Untick what should stay where it is; nothing moves until you confirm on the Mac.",
+          {
+            mails: plural(
+              proposal.items.length,
+              { one: "{n} mail", other: "{n} mails" },
+              { n: proposal.items.length.toLocaleString(LOCALE) },
+            ),
+            when: relativeTime(proposal.createdAt, Date.now()),
+          },
+        )}
       </p>
       {sorted.size > 0 && busy === null && (
-        <p className="mt-1 text-[13px]">
-          {plural(sorted.size, "mail is", "mails are")} already sorted; applying moves only the
-          rest.
+        <p className="mt-1 text-ui">
+          {plural(
+            sorted.size,
+            {
+              one: "{n} mail is already sorted; applying moves only the rest.",
+              other: "{n} mails are already sorted; applying moves only the rest.",
+            },
+            { n: sorted.size.toLocaleString(LOCALE) },
+          )}
         </p>
       )}
       <div className="mt-4 flex flex-col gap-4">
@@ -357,7 +385,7 @@ function Review({
               <legend className="flex w-full items-center gap-2 px-1 pb-1">
                 <input
                   type="checkbox"
-                  aria-label={`All in ${g.title}`}
+                  aria-label={tx("All in {folder}", { folder: g.title })}
                   checked={ids.length > 0 && on === ids.length}
                   disabled={ids.length === 0}
                   ref={(el) => {
@@ -365,27 +393,28 @@ function Review({
                   }}
                   onChange={(e) => toggle(ids, e.target.checked)}
                 />
-                <span className="text-[13px] font-semibold">→ {g.title}</span>
-                {g.isNew && <span className="pill">new folder</span>}
-                <span className="text-[12px] text-ink-2 tabular-nums">
-                  {on} de {ids.length}
-                  {ids.length < g.items.length && ` · ${g.items.length - ids.length} sorted`}
+                <span className="text-ui font-semibold">→ {g.title}</span>
+                {g.isNew && <span className="pill">{tx("new folder")}</span>}
+                <span className="text-xs text-ink-2 tabular-nums">
+                  {tx("{on} of {total}", { on, total: ids.length })}
+                  {ids.length < g.items.length &&
+                    ` · ${tx("{n} sorted", { n: g.items.length - ids.length })}`}
                 </span>
                 {ids.length > 0 && (
                   <button
                     type="button"
-                    className="btn ml-auto text-[12px]"
+                    className="btn ml-auto text-xs"
                     disabled={busy !== null || on === 0 || remote}
                     onClick={() => run("apply", { key: g.key, ids: ticked })}
                   >
-                    {busy === g.key ? "Confirm on the Mac…" : `Apply ${on}`}
+                    {busy === g.key ? tx("Confirm on the Mac…") : tx("Apply {n}", { n: on })}
                   </button>
                 )}
               </legend>
               {g.items.map((i) =>
                 sorted.has(i.id) ? (
                   <div key={i.id} className="flex items-start gap-2 px-2 py-1.5">
-                    <span className="mt-0.5 shrink-0 text-[11px] text-ink-2">Sorted</span>
+                    <span className="mt-0.5 shrink-0 text-2xs text-ink-2">{tx("Sorted")}</span>
                     <MailLine i={i} />
                   </div>
                 ) : (
@@ -402,12 +431,14 @@ function Review({
                     {/* This mail alone, ticked or not: the button says what moves. */}
                     <button
                       type="button"
-                      className="btn-ghost mt-1 shrink-0 text-[12px]"
-                      aria-label={`Apply: ${i.subject ?? "(no subject)"}`}
+                      className="btn-ghost mt-1 shrink-0 text-xs"
+                      aria-label={tx("Apply: {subject}", {
+                        subject: i.subject ?? tx("(no subject)"),
+                      })}
                       disabled={busy !== null || remote}
                       onClick={() => run("apply", { key: i.id, ids: [i.id] })}
                     >
-                      {busy === i.id ? "Confirm on the Mac…" : "Apply"}
+                      {busy === i.id ? tx("Confirm on the Mac…") : tx("Apply")}
                     </button>
                   </div>
                 ),
@@ -431,26 +462,30 @@ function Review({
           disabled={busy !== null}
           onClick={() => run("discard")}
         >
-          Discard
+          {tx("Discard")}
         </button>
-        <span className="text-[12px] text-ink-2">
+        <span className="text-xs text-ink-2">
           {remote
-            ? "Applied from the Mac: the confirmation dialog appears on its screen."
+            ? tx("Applied from the Mac: the confirmation dialog appears on its screen.")
             : busy === "apply"
-              ? "Confirm on the Mac; then the mail moves in batches of 500, and thousands take minutes. Keep this page open."
-              : "A dialog will appear on the Mac to confirm. Nothing is sent or deleted for good."}
+              ? tx(
+                  "Confirm on the Mac; then the mail moves in batches of 500, and thousands take minutes. Keep this page open.",
+                )
+              : tx(
+                  "A dialog will appear on the Mac to confirm. Nothing is sent or deleted for good.",
+                )}
         </span>
       </div>
       {error !== null && (
         <div className="flex flex-wrap items-center gap-2">
-          <InlineError className="text-[13px]">
+          <InlineError className="text-ui">
             {reconnect
-              ? "Google needs permission to sort Gmail: reconnect it and apply again."
+              ? tx("Google needs permission to sort Gmail: reconnect it and apply again.")
               : applyError(error)}
           </InlineError>
           {reconnect && (
-            <Reconnect provider="google" className="btn text-[12px]">
-              Reconnect Google
+            <Reconnect provider="google" className="btn text-xs">
+              {tx("Reconnect Google")}
             </Reconnect>
           )}
         </div>
@@ -459,29 +494,34 @@ function Review({
   );
 }
 
-const MailLine = ({ i }: { i: ProposalItem }) => (
-  <span className="flex min-w-0 flex-1 flex-col">
-    <span className="flex gap-2 text-[13px]">
-      <span className="shrink-0 font-medium">{i.from || "(no sender)"}</span>
-      <span className="min-w-0 truncate">{i.subject ?? "(no subject)"}</span>
+function MailLine({ i }: { i: ProposalItem }) {
+  const subject = i.subject ?? tx("(no subject)");
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex gap-2 text-ui">
+        <span className="shrink-0 font-medium">{i.from || tx("(no sender)")}</span>
+        <span className="min-w-0 truncate" title={subject}>
+          {subject}
+        </span>
+      </span>
+      <span className="text-xs text-ink-2">{i.reason}</span>
     </span>
-    <span className="text-[12px] text-ink-2">{i.reason}</span>
-  </span>
-);
+  );
+}
 
 function Applied({ proposal }: { proposal: Proposal }) {
   const failed = proposal.items.filter((i) => i.result && !["ok", "skipped"].includes(i.result));
   return (
     <div className="mt-2 flex flex-col gap-3">
-      <p role="status" className="text-[13px]">
-        Applied: {resultLine(proposal.items)}.
+      <p role="status" className="text-ui">
+        {tx("Applied: {results}.", { results: resultLine(proposal.items) })}
       </p>
       {failed.length > 0 && (
         <ul className="flex flex-col gap-1">
           {failed.map((i) => (
-            <li key={i.id} className="text-[13px]">
-              <span className="font-medium">{i.from || "(no sender)"}</span>{" "}
-              {i.subject ?? "(no subject)"}{" "}
+            <li key={i.id} className="text-ui">
+              <span className="font-medium">{i.from || tx("(no sender)")}</span>{" "}
+              {i.subject ?? tx("(no subject)")}{" "}
               <span className="text-ink-2">· {RESULT[i.result as ItemResult][0]}</span>
             </li>
           ))}

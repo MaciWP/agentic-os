@@ -1,5 +1,6 @@
 import { Fragment, useMemo } from "react";
 import { z } from "zod";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { storageKey } from "../../storage.ts";
 import { ErrorState, InlineError, SkeletonRows, StaleNotice } from "../../ui.tsx";
@@ -49,8 +50,8 @@ function Num({
     <button
       type="button"
       tabIndex={-1}
-      aria-label={`Note on line ${n}`}
-      title="Note on this line · Shift+click: range"
+      aria-label={t("Note on line {n}", { n })}
+      title={t("Note on this line · Shift+click: range")}
       className={`${GUTTER} ${bg} cursor-pointer hover:bg-warn/20 hover:text-warn ${notes.noted(i) ? "shadow-[inset_2px_0_0_var(--warn)]" : ""}`}
       onClick={(e) => notes.onLine(i, e.shiftKey)}
     >
@@ -92,7 +93,7 @@ function HunkRow({ line, bar, span }: { line: DiffLine; bar: HunkBar; span: stri
             onClick={() => bar.onHunk(line.hunk as number)}
           >
             <Icon name={bar.staged ? "minus" : "plus"} size={12} />
-            {bar.staged ? "Unstage hunk" : "Stage hunk"}
+            {bar.staged ? t("Unstage hunk") : t("Stage hunk")}
           </button>
         )}
       </div>
@@ -231,14 +232,21 @@ export function DiffView({
     },
   };
   const slash = pick.path.lastIndexOf("/", pick.path.length - 2);
-  const side = pick.staged ? "staged" : file?.kind === "conflict" ? "conflicted" : "unstaged";
+  const side = pick.staged
+    ? t("staged")
+    : file?.kind === "conflict"
+      ? t("conflicted")
+      : t("unstaged");
   const pickMode = (m: DiffMode) => {
     modeKey.set(m);
     onMode(m);
   };
 
   return (
-    <section aria-label={`Diff of ${pick.path}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section
+      aria-label={t("Diff of {path}", { path: pick.path })}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
         <span
           className="min-w-0 truncate font-mono"
@@ -252,7 +260,7 @@ export function DiffView({
           <button
             type="button"
             className="nav-item h-6 gap-1 px-2 text-[12px]"
-            title="Show the whole file in the code tile, at its first change"
+            title={t("Show the whole file in the code tile, at its first change")}
             onClick={() => {
               const first =
                 lines.find((l) => l.kind === "add") ?? lines.find((l) => l.new !== null);
@@ -261,17 +269,17 @@ export function DiffView({
             }}
           >
             <Icon name="code" size={12} />
-            Open in Code
+            {t("Open in Code")}
           </button>
         )}
         <span className="font-mono tabular-nums">
           <span className="text-ok">+{add}</span> <span className="text-bad">−{del}</span>
         </span>
-        <fieldset aria-label="Diff view" className="ml-auto flex gap-0.5">
+        <fieldset aria-label={t("Diff view")} className="ml-auto flex gap-0.5">
           {(
             [
-              ["unified", "Unified"],
-              ["split", "Side by side"],
+              ["unified", t("Unified")],
+              ["split", t("Side by side")],
             ] as const
           ).map(([m, label]) => (
             <button
@@ -297,18 +305,20 @@ export function DiffView({
       )}
       {truncated && (
         <p className="border-b border-line px-3 py-2 text-[12px] text-warn">
-          Diff cut at 512 KB; the rest is not shown and cannot be staged by hunk.
+          {t("Diff cut at 512 KB; the rest is not shown and cannot be staged by hunk.")}
         </p>
       )}
       <div data-diff-scroll className="@container min-h-0 flex-1 overflow-auto">
         {notes.top}
         {note === "directory" ? (
           <p className="px-4 py-3 text-[12px] text-ink-2">
-            It is a directory or a nested repo: it has no text diff.
+            {t("It is a directory or a nested repo: it has no text diff.")}
           </p>
         ) : lines.length === 0 ? (
           <p className="px-4 py-3 text-[12px] text-ink-2">
-            No text differences on this side (a mode change, or there are no changes any more).
+            {t(
+              "No text differences on this side (a mode change, or there are no changes any more).",
+            )}
           </p>
         ) : mode === "split" ? (
           <Split lines={lines} bar={bar} notes={notes.layer} />

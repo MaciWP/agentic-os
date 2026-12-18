@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { errorText, InlineError } from "../../ui.tsx";
 import { findNode, useProjects } from "../projects/queries.ts";
@@ -116,13 +117,13 @@ export function CodeView({
         drag={drag}
       >
         <span className="hidden text-white/45 @[40rem]:inline">
-          ⌘P open · ⌘click definition · ⌃- back
+          {tx("⌘P open · ⌘click definition · ⌃- back")}
         </span>
         <button
           type="button"
           className={TERM_ICON}
-          aria-label="Open file"
-          title="Open a file by its name (⌘P)"
+          aria-label={tx("Open file")}
+          title={tx("Open a file by its name (⌘P)")}
           disabled={!location}
           onClick={() => setQuick(true)}
         >
@@ -131,8 +132,8 @@ export function CodeView({
         <button
           type="button"
           className={TERM_ICON}
-          aria-label="Refresh"
-          title="Read the folders and the file again"
+          aria-label={tx("Refresh")}
+          title={tx("Read the folders and the file again")}
           disabled={!location}
           onClick={() => void client.invalidateQueries({ queryKey: ["code"] })}
         >
@@ -142,8 +143,9 @@ export function CodeView({
       </TileHeader>
       {!location ? (
         <p className="px-4 py-3 text-[12px] text-ink-2">
-          This tile does not say which checkout it is for: remove it and open it again from a
-          project.
+          {tx(
+            "This tile does not say which checkout it is for: remove it and open it again from a project.",
+          )}
         </p>
       ) : (
         <div className="flex min-h-0 flex-1 @[44rem]:grid @[44rem]:grid-cols-[minmax(200px,280px)_minmax(0,1fr)]">
@@ -158,7 +160,7 @@ export function CodeView({
             />
           )}
           <aside
-            aria-label={`Files of ${label}`}
+            aria-label={tx("Files of {label}", { label: label ?? "" })}
             className={`min-h-0 min-w-0 flex-1 border-line bg-panel @[44rem]:block @[44rem]:border-r ${
               reading ? "hidden" : "block"
             }`}
@@ -184,11 +186,11 @@ export function CodeView({
               <span className="inline-flex rotate-180">
                 <Icon name="chevron" size={12} />
               </span>
-              Files
+              {tx("Files")}
             </button>
             {!target ? (
               <p className="px-4 py-3 text-[12px] text-ink-2">
-                Pick a file in the tree or press ⌘P.
+                {tx("Pick a file in the tree or press ⌘P.")}
               </p>
             ) : (
               <FileView
@@ -204,8 +206,8 @@ export function CodeView({
                   <button
                     type="button"
                     className={`${TERM_ICON} disabled:opacity-40`}
-                    aria-label="Back"
-                    title="Back to the previous place (⌃-)"
+                    aria-label={tx("Back")}
+                    title={tx("Back to the previous place (⌃-)")}
                     disabled={history.current.length === 0}
                     onClick={back}
                   >
@@ -217,22 +219,24 @@ export function CodeView({
               >
                 {lookup && (
                   <section
-                    aria-label={`Definitions of ${lookup.name}`}
+                    aria-label={tx("Definitions of {name}", { name: lookup.name })}
                     className="max-h-48 shrink-0 overflow-auto border-line border-b text-[12px]"
                   >
                     {lookup.state === "pending" ? (
-                      <p className="px-3 py-2 text-ink-2">Searching {lookup.name}…</p>
+                      <p className="px-3 py-2 text-ink-2">
+                        {tx("Searching {name}…", { name: lookup.name })}
+                      </p>
                     ) : lookup.state === "failed" ? (
                       <InlineError className="px-3 py-2">{errorText(lookup.error)}</InlineError>
                     ) : lookup.hits.length === 0 ? (
                       <p className="px-3 py-2 text-ink-2">
-                        Could not find where this is defined:{" "}
+                        {tx("Could not find where this is defined:")}{" "}
                         <span className="font-mono">{lookup.name}</span>.
                       </p>
                     ) : (
                       <>
                         <p className="px-3 pt-2 text-ink-2">
-                          {lookup.hits.length} places define{" "}
+                          {tx("{n} places define", { n: lookup.hits.length })}{" "}
                           <span className="font-mono">{lookup.name}</span>:
                         </p>
                         <ul className="py-1">
