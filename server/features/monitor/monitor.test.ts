@@ -185,7 +185,7 @@ describe("agents snapshot", () => {
     expect(snap.outside.map((s) => [s.id, s.status, s.cpu, s.rssKb])).toEqual([
       ["s-601", "busy", 1, 1000],
     ]);
-    expect(snap.missing).toEqual(["codex", "grok"]);
+    expect(snap.missing).toEqual(["codex", "grok", "agy", "freehand"]);
   });
 
   test("GET /api/agents sits behind the local guard", async () => {
@@ -202,5 +202,61 @@ describe("agents snapshot", () => {
     expect(((await direct.json()) as { app: unknown[] }).app).toEqual([
       { id: "sh", cpu: 40.5, rssKb: 5000, lastLine: "ok", status: null, lastOutputAt: null },
     ]);
+  });
+
+  test("GET /:id/images/:line/:n answers an image the transcript keeps, and nothing else", async () => {
+    const SESSION = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const LINE = "12345678-1234-4123-8123-123456789abc";
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const block = (media_type: string, data: string) => ({
+      type: "image",
+      source: { type: "base64", media_type, data },
+    });
+    mkdirSync(join(home, ".claude", "projects", "-work"), { recursive: true });
+    writeFileSync(
+      join(home, ".claude", "projects", "-work", `${SESSION}.jsonl`),
+      `${JSON.stringify({
+        type: "user",
+        uuid: LINE,
+        message: {
+          content: [
+            { type: "text", text: "[Image #1]" },
+            block("image/png", png),
+            // Says PNG, holds something else: never served as an image.
+            block("image/png", Buffer.from("not a png").toString("base64")),
+          ],
+        },
+      })}\n`,
+    );
+    const config = ConfigSchema.parse({});
+    const { terminals } = fakeTerminals(
+      [
+        info({
+          id: "cl",
+          harness: "claude",
+          agent: { sessionId: SESSION } as TerminalInfo["agent"],
+        }),
+      ],
+      {},
+    );
+    const db = openDb(":memory:");
+    const summaries = new AgentSummaries(null, async () => null, new NotesStore(db, () => []));
+    const routes = agentRoutes(
+      { config, db, terminals, tokens: new AttachTokens(), summaries } as never,
+      { home, procs },
+      ps,
+    );
+    const ok = await routes.request(`/cl/images/${LINE}/0`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/png");
+    expect(ok.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(ok.headers.get("cache-control")).toContain("immutable");
+    expect(Buffer.from(await ok.arrayBuffer()).toString("base64")).toBe(png);
+    expect((await routes.request(`/cl/images/${LINE}/1`)).status).toBe(422);
+    expect((await routes.request(`/cl/images/${LINE}/2`)).status).toBe(404);
+    expect((await routes.request(`/cl/images/not-a-uuid!/0`)).status).toBe(400);
+    expect((await routes.request(`/cl/images/${LINE}/-1`)).status).toBe(400);
+    expect((await routes.request(`/gone/images/${LINE}/0`)).status).toBe(404);
   });
 });
