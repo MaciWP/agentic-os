@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, mutate } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { errorText, Modal } from "../../ui.tsx";
 import { field } from "../coordination/queries.ts";
 import { newServerUp, RESTART_WAIT_MS } from "../system/queries.ts";
@@ -22,7 +23,10 @@ export function UpdateDialog({
       const { pid } = await mutate<{ pid: number }>(`${base}/update`, "POST");
       if (!(await newServerUp(pid, { url: `${base}/health` })))
         throw new Error(
-          `${machine.label} did not come back within ${RESTART_WAIT_MS / 1000} s; check its worker window`,
+          tx("{machine} did not come back within {seconds} s; check its worker window", {
+            machine: machine.label,
+            seconds: RESTART_WAIT_MS / 1000,
+          }),
         );
     },
     onSuccess: () => {
@@ -37,15 +41,17 @@ export function UpdateDialog({
   const unpaired = update.error instanceof ApiError && update.error.code === "unpaired";
   const busy = update.isPending || pair.isPending;
   return (
-    <Modal title={`Update ${machine.label}`} onClose={onClose}>
+    <Modal title={tx("Update {machine}", { machine: machine.label })} onClose={onClose}>
       <div className="space-y-3 px-4 py-3 text-[12px]">
         <p>
-          Sends this Mac’s code to {machine.label} and restarts its server. Its terminals keep
-          running.
+          {tx(
+            "Sends this Mac’s code to {machine} and restarts its server. Its terminals keep running.",
+            { machine: machine.label },
+          )}
         </p>
         {update.isPending && (
           <p className="text-ink-2" role="status">
-            Updating {machine.label}… wait for it to come back.
+            {tx("Updating {machine}… wait for it to come back.", { machine: machine.label })}
           </p>
         )}
         {unpaired && (
@@ -58,8 +64,8 @@ export function UpdateDialog({
           >
             <label className="block space-y-1">
               <span>
-                {machine.label} token: on it, run <code>bun scripts/pair.ts</code> and paste it
-                here.
+                {tx("{machine} token: on it, run", { machine: machine.label })}{" "}
+                <code>bun scripts/pair.ts</code> {tx("and paste it here.")}
               </span>
               <input
                 className={`${field} font-mono`}
@@ -72,7 +78,7 @@ export function UpdateDialog({
             </label>
             <div className="flex justify-end">
               <button type="submit" className="btn" disabled={busy || token.trim() === ""}>
-                Pair and update
+                {tx("Pair and update")}
               </button>
             </div>
           </form>
@@ -81,7 +87,7 @@ export function UpdateDialog({
         {pair.error && <p className="text-bad">{errorText(pair.error)}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
-            Close
+            {tx("Close")}
           </button>
           {!unpaired && (
             <button
@@ -91,7 +97,7 @@ export function UpdateDialog({
               disabled={busy}
               onClick={() => update.mutate()}
             >
-              Update
+              {tx("Update")}
             </button>
           )}
         </div>

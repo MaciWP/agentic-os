@@ -92,6 +92,16 @@ export async function mutate<T>(
   return (await unwrap(res)) as T;
 }
 
+// A file's raw bytes, on the one route the local guard takes them on (server/local-guard.ts).
+export async function mutateBytes<T>(path: string, bytes: Blob): Promise<T> {
+  const res = await fetch(machineUrl(path), {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: bytes,
+  });
+  return (await unwrap(res)) as T;
+}
+
 // A list the server keeps for a while. Only an explicit refresh asks it for a fresh copy, by
 // marking the next read, until one such read works; a push or a reconnect otherwise reads the
 // kept one.

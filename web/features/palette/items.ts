@@ -1,3 +1,4 @@
+import { t as tx } from "../../i18n.ts";
 import type { IconName } from "../../icons.tsx";
 import { findNode, type Projects, places } from "../projects/queries.ts";
 import { STATE, shortPath } from "../terminals/panel.tsx";
@@ -19,7 +20,8 @@ export type PaletteGroup =
   | "Projects"
   | "Tickets"
   | "Pull requests"
-  | "Open deck";
+  | "Open deck"
+  | "System";
 export const GROUPS: PaletteGroup[] = [
   "Pages",
   "Terminals",
@@ -27,6 +29,7 @@ export const GROUPS: PaletteGroup[] = [
   "Tickets",
   "Pull requests",
   "Open deck",
+  "System",
 ];
 
 export type PaletteItem = {
@@ -39,13 +42,14 @@ export type PaletteItem = {
 
 // The main menu's pages, which the palette lists too.
 export const PAGES = [
-  { to: "/", label: "Home", icon: "home" },
-  { to: "/terminals", label: "Deck", icon: "deck" },
-  { to: "/agents", label: "Agents", icon: "agents" },
-  { to: "/usage", label: "Usage", icon: "usage" },
-  { to: "/health", label: "Health", icon: "heart" },
-  { to: "/tickets", label: "Tickets", icon: "ticket" },
-  { to: "/docs", label: "Notes", icon: "book" },
+  { to: "/", label: tx("Home"), icon: "home" },
+  { to: "/terminals", label: tx("Deck"), icon: "deck" },
+  { to: "/agents", label: tx("Agents"), icon: "agents" },
+  { to: "/usage", label: tx("Usage"), icon: "usage" },
+  { to: "/health", label: tx("Health"), icon: "heart" },
+  { to: "/observe", label: tx("Observe"), icon: "compass" },
+  { to: "/tickets", label: tx("Tickets"), icon: "ticket" },
+  { to: "/docs", label: tx("Notes"), icon: "book" },
 ] as const satisfies readonly { to: string; label: string; icon: IconName }[];
 type Page = (typeof PAGES)[number]["to"];
 
@@ -65,8 +69,8 @@ export function buildItems(data: {
   projects?: Projects;
   tickets?: { key: string; summary: string }[];
   prs?: { repo: string; number: number; title: string; url: string }[];
-  // What the open Deck can do, while the Deck page is open.
-  commands?: { key: string; label: string; hint?: string }[];
+  // What the open Deck can do, while the Deck page is open; the system dialogs' always.
+  commands?: { key: string; label: string; hint?: string; group?: PaletteGroup }[];
 }): PaletteItem[] {
   const where = data.projects ? places(data.terminals, data.projects) : new Map();
   return [
@@ -124,7 +128,7 @@ export function buildItems(data: {
     ...(data.commands ?? []).map(
       (c): PaletteItem => ({
         key: `c:${c.key}`,
-        group: "Open deck",
+        group: c.group ?? "Open deck",
         label: c.label,
         hint: c.hint,
         action: { go: "command", key: c.key },

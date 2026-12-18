@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   armChime,
@@ -10,13 +11,30 @@ import {
   useChimeReady,
   useVolume,
 } from "../../chime.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
 import { isNextKey, shortcut } from "../../keys.ts";
 import { useRise } from "../../motion.ts";
+import { useCrews } from "../crews/queries.ts";
+import { pickMember } from "../crews/selection.ts";
 import { type JobSummary, useEnvJobs } from "../projects/env-jobs.ts";
 import { APP_TITLE, isWaiting, seen } from "../terminals/attention.tsx";
+import { focusOn } from "../terminals/canvas-camera.ts";
+import { readDecks } from "../terminals/decks.ts";
+import { useNarrow } from "../terminals/mobile.tsx";
 import { useOpenTile } from "../terminals/node-link.tsx";
-import { type Alert, dismiss, jobAlert, newlyFinished, raise, useAlerts } from "./alerts.ts";
+import {
+  type Alert,
+  crewAlert,
+  crewChanges,
+  dismiss,
+  jobAlert,
+  newlyFinished,
+  raise,
+  replace,
+  restore,
+  useAlerts,
+} from "./alerts.ts";
 import { askDesktop, type DesktopPermission, desktopPermission, notifyDesktop } from "./desktop.ts";
 import { setFavicon } from "./favicon.ts";
 
@@ -28,10 +46,16 @@ import { setFavicon } from "./favicon.ts";
 const VISIBLE = 3;
 const DONE_MS = 8000;
 
-// Each alert's tune, which also ranks it: a failure first, then asking, then a finished turn or
-// exit, then a finished env command.
+// Each alert's tune, which also ranks it: a failure first, then asking (a crew's decisions
+// included), then a finished turn or exit, then a finished env command.
 export const tuneFor = (a: Alert): Tune =>
-  a.kind === "asks" ? "asks" : a.tone === "bad" ? "failed" : a.kind === "job_ok" ? "done" : "turn";
+  a.kind === "asks" || a.kind === "crew"
+    ? "asks"
+    : a.tone === "bad"
+      ? "failed"
+      : a.kind === "job_ok"
+        ? "done"
+        : "turn";
 
 // The loudest of a burst.
 export const tuneOf = (alerts: Alert[]): Tune =>
@@ -52,16 +76,36 @@ function useJobAlerts() {
   }, [jobs]);
 }
 
+// Watches the crews: more waiting on the user chimes, a count that drops is updated quietly
+// where it stands, none left dismisses it. The first read restores quietly, so a reload keeps
+// the count.
+function useCrewAlerts() {
+  const crews = useCrews().data;
+  const before = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!crews) return;
+    const first = before.current === null;
+    const { loud, quiet, gone } = crewChanges(before.current, crews);
+    before.current = new Map(crews.map((c) => [c.id, c.waiting]));
+    raise(loud.map(crewAlert));
+    (first ? restore : replace)(quiet.map(crewAlert));
+    for (const key of gone) dismiss(key);
+  }, [crews]);
+}
+
 // The user went to what an alert is about: its turn counts as looked at, and the alert goes
-// with its wait. A question keeps both until it gets its answer.
+// with its wait. A question keeps both until it gets its answer, and a crew's alert stays
+// while its decisions wait (useCrewAlerts dismisses it).
 export function looked(a: Alert) {
   if (a.terminal) seen(a.terminal);
-  if (!a.terminal || !isWaiting(a.terminal)) dismiss(a.key);
+  if (a.kind !== "crew" && (!a.terminal || !isWaiting(a.terminal))) dismiss(a.key);
 }
 
 function useGo() {
   const openTile = useOpenTile();
   return (a: Alert) => {
+    // A crew agent's alert: its room, with that agent picked.
+    if (a.tile?.startsWith("room:") && a.terminal) pickMember(a.tile.slice(5), a.terminal);
     if (a.tile) openTile(a.tile);
     looked(a);
   };
@@ -72,6 +116,7 @@ export function Alerts() {
   const go = useGo();
   const handled = useRef(new WeakSet<Alert>());
   useJobAlerts();
+  useCrewAlerts();
   useEffect(armChime, []);
 
   // A new alert, or a newer one with a known key: one chime for the burst, and the system's
@@ -125,11 +170,16 @@ const KIND: Record<Tune, { icon: IconName; text: string }> = {
 };
 
 // The top bar's two controls: "Next" while something waits, and the sound.
-export function Signals() {
+// The bar's end: what waits next, then one group of icons (the sound, then `children`: the
+// images and search). ml-auto keeps it at the end when the page leaves its slot empty.
+export function Signals({ children }: { children?: ReactNode }) {
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className="ml-auto flex shrink-0 items-center gap-2">
       <NextWaiting />
-      <SoundMenu />
+      <div className="bar-seg">
+        <SoundMenu />
+        {children}
+      </div>
     </div>
   );
 }
@@ -143,16 +193,29 @@ export function NextWaiting() {
   const count = pending(alerts);
   // Pulses three times again each time one more waits.
   const rise = useRise(count);
+  // A question opens on the Canvas, its card grown to answer and the keyboard on it; a narrow
+  // screen has no Canvas.
+  const navigate = useNavigate();
+  const narrow = useNarrow();
+  const open = (a: Alert) => {
+    const terminal = a.terminal;
+    // A terminal in no Deck has no card on the Canvas: its tile opens, as any alert's does.
+    const onCanvas = !!terminal && readDecks().decks.some((m) => m.ids.includes(terminal));
+    if (a.kind !== "asks" || !terminal || narrow || !onCanvas) return go(a);
+    void navigate({ to: "/terminals", search: { view: "canvas" } });
+    focusOn(terminal);
+    looked(a);
+  };
   // The shortcut reads the latest of both, from a listener added once.
-  const latest = useRef({ next, go });
-  latest.current = { next, go };
+  const latest = useRef({ next, open });
+  latest.current = { next, open };
   // The shortcut works from anywhere, a terminal included (its key handler lets it through).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isNextKey(e)) return;
       e.preventDefault();
-      const { next, go } = latest.current;
-      if (next) go(next);
+      const { next, open } = latest.current;
+      if (next) open(next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -163,9 +226,13 @@ export function NextWaiting() {
   return (
     <button
       type="button"
-      className="btn h-8 max-w-64 gap-1.5 px-2"
-      onClick={() => go(next)}
-      aria-label={`Next: ${next.title}, ${next.detail}. ${count} need you`}
+      className="bar-btn max-w-64 gap-1.5 text-ink"
+      onClick={() => open(next)}
+      aria-label={tx("Next: {title}, {detail}. {count} need you", {
+        title: next.title,
+        detail: next.detail,
+        count,
+      })}
       title={`${next.title}: ${next.detail} (${keys})`}
     >
       <span key={rise} className={`grid ${kind.text} motion-safe:animate-attention`}>
@@ -192,21 +259,25 @@ export function SoundMenu() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="btn-ghost size-8 justify-center"
-          aria-label={ready ? "Alert sound" : "Sound blocked: click in the app"}
-          title={ready ? "Alert sound" : "Sound blocked: click in the app"}
+          className="bar-item bar-icon"
+          aria-label={ready ? tx("Alert sound") : tx("Sound blocked: click in the app")}
+          title={ready ? tx("Alert sound") : tx("Sound blocked: click in the app")}
         >
           <Icon name={off ? "muted" : "sound"} size={16} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label="Alert sound" className="w-72 gap-3 p-3 text-[12px]">
+      <PopoverContent
+        align="end"
+        aria-label={tx("Alert sound")}
+        className="w-72 gap-3 p-3 text-[12px]"
+      >
         {!ready && (
           <p role="status" className="text-ink-2">
-            The browser keeps sound blocked until you click or press a key in the app.
+            {tx("The browser keeps sound blocked until you click or press a key in the app.")}
           </p>
         )}
         <label className="flex items-center gap-2">
-          <span className="shrink-0 text-ink-2">Volume</span>
+          <span className="shrink-0 text-ink-2">{tx("Volume")}</span>
           <input
             type="range"
             min={0}
@@ -219,7 +290,7 @@ export function SoundMenu() {
           <span className="w-8 text-right tabular-nums">{Math.round(volume * 100)}</span>
         </label>
         <fieldset className="flex flex-wrap gap-1">
-          <legend className="mb-1 text-ink-2">Try</legend>
+          <legend className="mb-1 text-ink-2">{tx("Try")}</legend>
           {TUNES.map((t) => (
             <button key={t} type="button" className="btn gap-1" onClick={() => chime(t, true)}>
               <span className={`grid ${KIND[t].text}`}>
@@ -234,14 +305,14 @@ export function SoundMenu() {
             type="button"
             className="btn self-start"
             onClick={() => void askDesktop().then(setPermission)}
-            title="The browser will ask permission to show macOS notifications"
+            title={tx("The browser will ask permission to show macOS notifications")}
           >
-            Also notify me outside the app
+            {tx("Also notify me outside the app")}
           </button>
         )}
         {permission === "denied" && (
           <p className="text-ink-2">
-            System notifications are blocked in the browser for this site.
+            {tx("System notifications are blocked in the browser for this site.")}
           </p>
         )}
       </PopoverContent>

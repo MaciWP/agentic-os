@@ -12,6 +12,7 @@ import { Icon, type IconName } from "../../icons.tsx";
 import { shortcut } from "../../keys.ts";
 import { useActiveOption } from "../../listbox.ts";
 import { isOff } from "../../ui.tsx";
+import { countUse } from "../observe/ui-count.ts";
 import { useProjects } from "../projects/queries.ts";
 import { usePullRequests } from "../prs/panel.tsx";
 import {
@@ -28,7 +29,7 @@ import { HarnessDot } from "../terminals/harness.tsx";
 import { LaunchDialog } from "../terminals/launch-dialog.tsx";
 import { type TerminalInfo, useTerminals } from "../terminals/queries.ts";
 import { useTickets } from "../tickets/queries.ts";
-import { buildItems, matchItems, PAGES, type PaletteItem } from "./items.ts";
+import { buildItems, matchItems, PAGES, type PaletteGroup, type PaletteItem } from "./items.ts";
 
 // What the Deck lends the palette while it is open: its numbered tiles, the bring that types
 // into one (and says how it went in the Deck's own notice), and the open that adds a tile.
@@ -45,6 +46,10 @@ export type DeckCommand = {
   hint?: string;
   icon: IconName;
   run: () => void;
+  // Listed but refused, as a disabled menu item is: a full Deck to move into.
+  disabled?: boolean;
+  // Where it is listed: the open Deck's by default.
+  group?: PaletteGroup;
 };
 
 // `copy` opens “Copy context” for a ticket or a PR, from the palette or a projects row.
@@ -101,9 +106,10 @@ export const useLaunchHere = (launch: (seed: LaunchSeed) => void) =>
 // ⌘K anywhere. Ctrl+K too, except inside a terminal, where it is the shell's kill-line.
 const isShortcut = (e: globalThis.KeyboardEvent) => {
   if (e.key.toLowerCase() !== "k" || e.altKey || e.shiftKey) return false;
-  const inTerminal =
-    e.target instanceof Element && e.target.closest("[data-terminal-screen]") !== null;
-  return e.metaKey || (e.ctrlKey && !inTerminal);
+  const inside = (where: string) => e.target instanceof Element && e.target.closest(where) !== null;
+  // A note's editor takes ⌘K and Ctrl+K for a link (note-format.ts).
+  if (inside("[data-note-editor]")) return false;
+  return e.metaKey || (e.ctrlKey && !inside("[data-terminal-screen]"));
 };
 
 export function PaletteProvider({ children }: { children: ReactNode }) {
@@ -191,7 +197,7 @@ export function PaletteButton() {
   return (
     <button
       type="button"
-      className="btn-ghost ml-auto size-7 justify-center"
+      className="bar-item bar-icon"
       aria-label="Search"
       aria-keyshortcuts="Meta+K Control+K"
       title={`Search (${shortcut("K")})`}
@@ -236,6 +242,9 @@ function PaletteDialog({
   onLaunch: (seed: LaunchSeed) => void;
   onClose: () => void;
 }) {
+  // Pain C5b: one use per opening, however it opened (⌘K, the header, a page). StrictMode runs
+  // this twice in dev only, so a dev session counts two; the served build counts one.
+  useEffect(() => countUse("palette.open"), []);
   const navigate = useNavigate();
   const deck = deckRef.current;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -293,7 +302,7 @@ function PaletteDialog({
         return {
           ...base,
           icon: <Icon name={c?.icon ?? "deck"} />,
-          ...(c ? { run: go(c.run) } : { disabled: true }),
+          ...(c && !c.disabled ? { run: go(c.run) } : { disabled: true }),
         };
       }
       case "node":
@@ -398,15 +407,17 @@ function PaletteDialog({
       }
       className="palette"
       onClose={onClose}
+      // The open state drops in the same event as the dialog: its `close` event comes a task
+      // later, and a ⌘K in between would toggle the stale `open` shut instead of reopening.
       onCancel={(e) => {
         // Esc in the second step goes back to the search, not out of the palette.
-        if (!bringing) return;
+        if (!bringing) return onClose();
         e.preventDefault();
         setBringing(null);
         setActive(0);
         input.current?.focus();
       }}
-      onClick={(e) => e.target === dialog.current && dialog.current?.close()}
+      onClick={(e) => e.target === dialog.current && onClose()}
     >
       <div className="flex items-center gap-2 border-b border-line px-3">
         <Icon name="search" />

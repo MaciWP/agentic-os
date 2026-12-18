@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { GoalTitle, type Objective, objectiveLabel } from "../../../shared/objectives.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { errorText } from "../../ui.tsx";
 import { TERM_ICON } from "../terminals/panel.tsx";
@@ -22,7 +23,7 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
   const all = useTerminals().data?.terminals ?? [];
   const act = useObjectiveActions();
   const current = t.objective ?? null;
-  const label = current ? objectiveLabel(current) : "No goal";
+  const label = current ? objectiveLabel(current) : tx("No goal");
   const goals = (objectives.data?.objectives ?? []).filter(
     (o): o is Extract<Objective, { kind: "goal" }> => o.kind === "goal",
   );
@@ -57,8 +58,8 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
           className={
             current ? "pill h-6 min-w-0 max-w-[10rem] text-ink hover:bg-[var(--hover)]" : TERM_ICON
           }
-          aria-label={`Goal: ${label}`}
-          title={`Goal: ${label}. Change it`}
+          aria-label={tx("Goal: {goal}", { goal: label })}
+          title={tx("Goal: {goal}. Change it", { goal: label })}
         >
           {current ? <span className="truncate">{label}</span> : <Icon name="goal" size={14} />}
         </button>
@@ -70,7 +71,7 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
           onSubmit={(e) => {
             e.preventDefault();
             const parsed = GoalTitle.safeParse(title);
-            if (!parsed.success) return setError("Write the goal: up to 200 characters.");
+            if (!parsed.success) return setError(tx("Write the goal: up to 200 characters."));
             void run(async () => {
               const { objective } = await act.create(parsed.data);
               await act.choose(t.id, { objective: objective.id as number });
@@ -79,8 +80,8 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
           }}
         >
           <input
-            aria-label="New goal"
-            placeholder="New goal…"
+            aria-label={tx("New goal")}
+            placeholder={tx("New goal…")}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full rounded border border-line bg-panel px-2 py-1"
@@ -93,10 +94,10 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
         )}
         {objectives.isError && (
           <p role="alert" className="px-2 py-1 text-bad">
-            Could not read the goals: {errorText(objectives.error)}
+            {tx("Could not read the goals:")} {errorText(objectives.error)}
           </p>
         )}
-        <ul aria-label="Goals" className="max-h-72 overflow-y-auto">
+        <ul aria-label={tx("Goals")} className="max-h-72 overflow-y-auto">
           {goals.map((g) => (
             <li key={g.id} className="flex items-center">
               <button
@@ -114,11 +115,11 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
               <button
                 type="button"
                 className="shrink-0 rounded px-2 py-1.5 text-ink-2 hover:bg-[var(--hover)] hover:text-ink"
-                aria-label={`Close goal ${g.title}`}
-                title="Close the goal: it leaves the list, its usage stays"
+                aria-label={tx("Close goal {goal}", { goal: g.title })}
+                title={tx("Close the goal: it leaves the list, its usage stays")}
                 onClick={() => run(() => act.close(g.id))}
               >
-                Close
+                {tx("Close")}
               </button>
             </li>
           ))}
@@ -143,7 +144,7 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
               aria-current={current === null ? "true" : undefined}
               onClick={() => run(() => act.choose(t.id, { none: true }))}
             >
-              No goal
+              {tx("No goal")}
             </button>
           </li>
           <li>
@@ -152,7 +153,7 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
               className={ROW}
               onClick={() => run(() => act.choose(t.id, { launch: true }))}
             >
-              The launch goal
+              {tx("The launch goal")}
             </button>
           </li>
         </ul>

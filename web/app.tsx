@@ -38,6 +38,9 @@ const UsagePage = lazy(() =>
 const HealthPage = lazy(() =>
   import("./features/health/page.tsx").then((m) => ({ default: m.HealthPage })),
 );
+const ObservePage = lazy(() =>
+  import("./features/observe/page.tsx").then((m) => ({ default: m.ObservePage })),
+);
 const NotesDesk = lazy(() =>
   import("./features/memory/desk.tsx").then((m) => ({ default: m.NotesDesk })),
 );
@@ -121,7 +124,15 @@ const gridRoute = createRoute({
     ids: typeof search.ids === "string" ? search.ids : undefined,
     max: text(search.max),
     node: text(search.node),
-    view: search.view === "mosaic" || search.view === "canvas" ? search.view : undefined,
+    // "decisions" was a view of its own on 2026-11-18; its decisions are on the Canvas now.
+    // "mosaic" (retired 2026-12-07) and anything else open Terminals: kept as "terminals", so
+    // grid.tsx reads a link, never a plain visit, from the same search it renders.
+    view:
+      search.view === "canvas" || search.view === "decisions"
+        ? "canvas"
+        : search.view !== undefined
+          ? "terminals"
+          : undefined,
   }),
   wrapInSuspense: true,
   // A phone gets the list and each terminal's own page; a Deck it asks for by name stays.
@@ -144,7 +155,7 @@ const agentsRoute = createRoute({
       ...(h && { h }),
       ...(p && { p }),
       ...(search.v === "lanes" && { v: "lanes" as const }),
-      ...(["consultations", "messages", "reservations"].includes(String(search.s)) && {
+      ...(["machines", "consultations", "messages", "reservations"].includes(String(search.s)) && {
         s: search.s as AgentsSearch["s"],
       }),
       ...(text(search.a) && { a: text(search.a) }),
@@ -173,6 +184,13 @@ const healthRoute = createRoute({
   wrapInSuspense: true,
   component: HealthPage,
 });
+// The pains that passed the entry rule, one cut, read only.
+const observeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/observe",
+  wrapInSuspense: true,
+  component: ObservePage,
+});
 // The open note, the search and the grouping ride in the search string: harness ids hold
 // slashes, and a reload must reopen the same view.
 const docsRoute = createRoute({
@@ -200,6 +218,7 @@ export const router = createRouter({
       agentsRoute,
       usageRoute,
       healthRoute,
+      observeRoute,
       ticketsRoute,
       ticketRoute,
       docsRoute,
