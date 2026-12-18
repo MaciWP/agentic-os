@@ -1,11 +1,11 @@
 # ADR 0002 — Agent runs and their permissions
 
-Status: accepted (2026-09-30); amended 2026-10-08, 2026-10-16 and 2026-12-14. The first amendment replaces the Agent SDK
+Status: accepted (2026-09-30); amended 2026-10-08, 2026-10-16, 2026-11-17, 2026-11-19 and 2026-12-14. The first amendment replaces the Agent SDK
 decision, which is kept below as history.
 
 ## Amendment (2026-10-08): CLI harnesses, one permission table
 
-Agents run as their own CLIs (`claude`, `codex`, `grok`): in terminals ([0003](0003-terminals.md))
+Agents run as their own CLIs (`claude`, `codex`, `grok`, `agy`, `freehand`): in terminals ([0003](0003-terminals.md))
 and in consultations ([0010](0010-harness-coordination.md)). No feature ever ran on the Agent
 SDK, so the SDK, its policy hook and `scripts/sdk-auth-proof.ts` are removed.
 
@@ -14,10 +14,20 @@ SDK, so the SDK, its policy hook and `scripts/sdk-auth-proof.ts` are removed.
   (`KICKOFF_PERMISSION`) and consultations (`coordination/adapters.ts`) only read it.
 - `bypass`: a terminal. The local user opted into the CLI's bypass mode; it is not read-only,
   and its `cwd` is not a security boundary. Native managed policy and hooks still apply.
-- `plan`: a new Claude session in plan mode, bypass one approval away. Codex and Grok: none.
+- `plan`: a new Claude session in plan mode, bypass one approval away. Codex, Grok, agy and
+  FreeHand: none.
 - `consult`: a read-only consultation. Claude: `--restricted`, `dontAsk`, tools
   `Read,Glob,Grep`, no MCP, no setting sources, no slash commands. Codex: `--sandbox read-only`,
-  no user config or rules, ephemeral, no multi-agent, no web search. Grok: not offered.
+  no user config or rules, ephemeral, no multi-agent, no web search. Grok: not offered. agy
+  (2026-12-08): not offered, as it loads `~/.gemini/config/mcp_config.json` and `hooks.json` and
+  no flag keeps them out. Its terminal also gets a per-session
+  `--settings '{"altScreenMode":"never","trustedWorkspaces":[cwd]}'`: agy 1.5.26 stops at a
+  folder-trust question even in bypass mode, and this trusts only the start folder, unsaved.
+  FreeHand (`freehand-ai` 0.1.3, 2026-12-08): no flag at all, as it never asks before it runs a
+  command and has no sandbox, so no consultation either. Its folder-trust question has no
+  per-session switch: it is asked once per repository and saved in `~/.freehand/config.json`.
+  `--provider anthropic` goes with a Claude model (model `claude` alone takes FreeHand's default
+  Claude model), billed per token through an Anthropic API key; without it, the ChatGPT plan.
 - A consultation also runs in a snapshot copy, with only the OS basics and its own harness's
   variables from the login environment (`consultationEnv`), behind the host lease
   (`worker.ts`), with 8 MiB of output at most. A CLI whose `--help` lacks a required flag is
@@ -28,6 +38,43 @@ SDK, so the SDK, its policy hook and `scripts/sdk-auth-proof.ts` are removed.
 Verification (`server/features/coordination/adapters.test.ts`): every harness and mode takes
 its flags from the table; a consultation gets no token but its harness's; losing the host
 lease stops the process group.
+
+## Amendment (2026-11-17): the ask hook, Claude terminals only
+
+Every Claude terminal launch (new, resumed, Code Mode) carries one `--settings` built by
+`claudeSettings` (`terminals/harness.ts`): a `PermissionRequest`, `PostToolUse` and
+`PostToolUseFailure` hook for `AskUserQuestion` and `ExitPlanMode` only, which runs
+`bin/aos ask-hook` (`scripts/ask-hook.ts`). It brings the question or the plan to the page and
+returns the user's answer as Claude's decision; it decides nothing itself, and on any failure
+it exits 0 without output, so Claude's own dialog, which shows meanwhile, stays the answer.
+
+- It widens nothing: a plan's approval can only set the two modes its dialog offers
+  (`bypassPermissions`, `default`; `PlanMode` in `shared/agent-asks.ts`), or send it back.
+- Consultations never carry it (their argv is built in `coordination/adapters.ts`).
+- The hook names its terminal with `AOS_AGENT_ID`, as every `aos` call does: local attribution,
+  not authentication ([0010](0010-harness-coordination.md)). Its routes are `desktop`; the
+  page's answer is `remote`.
+- Not on Windows yet (its hook shell is untested).
+
+## Amendment (2026-11-19): the same hook carries permissions
+
+`PermissionRequest` now runs the hook for every tool, not only those two (`PostToolUse` and
+`PostToolUseFailure` keep the two). Any other tool's request is a permission to run it: the
+page shows what the hook received (`agent.permits`, a command whole or cut at `PERMIT_MAX`,
+and then it cannot be given from the page) and answers given or refused.
+
+- It widens nothing, and changes nothing that runs: given is `{ behavior: "allow" }` alone, no
+  `updatedInput` (Claude checks an input sent back against its ask rules again and keeps its
+  dialog) and no `updatedPermissions`. "Yes, and don't ask again" would write permission rules
+  from the page, so it stays in the terminal (rule 7).
+- Refused is `deny` with `interrupt`, which is what "No" in Claude's dialog does: it stops the
+  agent that asked (a subagent's stops only that subagent). What the user wants instead goes
+  as their next message, once the server saw Claude leave its dialog, never in the decision:
+  Claude reads a deny message as a tool error, not as the user's words.
+- A subagent's permission shows no dialog on the terminal's screen and leaves its state
+  working, so only the hook brings it. The terminal's state says nothing of it: `sync` and the
+  cut of a retry reach only the terminal's own agent.
+- Measured on Claude Code 2.1.327 before building; the plan's table holds the cases.
 
 ## Amendment (2026-10-16): the mail categorizer proposes, the user's click applies
 
@@ -140,6 +187,23 @@ runs when the user later runs that project outside the sandbox: that is the job,
 **Rejected.** srt's own domain list: it refuses `*`, and the user needs the whole web. Claude
 Code's Bash sandbox alone: Edit, Write, hooks and MCP run outside it. A container: slower, and
 every repo's toolchain would need to live inside it.
+
+**Outside the sandbox, when the user picks it (2026-12-14, later).** The sandbox refuses the
+folders where the user also wants the local model, Poneglyph first. So the tree's local button
+keeps the sandboxed launch on its click, and its right click (or the menu key) offers the same
+launch without the sandbox. Such a terminal keeps `PERMISSIONS.claude.bypass`, like every other
+Claude terminal, and reaches whatever the user's account reaches: the risk the Context names,
+taken one launch at a time. The pick is the row's (`terminal_sessions.unsandboxed`, migration
+023), so a restart, a resume and a wake start it the same way, and every place that names the
+terminal says "Local Claude, no sandbox". Only the local model takes it: the route and the host
+refuse it on any other launch. Where srt does not run (Windows, the PC worker) this is the
+only way the local model starts; the sandboxed launch says so. srt's Windows alpha was tried on
+the PC (0.0.83, 2026-12-14): its two-hop launch as the `srt-sandbox` account hands the command
+pipes, not a console, so Claude finds no terminal and falls back to `--print`; no TUI can run
+in it. Rejected: one
+switch in `config.json` (the user wants the pick per launch), and falling back to no sandbox
+where the sandbox refuses the folder (it would drop the boundary exactly where it matters,
+without asking). Touch has no right click, so the phone launches only sandboxed.
 
 ## Original decision (2026-09-30), replaced by the amendment
 

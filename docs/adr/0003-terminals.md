@@ -57,7 +57,11 @@ needed. An external terminal multiplexer is not used: the app owns its terminals
   ends (`shared/terminals.ts`); input messages at most 64 KB. The snapshot does
   not count toward the 4 MB.
 - **Lifecycle.** Stop sends SIGHUP to the process group, SIGKILL after 5 s,
-  even when the leader has already exited. The exit is reported once the
+  even when the leader has already exited. Every end does the same (a terminal
+  that exits on its own, a hibernation, the host's shutdown), and then ends
+  whatever still carries the launch's `AOS_TERMINAL_RUN` token in its
+  environment, in the group or out of it (`terminals/leftovers.ts`, since
+  2026-12-14: the Codex plugin's detached brokers outlived their sessions). The exit is reported once the
   process has exited and the PTY reached EOF (at most 1 s later, since
   background jobs can hold it open). Exit code and signal are recorded in
   `terminal_sessions`. The PTY host's shutdown stops every terminal and leaves
@@ -202,8 +206,10 @@ needed. An external terminal multiplexer is not used: the app owns its terminals
   any change to a host route or frame needs `PROTOCOL` bumped by hand.
 - Anything that can read `pty-host.json` (a local process of the same user)
   can drive every terminal; the same trust model as the rest of the app.
-- Jobs that leave the process group (`setsid`, `disown` into a new group) can
-  survive Stop.
+- Jobs that leave the process group (`setsid`, `disown`, a job of an
+  interactive shell) are ended by their `AOS_TERMINAL_RUN` token, unless they
+  hide it: a system binary under SIP (`/bin/sleep`) shows no environment, and
+  `env -i` clears it. Those survive and show in the orphan list.
 - The guard protects against hostile web pages, not against local processes
   of the same user.
 

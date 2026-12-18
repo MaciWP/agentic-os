@@ -15,12 +15,22 @@ tools, hooks) by session, ticket and env, to decide what to change in Poneglyph.
 
 ## Decision
 
-- **State from the harness's own files.** Nothing is injected into a launch.
+- **State from the harness's own files.** Nothing is injected into a launch to read state.
+  (Since 2026-11-17 a Claude launch carries one hook, only to bring what it asks to the page;
+  [0002](0002-agent-runs.md). Its waits live in `agents/asks.ts`; the state below still comes
+  from the files, and closes a wait whose dialog Claude left.)
   The server (`server/features/agents/state.ts`) reads, for each running agent
   terminal: Claude's `~/.claude/sessions/<pid>.json` (the pid is the terminal's,
   since argv[0] is the binary; a record that started over 10 s before the
   terminal belongs to an earlier process with that pid); Grok's
-  `~/.grok/active_sessions.json` by pid; and for Codex, the rollout under
+  `~/.grok/active_sessions.json` by pid; for agy (2026-12-08), the last
+  `Streaming conversation <id>` line of its own log under
+  `~/.gemini/antigravity-cli/log` (the log the process holds open on the most
+  descriptors, as it may also hold another process's log once); for FreeHand (2026-12-08),
+  which holds no session file open, the interactive `~/.freehand/sessions/<id>/session.json`
+  of its folder started since the terminal did, one terminal per session, the newest terminal
+  first, and a later `/new` followed only by a terminal alone in its folder (a server that
+  restarts starts from each terminal's stored session id); and for Codex, the rollout under
   `~/.codex/sessions` that the terminal's process holds open (one `lsof` call for
   every running Codex). The session id is the end of the rollout's file name.
   Codex creates the file on the first message, appends to the old one on a
@@ -36,11 +46,35 @@ tools, hooks) by session, ticket and env, to decide what to change in Poneglyph.
   Claude `waiting` (a permission or a plan to approve) or `idle` (its turn
   ended), Codex `task_complete` or `turn_aborted`. `null`: unknown, so the UI
   falls back to the byte activity of ADR 0003. Codex records no approval
-  request, so a Codex waiting on a permission reads as working. Grok has no
-  state source and stays `null`.
+  request, so a Codex waiting on a permission reads as working. Grok, agy and
+  FreeHand have no state source and stay `null`. FreeHand's quota is not read: it
+  has no usage command, and sends to chatgpt.com/settings/usage. agy's plan quota comes from
+  `agy usage --json` (about 2.4 s), refreshed in the background at most every
+  10 minutes, a failed call after one; agy's per-conversation tokens are not
+  read (they are only in protobuf blobs).
   Since 2026-10-27 a Codex `request_user_input` call with no output yet in the
   running turn reads as `needs_you` with `asks: "question"`, like Claude's
   AskUserQuestion, so alerts, the monitor and message delivery treat it the same.
+  The reader shows its text under "waiting for your answer in the terminal"; it
+  is answered in the terminal, as Codex's answer keys are not measured (none was
+  found in the owner's rollouts up to 2026-12-13: Codex offers the call only in
+  its Plan mode, and is launched in bypass).
+- **What the reader's bar reads (2026-12-13).** Claude: the hud on its screen
+  and the model and effort of its last answer. Codex: the rollout's last
+  `turn_context` (model, effort, `approval_policy`, `sandbox_policy.type`) and
+  last `token_count` (`last_token_usage.total_tokens` over
+  `model_context_window`), read from the end up to 4 MB and kept while the
+  file's size and time stay (`codexRunning`); bypass is shown only for `never`
+  with `danger-full-access`, any other pair in Codex's words. The 5-hour and
+  week windows are each plan's own (`plans.claude`, `plans.codex`).
+- **agy's conversation (2026-12-13).** `~/.gemini/antigravity-cli/conversations/
+  <session id>.db`, SQLite (rollback journal), table `steps`, one protobuf
+  payload per step with no published schema. Read as an immutable snapshot
+  (`file:…?immutable=1`): a read-only open of the file agy holds is refused,
+  and a torn read fails and is not kept. Field numbers measured on 87 local
+  conversations are listed in `agy-steps.ts`; a step it cannot decode is an
+  `other` row, a file it cannot open gives no conversation (never an empty one).
+  The reader has no state, title, tokens or controls for agy: plain box only.
 - **Session id follows `/clear`.** The id read is written to
   `terminal_sessions.session_id` whenever it changes, so it is the one to
   resume, not the launch's.
@@ -96,6 +130,24 @@ tools, hooks) by session, ticket and env, to decide what to change in Poneglyph.
   Each read ends by pruning calls and events older than `USAGE_KEEP_MS` (400
   days, `server/retention.ts`) and the offsets of transcripts that no longer
   exist; an existing file keeps its offset, so it is never read back in.
+- **How a tool call ended (2026-12-06, no migration).** A Claude `tool` row's `detail` says
+  how the call ended: empty (no error seen), `error`, `denied` (a hook or the crew guard),
+  `interrupted` or `declined` (the user refused the permission). A Bash call that runs a test,
+  type check, lint or e2e carries `check:<kind>` (test, types, lint, suite, e2e), or
+  `check-fail:<kind>` / `check-<outcome>:<kind>` when its result is an error. Only the kind is
+  stored, never the command or its output. The reader sees error results only, so the row is
+  written again when its error arrives; rows read before this change keep an empty detail.
+- **Spans of agent work (2026-12-05, migration 020).** `agent_spans` keeps, per
+  harness id, turns (Claude `system/turn_duration`, Codex `task_complete`) with who
+  started them (user, agent or harness, from the prompt's `origin`), waits on the
+  user (an `AskUserQuestion` or `ExitPlanMode` call to its result; a permission from
+  `agents/asks.ts`, keyed by the hook run, so a retry keeps the first open time) and
+  compactions (`compact_boundary`, tokens before and after; idle when Claude's
+  "compacted while idle" notice follows). Only names, times, outcomes and counters.
+  A wait written again keeps its first start and its end (an upsert, never a
+  replace). Files read before the table existed are reread for spans alone, the
+  newest first, 128 MiB per ingest run, back 40 days; the cursor is
+  `data/agent-spans-backfill.json`. Pruned with the calls.
 - **Where the work happened.** A call's place is its folder and git branch
   (`agent_places`). The ticket is the configured Jira project's key in the
   branch, else in the folder, bounded (`ABC-10` is not `ABC-1033`), in any case.

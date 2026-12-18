@@ -30,7 +30,8 @@ the same terminal in the browser.
     then the text, then Enter as its own write 150 ms later. A TUI that gets text
     and Enter in one chunk may read both as a paste and keep the Enter as a
     newline. When the program enabled bracketed paste, the text goes wrapped as
-    a paste, with any end marker inside it removed. Text at most 16 KB, no NUL.
+    a paste, with any end marker inside it removed. Text at most 60 KB once note image URLs
+    become paths (`MAX_BRING_BYTES`), no NUL.
     It returns the screen's `seq` from before the write, the `after` for the next wait.
   - `POST /api/terminals/:id/wait` `{ after?, quietMs?, timeoutMs? }` resolves on
     exit, once output newer than `after` has been quiet for `quietMs` (1.5 s by

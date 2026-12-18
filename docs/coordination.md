@@ -46,6 +46,22 @@ Reservation conflicts name the owner and reason. All requested files are acquire
 atomically. Orphaned reservations stay exclusive; the human can explicitly release
 them from Agents. Reservations do not stop writes by an editor or uncooperative agent.
 
+## Crews and their room
+
+A crew (ADR 0017) is a lead and up to four members in one Deck, with a shared room as its first
+tile. An agent of a crew posts with `aos room post --text-file <file>` and reads with
+`aos room read [--since <post id>]` (an id not in the room is an error, never the whole room
+again); the crew is found from `AOS_AGENT_ID`. An agent's post reaches the roles it names
+(`@role`, `@all`) and the lead; the user's post reaches the roles it names, or everyone when it
+names nobody; never its author (`recipientsOf`, `shared/crews.ts`). Each copy is a message with
+`room` set, delivered and marked like any other. The lead proposes with
+`aos crew propose --member <role> --mission-file <file> --why <text>` or
+`aos crew propose --task <text> --to <role> --why <text>`; the user approves in the room.
+A choice only the user makes goes as `aos crew propose --ask <question> --option <a>
+--option <b> [--why <text>]` (2 to 6 options); the answer arrives as a room post. Proposing the
+same member again replaces a card that still waits. `aos room post` prints whom the post reached,
+or `reached nobody`, and `no member is @x yet` for a role that is not in the crew.
+
 ## Independent opinions
 
 Prepare `batch.json` with `requestId`, a configured `location`, `prompt`,

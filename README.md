@@ -2,7 +2,7 @@
 
 A local cockpit for a developer who works with several coding agents at once. It puts Jira
 tickets, GitHub pull requests, Markdown notes, saved prompts and live agent terminals (Claude
-Code, Codex and Grok) in one browser window. Its home page answers one question: what needs me
+Code, Codex, Grok, Antigravity and FreeHand) in one browser window. Its home page answers one question: what needs me
 now?
 
 I built it for my own daily work and use it every day. It is a single-user app: the server runs
@@ -68,9 +68,9 @@ Optional features, each off until configured:
 | [Bun](https://bun.sh) 1.4.2 or later | Runtime, tests and build | Yes |
 | git | Projects, worktrees, diffs (`/usr/bin/git` from the Xcode command line tools) | Yes |
 | [GitHub CLI](https://cli.github.com) signed in | Pull requests; every GitHub call goes through `gh api` | Unless `providers.github` is `false` |
-| An agent CLI | At least one of Claude Code, Codex or Grok | To run agents |
+| An agent CLI | At least one of Claude Code, Codex, Grok, Antigravity (`agy`) or FreeHand | To run agents |
 
-Agent CLIs are looked for in `~/.local/bin` (`claude`, `codex`, `grok`). One that is missing does
+Agent CLIs are looked for in `~/.local/bin` (`claude`, `codex`, `grok`, `agy`, `freehand`). One that is missing does
 not stop the server; launching it says where to set its path.
 
 ## Install and run
@@ -109,7 +109,7 @@ against the schema.
 | `providers` | Turns `github`, `jira`, `google` and `outlook` on or off | GitHub on, Jira on when `jira` is set |
 | `jira` | `site`, `project` key, `boards` and custom `fields` (see Jira below) | Off |
 | `github.bin` | Path to `gh` | `/opt/homebrew/bin/gh`, else `/usr/local/bin/gh` |
-| `terminals.bins` | Paths to `claude`, `codex` and `grok` | `~/.local/bin/<name>` |
+| `terminals.bins` | Paths to `claude`, `codex`, `grok`, `agy` and `freehand` | `~/.local/bin/<name>` |
 | `terminals.editor` | The editor "Open folder" runs | None |
 | `terminals.scratch` | Where a terminal starts when it is about no project | `~/agentic-os-scratch` |
 | `terminals.codeModeOff` | Claude plugins (`name@marketplace`) a terminal restarted in Code Mode turns off for its own session | `[]` |

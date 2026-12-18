@@ -105,8 +105,20 @@ See the official [Serve identity-header guidance](https://tailscale.com/docs/fea
 and [Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve).
 
 To disable remote access, turn off `remote.enabled` and restart the app. Remove
-only the Serve route created for this app (`tailscale serve --https=443 off` for
-the generated root route); do not reset other applications' Serve configuration.
+only the Serve route created for this app (`tailscale serve --https=<port> off`, the
+port of `remote.origin`, 443 when it has none); do not reset other applications' Serve
+configuration.
+
+### Another local server needs 443
+
+`remote.origin` may carry a port (`https://<host>.ts.net:10000`): Serve then publishes this
+app there, and the devices open that URL. Use it when something on the Mac also serves HTTPS
+on 443, such as a Lima/Colima container published on `127.0.0.1:443`. Below port 1024 the
+macOS Tailscale app and Lima's forwarder both listen on every interface without root, so
+only one of them gets the port, whichever starts first. From 1024 up Tailscale listens on its
+tailnet addresses only, and both keep working after any reboot. To move: set the new origin,
+restart the server (its route check adds the new port within a minute), then remove the old
+route with `tailscale serve --https=443 off`.
 
 ## Availability and device behavior
 
@@ -186,23 +198,31 @@ browser tab picks the machine it works on (the Mac | PC switch); see ADR 0013 fo
   ```
 
   Or use its shortcuts: `scripts\worker.ps1 install -Hub <the Mac's Tailscale name>` (once,
-  after `powershell -ExecutionPolicy Bypass -File`) puts "Agentic OS", "Stop Agentic OS" and
-  "Send Agentic OS logs" on the desktop and in the Start menu, with `bin\agentic-os.ico`.
+  after `powershell -ExecutionPolicy Bypass -File`) puts "Agentic OS", "Stop Agentic OS",
+  "Send Agentic OS logs" and "Agentic OS at sign-in (on-off)" on the desktop and in the Start
+  menu, with `bin\agentic-os.ico`.
   "Agentic OS" starts the supervisor with no window, restores the Tailscale Serve route
   (`scripts/remote-setup.ts ensure`) and opens the browser; a server or supervisor left without
   the other is stopped first. "Stop" ends both; the PTY host and its terminals stay. One click
   at a time (a mutex), and health is read on `127.0.0.1`: Windows tries `::1` first for
   `localhost`, where the server does not listen. `install` also puts `start -NoBrowser` in the
   Startup folder, so the worker and its Serve route come back at logon with no admin rights
-  (`ensure` waits up to 60 s for Tailscale). Tailscale runs unattended on the PC
+  (`ensure` waits up to 60 s for Tailscale) on the first install only; "Agentic OS at sign-in
+  (on-off)" (`autostart`) removes that shortcut or puts it back. A start that fails shows the
+  server's last `ERROR` line, not just "not responding". Point `terminals.shell` at the
+  PowerShell alias, written out (config.json does not expand `%LOCALAPPDATA%`), e.g.
+  `C:\Users\<you>\AppData\Local\Microsoft\WindowsApps\pwsh.exe`, never at the Store's
+  versioned folder: an update of PowerShell deletes that folder and the server refuses to
+  start (2026-10-15 to 2026-12-04). Tailscale runs unattended on the PC
   (`tailscale set --unattended`, done 2026-10-11), so it joins the tailnet before anyone logs in.
 - **The Serve route keeps itself**: every server with `remote.enabled` checks its own route once
   a minute (`keepRoute` in `server/tailscale.ts`: one `tailscale serve status --json` while the
   route is there) and puts it back with `serve --bg` when it is lost and Tailscale runs. It never
-  runs `tailscale up` (a disconnect someone chose stays chosen) and never takes a 443 another app
-  holds; other apps on other ports are left alone. Changes land in `server.log` as `tailscale:`
-  lines. A route made by hand without `--bg` lives only while its command runs, and is gone
-  after a reboot.
+  runs `tailscale up` (a disconnect someone chose stays chosen) and never takes the origin's port
+  (443 unless `remote.origin` names one) when another app holds it; other ports are left alone.
+  Only a route on that port counts: one to the same ingress on another port does not. Changes
+  land in `server.log` as `tailscale:` lines. A route made by hand without `--bg` lives only
+  while its command runs, and is gone after a reboot.
 - **Why a worker is offline**: the switch shows the reason beside it while the tab works on that
   machine. A 502 from Serve means the worker's server is down. No answer is told apart by the
   hub's own `tailscale status`: the machine is off the tailnet (with when it was last seen), or
