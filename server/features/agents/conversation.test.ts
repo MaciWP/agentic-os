@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentRoutes } from "../monitor/routes.ts";
 import type { TerminalInfo } from "../terminals/contract.ts";
-import { terminalConversation } from "./conversation.ts";
+import { codexRunning, terminalConversation } from "./conversation.ts";
 
 const home = mkdtempSync(join(tmpdir(), "aos-conversation-"));
 afterAll(() => rmSync(home, { recursive: true }));
@@ -126,4 +126,93 @@ test("the route answers the messages, 409 without a conversation, 404 for anothe
   expect((await app.request("/t-claude/conversation?limit=abc")).status).toBe(200);
   expect((await app.request("/t-shell/conversation")).status).toBe(409);
   expect((await app.request("/nope/conversation")).status).toBe(404);
+});
+
+const turnContext = (payload: Record<string, unknown>) => ({ type: "turn_context", payload });
+const tokenCount = (total: number | null) => ({
+  type: "event_msg",
+  payload: {
+    type: "token_count",
+    info:
+      total === null
+        ? null
+        : { last_token_usage: { total_tokens: total }, model_context_window: 200_000 },
+  },
+});
+
+test("a Codex rollout gives the newest turn's model, effort and policies, and the context its last request used", async () => {
+  const path = join(home, "codex-running.jsonl");
+  writeFileSync(
+    path,
+    jsonl([
+      turnContext({ model: "old-model", effort: "low", approval_policy: "on-request" }),
+      tokenCount(10_000),
+      turnContext({
+        model: "gpt-x",
+        effort: "high",
+        approval_policy: "never",
+        sandbox_policy: { type: "danger-full-access" },
+      }),
+      tokenCount(50_000),
+      // A count before the first request carries no info: the last one with info counts.
+      tokenCount(null),
+    ]),
+  );
+  expect(await codexRunning(path)).toEqual({
+    model: "gpt-x",
+    effort: "high",
+    approval: "never",
+    sandbox: "danger-full-access",
+    contextPercent: 25,
+  });
+  // A field of another shape is dropped alone; the rest of the turn still reads.
+  writeFileSync(path, jsonl([turnContext({ model: "gpt-y", approval_policy: { odd: 1 } })]));
+  expect(await codexRunning(path)).toEqual({ model: "gpt-y" });
+  writeFileSync(path, "not json\n");
+  expect(await codexRunning(path)).toEqual({});
+});
+
+test("the reader's route gives a Codex terminal what its rollout says of the turn", async () => {
+  const id = "019a0000-1111-7222-8333-555555555555";
+  writeFileSync(
+    join(home, ".codex", "sessions", "2026", "10", "08", `rollout-2026-10-08T10-00-00-${id}.jsonl`),
+    jsonl([
+      turnContext({ model: "gpt-x", effort: "medium", approval_policy: "never" }),
+      item("UserMessage", "Hola"),
+      tokenCount(20_000),
+    ]),
+  );
+  const app = agentRoutes(
+    { terminals: { list: () => [terminal("codex", id)] } } as unknown as Parameters<
+      typeof agentRoutes
+    >[0],
+    { home, procs: async () => new Map() },
+  );
+  const body = await (await app.request("/t-codex/conversation?steps=1")).json();
+  expect(body).toMatchObject({
+    model: "gpt-x",
+    effort: "medium",
+    approval: "never",
+    contextPercent: 10,
+  });
+});
+
+test("agy: its conversation file by session id, words only unless the reader asks for steps", async () => {
+  const { Database } = await import("bun:sqlite");
+  const id = "22222222-3333-4444-8555-666666666666";
+  const folder = join(home, ".gemini", "antigravity-cli", "conversations");
+  mkdirSync(folder, { recursive: true });
+  const db = new Database(join(folder, `${id}.db`));
+  db.run("create table steps (idx integer primary key, step_type integer, step_payload blob)");
+  // Step 14, field 19.2: the user's words ("Hola"), as agy writes them.
+  db.prepare("insert into steps values (0, 14, ?)").run(
+    new Uint8Array([0x08, 14, 0x9a, 0x01, 6, 0x12, 4, ...new TextEncoder().encode("Hola")]),
+  );
+  db.close();
+  const agy = terminal("agy", id);
+  expect(await terminalConversation(home, agy)).toEqual([{ role: "user", text: "Hola", at: null }]);
+  expect(await terminalConversation(home, agy, 40, true)).toEqual([
+    { role: "user", text: "Hola", at: null },
+  ]);
+  expect(await terminalConversation(home, terminal("agy", CLAUDE_ID))).toBeNull();
 });
