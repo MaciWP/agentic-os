@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +50,7 @@ const terminals = {
   write: () => true,
 } as unknown as Terminals;
 const deps = { config, db, terminals, jira: jiraClient(db) };
+const messenger = new Messenger(store, terminals);
 // Mounted like the server mounts it: the app's error registry answers CoordinationError.
 const app = new Hono()
   .use("*", localGuard([4317]))
@@ -61,7 +62,7 @@ const app = new Hono()
         github: {} as GithubClient,
         bus,
         coordination: store,
-        messenger: new Messenger(store, terminals),
+        messenger,
       },
       {
         dir: join(root, "stored"),
@@ -126,6 +127,42 @@ test("atomic reservations expose conflicts and user reservations stay active", a
   await request("/reservations", "POST", input);
   await request("");
   expect(store.reservations()[0]?.status).toBe("active");
+});
+test("a resumed owner takes its earlier generation's reservations only once ps shows it gone", async () => {
+  const own = new CoordinationStore(openDb(":memory:"));
+  own.reserve("r", "2026-12-05T15:30:00.000Z", root, [join(root, "code.ts")], "API");
+  const resumed = [
+    {
+      id: "r",
+      harness: "claude",
+      state: "running",
+      startedAt: "2026-12-05T16:06:26.664Z",
+      pid: 10,
+      location: "repo:test",
+    },
+  ] as TerminalInfo[];
+  const fake = { ...terminals, list: () => resumed, get: () => resumed[0] } as Terminals;
+  const leader = {
+    pid: 10,
+    ppid: 1,
+    startedAt: new Date("2026-12-05T16:06:26Z"),
+    exe: "claude AOS_AGENT_ID=r",
+  };
+  const old = { ...leader, pid: 7, startedAt: new Date("2026-12-05T15:59:00Z") };
+  const list = async (procs: (typeof leader)[]) => {
+    const routes = coordinationRoutes(
+      { ...deps, terminals: fake, github: {} as GithubClient, bus, coordination: own, messenger },
+      { dir: join(root, "stored"), procs: async () => procs },
+    );
+    const res = await new Hono().route("/c", routes).request("/c", {
+      headers: { host: "localhost:4317" },
+    });
+    expect(res.status).toBe(200);
+    return own.reservations().map((r) => [r.generation, r.status]);
+  };
+  // A process of the earlier generation still runs: the reservation stays exclusive, orphaned.
+  expect(await list([leader, old])).toEqual([["2026-12-05T15:30:00.000Z", "orphaned"]]);
+  expect(await list([leader])).toEqual([["2026-12-05T16:06:26.664Z", "active"]]);
 });
 test("preparation never runs agents; exact reviewed batch approval launches once", async () => {
   // Keep consultation storage out of the captured tree using git's normal ignore rule.
@@ -224,4 +261,46 @@ test("a bridge takes only its own messages: inbox, one claim, then ack or releas
   expect((await request(`/messages/${m.id}/release`, "POST", { reason: "x" }, "b")).status).toBe(
     409,
   );
+});
+const timed = async (r: Promise<Response> | Response) => {
+  const at = performance.now();
+  const body = await (await r).json();
+  return { body, ms: performance.now() - at };
+};
+test("a heartbeat wait wakes only the addressed agent, and marks it seen on a timeout too", async () => {
+  const seen = spyOn(messenger, "seen");
+  const after = store.revision();
+  const waitA = timed(request("/wait", "POST", { after, timeoutMs: 300, heartbeat: true }, "a"));
+  const waitB = timed(request("/wait", "POST", { after, timeoutMs: 5000, heartbeat: true }, "b"));
+  await Bun.sleep(20);
+  // b's wait made it a bridge, so the message stays pending for b to take.
+  const sent = await request("/messages", "POST", { requestId: "hb-1", to: "b", text: "Hi" }, "a");
+  const m = await sent.json();
+  expect(m).toMatchObject({ status: "pending" });
+  const b = await waitB;
+  expect(b.body).toMatchObject({ reason: "changed", heartbeat: true, pending: 1 });
+  expect(b.ms).toBeLessThan(1000);
+  const a = await waitA;
+  expect(a.body).toMatchObject({ reason: "timeout", heartbeat: true, pending: 0 });
+  expect(a.ms).toBeGreaterThanOrEqual(250);
+  // At entry and again on the timeout return.
+  expect(seen.mock.calls.filter(([id]) => id === "a")).toHaveLength(2);
+  // A message the bridge left pending does not end the next wait early, and is still counted.
+  const stuck = await timed(
+    request("/wait", "POST", { after: store.revision(), timeoutMs: 200, heartbeat: true }, "b"),
+  );
+  expect(stuck.ms).toBeGreaterThanOrEqual(150);
+  expect(stuck.body).toMatchObject({ heartbeat: true, pending: 1 });
+  await request(`/messages/${m.id}/claim`, "POST", {}, "b");
+  await request(`/messages/${m.id}/ack`, "POST", {}, "b");
+  seen.mockRestore();
+});
+test("a wait without heartbeat keeps waking on any change and is no heartbeat", async () => {
+  const seen = spyOn(messenger, "seen");
+  const wait = request("/wait", "POST", { after: store.revision(), timeoutMs: 1000 }, "a");
+  await request("/messages", "POST", { requestId: "hb-2", to: "user", text: "Ready" }, "b");
+  const body = await (await wait).json();
+  expect(body).toEqual({ revision: store.revision(), reason: "changed" });
+  expect(seen).not.toHaveBeenCalled();
+  seen.mockRestore();
 });

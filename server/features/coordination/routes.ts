@@ -10,6 +10,7 @@ import {
   ReleaseInput,
   ReserveInput,
 } from "../../../shared/coordination.ts";
+import { isAgentHarness } from "../../../shared/harness-capabilities.ts";
 import { DATA_DIR, onGithub } from "../../config.ts";
 import type { Services } from "../../deps.ts";
 import { errorMessage } from "../../error-message.ts";
@@ -17,19 +18,18 @@ import type { Lifecycle } from "../../lifecycle.ts";
 import { log } from "../../log.ts";
 import { getComments, getIssue } from "../jira/issues.ts";
 import { resolveAnyLocation } from "../projects/locations.ts";
+import type { TerminalInfo } from "../terminals/contract.ts";
 import { listLocations } from "../terminals/harness.ts";
 import { reviewPrompt, ticketPrompt } from "../terminals/ticket-prompt.ts";
 import { capabilities, consultationArgs } from "./adapters.ts";
-import { deliveryText } from "./messages.ts";
+import { body, identity } from "./identity.ts";
 import { newAttempt } from "./runner.ts";
 import { captureSnapshot } from "./snapshot.ts";
 import { CoordinationError, reservePaths } from "./store.ts";
+import { earlierAlive, psWithEnv } from "./survivors.ts";
 
-async function body<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer<S>> {
-  const parsed = schema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) throw new CoordinationError("bad_request", parsed.error.message, 400);
-  return parsed.data;
-}
+const HANDOFF_EVERY_MS = 60_000;
+
 export function coordinationRoutes(
   deps: Pick<
     Services,
@@ -39,11 +39,41 @@ export function coordinationRoutes(
     dir = join(DATA_DIR, "consultations"),
     inspect = capabilities,
     lifecycle,
-  }: { dir?: string; inspect?: typeof capabilities; lifecycle?: Lifecycle } = {},
+    procs = psWithEnv,
+  }: {
+    dir?: string;
+    inspect?: typeof capabilities;
+    lifecycle?: Lifecycle;
+    procs?: typeof psWithEnv;
+  } = {},
 ) {
   const { config, terminals, jira, github, bus, coordination: store, messenger } = deps;
+  // An owner resumed after the host restarted takes its earlier generations' reservations once
+  // ps shows none of their processes left; until then they stay orphaned (ADR 0010). One ps per
+  // resumed generation a minute at most. ponytail: `checked` keeps one key per resumed
+  // generation that held reservations (a few a week); prune by the list if it ever grows.
+  const checked = new Map<string, number>();
+  const handOver = async (list: TerminalInfo[]) => {
+    const due = store.handoffs(list).filter((h) => {
+      const key = `${h.owner} ${h.to}`;
+      if (Date.now() - (checked.get(key) ?? 0) < HANDOFF_EVERY_MS) return false;
+      checked.set(key, Date.now());
+      return true;
+    });
+    if (due.length === 0) return;
+    const all = await procs();
+    for (const h of due)
+      if (!earlierAlive(all, h.owner, h.leader, h.to))
+        for (const from of h.from) store.adopt(h.owner, from, h.to);
+  };
   // The host owns running consultations; only server-owned preparation/delivery recover here.
-  const reconcile = async () => store.reconcile(await terminals.list());
+  const reconcile = async () => {
+    const list = await terminals.list();
+    await handOver(list).catch((err) =>
+      log("coordination").error("reservation handoff check failed", { err }),
+    );
+    store.reconcile(list);
+  };
   const start = () => {
     store.recoverMessages();
     for (const q of store.consultations())
@@ -68,26 +98,11 @@ export function coordinationRoutes(
     });
   };
   lifecycle?.add(start);
-  async function actor(c: Context) {
-    const id = c.req.header("x-aos-agent-id");
-    if (!id) return "user";
-    const t = await terminals.get(id);
-    if (t?.state !== "running" || !["claude", "codex", "grok"].includes(t.harness))
-      throw new CoordinationError(
-        "unknown_agent",
-        "identity must name a running managed harness",
-        403,
-      );
-    return t.id;
-  }
-  async function user(c: Context) {
-    if ((await actor(c)) !== "user")
-      throw new CoordinationError(
-        "user_approval_required",
-        "Review and approve this batch in Agents",
-        403,
-      );
-  }
+  const who = identity(terminals);
+  const actor = who.actor;
+  const user = (c: Context) => who.user(c, "Review and approve this batch in Agents");
+  // What an agent's bridge has to take: its 1:1 messages and room copies not yet handed over.
+  const pendingFor = (to: string) => store.pendingMessages().filter((m) => m.to === to);
   async function contextText(refs: z.infer<typeof ContextRef>) {
     const parts: string[] = [];
     if (refs.ticket) {
@@ -152,7 +167,7 @@ export function coordinationRoutes(
       return c.json({
         revision: store.revision(),
         agents: (await terminals.list())
-          .filter((t) => ["claude", "codex", "grok"].includes(t.harness))
+          .filter((t) => isAgentHarness(t.harness))
           .map((t) => ({
             id: t.id,
             harness: t.harness,
@@ -160,8 +175,10 @@ export function coordinationRoutes(
             name: t.name,
             location: t.location,
           })),
+        // A crew room's copies show in its room, not among the 1:1 messages.
         messages: store
           .messages()
+          .filter((m) => !m.room)
           .slice(0, 100)
           .map(({ text, ...m }) => ({ ...m, preview: text.slice(0, 160) })),
         reservations: store.reservations(),
@@ -192,8 +209,7 @@ export function coordinationRoutes(
       if (to === "user")
         throw new CoordinationError("unknown_agent", "the inbox belongs to a managed agent", 403);
       messenger.seen(to);
-      const mine = store.pendingMessages().filter((m) => m.to === to);
-      return c.json({ messages: mine.map((m) => ({ ...m, prompt: deliveryText(m) })) });
+      return c.json({ messages: pendingFor(to).map((m) => ({ ...m, prompt: messenger.text(m) })) });
     })
     .post("/messages/:id/claim", async (c) => {
       const to = await actor(c),
@@ -219,7 +235,7 @@ export function coordinationRoutes(
       // An agent on another machine is checked there, when the message arrives.
       if (input.to !== "user" && !input.to.includes("@") && !store.existingMessage(from, input)) {
         const t = await terminals.get(input.to);
-        if (!t || !["claude", "codex", "grok"].includes(t.harness))
+        if (!t || !isAgentHarness(t.harness))
           throw new CoordinationError("unknown_recipient", "Select a managed harness", 400);
       }
       const m = store.message(from, input);
@@ -435,8 +451,16 @@ export function coordinationRoutes(
         z.object({
           after: z.number().int().nonnegative(),
           timeoutMs: z.number().int().min(0).max(100_000).default(30_000),
+          // A session's bridge (the Claude mod) opts in: the wait is its heartbeat, as an inbox
+          // read is, and wakes only for a change that leaves something pending for it. `aos
+          // events` and older bridges leave it out and wake on any change.
+          heartbeat: z.boolean().optional(),
         }),
       );
+      const me = input.heartbeat ? await actor(c) : "user";
+      const bridge = me !== "user";
+      if (bridge) messenger.seen(me);
+      const woke = () => store.revision() > input.after && (!bridge || pendingFor(me).length > 0);
       const revision = await new Promise<number>((resolve) => {
         let timer: ReturnType<typeof setTimeout>;
         const finish = () => {
@@ -446,12 +470,23 @@ export function coordinationRoutes(
           resolve(store.revision());
         };
         const off = bus.subscribe((topic) => {
-          if (topic === "coordination" && store.revision() > input.after) finish();
+          if (topic === "coordination" && woke()) finish();
         });
         timer = setTimeout(finish, input.timeoutMs);
         c.req.raw.signal.addEventListener("abort", finish, { once: true });
-        if (store.revision() > input.after || c.req.raw.signal.aborted) finish();
+        if (woke() || c.req.raw.signal.aborted) finish();
       });
-      return c.json({ revision, reason: revision > input.after ? "changed" : "timeout" });
+      if (!bridge)
+        return c.json({ revision, reason: revision > input.after ? "changed" : "timeout" });
+      if (!c.req.raw.signal.aborted) messenger.seen(me);
+      // Counted on every return, the timeout too: a message the bridge left pending (it was
+      // delivering or held) is read again within one wait.
+      const pending = pendingFor(me).length;
+      return c.json({
+        revision,
+        reason: pending ? "changed" : "timeout",
+        heartbeat: true,
+        pending,
+      });
     });
 }
