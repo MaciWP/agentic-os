@@ -1,12 +1,16 @@
 import { z } from "zod";
-import { EffortSchema } from "./harness-capabilities.ts";
+import { AGENT_HARNESSES, EffortSchema } from "./harness-capabilities.ts";
 
 const id = z
   .string()
   .min(1)
   .max(100)
   .regex(/^[A-Za-z0-9_-]+$/);
-const text = (max: number) =>
+// A text's size as plainText limits it: UTF-8 bytes, not characters. The web checks with it too.
+export const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
+// Text an agent or the user wrote: at most `max` bytes, no control characters but line breaks
+// and tabs.
+export const plainText = (max: number) =>
   z
     .string()
     .min(1)
@@ -14,10 +18,10 @@ const text = (max: number) =>
       (s) =>
         !Array.from(s).some(
           (c) => (c.charCodeAt(0) < 32 && !"\n\r\t".includes(c)) || c.charCodeAt(0) === 127,
-        ) && new TextEncoder().encode(s).length <= max,
+        ) && utf8Bytes(s) <= max,
       "text too long or contains control characters",
     );
-export const AgentHarness = z.enum(["claude", "codex", "grok"]);
+export const AgentHarness = z.enum(AGENT_HARNESSES);
 export const Participant = z.object({
   harness: AgentHarness,
   model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/),
@@ -30,12 +34,23 @@ const address = z
   .min(1)
   .max(140)
   .regex(/^[A-Za-z0-9_-]+(?:@[a-z][a-z0-9-]{0,31})?$/);
+// A message's text; a crew's room copy of a longer post goes cut to it (server/features/crews).
+export const MAX_MESSAGE_BYTES = 12 * 1024;
 export const MessageInput = z.object({
   requestId: id,
   to: address,
-  text: text(12 * 1024),
+  text: plainText(MAX_MESSAGE_BYTES),
   replyTo: id.optional(),
 });
+// A message that carries one post of a crew's room to one recipient (server/features/crews):
+// set by the server only, never taken from a request. The name and role frame the delivery.
+export const RoomRef = z.object({
+  crew: id,
+  post: id,
+  name: z.string().min(1).max(40),
+  fromRole: z.string().min(1).max(24),
+});
+export type RoomRef = z.infer<typeof RoomRef>;
 export const MessageRecord = MessageInput.extend({
   id,
   from: address,
@@ -43,10 +58,11 @@ export const MessageRecord = MessageInput.extend({
   createdAt: z.string(),
   status: z.enum(["pending", "delivering", "delivered", "answered", "failed", "uncertain"]),
   error: z.string().nullable(),
+  room: RoomRef.optional(),
 });
 export type CoordMessage = z.infer<typeof MessageRecord>;
 // Why a session's bridge gives a claimed message back: nothing was queued.
-export const ReleaseInput = z.object({ reason: text(500) });
+export const ReleaseInput = z.object({ reason: plainText(500) });
 export const Reservation = z.object({
   id,
   owner: id,
@@ -61,7 +77,7 @@ export type Reservation = z.infer<typeof Reservation>;
 export const ReserveInput = z.object({
   location: z.string().min(1).max(200),
   paths: z.array(z.string().min(1).max(1024)).min(1).max(100),
-  reason: text(500),
+  reason: plainText(500),
 });
 export const ContextRef = z.object({
   ticket: z
@@ -76,7 +92,7 @@ export const ContextRef = z.object({
 export const ConsultationInput = z.object({
   requestId: id,
   location: z.string().min(1).max(200),
-  prompt: text(12 * 1024),
+  prompt: plainText(12 * 1024),
   context: z
     .string()
     .max(32 * 1024)

@@ -1,12 +1,11 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
+import { isOpen } from "../../../shared/host-contract.ts";
 import type { WorkSession } from "../../../shared/workboard.ts";
-import { cached } from "../../cache.ts";
 import type { Config } from "../../config.ts";
 import { onGithub } from "../../config.ts";
 import { errorMessage } from "../../error-message.ts";
-import type { EnvCache } from "../projects/routes.ts";
-import { scanRepos } from "../projects/worktrees.ts";
+import type { EnvCache, ScanCache } from "../projects/routes.ts";
 import type { Terminals } from "../terminals/contract.ts";
 
 export const ticketMatches = (branch: string | null, ticket: string) =>
@@ -14,24 +13,14 @@ export const ticketMatches = (branch: string | null, ticket: string) =>
     `(^|[^A-Za-z0-9])${ticket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`,
     "i",
   ).test(branch ?? "");
-// Every Claude session's workboard asks for this every 15 s, and each scan runs one `git worktree
-// list` per repo (8 per call, ~400k a day before this). The scan does not depend on the caller,
-// so all of them share one, kept SCAN_TTL_MS. A scan with a failing repo is not kept, so the next
-// call scans again and still shows that repo's error.
-export const SCAN_TTL_MS = 30_000;
-
+// Every Claude session's workboard asks for this every 15 s. The worktree scan does not depend
+// on the caller, so all of them read the app's shared one (scanCache in projects/routes.ts).
 export function workboardContext(
   config: Config,
   terminals: Terminals,
   envs: EnvCache,
-  scanAll: typeof scanRepos = scanRepos,
-  now: () => number = Date.now,
+  scans: ScanCache,
 ) {
-  const scans = cached(async () => scanAll(config, await terminals.env), {
-    ttlMs: SCAN_TTL_MS,
-    keep: (s) => s.repos.every((r) => !r.error),
-    now,
-  });
   return async (ticket: string | null, cwd: string) => {
     const [scan, live, envList] = await Promise.all([
       scans.get(),
@@ -87,12 +76,11 @@ export function workboardContext(
         title: t.name ?? t.agent?.title ?? t.harness,
         harness: t.harness,
         cwd: t.cwd,
-        state:
-          t.state === "running"
-            ? (t.agent?.state ?? "unknown")
-            : t.state === "exited" && t.exitCode === 0
-              ? "completed"
-              : t.state,
+        state: isOpen(t.state)
+          ? (t.agent?.state ?? "unknown")
+          : t.state === "exited" && t.exitCode === 0
+            ? "completed"
+            : t.state,
         ask: t.agent?.asks ?? null,
       })),
       errors: [
@@ -102,11 +90,12 @@ export function workboardContext(
     };
   };
 }
-// A terminal no longer running, or running another session, has released this one.
+// A terminal no longer open, or running another session, has released this one. A hibernated
+// one keeps it: it wakes with the same session.
 export function workboardReleased(terminals: Terminals) {
   return async (id: string, sessionId: string) => {
     const terminal = await terminals.get(id);
-    return terminal?.state !== "running" || terminal.agent?.sessionId !== sessionId;
+    return !isOpen(terminal?.state) || terminal?.agent?.sessionId !== sessionId;
   };
 }
 export function workboardActor(terminals: Terminals) {

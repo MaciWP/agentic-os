@@ -5,6 +5,11 @@ import { readFileSync } from "node:fs";
 const ROOTS = new Set([
   "server/deps.ts", // the server's: `build` for every service, `serverRoot` for the process's own
   "server/host/main.ts", // the PTY host process
+  "server/features/usage/ingest-worker.ts", // the usage ingest Worker: its own thread and connection
+  // JudgeStore over the report's read-only connection (dbs.ts opens it `readonly`: the /observe
+  // Worker's or `aos pains`'), built per report; it shares nothing with deps.ts's judge.
+  // ponytail: whole-file exception; move it into openObserveDbs when dbs.ts is free.
+  "server/features/observe/poneglyph.ts",
 ]);
 // Parts, not services: each belongs to the one object that builds it, by design.
 const PARTS: Record<string, string> = {

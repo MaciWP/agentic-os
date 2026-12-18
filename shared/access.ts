@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-// The exact HTTPS origin `tailscale serve` publishes a machine on.
+// The exact HTTPS origin `tailscale serve` publishes a machine on. A port of 1024 or more lets a
+// local server keep 443: below 1024 the macOS app binds every interface, not just the tailnet.
 export const TailscaleOrigin = z
   .string()
   .url()
@@ -13,10 +14,14 @@ export const TailscaleOrigin = z
       !u.search &&
       !u.hash &&
       u.pathname === "/" &&
-      !u.port &&
+      u.port !== "0" &&
       u.hostname.endsWith(".ts.net")
     );
   }, "must be the exact HTTPS Tailscale origin");
+
+// The port Serve publishes an origin on: its own port, else HTTPS's 443.
+export const httpsPort = (origin: string | undefined) =>
+  origin ? Number(new URL(origin).port || 443) : 443;
 
 export const RemoteConfig = z
   .object({

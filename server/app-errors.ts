@@ -1,5 +1,7 @@
 import { COMMON_ERRORS } from "./common-errors.ts";
+import { ConfigInvalid } from "./config-file.ts";
 import { coded, type ErrorRule, rule } from "./errors.ts";
+import { FileProblem } from "./features/attachments/store.ts";
 import { FileError } from "./features/files/browse.ts";
 import { GitError } from "./features/git/run.ts";
 import { GitRefusal } from "./features/git/sync.ts";
@@ -28,6 +30,14 @@ const IMAGE_STATUS = {
   capture_failed: 500,
 } as const;
 
+const FILE_STATUS = {
+  file_full: [507, "the attachment cache is full"],
+  file_offset: [409, "this piece is not the next one of the upload"],
+  file_invalid: [400, "invalid upload"],
+  file_gone: [410, "the attachment is gone or expired"],
+  file_storage: [500, "the attachment could not be stored"],
+} as const;
+
 // The one place the server maps its errors to HTTP; no route answers an error class itself
 // (`server/errors.test.ts`).
 export const SERVER_ERRORS: readonly ErrorRule[] = [
@@ -36,6 +46,10 @@ export const SERVER_ERRORS: readonly ErrorRule[] = [
     body: { error: e.code, detail: e.message },
   })),
   rule(FileError, coded),
+  rule(FileProblem, (e) => ({
+    status: FILE_STATUS[e.code][0],
+    body: { error: e.code, detail: FILE_STATUS[e.code][1] },
+  })),
   rule(MemoryError, coded),
   rule(MacError, coded),
   rule(MailSortError, coded),
@@ -43,6 +57,10 @@ export const SERVER_ERRORS: readonly ErrorRule[] = [
   rule(TranscriptError, coded),
   rule(ObjectiveError, coded),
   rule(JudgeError, coded),
+  rule(ConfigInvalid, (e) => ({
+    status: 409,
+    body: { error: "config_invalid", detail: e.message },
+  })),
   rule(KickoffBusy, (e) => ({ status: 409, body: { error: "busy", detail: e.message } })),
   rule(WorkspaceConflict, (e) => ({
     status: 409,

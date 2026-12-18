@@ -54,7 +54,8 @@ export async function screenshotFolder({
 export const FOLDER_TTL_MS = 60_000;
 
 // The history the app uses: the pasted images, the captured ones (in their own folder inside
-// the pasted one) and the screenshots folder: the one in the config, else the OS's.
+// the pasted one) and the screenshots folder: the one in the config, else the OS's. A Canvas
+// note's images have a folder of their own there too, never listed.
 export const imageStore = (pastesDir: string, configured: string | undefined) =>
   new ImageStore(imageSources(pastesDir, configured), pastesDir);
 
@@ -74,6 +75,7 @@ export function imageSources(
     const sources: ImageSource[] = [
       { id: "pasted", dir: pastesDir, own: true },
       { id: "captured", dir: join(pastesDir, "captures"), own: true },
+      { id: "note", dir: join(pastesDir, "notes"), own: true, listed: false },
     ];
     if (dir) sources.push({ id: "folder", dir, own: false });
     return sources;

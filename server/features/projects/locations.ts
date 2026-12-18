@@ -4,7 +4,8 @@ import { type Env, isEnvLocation, resolveEnvLocation } from "../envs/provider.ts
 import { isWorktreeLocation, resolveWorktreeLocation } from "./worktrees.ts";
 
 // Every location kind, resolved by the server from its id. Launches leave `envs` out, so the
-// env provider's list is read fresh; reads pass the cached one.
+// env provider's list is read for the launch (launchEnvs: fresh, or the last good list when
+// the CLI is slow); reads pass the cached one.
 export async function resolveAnyLocation(
   config: HostConfig,
   env: Record<string, string>,

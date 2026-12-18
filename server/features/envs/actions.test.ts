@@ -207,6 +207,8 @@ describe("what runs in terminals, as the env rules see it", () => {
           shell("b", "/w/env-a"),
           shell("c", "/w/env-ab/backend"),
           { ...shell("d", "/w/env-a"), state: "exited" },
+          // Asleep inside it: the remove takes it too, so the user is shown it.
+          { ...shell("e", "/w/env-a/frontend", "sleeper"), state: "hibernated" },
           t({ action: "logs" }),
         ],
         dir,
@@ -215,6 +217,7 @@ describe("what runs in terminals, as the env rules see it", () => {
     ).toEqual([
       { id: "a", name: "claude", folder: "env-a/backend" },
       { id: "b", name: "shell", folder: "env-a" },
+      { id: "e", name: "sleeper", folder: "env-a/frontend" },
     ]);
   });
 });

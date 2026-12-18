@@ -1,7 +1,7 @@
-import { readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
-import { basename, isAbsolute, join } from "node:path";
-import { z } from "zod";
-import { APP_ROOT, type Config, ConfigSchema, DATA_DIR, type RepoConfig } from "../../config.ts";
+import { realpath, stat } from "node:fs/promises";
+import { basename, isAbsolute } from "node:path";
+import { APP_ROOT, type Config, type RepoConfig } from "../../config.ts";
+import { CONFIG_PATH, ConfigInvalid, editConfig } from "../../config-file.ts";
 import { LaunchError } from "../../launching.ts";
 import { isInside } from "../../paths.ts";
 import { isRepoRoot } from "../git/status.ts";
@@ -13,7 +13,7 @@ import type { Terminals } from "../terminals/contract.ts";
 // the configured ones; the PTY host reads the file again on its next launch. Removing one only
 // takes it off the list, never touches the folder.
 
-export const CONFIG_PATH = join(DATA_DIR, "config.json");
+export { CONFIG_PATH };
 
 // A repo id from a folder name: what the config's ids look like, unique among the repos.
 export function repoId(name: string, taken: string[]): string {
@@ -28,34 +28,18 @@ export function repoId(name: string, taken: string[]): string {
   return id;
 }
 
-// One change to the file at a time; each re-reads it, so a hand edit in between is kept.
-let writing = Promise.resolve();
-
-// Rewrites the repos list in config.json. The whole file must still parse, and the new file
-// replaces the old in one rename, so a failure leaves the old one as it was.
+// Rewrites the repos list in config.json (config-file.ts: the whole file must still parse).
 async function editRepos(
   configPath: string,
   edit: (repos: unknown[]) => unknown[],
 ): Promise<RepoConfig[]> {
-  const run = writing.then(async () => {
-    const raw = JSON.parse(await readFile(configPath, "utf8").catch(() => "{}")) as Record<
-      string,
-      unknown
-    >;
-    const next = { ...raw, repos: edit(Array.isArray(raw.repos) ? raw.repos : []) };
-    const parsed = ConfigSchema.safeParse(next);
-    if (!parsed.success)
-      throw new LaunchError(`config.json would not be valid: ${z.prettifyError(parsed.error)}`);
-    const tmp = `${configPath}.${process.pid}.tmp`;
-    await writeFile(tmp, `${JSON.stringify(next, null, 2)}\n`);
-    await rename(tmp, configPath);
-    return parsed.data.repos;
+  const config = await editConfig(configPath, (raw) => ({
+    ...raw,
+    repos: edit(Array.isArray(raw.repos) ? raw.repos : []),
+  })).catch((err: unknown) => {
+    throw err instanceof ConfigInvalid ? new LaunchError(err.message) : err;
   });
-  writing = run.then(
-    () => {},
-    () => {},
-  );
-  return run;
+  return config.repos;
 }
 
 // The running config follows the file: the server read it once at start.

@@ -15,10 +15,12 @@ import { join } from "node:path";
 import { createApp } from "../../app.ts";
 import { ConfigSchema } from "../../config.ts";
 import { openDb } from "../../db.ts";
+import { CrewStore } from "../crews/store.ts";
 import type { PasteMode, TerminalInfo, Terminals } from "../terminals/contract.ts";
 import { AttachTokens } from "../terminals/ws-guard.ts";
 import type { Captured } from "./capture.ts";
 import { CaptureHotkey } from "./hotkey.ts";
+import { imageRoutes } from "./routes.ts";
 import { ImageError, ImageStore } from "./store.ts";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -30,6 +32,7 @@ describe("image history routes", () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }));
   const pastes = join(root, "pastes");
   const captures = join(pastes, "captures");
+  const notesDir = join(pastes, "notes");
   const folder = join(root, "shots");
   mkdirSync(folder, { recursive: true });
   // A macOS screenshot name: a narrow no-break space before "p. m.", plus % and #.
@@ -64,11 +67,12 @@ describe("image history routes", () => {
     },
   });
   afterAll(() => hotkey.stop());
+  const db = openDb(":memory:");
   const app = createApp({
     hotkey,
     capture: () => capture(),
     config: ConfigSchema.parse({ repos: [] }),
-    db: openDb(":memory:"),
+    db,
     terminals,
     tokens: new AttachTokens(),
     memoryRoots: { home: join(root, "home"), dataDir: join(root, "data"), repos: [] },
@@ -77,6 +81,7 @@ describe("image history routes", () => {
       async () => [
         { id: "pasted", dir: pastes, own: true },
         { id: "captured", dir: captures, own: true },
+        { id: "note", dir: notesDir, own: true, listed: false },
         { id: "folder", dir: folder, own: false },
       ],
       pastes,
@@ -252,6 +257,78 @@ describe("image history routes", () => {
     const none = await post("/api/terminals/cl/bring", { images: [] });
     expect(none.status).toBe(400);
     expect(writes).toHaveLength(0);
+  });
+
+  test("a note's upload drops the old images no saved note or room post shows, and keeps the rest", async () => {
+    mkdirSync(notesDir, { recursive: true });
+    const shown = "11111111-1111-4111-8111-111111111111.png";
+    const lost = "22222222-2222-4222-8222-222222222222.png";
+    const posted = "33333333-3333-4333-8333-333333333333.png";
+    const old = new Date(Date.now() - 8 * 86_400_000);
+    // A crew room post shows one, as the room box writes it.
+    new CrewStore(db).addPost(
+      "user:img",
+      {},
+      {
+        id: "p1",
+        crew: "c1",
+        from: "user",
+        fromRole: "user",
+        kind: "post",
+        text: `@lead look\n![image](/api/images/note:${posted})`,
+        recipients: [],
+        messageIds: [],
+        createdAt: new Date().toISOString(),
+      },
+    );
+    for (const name of [shown, lost, posted]) {
+      writeFileSync(join(notesDir, name), png);
+      utimesSync(join(notesDir, name), old, old);
+    }
+    const note = await post("/api/notes", {
+      id: crypto.randomUUID(),
+      deck: null,
+      x: 0,
+      y: 0,
+      text: `plan\n![shot](/api/images/note:${shown})`,
+    });
+    expect(note.status).toBe(200);
+    const res = await post("/api/images", {
+      source: "note",
+      image: { mime: "image/png", data: png.toString("base64") },
+    });
+    expect(res.status).toBe(200);
+    expect(existsSync(join(notesDir, shown))).toBe(true);
+    expect(existsSync(join(notesDir, posted))).toBe(true);
+    expect(existsSync(join(notesDir, lost))).toBe(false);
+  });
+
+  test("a note image is kept even when reading the texts that keep images throws", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aos-image-keptby-"));
+    try {
+      const store = new ImageStore(
+        async () => [{ id: "note", dir, own: true, listed: false }],
+        dir,
+      );
+      const routes = imageRoutes(store, {
+        keptBy: () => {
+          throw new Error("crews store closed");
+        },
+      });
+      const res = await routes.request("/", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          source: "note",
+          image: { mime: "image/png", data: png.toString("base64") },
+        }),
+      });
+      expect(res.status).toBe(200);
+      const { item } = await res.json();
+      expect(readdirSync(dir)).toContain(item.id.slice("note:".length));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   describe("⌃⌘4", () => {

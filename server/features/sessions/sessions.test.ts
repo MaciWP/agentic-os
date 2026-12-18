@@ -66,6 +66,7 @@ beforeAll(() => {
   writeFileSync(join(s, "101.abc.key"), "SECRET");
   writeFileSync(join(s, "notes.json"), claude(101));
 
+  mkdirSync(join(home, ".gemini", "antigravity-cli"), { recursive: true });
   mkdirSync(join(home, ".grok"), { recursive: true });
   writeFileSync(
     join(home, ".grok", "active_sessions.json"),
@@ -164,7 +165,7 @@ describe("external sessions", () => {
     expect(r.skipped).toBe(4);
     // ended: 102 (reused pid), 103 (gone), 202 (not grok), 203 (started later), 204 (gone)
     expect(r.ended).toBe(5);
-    expect(r.missing).toEqual([]);
+    expect(r.missing).toEqual(["freehand"]);
     expect(r.sessions.map((s) => s.state)).toEqual([
       "active",
       "active",
@@ -211,7 +212,7 @@ describe("external sessions", () => {
         sessions: [],
         skipped: 0,
         ended: 0,
-        missing: ["claude", "codex", "grok"],
+        missing: ["claude", "codex", "grok", "agy", "freehand"],
       });
     } finally {
       rmSync(empty, { recursive: true, force: true });
@@ -237,5 +238,92 @@ describe("external sessions", () => {
     const host = `127.0.0.1:${config.port}`;
     expect((await app.request("/api/sessions", { headers: { host } })).status).toBe(404);
     await terminals.stopAll(200);
+  });
+});
+
+describe("agy sessions", () => {
+  test("each folder's last conversation, dated by its file; an old or missing one is left out", async () => {
+    const root = mkdtempSync(join(tmpdir(), "aos-agy-"));
+    try {
+      const agy = join(root, ".gemini", "antigravity-cli");
+      mkdirSync(join(agy, "conversations"), { recursive: true });
+      mkdirSync(join(agy, "cache"), { recursive: true });
+      const fresh = "3ae99637-95b1-4ba8-adaf-0cb93a329ba4";
+      const old = "352defae-f1d1-4dcc-8f5b-353443282d2b";
+      const gone = "048d89ae-f7fc-47d0-91e5-882461bc4977";
+      writeFileSync(
+        join(agy, "cache", "last_conversations.json"),
+        JSON.stringify({ "/work/a": fresh, "/work/b": old, "/work/c": gone }),
+      );
+      for (const [id, ago] of [
+        [fresh, 60_000],
+        [old, 3 * 86_400_000],
+      ] as const) {
+        const db = join(agy, "conversations", `${id}.db`);
+        writeFileSync(db, "");
+        utimesSync(db, (NOW - ago) / 1000, (NOW - ago) / 1000);
+      }
+      const r = await scanSessions({ home: root, now: NOW, appPids: new Set(), procs });
+      expect(r.sessions).toEqual([
+        {
+          harness: "agy",
+          id: fresh,
+          pid: null,
+          cwd: "/work/a",
+          name: null,
+          kind: null,
+          status: null,
+          state: "recent",
+          startedAt: null,
+          updatedAt: new Date(NOW - 60_000).toISOString(),
+        },
+      ]);
+      expect(r.missing).toEqual(["claude", "codex", "grok", "freehand"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("FreeHand sessions", () => {
+  test("its interactive sessions of the last day, dated by their transcript", async () => {
+    const root = mkdtempSync(join(tmpdir(), "aos-freehand-"));
+    try {
+      const sessions = join(root, ".freehand", "sessions");
+      const write = (id: string, ago: number, meta: Record<string, unknown>) => {
+        const dir = join(sessions, id);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "session.json"), JSON.stringify({ id, cwd: "/work/a", ...meta }));
+        const transcript = join(dir, "transcript.json");
+        writeFileSync(transcript, "[]");
+        utimesSync(transcript, (NOW - ago) / 1000, (NOW - ago) / 1000);
+      };
+      write("20261208-210045-a5b242", 60_000, {
+        interactive: true,
+        created: "2026-12-08T21:00:45+0100",
+      });
+      write("20261201-100000-000000", 3 * 86_400_000, { interactive: true });
+      write("20261208-210100-b5b242", 60_000, { interactive: false });
+      write("20261208-210200-c5b242", 60_000, { id: "other", interactive: true });
+      const r = await scanSessions({ home: root, now: NOW, appPids: new Set(), procs });
+      expect(r.sessions).toEqual([
+        {
+          harness: "freehand",
+          id: "20261208-210045-a5b242",
+          pid: null,
+          cwd: "/work/a",
+          name: null,
+          kind: null,
+          status: null,
+          state: "recent",
+          startedAt: "2026-12-08T20:00:45.000Z",
+          updatedAt: new Date(NOW - 60_000).toISOString(),
+        },
+      ]);
+      expect(r.skipped).toBe(1);
+      expect(r.missing).toEqual(["claude", "codex", "grok", "agy"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

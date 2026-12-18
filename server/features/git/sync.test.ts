@@ -17,7 +17,14 @@ import { openDb } from "../../db.ts";
 import type { TerminalInfo, TerminalState } from "../terminals/contract.ts";
 import { TerminalManager } from "../terminals/pty.ts";
 import { AttachTokens } from "../terminals/ws-guard.ts";
-import { exclusive, fastForward, GitRefusal, submodulePath, updateRepos } from "./sync.ts";
+import {
+  exclusive,
+  fastForward,
+  GitRefusal,
+  noTerminalInside,
+  submodulePath,
+  updateRepos,
+} from "./sync.ts";
 
 const GIT = "/usr/bin/git";
 
@@ -421,4 +428,22 @@ describe("git write routes", () => {
       },
     ]);
   });
+});
+
+test("a hibernated agent holds its checkout like a running one; an ended terminal does not", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "aos-inside-")));
+  const t = (id: string, state: TerminalState) =>
+    ({ id, state, cwd: dir, name: id, harness: "claude", agent: null }) as unknown as TerminalInfo;
+  const inside = (list: TerminalInfo[], allow: string[] = []) =>
+    noTerminalInside({ list: async () => list }, dir, allow).then(
+      () => [],
+      (err: GitRefusal) => err.terminals?.map((x) => x.id),
+    );
+  try {
+    expect(await inside([t("ended", "exited"), t("gone", "lost")])).toEqual([]);
+    expect(await inside([t("asleep", "hibernated"), t("up", "running")])).toEqual(["asleep", "up"]);
+    expect(await inside([t("asleep", "hibernated")], ["asleep"])).toEqual([]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

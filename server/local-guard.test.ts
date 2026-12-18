@@ -70,6 +70,39 @@ describe("localGuard", () => {
     });
     expect(res.status).toBe(415);
   });
+  test("takes raw bytes only on a terminal's upload route, here or relayed to a worker", async () => {
+    const bytes = new Hono()
+      .use("*", localGuard([4317]))
+      .post("*", (c) => c.text("ok"))
+      .put("*", (c) => c.text("ok"));
+    const send = (path: string, method = "POST", type = "application/octet-stream") =>
+      bytes.request(path, {
+        method,
+        headers: { host: "localhost:4317", origin: "http://localhost:4317", "content-type": type },
+        body: "a",
+      });
+    expect((await send("/api/terminals/t1/files")).status).toBe(200);
+    expect((await send("/api/machines/pc/terminals/t1/files")).status).toBe(200);
+    for (const path of [
+      "/api/terminals/t1/files/x",
+      "/api/terminals/t1/bring",
+      "/api/x/terminals/t1/files",
+      "/api/machines/pc/x/terminals/t1/files",
+    ])
+      expect((await send(path)).status).toBe(415);
+    expect((await send("/api/terminals/t1/files", "PUT")).status).toBe(415);
+    expect((await send("/api/terminals/t1/files", "POST", "text/plain")).status).toBe(415);
+    const cross = await bytes.request("/api/terminals/t1/files", {
+      method: "POST",
+      headers: {
+        host: "localhost:4317",
+        origin: "http://evil.test",
+        "content-type": "application/octet-stream",
+      },
+      body: "a",
+    });
+    expect(cross.status).toBe(403);
+  });
   test("the remote name passes only requests the remote ingress authenticated", async () => {
     const remote = RemoteConfig.parse({
       enabled: true,

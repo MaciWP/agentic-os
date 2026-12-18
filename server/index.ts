@@ -7,6 +7,8 @@ import { DATA_DIR, loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
 import { IDLE_TIMEOUT_S } from "./deadline.ts";
 import { serverRoot } from "./deps.ts";
+import { isHostPid } from "./host/files.ts";
+import { hostPidFrom } from "./host/launch.ts";
 import { log } from "./log.ts";
 import { acquireProcessLock } from "./process-lock.ts";
 import { readyGate } from "./ready.ts";
@@ -56,7 +58,10 @@ try {
   }
   db = openDb(join(DATA_DIR, "agentic-os.db"));
   // Its own file and writer (server/telemetry); null when TELEMETRY=off or it cannot open.
-  telemetry = startTelemetry(DATA_DIR, "server");
+  telemetry = startTelemetry(DATA_DIR, "server", {
+    pid: () => hostPidFrom(DATA_DIR),
+    isHost: isHostPid,
+  });
   // Every service and its background work comes from the one composition root (deps.ts).
   api = createApp(serverRoot(config, db, { quiesce: () => quiesce(), stop: () => stop() }));
   const root = process.env.AOS_DIST ?? join(import.meta.dir, "..", "dist");

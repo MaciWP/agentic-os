@@ -5,6 +5,8 @@ import type { MachineConfig } from "../shared/access.ts";
 import { PROXY_WRITE_MS } from "../shared/machines.ts";
 import { cached } from "./cache.ts";
 import { errorMessage } from "./error-message.ts";
+import { Load } from "./features/system/load.ts";
+import { boundedFileBody } from "./features/terminals/files.ts";
 import { wsGuard } from "./features/terminals/ws-guard.ts";
 import { log } from "./log.ts";
 import type { PeerState } from "./tailscale.ts";
@@ -41,6 +43,8 @@ export type MachineStatus = MachineConfig & {
   version: string | null;
   // What this hub's Tailscale says of it, read only when it does not answer.
   tailscale: PeerState | null;
+  // Tailscale Serve answers 502 without its server: on after a reboot, waiting for a login.
+  waitingSignIn: boolean;
 };
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
@@ -104,25 +108,30 @@ export function offlineReason(
   return `no answer (${detail}): the machine is off or does not publish Tailscale Serve; start the worker on it`;
 }
 
+// A worker's status, and the CPU and RAM its health reports: apart, since the figures move on
+// every probe and the status must not. A worker on older code, or a figure that fails the
+// schema, has no load, never an offline mark.
 async function probe(
   machine: MachineConfig,
   get: Fetch,
   peer: MachineOptions["peer"],
-): Promise<MachineStatus> {
+): Promise<{ status: MachineStatus; load: Load | null }> {
   const started = performance.now();
   const down = async (ms: number | null, status: number | null, detail: string) => {
     const tailscale =
       status === null && peer
         ? await peer(new URL(machine.origin).hostname).catch(() => null)
         : null;
-    return {
+    const offline: MachineStatus = {
       ...machine,
       online: false,
       ms,
       error: offlineReason(status, detail, tailscale),
       version: null,
       tailscale,
+      waitingSignIn: status === 502,
     };
+    return { status: offline, load: null };
   };
   try {
     const res = await get(new URL("/api/health", machine.origin).href, {
@@ -130,9 +139,24 @@ async function probe(
     });
     const ms = Math.round(performance.now() - started);
     if (!res.ok) return down(ms, res.status, "");
-    const body = (await res.json().catch(() => null)) as { version?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as {
+      version?: unknown;
+      load?: unknown;
+    } | null;
     const version = typeof body?.version === "string" ? body.version : null;
-    return { ...machine, online: true, ms, error: null, version, tailscale: null };
+    const load = Load.safeParse(body?.load);
+    return {
+      status: {
+        ...machine,
+        online: true,
+        ms,
+        error: null,
+        version,
+        tailscale: null,
+        waitingSignIn: false,
+      },
+      load: load.success ? load.data : null,
+    };
   } catch (err) {
     return down(null, null, errorMessage(err));
   }
@@ -197,7 +221,7 @@ async function proxy(
   // The try asks the worker's health first, which answers within HEALTH_MS: a machine on but
   // silent held the request, and a browser connection, for all of READ_MS at every try.
   if (held === "try") {
-    const status = await probe(machine, get, undefined);
+    const { status } = await probe(machine, get, undefined);
     if (!status.online) {
       health.failed(machine, status.error ?? "no answer");
       held = health.hold(c, machine);
@@ -220,10 +244,16 @@ async function proxy(
       : PROXY_WRITE_MS;
   const timer = setTimeout(() => deadline.abort(), waitMs);
   try {
+    const body = read
+      ? undefined
+      : /^\/api\/terminals\/[^/]+\/files\/?$/.test(url.pathname)
+        ? await boundedFileBody(c.req.raw)
+        : await c.req.arrayBuffer();
+    if (body === null) return c.json({ error: "file_large" }, 413);
     const res = await get(url.href, {
       method: c.req.method,
       headers,
-      body: read ? undefined : await c.req.arrayBuffer(),
+      body,
       // The browser leaving ends the worker's request too (a stream, a slow git call).
       signal: AbortSignal.any([c.req.raw.signal, deadline.signal]),
     });
@@ -318,11 +348,20 @@ export function machineRoutes(
   // (online: false with its reason), so a failure still shows.
   // `ms` moves on every probe: a list that differs only there is answered as the one kept
   // before, so it is not pushed every LIST_TTL_MS (the latency shown is the last change's).
+  // The CPU and RAM each worker reported last, kept out of the list: in it they would push
+  // "machines" on every probe. A read merges them, so a tab's poll sees them fresh.
+  const loads = new Map<string, Load | null>();
   let last: { list: MachineStatus[]; same: string } | undefined;
   const sameAs = (list: MachineStatus[]) => JSON.stringify(list.map(({ ms: _, ...m }) => m));
   const listed = cached(
     async () => {
-      const list = await Promise.all(machines.map((m) => probe(m, get, peer)));
+      const list = await Promise.all(
+        machines.map(async (m) => {
+          const { status, load } = await probe(m, get, peer);
+          loads.set(m.id, load);
+          return status;
+        }),
+      );
       const same = sameAs(list);
       if (last?.same !== same) last = { list, same };
       return last.list;
@@ -342,7 +381,7 @@ export function machineRoutes(
     new Hono()
       .get("/", async (c) =>
         c.json({
-          machines: await listed.get(),
+          machines: (await listed.get()).map((m) => ({ ...m, load: loads.get(m.id) ?? null })),
           version: (await code?.version()) ?? null,
         }),
       )

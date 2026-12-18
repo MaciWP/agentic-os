@@ -63,14 +63,22 @@ export class WorkboardStore {
   subscribe(listener: () => void): () => void {
     return this.listeners.add(listener);
   }
-  // A terminal's plan: done and total tasks of the session it published under its own id, the
-  // one its agent runs now. Null with no plan, or a plan of another session (after /clear).
-  plan(t: Pick<TerminalInfo, "id" | "agent">): PlanProgress | null {
+  // The session a terminal published under its own id, the one its agent runs now: none with no
+  // plan, or a plan of another session (after /clear).
+  private session(t: Pick<TerminalInfo, "id" | "agent">): StoredWorkSession | undefined {
     const sessionId = t.agent?.sessionId;
-    if (!sessionId) return null;
-    const s = this.sessions.find((x) => x.actor === t.id && x.sessionId === sessionId);
+    if (!sessionId) return undefined;
+    return this.sessions.find((x) => x.actor === t.id && x.sessionId === sessionId);
+  }
+  // A terminal's plan: done and total tasks of that session. Null without one.
+  plan(t: Pick<TerminalInfo, "id" | "agent">): PlanProgress | null {
+    const s = this.session(t);
     if (!s?.tasks.length) return null;
     return { done: s.tasks.filter((x) => x.state === "completed").length, total: s.tasks.length };
+  }
+  // That plan's titles by task id: an agent names a task once and by its id from then on.
+  titles(t: Pick<TerminalInfo, "id" | "agent">): ReadonlyMap<string, string> {
+    return new Map(this.session(t)?.tasks.map((x) => [x.id, x.title]));
   }
   private async read(): Promise<File> {
     try {

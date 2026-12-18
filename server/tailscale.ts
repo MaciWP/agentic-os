@@ -60,45 +60,57 @@ export function servedLoopbackPorts(serve: unknown): number[] {
   return [...ports];
 }
 
-// Whether any route, background or foreground, already answers on 443.
-function holds443(serve: unknown): boolean {
+// The local app port, its remote ingress, and the HTTPS port Serve publishes it on (the origin's).
+export type Ports = { local: number; remote: number; https: number };
+
+// Whether any route, background or foreground, already answers on this port.
+function holdsPort(serve: unknown, port: number): boolean {
   if (!serve || typeof serve !== "object") return false;
   const { TCP, Web } = serve as { TCP?: object; Web?: object };
-  if ((TCP && "443" in TCP) || Object.keys(Web ?? {}).some((k) => k.endsWith(":443"))) return true;
-  return Object.values(serve).some(holds443);
+  if ((TCP && String(port) in TCP) || Object.keys(Web ?? {}).some((k) => k.endsWith(`:${port}`)))
+    return true;
+  return Object.values(serve).some((v) => holdsPort(v, port));
+}
+
+// The loopback ports the routes on this HTTPS port proxy to, background or foreground.
+function servedAt(serve: unknown, port: number): number[] {
+  if (!serve || typeof serve !== "object") return [];
+  const { Web } = serve as { Web?: Record<string, unknown> };
+  return [
+    ...Object.entries(Web ?? {})
+      .filter(([at]) => at.endsWith(`:${port}`))
+      .flatMap(([, route]) => servedLoopbackPorts(route)),
+    ...Object.values(serve).flatMap((v) => servedAt(v, port)),
+  ];
 }
 
 export type TunnelStep = { do: "wait" | "up" | "serve" | "ready" } | { do: "stop"; reason: string };
 // What ensure does next, from the backend state and the current Serve configuration.
-export function tunnelStep(
-  backend: string,
-  serve: unknown,
-  ports: { local: number; remote: number },
-): TunnelStep {
+export function tunnelStep(backend: string, serve: unknown, ports: Ports): TunnelStep {
   if (backend === "Stopped") return { do: "up" };
   if (backend === "NeedsLogin" || backend === "NeedsMachineAuth")
     return { do: "stop", reason: "Tailscale needs a login: open its app." };
   if (backend !== "Running") return { do: "wait" };
-  const served = servedLoopbackPorts(serve);
-  if (served.includes(ports.local))
+  if (servedLoopbackPorts(serve).includes(ports.local))
     return {
       do: "stop",
       reason: `Serve proxies to the local port ${ports.local}. Point it at the remote ingress (${ports.remote}) only.`,
     };
-  if (served.includes(ports.remote)) return { do: "ready" };
-  // Other apps may have their own ports; 443 is this app's, and is never taken from another.
-  if (!holds443(serve)) return { do: "serve" };
+  // Ready only on the origin's port: a route left on another port is not the one devices open.
+  if (servedAt(serve, ports.https).includes(ports.remote)) return { do: "ready" };
+  // Other apps may have their own ports; the origin's port is this app's, never taken from another.
+  if (!holdsPort(serve, ports.https)) return { do: "serve" };
   return {
     do: "stop",
-    reason: "Serve's 443 goes to another app. Review it by hand; ensure never replaces routes.",
+    reason: `Serve's ${ports.https} goes to another app. Review it by hand; ensure never replaces routes.`,
   };
 }
 
-export const serveArgs = (remotePort: number) => [
+export const serveArgs = (ports: Pick<Ports, "remote" | "https">) => [
   "serve",
   "--bg",
-  "--https=443",
-  `http://127.0.0.1:${remotePort}`,
+  `--https=${ports.https}`,
+  `http://127.0.0.1:${ports.remote}`,
 ];
 
 // One light check of this app's route: a single CLI call while it is there. A missing route is
@@ -106,17 +118,20 @@ export const serveArgs = (remotePort: number) => [
 // so a disconnect someone chose stays chosen.
 export async function keepRoute(
   exec: Exec,
-  ports: { local: number; remote: number },
+  ports: Ports,
 ): Promise<TunnelStep | { do: "restored" }> {
   const serve = JSON.parse(await exec(["serve", "status", "--json"]));
-  const served = servedLoopbackPorts(serve);
-  if (served.includes(ports.remote) && !served.includes(ports.local)) return { do: "ready" };
+  if (
+    servedAt(serve, ports.https).includes(ports.remote) &&
+    !servedLoopbackPorts(serve).includes(ports.local)
+  )
+    return { do: "ready" };
   const { BackendState } = Status.pick({ BackendState: true }).parse(
     JSON.parse(await exec(["status", "--json"])),
   );
   const step = tunnelStep(BackendState, serve, ports);
   if (step.do !== "serve") return step;
-  await exec(serveArgs(ports.remote));
+  await exec(serveArgs(ports));
   return { do: "restored" };
 }
 

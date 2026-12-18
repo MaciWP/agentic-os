@@ -16,6 +16,7 @@ import { loadavg } from "node:os";
 import { join } from "node:path";
 import { hostPaths, isHostPid, readHostFile } from "../server/host/files.ts";
 import { errorGroups, openTelemetry, telemetryPath } from "../server/telemetry/store.ts";
+import { BUSY, heldByGuard, pausedByGuard } from "./check.ts";
 import { lock } from "./lock.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -83,9 +84,18 @@ async function stopOrphan() {
   await stopHost();
 }
 
+// A build, a second server and a browser would feed the pressure the app's memory guard paused
+// something for: like check, it says so and runs nothing.
+const short = () => heldByGuard("e2e:isolated", pausedByGuard(), console.error);
+if (short()) process.exit(BUSY);
 mkdirSync(DATA, { recursive: true });
 mkdirSync(SHOTS, { recursive: true });
 const release = await lock(join(BASE, "run.lock"), "e2e:isolated");
+// The lock can be a long wait behind other runs: the guard may have paused something meanwhile.
+if (short()) {
+  release();
+  process.exit(BUSY);
+}
 const start = load("start");
 process.stderr.write(start);
 let server: ReturnType<typeof Bun.spawn> | undefined;

@@ -132,6 +132,7 @@ function setup(s: Setup = {}) {
   const jobsRun: JobRequest[] = [];
   const launched: LaunchSpec[] = [];
   const typed: string[] = [];
+  const woken: string[] = [];
   const reads = [...(s.envs ?? [[env("abc-7", "backend")]])];
   const jobMap = new Map<string, EnvJob>();
   const changes = new Listeners<[EnvJob]>();
@@ -163,6 +164,10 @@ function setup(s: Setup = {}) {
       write: async (id, data) => {
         typed.push(`${id}:${data}`);
         return true;
+      },
+      resume: async (id) => {
+        woken.push(id);
+        return { id } as TerminalInfo;
       },
     },
     jobs: {
@@ -211,7 +216,7 @@ function setup(s: Setup = {}) {
       const off = kickoffs.changes.add(check);
       check();
     });
-  return { kickoffs, done, jobsRun, launched, calls, typed };
+  return { kickoffs, done, jobsRun, launched, calls, typed, woken };
 }
 
 describe("start", () => {
@@ -474,6 +479,35 @@ describe("review", () => {
       expect(t.typed).toEqual([]);
     }
   });
+});
+
+test("a hibernated Claude is the ticket's agent: no second one starts, and a new round wakes it", async () => {
+  const asleep = {
+    id: "old",
+    harness: "claude" as const,
+    ticket: "ABC-7",
+    state: "hibernated" as const,
+    startedAt: "2026-10-01T00:00:00Z",
+    agent: { sessionId: "s", state: "needs_you" as const },
+  };
+  const start = setup({ terminals: [{ ...asleep, location: "env:abc-7" }] });
+  start.kickoffs.start({ key: "ABC-7", mode: "start" });
+  expect(await start.done()).toMatchObject({ state: "ok", terminal: "old", reused: true });
+  expect(start.launched).toEqual([]);
+
+  const prs = [{ repo: "backend", number: 4, title: "ABC-7 api", kind: "review" }];
+  const round = setup({
+    prs,
+    terminals: [{ ...asleep, location: "env:rev-abc-7" }],
+    heads: { [join(dir, "rev-abc-7", "api")]: "1111111aa" },
+  });
+  round.kickoffs.start({ key: "ABC-7", mode: "review" });
+  const k = await round.done();
+  expect(k).toMatchObject({ state: "failed", terminal: "old" });
+  expect(k.error).toContain("is waking");
+  expect(round.woken).toEqual(["old"]);
+  expect(round.typed).toEqual([]);
+  expect(round.launched).toEqual([]);
 });
 
 describe("reviewPulls", () => {

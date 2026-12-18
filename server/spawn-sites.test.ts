@@ -51,6 +51,11 @@ const LONG_LIVED: Record<string, { spawns: number; reason: string }> = {
     spawns: 1,
     reason: "opens the user's editor, which stays open after the request",
   },
+  "server/features/system/plan-usage.ts": {
+    spawns: 1,
+    reason:
+      "codex app-server's JSON-RPC, a conversation over stdin run() cannot hold; killed by group",
+  },
   "server/ps-session.ts": {
     spawns: 1,
     reason: "Windows PowerShell kept open between CIM queries, until idle",

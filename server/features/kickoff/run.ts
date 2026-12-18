@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { envState, ISSUE_KEY } from "../../../shared/envs.ts";
 import { KICKOFF_PERMISSION } from "../../../shared/harness-capabilities.ts";
+import { isOpen } from "../../../shared/host-contract.ts";
 import { errorMessage } from "../../error-message.ts";
 import { KICKOFF_KEEP_MS } from "../../retention.ts";
 import type { EnvJob, EnvJobs, JobRequest } from "../envs/jobs.ts";
@@ -65,7 +66,7 @@ export type Kickoff = {
 export type KickoffDeps = Omit<ContextDeps, "jira" | "memory"> & {
   jira: Pick<JiraClient, "request" | "connection">;
   memory: ContextDeps["memory"] & Pick<MemoryStore, "get" | "create">;
-  terminals: Pick<Terminals, "list" | "create" | "write">;
+  terminals: Pick<Terminals, "list" | "create" | "write" | "resume">;
   jobs: Pick<EnvJobs, "start" | "get" | "changes">;
   // The env provider's list, read fresh at every step.
   listEnvs: () => Promise<Env[]>;
@@ -166,7 +167,7 @@ export class Kickoffs {
     const inEnv = (t: TerminalInfo) =>
       t.location === `env:${name}` || t.location.startsWith(`env:${name}/`);
     const working = (await d.terminals.list()).find(
-      (t) => t.harness === "claude" && t.ticket === key && t.state === "running" && inEnv(t),
+      (t) => t.harness === "claude" && t.ticket === key && isOpen(t.state) && inEnv(t),
     );
     if (working && mode === "start") {
       run.terminal = working.id;
@@ -207,6 +208,11 @@ export class Kickoffs {
         .flatMap((p) => p.comments)
         .filter((c) => Date.parse(c.created) > since.getTime()).length;
       if (heads.every((h) => h.at === h.sha) && newComments === 0) return;
+      // Asleep: it wakes in its own tile, but its prompt is not up yet to take the round.
+      if (working.state === "hibernated") {
+        await d.terminals.resume(working.id);
+        throw new Error("Claude was hibernated and is waking: press again in a moment");
+      }
       if (working.agent?.state !== "needs_you" || working.agent.asks)
         throw new Error("Claude is busy with this review: press again when it finishes");
       await submit(

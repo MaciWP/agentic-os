@@ -68,7 +68,8 @@ export type Side = {
   changed: () => void;
 };
 
-// An Outlook mail sits in one folder: the one a move leaves (`drop`) is where it is read.
+// An Outlook mail sits in one folder: the one a move or a trash leaves (`drop`) is where it is
+// read.
 const batch = (items: ProposalItem[]): MacBatchItem[] =>
   items.map((i) => ({
     messageId: i.id,
@@ -126,7 +127,19 @@ export function outlookSide(reads: MacReads): Side {
     newFolder: false,
     outside: {
       async read() {
-        const { messages } = await reads.client.filed();
+        const [{ messages: all }, { folders }] = await Promise.all([
+          reads.client.filed(),
+          reads.folders.get(),
+        ]);
+        // The helper skips the special folders but not what Outlook nests under them: a folder
+        // the user deleted sits under Deleted Items, and junk is not filed mail. Folders under
+        // the inbox are the user's own and stay. A mail with no Message-ID cannot be named.
+        const under = folders
+          .filter((f) => f.role === "trash" || f.role === "junk")
+          .map((f) => `${f.path}/`);
+        const messages = all.filter(
+          (m) => m.messageId !== "" && !under.some((p) => m.folder.startsWith(p)),
+        );
         filed = new Map(
           messages.map((m) => [
             m.messageId,
@@ -144,6 +157,8 @@ export function outlookSide(reads: MacReads): Side {
           starred: m.flagged,
           link: "",
           labels: [m.folder],
+          // Unknown for Outlook: the helper reads no recipients, so "a reply of the user's,
+          // never trash" rests on the prompt alone here.
           sent: false,
         }));
         return { threads, next: null, total: threads.length };
@@ -154,16 +169,24 @@ export function outlookSide(reads: MacReads): Side {
       (await reads.folders.get()).folders.filter((f) => f.role === null).map((f) => f.path),
     async apply(items) {
       try {
-        const results = await reads.client.apply(batch(items));
-        return new Map(
-          results.map((r) => [
+        const results = new Map(
+          (await reads.client.apply(batch(items))).map((r) => [
             r.messageId,
             OUTLOOK_RESULTS.has(r.result as ItemResult) ? (r.result as ItemResult) : "error",
           ]),
         );
+        // The filed read follows what moved, so the next proposal finds each mail where it is.
+        for (const i of items) {
+          const seen = filed.get(i.id);
+          if (!seen || results.get(i.id) !== "ok") continue;
+          if (i.op === "trash" || i.folder === null) filed.delete(i.id);
+          else filed.set(i.id, { ...seen, labels: [i.folder] });
+        }
+        return results;
       } catch (err) {
         if (!(err instanceof MacError && err.code === "timeout")) throw err;
-        // The helper's deadline counts the dialog and the moves; its results are lost. What
+        // The server's deadline (the dialog plus MOVE_MS a mail) ran out; the helper's own
+        // 120 s cannot cut a running batch (a 995-mail apply took 440 s, 2026-11-15). What
         // left the inbox went somewhere; if nothing did, nothing was applied. Filed mail is not
         // read again: what became of it is unknown.
         const now = await inbox(true);
@@ -362,10 +385,8 @@ export function mailSorter(store: ProposalStore, sides: Record<MailAccount, Side
           folder: item.op === "move" ? (item.folder ?? null) : null,
           newFolder: item.newFolder === true,
           outside: !inbox.has(item.id),
-          drop:
-            item.op === "move" && !inbox.has(item.id)
-              ? (seen.labels ?? []).filter((l) => l !== item.folder)
-              : [],
+          // A trash needs it too: Outlook finds a filed mail in the folder it sits in.
+          drop: !inbox.has(item.id) ? (seen.labels ?? []).filter((l) => l !== item.folder) : [],
           reason: item.reason,
           from: seen.from,
           subject: seen.subject,
@@ -428,7 +449,7 @@ export function mailSorter(store: ProposalStore, sides: Record<MailAccount, Side
             mail: item.id,
             op: item.op,
             folder: item.folder,
-            ...(item.drop.length > 0 && { dropped: item.drop }),
+            ...(item.op === "move" && item.drop.length > 0 && { dropped: item.drop }),
             result: item.result,
           });
       side.changed();

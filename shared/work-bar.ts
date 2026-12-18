@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isStateless } from "./harness-capabilities.ts";
 
 // The work bar: saved prompts marked `bar: true` in their frontmatter, dragged onto an agent's
 // tile and sent there with the terminal's context filled in.
@@ -91,17 +92,22 @@ export function fillPrompt(
 // Why a terminal cannot take a bar prompt now, or null. A bar prompt is sent with Enter, so
 // only an agent known to wait for its next message takes it: Codex reads `working` while it
 // waits on a permission and Grok records no state (server/features/terminals/contract.ts), so
-// only Codex's finished turn is told apart from a turn in progress.
+// only Codex's finished turn is told apart from a turn in progress. A turn that ended on a
+// decision in prose waits for a message, so it takes one.
 export type PromptRefusal = "not_an_agent" | "no_state" | "agent_busy" | "agent_asks";
 
 export function promptRefusal(t: {
   harness: string;
-  agent?: { state: "working" | "needs_you" | null; asks?: string } | null;
+  agent?: {
+    state: "working" | "needs_you" | null;
+    asks?: string;
+    ask?: { kind: string };
+  } | null;
 }): PromptRefusal | null {
   if (t.harness !== "claude" && t.harness !== "codex")
-    return t.harness === "grok" ? "no_state" : "not_an_agent";
+    return isStateless(t.harness) ? "no_state" : "not_an_agent";
   if (!t.agent?.state) return "no_state";
-  if (t.agent.asks) return "agent_asks";
+  if (t.agent.asks && t.agent.ask?.kind !== "decision") return "agent_asks";
   return t.agent.state === "working" ? "agent_busy" : null;
 }
 

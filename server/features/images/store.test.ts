@@ -285,4 +285,58 @@ describe("ImageStore", () => {
     });
     expect(readdirSync(pastes)).toEqual(before);
   });
+
+  describe("a note's images", () => {
+    const notes = join(pastes, "notes");
+    const withNotes = () => sources.push({ id: "note", dir: notes, own: true, listed: false });
+    const url = (name: string) => `/api/images/note:${name}`;
+
+    test("kept apart: never listed, and a save drops none of them however old", async () => {
+      withNotes();
+      const old = await store.save(png, undefined, "note");
+      expect(old.path).toBe(join(notes, old.item.name));
+      at(old.path, Date.now() - WEEK - 60_000);
+      await store.save(jpeg, undefined, "note");
+      expect(existsSync(old.path)).toBe(true);
+      expect((await store.list()).items.filter((i) => i.source === "note")).toEqual([]);
+      expect((await store.list()).sources.map((x) => x.source)).not.toContain("note");
+      // Still read by its id, for the note that shows it.
+      expect((await store.resolve(old.item.id)).bytes).toEqual(new Uint8Array(png));
+    });
+
+    test("pruned only when no note shows them and a week has gone by", async () => {
+      withNotes();
+      const shown = await store.save(png, undefined, "note");
+      const gone = await store.save(jpeg, undefined, "note");
+      const fresh = await store.save(bytes("GIF89a", 1), undefined, "note");
+      const eight = Date.now() - 8 * 24 * 60 * 60 * 1000;
+      at(shown.path, eight);
+      at(gone.path, eight);
+      // A draft's image not saved in any note yet is a fresh file: the week covers it.
+      await store.pruneNotes([`see ![](${url(shown.item.name)}) here`, "no images"]);
+      expect(existsSync(shown.path)).toBe(true);
+      expect(existsSync(gone.path)).toBe(false);
+      expect(existsSync(fresh.path)).toBe(true);
+    });
+
+    test("in a note's text for an agent, each image's URL becomes its file's path", async () => {
+      withNotes();
+      const { item, path } = await store.save(png, undefined, "note");
+      const text = [
+        `![](${url(item.name)})`,
+        `![a](http://agentic-os.localhost:4317/api/images/note%3A${item.name})`,
+        `![](/api/images/pasted:${UUID_A}.png)`,
+        "![](/api/images/note:../../etc/passwd)",
+      ].join("\n");
+      expect((await store.notePaths(text)).split("\n")).toEqual([
+        `![](${path})`,
+        `![a](${path})`,
+        `![](/api/images/pasted:${UUID_A}.png)`,
+        "![](/api/images/note:../../etc/passwd)",
+      ]);
+      // With no note folder, the text goes as it is.
+      sources = sources.filter((x) => x.id !== "note");
+      expect(await store.notePaths(text)).toBe(text);
+    });
+  });
 });

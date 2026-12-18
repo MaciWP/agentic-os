@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createApp } from "./app.ts";
 import { ConfigSchema } from "./config.ts";
 import { openDb } from "./db.ts";
+import { wire } from "./deps.ts";
 import { CoordinationError } from "./features/coordination/store.ts";
 import { FileError } from "./features/files/browse.ts";
 import { GitError } from "./features/git/run.ts";
@@ -293,4 +294,12 @@ test("with tracing on, a server failure answers its trace id and keeps the trace
     context.disable();
     tdb.close();
   }
+});
+
+test("the routes share one repo scan, and a change to the projects drops it", async () => {
+  const services = wire({ config, db, terminals, tokens: new AttachTokens() });
+  const first = await services.scans.get();
+  expect(await services.scans.get()).toBe(first);
+  services.projectsChanged();
+  expect(await services.scans.get()).not.toBe(first);
 });

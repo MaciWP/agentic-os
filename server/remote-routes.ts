@@ -9,8 +9,15 @@ type Reach = "remote" | "desktop";
 // refused remotely, and remote-routes.test.ts fails until it is classified.
 export const ROUTES: Record<string, Reach> = {
   "GET /api/access": "remote",
+  // A Claude agent's hook asking the user (agents/asks.ts): its own machine's server only. The
+  // answer is the user's, from any device.
+  "POST /api/agent-asks": "desktop",
+  "POST /api/agent-asks/done": "desktop",
+  "POST /api/agent-asks/:id/answer": "remote",
   "GET /api/agents": "remote",
+  "GET /api/agents/:id/commands": "remote",
   "GET /api/agents/:id/conversation": "remote",
+  "GET /api/agents/:id/images/:line/:n": "remote",
   // It spends on a model run, which this file keeps to the Mac, but the user runs the Canvas
   // from the personal PC too and chose to allow it: a cheap model, a 0.25 USD soft cap, one at
   // a time per agent (server/features/usage/summary.ts).
@@ -107,8 +114,23 @@ export const ROUTES: Record<string, Reach> = {
   "PUT /api/transcripts/:id/speakers": "desktop",
   "GET /api/transcripts/:id/proposals": "remote",
   "POST /api/transcripts/:id/proposals": "desktop",
-  "POST /api/transcripts/:id/proposals/:item": "desktop",
+  // The user's accept or dismiss, from any device, like a crew decision.
+  "POST /api/transcripts/:id/proposals/:item": "remote",
   "POST /api/transcripts/:id/review": "desktop",
+  // Launch, decide, restart and stop start terminals like POST /api/terminals (remote); the
+  // lead's proposals and its crew lookup come from `aos` on this Mac (desktop). ADR 0017.
+  "POST /api/crews": "remote",
+  "GET /api/crews": "remote",
+  "GET /api/crews/self": "desktop",
+  "GET /api/crews/:id": "remote",
+  "POST /api/crews/:id/retry": "remote",
+  "POST /api/crews/:id/slots/:role/restart": "remote",
+  "POST /api/crews/:id/slots/:role/:action{stop|relaunch|remove}": "remote",
+  "POST /api/crews/:id/done": "remote",
+  "POST /api/crews/:id/posts": "remote",
+  "POST /api/crews/:id/proposals": "desktop",
+  "POST /api/crews/:id/proposals/:post": "remote",
+  "POST /api/crews/:id/stop": "remote",
   "POST /api/meetings/:id/close": "remote",
   "POST /api/meetings/:id/note": "remote",
   "POST /api/meetings/:id/reopen": "remote",
@@ -156,15 +178,28 @@ export const ROUTES: Record<string, Reach> = {
   "GET /api/system": "remote",
   "GET /api/system/logs": "remote",
   "POST /api/system/awake": "remote",
+  "POST /api/system/language": "remote",
   "GET /api/system/restart": "remote",
   "POST /api/system/restart": "remote",
   "POST /api/system/update": "remote",
+  // Orphan processes: listed from any device, closed only at the Mac.
+  "GET /api/system/orphans": "remote",
+  "POST /api/system/orphans/:pid/stop": "desktop",
+  "POST /api/system/orphans/stop": "desktop",
+  "POST /api/system/memory/resume": "remote",
   // `aos trace` on the Mac: the writer's counters and a flush before it reads the file.
   "GET /api/telemetry/status": "desktop",
   "POST /api/telemetry/flush": "desktop",
   "POST /api/telemetry/full": "desktop",
   // The Health page, from any device.
   "GET /api/telemetry/health": "remote",
+  // The /observe page and `aos pains`: read-only figures, from any device.
+  "GET /api/observe/pains": "remote",
+  "GET /api/observe/quota": "remote",
+  // Control uses from the web counter (pain C5); the phone uses controls too.
+  "POST /api/observe/ui": "remote",
+  // W3: controls and routes by use, least used first; a read, safe from any device.
+  "GET /api/observe/unused": "remote",
   "POST /api/coordination/remote/inbound": "remote",
   "GET /api/coordination/remote/outbox": "remote",
   "POST /api/coordination/remote/outbox/:id": "remote",
@@ -185,15 +220,17 @@ export const ROUTES: Record<string, Reach> = {
   "GET /api/terminals": "remote",
   "POST /api/terminals": "remote",
   // The Canvas's group answer and interrupt: the user works the Canvas from the personal PC too.
-  "POST /api/terminals/answer": "remote",
   "POST /api/terminals/interrupt": "remote",
   "DELETE /api/terminals/:id": "remote",
   "POST /api/terminals/:id/attach": "remote",
   "POST /api/terminals/:id/bring": "remote",
+  "POST /api/terminals/:id/files": "remote",
   "POST /api/terminals/:id/drafts": "desktop",
+  "POST /api/terminals/:id/hibernate": "remote",
   "GET /api/terminals/:id/drafts/:n": "remote",
   "POST /api/terminals/:id/name": "remote",
   "POST /api/terminals/:id/open-folder": "desktop",
+  "POST /api/terminals/:id/open-path": "desktop",
   "POST /api/terminals/:id/restart": "remote",
   "POST /api/terminals/:id/resume": "remote",
   "POST /api/terminals/:id/send": "remote",
@@ -211,6 +248,7 @@ export const ROUTES: Record<string, Reach> = {
   "GET /api/tickets/team": "remote",
   "GET /api/usage": "remote",
   "GET /api/usage/activity": "remote",
+  "GET /api/usage/sessions": "remote",
   "GET /api/usage/jira": "remote",
   "GET /api/usage/period": "remote",
   "GET /api/usage/poneglyph": "remote",

@@ -64,6 +64,7 @@ describe("imageSources", () => {
     expect(await sources()).toEqual([
       { id: "pasted", dir: "/data/pastes", own: true },
       { id: "captured", dir: "/data/pastes/captures", own: true },
+      { id: "note", dir: "/data/pastes/notes", own: true, listed: false },
       { id: "folder", dir: "/shots", own: false },
     ]);
     expect(asked).toBe(0);
@@ -81,12 +82,12 @@ describe("imageSources", () => {
       },
       () => now,
     );
-    expect((await sources()).map((s) => s.dir)).toEqual(["/p", "/p/captures", "/os"]);
+    expect((await sources()).map((s) => s.dir)).toEqual(["/p", "/p/captures", "/p/notes", "/os"]);
     now = FOLDER_TTL_MS;
     await sources();
     expect(asked).toBe(1);
     now = FOLDER_TTL_MS + 1;
-    expect((await sources()).map((s) => s.dir)).toEqual(["/p", "/p/captures"]);
+    expect((await sources()).map((s) => s.dir)).toEqual(["/p", "/p/captures", "/p/notes"]);
     expect(asked).toBe(2);
   });
 });

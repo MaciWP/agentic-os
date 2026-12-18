@@ -34,12 +34,17 @@ export function imageRoutes(
     clipboard = () => OFF,
     hotkey = null,
     typeInto = async () => false,
+    keptBy,
   }: {
     shoot?: () => Promise<Captured>;
     clipboard?: () => WatchState;
     hotkey?: CaptureHotkey | null;
     // Types a kept image's path into a terminal; false when it takes no input.
     typeInto?: (terminal: string, path: string) => Promise<boolean>;
+    // The texts that keep note images: every Canvas note and every crew room post. A note
+    // image none of them shows is dropped after a week. Without it nothing is dropped: an
+    // empty list would drop every one.
+    keptBy?: () => readonly string[];
   } = {},
 ) {
   let capturing = false;
@@ -65,14 +70,16 @@ export function imageRoutes(
         }),
       )
       // The bytes of one image, for the picker's thumbnails: only this origin may embed them,
-      // and nothing keeps them.
+      // and nothing keeps them. A note's image never changes under its name, so the browser
+      // keeps it.
       .get("/:id", async (c) => {
         const image = await images.resolve(c.req.param("id"));
         return c.body(image.bytes, 200, {
           "Content-Type": image.mime,
           "X-Content-Type-Options": "nosniff",
           "Cross-Origin-Resource-Policy": "same-origin",
-          "Cache-Control": "no-store",
+          "Cache-Control":
+            image.source.id === "note" ? "private, max-age=31536000, immutable" : "no-store",
         });
       })
       // A pasted or captured image out of the history; a folder's image is refused.
@@ -137,6 +144,13 @@ export function imageRoutes(
         const body = ImageBody.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
         const { source, image } = body.data;
+        // Housekeeping never stops the save, not even when reading the texts throws.
+        if (source === "note" && keptBy)
+          await Promise.resolve()
+            .then(() => images.pruneNotes(keptBy()))
+            .catch((err: unknown) =>
+              log("images").warn("note images not pruned", { error: String(err) }),
+            );
         const { item } = await images.save(Buffer.from(image.data, "base64"), image.mime, source);
         return c.json({ item });
       })

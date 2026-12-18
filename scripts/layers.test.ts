@@ -102,12 +102,15 @@ const MODULE_STATE_PENDING: string[] = [];
 const MODULE_CACHES = [
   "web/storage.ts: swapped", // test seam that swaps the browser's storage
   "web/motion.ts: spinners", // elements the shared spinner timer animates
+  "web/features/memory/rich-code.tsx: drawn", // Mermaid diagrams already drawn, by source
   "web/report.ts: sent", // failures this tab already reported
   "web/features/tickets/queries.ts: boards", // one query definition per board
   "web/features/terminals/renderer.ts: drawn", // the WebGL addon of each xterm
   "web/features/terminals/renderer.ts: loading", // xterms whose addon is loading
   "web/features/terminals/renderer.ts: contexts", // each addon's WebGL context, to let it go
   "web/features/code/tokens.ts: loading", // grammars being loaded
+  "web/features/voice/field-target.ts: fields", // card fields that take a dictation, by element
+  "web/features/terminals/bring.ts: finished", // each file's finished upload, for a Retry
 ];
 
 test("no web module keeps state in a module-level let or var", () => {

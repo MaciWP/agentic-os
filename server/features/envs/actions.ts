@@ -1,6 +1,6 @@
 import { join, relative } from "node:path";
 import { ENV_NAME, type EnvAction } from "../../../shared/envs.ts";
-import type { RunEnvRequest, TerminalRecord } from "../../../shared/host-contract.ts";
+import { isOpen, type RunEnvRequest, type TerminalRecord } from "../../../shared/host-contract.ts";
 import type { HostConfig } from "../../config-host.ts";
 import { LaunchError } from "../../launching.ts";
 import { isInside } from "../../paths.ts";
@@ -58,10 +58,11 @@ const folderOf = (t: Run, dir: string, name: string) => join(name, relative(dir,
 // A terminal open inside an env, as the remove modal lists it: a remove closes it.
 export type HeldTerminal = { id: string; name: string; folder: string };
 
-// The terminals running inside the env's folder, not counting the env's own commands.
+// The terminals open inside the env's folder, not counting the env's own commands. A
+// hibernated one is listed too: the remove takes it with the folder (jobs.ts `forget`).
 export const heldTerminals = (terminals: Run[], dir: string, name: string): HeldTerminal[] =>
   terminals
-    .filter((t) => t.state === "running" && t.harness !== "env" && heldBy(t, dir, name))
+    .filter((t) => isOpen(t.state) && t.harness !== "env" && heldBy(t, dir, name))
     .map((t) => ({ id: t.id, name: labelOf(t), folder: folderOf(t, dir, name) }));
 
 // A removed env takes its folder with it: nothing may still run inside it, not even a
@@ -104,5 +105,3 @@ export function envActionArgv(cfg: HostConfig["envs"], req: RunEnvRequest): stri
     throw new LaunchError(`type ${name} to confirm remove`);
   return [cfg.bin, ...action.args(name)];
 }
-
-export const needsEnv = (action: EnvAction) => ACTIONS[action].needsEnv;

@@ -545,9 +545,12 @@ describe("Review launches", () => {
     // ADR 0003: bypass replaces the old enforced plan mode; the prompt still asks for a plan.
     expect(argv[0]).toBe("--dangerously-skip-permissions");
     expect(argv).not.toContain("--permission-mode");
-    expect(argv[1]).toStartWith("Review GitHub pull request acme/web#7.");
-    expect(argv[1]).toContain("Title: Arregla login");
-    expect(argv[1]).toContain("Review only auth.");
+    // Then Claude's one --settings (the ask hook, harness.test.ts), and the prompt last.
+    expect(argv).toHaveLength(4);
+    expect(argv[1]).toBe("--settings");
+    expect(argv[3]).toStartWith("Review GitHub pull request acme/web#7.");
+    expect(argv[3]).toContain("Title: Arregla login");
+    expect(argv[3]).toContain("Review only auth.");
     expect(readFileSync(join(dir, "cwd.txt"), "utf8").trim()).toBe(join(dir, "checkout"));
   });
 

@@ -6,13 +6,8 @@ import { Hono } from "hono";
 import type { WorkSession } from "../../../shared/workboard.ts";
 import { errorHandler } from "../../errors.ts";
 import { localGuard } from "../../local-guard.ts";
-import {
-  SCAN_TTL_MS,
-  ticketMatches,
-  workboardActor,
-  workboardContext,
-  workboardReleased,
-} from "./context.ts";
+import { PARTIAL_SCAN_TTL_MS, SCAN_TTL_MS, scanCache } from "../projects/routes.ts";
+import { ticketMatches, workboardActor, workboardContext, workboardReleased } from "./context.ts";
 import { workboardRoutes } from "./routes.ts";
 import { WorkboardStore } from "./store.ts";
 
@@ -272,12 +267,15 @@ test("a terminal releases a session once it stops running or moves to another", 
     gone: { state: "exited", agent: { sessionId: "session" } },
     moved: { state: "running", agent: { sessionId: "other" } },
     holds: { state: "running", agent: { sessionId: "session" } },
+    asleep: { state: "hibernated", agent: { sessionId: "session" } },
   } as Record<string, unknown>;
   const released = workboardReleased({ get: async (id: string) => terminals[id] ?? null } as never);
   expect(await released("gone", "session")).toBe(true);
   expect(await released("moved", "session")).toBe(true);
   expect(await released("missing", "session")).toBe(true);
   expect(await released("holds", "session")).toBe(false);
+  // Hibernated: it wakes with the same session, so its plan is still its own.
+  expect(await released("asleep", "session")).toBe(false);
 });
 
 test("a terminal's plan counts the tasks of the session its agent runs, published under its id", async () => {
@@ -303,6 +301,12 @@ test("a terminal's plan counts the tasks of the session its agent runs, publishe
   });
   expect(store.plan(term)).toEqual({ done: 2, total: 2 });
   expect(changes).toBe(3);
+  // The same plan's titles by id, for the reader; none for another terminal's.
+  expect([...store.titles(term)]).toEqual([
+    ["a", "a"],
+    ["b", "b"],
+  ]);
+  expect(store.titles({ id: "other", agent: agent("session") }).size).toBe(0);
   // Another terminal, a new session after /clear, or a session not known yet: no plan.
   expect(store.plan({ id: "other", agent: agent("session") })).toBeNull();
   expect(store.plan({ id: "actor", agent: agent("next") })).toBeNull();
@@ -360,25 +364,28 @@ test("an unchanged republish that prunes an idle session still tells the listene
   }
 });
 
-test("sessions asking for context share one worktree scan until it is SCAN_TTL_MS old", async () => {
+test("the workboard, the tree and the git summary share one worktree scan", async () => {
   let scans = 0;
   let failing = false;
   let at = 0;
   const scan = async () => {
     scans++;
     return {
-      repos: [{ id: "app", main: null, worktrees: [], error: failing ? "git failed" : undefined }],
+      repos: [{ id: "app", main: null, worktrees: [], error: failing ? "git failed" : null }],
       envCheckouts: new Map(),
     };
   };
+  const terminals = { env: Promise.resolve({}), list: async () => [] } as never;
+  const shared = scanCache({ repos: [] } as never, terminals, scan as never, () => at);
   const context = workboardContext(
     { envs: null, repos: [] } as never,
-    { env: Promise.resolve({}), list: async () => [] } as never,
+    terminals,
     { get: async () => ({ envs: [] }) } as never,
-    scan as never,
-    () => at,
+    shared,
   );
-  await Promise.all([context(null, "/repo"), context(null, "/repo"), context("ABC-1", "/other")]);
+  // The workboard asks, and /api/projects and /api/git/summary read the same instance.
+  await Promise.all([context(null, "/repo"), shared.get(), shared.get()]);
+  await context("ABC-1", "/other");
   expect(scans).toBe(1);
   at = SCAN_TTL_MS - 1;
   await context(null, "/repo");
@@ -386,10 +393,19 @@ test("sessions asking for context share one worktree scan until it is SCAN_TTL_M
   at = SCAN_TTL_MS;
   await context(null, "/repo");
   expect(scans).toBe(2);
-  // A failing repo is never kept: every call scans again and shows the error.
+  // The app's own worktree change drops it.
+  shared.invalidate();
+  await context(null, "/repo");
+  expect(scans).toBe(3);
+  // A failing repo is kept for PARTIAL_SCAN_TTL_MS, and every read still shows its error.
   failing = true;
-  at = 3 * SCAN_TTL_MS;
-  expect((await context(null, "/repo")).errors).toEqual(["app: git failed"]);
+  at = 2 * SCAN_TTL_MS;
   expect((await context(null, "/repo")).errors).toEqual(["app: git failed"]);
   expect(scans).toBe(4);
+  at += PARTIAL_SCAN_TTL_MS - 1;
+  expect((await context(null, "/repo")).errors).toEqual(["app: git failed"]);
+  expect(scans).toBe(4);
+  at += 1;
+  await context(null, "/repo");
+  expect(scans).toBe(5);
 });
