@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Deps } from "../../deps.ts";
+import type { Services } from "../../deps.ts";
 import type { Restarter } from "../../restart.ts";
 import { systemRoutes } from "./routes.ts";
 import {
@@ -286,7 +286,7 @@ test("the update route wants the token before it reads the bundle, and a supervi
           return null;
         },
       },
-    } as unknown as Deps);
+    } as unknown as Services);
   const post = (r: Restarter, auth?: string) =>
     routes(r).request("/update", {
       method: "POST",

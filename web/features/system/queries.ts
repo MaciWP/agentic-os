@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hc } from "hono/client";
+import type { AppType } from "../../../server/app.ts";
 import type { LimitWindow, PlanUsage } from "../../../server/features/system/plan-usage.ts";
 import type { Plans, SystemSnapshot } from "../../../server/features/system/system.ts";
 import { api, mutate, unwrap } from "../../api.ts";
-import { machineUrl } from "../../machine.ts";
+import { currentMachine, machineUrl } from "../../machine.ts";
 import { pollEvery } from "../../poll.ts";
 
 export type { LimitWindow, Plans, PlanUsage, SystemSnapshot };
@@ -18,6 +20,19 @@ export const systemOptions = {
   queryFn: async (): Promise<SystemSnapshot> => unwrap(await api.api.system.$get()),
   refetchInterval: pollEvery(SYSTEM_POLL_MS),
 };
+
+// The hub's own snapshot whatever machine the tab works on, for the status bar's Mac block and
+// plans (round 10): a tab switched to a worker never polls the worker's /api/system for the bar,
+// a process scan through CIM on Windows. On the hub it is the same query as `systemOptions`.
+const hubApi = hc<AppType>("/");
+export const hubSystemOptions =
+  currentMachine === ""
+    ? systemOptions
+    : {
+        queryKey: ["system", "hub"],
+        queryFn: async (): Promise<SystemSnapshot> => unwrap(await hubApi.api.system.$get()),
+        refetchInterval: pollEvery(SYSTEM_POLL_MS),
+      };
 
 export const useSystem = () => useQuery(systemOptions);
 
@@ -37,6 +52,16 @@ export function useHoldScreen() {
 }
 
 // "Restart": the server alone (terminals keep running) or with the PTY host.
+// Everything the memory guard holds paused runs again now, and the guard leaves it alone until
+// the memory has eased and gone short again. The next reading says what is still paused.
+export function useResumePaused() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => mutate<{ paused: number }>("/api/system/memory/resume", "POST"),
+    onSettled: () => client.invalidateQueries({ queryKey: ["system"], exact: true }),
+  });
+}
+
 export type RestartScope = "server" | "all";
 
 export const RESTART_WAIT_MS = 90_000;
@@ -82,3 +107,9 @@ export async function newServerUp(
   }
   return false;
 }
+
+// The language written to config.json; `restart`: the server runs another one until restarted.
+export const askLanguage = (language: "en" | "es") =>
+  mutate<{ language: "en" | "es"; restart: boolean }>("/api/system/language", "POST", {
+    language,
+  });
