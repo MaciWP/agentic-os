@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { HOST_IDS, renderHostConfigs } from "./hosts.ts";
 import { type HarnessPolicy, POLICY } from "./policy.ts";
-import { bootstrapSkills, inspectSkills, syncSkills } from "./skills.ts";
+import { bootstrapSkills, inspectSkills, SKILLS_INSTALL, syncSkills } from "./skills.ts";
 
 export type DoctorReport = {
   readonly sourceErrors: readonly string[];
@@ -108,8 +108,8 @@ export function runDoctor(
     else installNotices.push(msg);
   }
   if (skills.emptyLockHashes.length > 0) {
-    installNotices.push(
-      `${skills.emptyLockHashes.length} entries in ${policy.skills.lockfile} have empty computedHash (refresh with \`bunx skills update\` if desired)`,
+    sourceErrors.push(
+      `${policy.skills.lockfile}: empty computedHash for ${skills.emptyLockHashes.join(", ")}; bootstrap refuses them (\`bunx skills@1.11.0 update <name>\` records one)`,
     );
   }
   if (skills.manualOnlySkills.length > 0) {
@@ -169,15 +169,19 @@ if (import.meta.main) {
   if (cmd === "bootstrap") {
     const boot = bootstrapSkills(ROOT, POLICY, { dryRun });
     if (dryRun) {
-      console.log(`bootstrap (dry-run): ${boot.planned.length} skill(s) to install`);
-      for (const item of boot.planned) console.log(`  ${item.argv.join(" ")}`);
-      syncConfigs(ROOT, POLICY, { dryRun: true });
+      console.log(`bootstrap (dry-run): ${boot.missing.length} skill(s) to install`);
+      if (boot.missing.length > 0)
+        console.log(`  ${boot.missing.join(", ")}\n  ${SKILLS_INSTALL.join(" ")}`);
+      const cfg = syncConfigs(ROOT, POLICY, { dryRun: true });
+      if (cfg.written.length > 0) console.log(`  configs to write: ${cfg.written.join(", ")}`);
       process.exit(0);
     }
     syncConfigs(ROOT, POLICY);
-    console.log(`bootstrap: installed=${boot.installed.length} failed=${boot.failed.length}`);
-    if (boot.failed.length > 0) {
-      console.error(`  failed: ${boot.failed.join(", ")}`);
+    console.log(`bootstrap: ${boot.missing.length} skill(s) installed from the lock`);
+    if (!boot.ok) {
+      console.error(
+        `  \`${SKILLS_INSTALL.join(" ")}\` failed: a skill is missing upstream or no longer matches its locked hash`,
+      );
       process.exit(1);
     }
     const report = runDoctor(ROOT, POLICY);

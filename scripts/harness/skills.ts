@@ -39,7 +39,6 @@ export type SyncSkillsResult = {
   readonly migrated: readonly string[];
   readonly linked: readonly string[];
   readonly conflicts: readonly string[];
-  readonly brokenLinks: readonly string[];
 };
 
 export type SkillsInspection = {
@@ -54,10 +53,15 @@ export type SkillsInspection = {
   readonly manualOnlySkills: readonly string[];
 };
 
+// The skills CLI, pinned. `install --frozen-lockfile` fetches the commit the lock records and
+// checks every skill against its computedHash, so a fresh checkout gets the copies the lock
+// names or fails; it never rewrites the lock.
+export const SKILLS_INSTALL = ["bunx", "skills@1.11.0", "install", "--frozen-lockfile"] as const;
+
 export type BootstrapResult = {
-  readonly planned: readonly { name: string; source: string; argv: readonly string[] }[];
-  readonly installed: readonly string[];
-  readonly failed: readonly string[];
+  // Locked skills that were not on disk.
+  readonly missing: readonly string[];
+  readonly ok: boolean;
 };
 
 function parseFrontmatter(content: string): Record<string, string> | null {
@@ -176,7 +180,6 @@ export function syncSkills(
   const migrated: string[] = [];
   const linked: string[] = [];
   const conflicts: string[] = [];
-  const brokenLinks: string[] = [];
 
   // 1. Migrate real directories sitting inside host-specific link dirs into canonicalDir.
   for (const relLinkDir of policy.skills.linkDirs) {
@@ -184,11 +187,7 @@ export function syncSkills(
     for (const name of listNames(linkRoot)) {
       const entryPath = join(linkRoot, name);
       const stat = lstatSync(entryPath);
-      if (stat.isSymbolicLink()) {
-        if (!existsSync(entryPath)) brokenLinks.push(`${relLinkDir}/${name}`);
-        continue;
-      }
-      if (!stat.isDirectory()) continue;
+      if (!stat.isDirectory()) continue; // lstat: a link is never a directory here
       const targetPath = join(canonicalRoot, name);
       if (existsSync(targetPath)) {
         conflicts.push(`${relLinkDir}/${name} already exists in ${policy.skills.canonicalDir}`);
@@ -246,7 +245,7 @@ export function syncSkills(
     }
   }
 
-  return { migrated, linked, conflicts, brokenLinks };
+  return { migrated, linked, conflicts };
 }
 
 function readLockfile(root: string, policy: HarnessPolicy): z.infer<typeof SkillsLock> | null {
@@ -315,27 +314,17 @@ export function bootstrapSkills(
   policy: HarnessPolicy,
   options: { dryRun?: boolean } = {},
 ): BootstrapResult {
-  const dryRun = options.dryRun ?? false;
   const lock = readLockfile(root, policy);
-  if (!lock) return { planned: [], installed: [], failed: [] };
-
+  if (!lock) return { missing: [], ok: true };
   const canonicalRoot = join(root, policy.skills.canonicalDir);
-  const planned: { name: string; source: string; argv: readonly string[] }[] = [];
-  const installed: string[] = [];
-  const failed: string[] = [];
-
-  for (const name of Object.keys(lock.skills).sort()) {
-    const entry = lock.skills[name];
-    if (!entry) continue;
-    if (existsSync(join(canonicalRoot, name, "SKILL.md"))) continue;
-    const argv = ["bunx", "skills", "add", entry.source, "--skill", name, "-y"];
-    planned.push({ name, source: entry.source, argv });
-    if (dryRun) continue;
-    const run = Bun.spawnSync([...argv], { cwd: root, stdout: "inherit", stderr: "inherit" });
-    if (run.exitCode === 0) installed.push(name);
-    else failed.push(name);
-  }
-
-  if (!dryRun) syncSkills(root, policy);
-  return { planned, installed, failed };
+  const missing = Object.keys(lock.skills)
+    .sort()
+    .filter((name) => !existsSync(join(canonicalRoot, name, "SKILL.md")));
+  if (options.dryRun) return { missing, ok: true };
+  const ok =
+    missing.length === 0 ||
+    Bun.spawnSync([...SKILLS_INSTALL], { cwd: root, stdout: "inherit", stderr: "inherit" })
+      .exitCode === 0;
+  syncSkills(root, policy);
+  return { missing, ok };
 }

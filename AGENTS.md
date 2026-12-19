@@ -36,7 +36,8 @@ below deterministically in Claude Code, Codex and Antigravity.
 - **Restart 4317** only when server code changed and the user agreed: stop the server
   (`kill $(lsof -nP -tiTCP:4317 -sTCP:LISTEN)`) and its supervisor starts the current code at
   once. Never start a second one by hand while `data/supervisor.pid` names a live supervisor;
-  without one, use `NODE_ENV=production bun server/index.ts`. Terminals survive it, because
+  without one, the user starts it (`NODE_ENV=production bun server/index.ts`; the guard refuses it
+  from a session). Terminals survive it, because
   they live in the PTY host. That host builds terminal argv and is kept while terminals run, so
   a change to what it imports (launch flags, env) needs both restarted: **Restart everything** in
   the system panel (from any device, `POST /api/system/restart`), or
@@ -69,7 +70,7 @@ rules and tokens: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
 | Any change to how a screen looks or reads | `impeccable` (critique, audit, polish) |
 | Writing CSS, HTML or a browser API (dialogs, popovers, forms, view transitions, layout) | `modern-web-guidance`: the current Baseline way first |
 | Adding or changing a shadcn component | `shadcn` |
-| Adding, fixing or reviewing motion | `improve-animations`, then `review-animations` |
+| Adding, fixing or reviewing motion | `improve-animations`; the user runs `/review-animations` (it is not model-invoked) |
 | Before calling a UI change done | `web-design-guidelines` on the touched files |
 | A view that shows lists, names or counts | `break-ui` |
 | Contrast, focus, keyboard or screen reader questions | `accessibility-review` |

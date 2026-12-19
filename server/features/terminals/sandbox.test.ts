@@ -67,7 +67,15 @@ test("it writes its folder, its own Claude folder and its transcripts, never tha
 
 test("no .git and no agent settings or instructions of its making, at any depth", () => {
   const { denyWrite } = srtSettings(plan(null)).filesystem;
-  for (const f of [".git", ".claude", ".husky", "CLAUDE.md", "AGENTS.md"]) {
+  for (const f of [
+    ".git",
+    ".claude",
+    ".husky",
+    "lefthook.yml",
+    ".pre-commit-config.yaml",
+    "CLAUDE.md",
+    "AGENTS.md",
+  ]) {
     expect(denyWrite).toContain(`/Users/me/code/app-wt/${f}`);
     expect(denyWrite).toContain(`/Users/me/code/app-wt/**/${f}`);
   }
@@ -94,6 +102,9 @@ test("a worktree commits on its own branch only: its folder, new objects and tha
   expect(allowWrite.some((p) => p.endsWith("/refs") || p.endsWith("/packed-refs"))).toBe(false);
   for (const f of ["commondir", "gitdir", "config.worktree"])
     expect(denyWrite).toContain(`/Users/me/code/app/.git/worktrees/app-wt/${f}`);
+  // New objects only: no alternates, pack list or pack of the shared store.
+  for (const f of ["info", "pack"])
+    expect(denyWrite).toContain(`/Users/me/code/app/.git/objects/${f}`);
 });
 
 test("a plain repo's git data, and a detached worktree's refs, stay read-only", () => {

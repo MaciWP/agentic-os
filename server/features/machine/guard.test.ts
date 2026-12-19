@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Orphan } from "../../../shared/orphans.ts";
 import type { Proc } from "../system/orphans.ts";
 import {
   BIG_KB,
@@ -8,6 +9,7 @@ import {
   MemoryGuard,
   PAUSE_AFTER_TICKS,
   type Paused,
+  pausableOrphans,
   RISING_KB,
   TOLD_AFTER_MS,
   trees,
@@ -344,4 +346,25 @@ describe("the memory guard", () => {
     expect(m.state.notes).toEqual(["Agentic OS: memory is still short"]);
     expect(m.guard.paused()[0]?.told).toBe(true);
   });
+});
+
+test("the guard pauses only what the PTY host left, never a parentless process or a harness", () => {
+  const orphan = (pid: number, family: Orphan["family"], reason: Orphan["reason"]): Orphan => ({
+    pid,
+    startedAt: "2026-12-07T00:00:00Z",
+    command: `${family} x`,
+    family,
+    ageS: 7200,
+    footprintMb: 100,
+    reason,
+  });
+  const found = pausableOrphans(
+    [
+      orphan(10, "bun", "hostChildWithoutTerminal"),
+      orphan(11, "node", "parentless"),
+      orphan(12, "claude", "hostChildWithoutTerminal"),
+    ],
+    new Set(["claude"]),
+  );
+  expect(found).toEqual([{ pid: 10, label: "bun x" }]);
 });

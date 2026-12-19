@@ -25,12 +25,35 @@ export class LockBusy extends Error {
 }
 
 // The command a lock's owner is running, kept beside its pid: an owner that was killed outright
-// (SIGKILL, jetsam) cannot end it, so whoever takes the lock over does.
+// (SIGKILL, jetsam) cannot end it, so whoever takes the lock over does. It is stored with its
+// start time: the takeover may come hours later, when the pid can be another of the user's
+// processes, and only the same process is ended.
 export const CHILD = "child";
+
+// When a process started, as ps says it (to the second); null when it is gone.
+export function startOf(pid: number): string | null {
+  const out = Bun.spawnSync(["/bin/ps", "-o", "lstart=", "-p", String(pid)], {
+    env: { LC_ALL: "C", TZ: "UTC" },
+  });
+  const text = out.stdout.toString().trim();
+  return out.exitCode === 0 && text ? text : null;
+}
+
+export function noteChild(lockDir: string, pid: number): void {
+  writeFileSync(join(lockDir, CHILD), `${pid} ${startOf(pid) ?? ""}`);
+}
+
+// The child a dead owner left, if it is still that same process.
+export function leftChild(lockDir: string): number | null {
+  const [pid = "", ...start] = read(join(lockDir, CHILD)).split(" ");
+  const n = Number(pid);
+  const when = start.join(" ");
+  return Number.isInteger(n) && n > 1 && when !== "" && startOf(n) === when ? n : null;
+}
 
 // A process and everything under it, deepest first. tsc and Biome are reached through a Node
 // wrapper, so the pid that was spawned is not always the one doing the work.
-export function family(pid: number): number[] {
+function family(pid: number): number[] {
   const kids = Bun.spawnSync(["pgrep", "-P", String(pid)])
     .stdout.toString()
     .split("\n");
@@ -81,8 +104,8 @@ export async function lock(dir: string, what: string, options: Options = {}): Pr
     } catch {}
     const known = Number.isInteger(owner) && owner > 0;
     if (known && !alive(owner)) {
-      const left = Number(read(join(dir, CHILD)));
-      if (Number.isInteger(left) && left > 1 && alive(left)) endFamily(left);
+      const left = leftChild(dir);
+      if (left !== null) endFamily(left);
       rmSync(dir, { recursive: true, force: true });
       continue;
     }

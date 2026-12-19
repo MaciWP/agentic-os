@@ -196,9 +196,61 @@ function isViteBuildToCustomOutDir(args: readonly string[]): boolean {
   return false;
 }
 
-function isDirectDistBuild(tokens: readonly string[]): boolean {
+// Bun's own commands: `bun build` bundles, it never runs the package's `build` script.
+const BUN_COMMANDS = new Set([
+  "build",
+  "test",
+  "install",
+  "add",
+  "remove",
+  "x",
+  "init",
+  "create",
+  "link",
+  "pm",
+  "upgrade",
+  "outdated",
+  "update",
+  "publish",
+  "patch",
+  "exec",
+  "repl",
+]);
+const PACKAGE_RUNNERS = new Set(["npm", "pnpm", "yarn"]);
+const SERVER_FILES = ["scripts/dev.ts", "server/index.ts"];
+
+// The package script or file a command runs: `bun [flags] [run] [flags] X` and
+// `npm|pnpm|yarn [run] X`. Null when it runs neither (a Bun command, another program).
+function runTarget(tokens: readonly string[]): string | null {
   const bin = baseName(tokens[0] ?? "");
-  if (bin === "bun" && tokens[1] === "run" && tokens[2] === "build") return true;
+  const skipFlags = (from: number) => {
+    let i = from;
+    while (i < tokens.length && (tokens[i] ?? "").startsWith("-")) i++;
+    return i;
+  };
+  if (bin === "bun") {
+    let i = skipFlags(1);
+    const ran = tokens[i] === "run";
+    if (ran) i = skipFlags(i + 1);
+    const target = tokens[i] ?? "";
+    return target && (ran || !BUN_COMMANDS.has(target)) ? target : null;
+  }
+  if (PACKAGE_RUNNERS.has(bin)) {
+    const i = tokens[1] === "run" || tokens[1] === "run-script" ? 2 : 1;
+    const target = tokens[i] ?? "";
+    return target && !target.startsWith("-") ? target : null;
+  }
+  return null;
+}
+
+// A file named by its path from the repo root, relative (`./server/index.ts`) or absolute.
+const isFile = (target: string, file: string) => {
+  const path = normalizeScriptPath(target);
+  return path === file || path.endsWith(`/${file}`);
+};
+
+function isDirectDistBuild(tokens: readonly string[]): boolean {
+  if (runTarget(tokens) === "build") return true;
   const inner = unwrapRunner(tokens);
   if (baseName(inner[0] ?? "") === "vite" && inner[1] === "build") {
     return !isViteBuildToCustomOutDir(inner.slice(2));
@@ -207,14 +259,9 @@ function isDirectDistBuild(tokens: readonly string[]): boolean {
 }
 
 function isLiveServerOrVite(tokens: readonly string[]): boolean {
-  const bin = baseName(tokens[0] ?? "");
-  if (bin === "bun") {
-    const first = tokens[1] ?? "";
-    const second = tokens[2] ?? "";
-    if (first === "run" && (second === "dev" || second === "start")) return true;
-    const script = normalizeScriptPath(first);
-    if (script === "scripts/dev.ts" || script === "server/index.ts") return true;
-  }
+  const target = runTarget(tokens);
+  if (target === "dev" || target === "start") return true;
+  if (target && SERVER_FILES.some((f) => isFile(target, f))) return true;
   const inner = unwrapRunner(tokens);
   if (baseName(inner[0] ?? "") === "vite") {
     const sub = inner[1] ?? "";
@@ -226,12 +273,15 @@ function isLiveServerOrVite(tokens: readonly string[]): boolean {
 }
 
 function isLiveE2e(tokens: readonly string[]): boolean {
-  const bin = baseName(tokens[0] ?? "");
-  if (bin === "bun" && tokens[1] === "run" && tokens[2] === "e2e") return true;
+  if (runTarget(tokens) === "e2e") return true;
   const inner = unwrapRunner(tokens);
   return baseName(inner[0] ?? "") === "playwright" && inner[1] === "test";
 }
 
+const SHELLS = new Set(["sh", "bash", "zsh"]);
+
+// Not covered: a path relative to a `cd` earlier in the chain (`cd server && bun index.ts`) and a
+// command built at run time (backticks, `$(...)`, a variable). The guard stops slips, not intent.
 export function judgeShellCommand(
   command: string,
   rules: readonly ShellGuardRule[] = POLICY.shellGuards,
@@ -239,6 +289,15 @@ export function judgeShellCommand(
   for (const segment of splitShellSegments(command)) {
     const tokens = extractCommandTokens(segment);
     if (tokens.length === 0) continue;
+    // `sh -c '…'`: the quoted command is judged as one of its own.
+    const c = SHELLS.has(baseName(tokens[0] ?? ""))
+      ? tokens.findIndex((t) => /^-[a-z]*c[a-z]*$/.test(t))
+      : -1;
+    const inner = c > 0 ? tokens[c + 1] : undefined;
+    if (inner !== undefined) {
+      const hit = judgeShellCommand(inner, rules);
+      if (hit) return hit;
+    }
     for (const rule of rules) {
       if (rule.match(tokens)) return { ruleId: rule.id, reason: rule.reason };
     }

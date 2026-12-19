@@ -31,9 +31,11 @@ describe("openLink", () => {
       expect(press(uri).handed).toEqual([uri]);
     }
   });
-  test("refuses schemes that run in the browser, and what is not a URL", () => {
+  test("refuses schemes that run in the browser, unknown app schemes, and what is not a URL", () => {
     for (const uri of [
       "javascript:alert(1)",
+      "x-installer://run?pkg=1",
+      "smb://host/share",
       "data:text/html,x",
       "blob:x",
       "about:blank",

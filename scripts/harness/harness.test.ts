@@ -50,6 +50,18 @@ describe("policy shell guards", () => {
     ["cd web && bun run dev", "no-live-server"],
     ["env FOO=1 bun run e2e", "no-live-e2e"],
     ["(bun run start)", "no-live-server"],
+    ["bun run server/index.ts", "no-live-server"],
+    ["bun --watch server/index.ts", "no-live-server"],
+    ["bun --hot ./server/index.ts", "no-live-server"],
+    ["bun /Users/me/code/agentic-os/server/index.ts", "no-live-server"],
+    ["bun run --bun dev", "no-live-server"],
+    ["bun dev", "no-live-server"],
+    ["npm run dev", "no-live-server"],
+    ["pnpm start", "no-live-server"],
+    ["yarn run build", "no-direct-dist-build"],
+    ["npm run e2e", "no-live-e2e"],
+    ["sh -c 'bun run dev'", "no-live-server"],
+    ['bash -lc "cd web; bun run e2e"', "no-live-e2e"],
   ];
 
   for (const [cmd, expectedRule] of blocked) {
@@ -72,6 +84,10 @@ describe("policy shell guards", () => {
     'echo "bun run build"',
     "# bun run dev",
     "bun build scripts/aos.ts --outdir /tmp/out",
+    "bun test server/index.test.ts",
+    "npm run lint",
+    "sh -c 'bun run check'",
+    "bun scripts/aos.ts list",
   ];
 
   for (const cmd of allowed) {
@@ -103,7 +119,7 @@ describe("host protocol adapters and guard CLI", () => {
       ).toBeNull();
     }
     const codexExec = evaluateGuard(POLICY, "codex", {
-      tool_name: "exec_command",
+      tool_name: "Bash",
       tool_input: { cmd: "bun run e2e" },
     });
     expect(codexExec).not.toBeNull();
@@ -245,12 +261,23 @@ describe("skills reconciliation, validation and fresh-PC portability", () => {
     expect(strict.installErrors.length).toBe(1);
 
     const plan = bootstrapSkills(repo, POLICY, { dryRun: true });
-    expect(plan.planned).toEqual([
-      {
-        name: "sample-skill",
-        source: "example/repo",
-        argv: ["bunx", "skills", "add", "example/repo", "--skill", "sample-skill", "-y"],
-      },
+    expect(plan).toEqual({ missing: ["sample-skill"], ok: true });
+  });
+
+  test("a locked skill without a hash fails doctor: bootstrap would refuse it", () => {
+    const repo = makeTempRepo();
+    writeFileSync(join(repo, "AGENTS.md"), "# Fresh Repo\n");
+    writeFileSync(join(repo, "CLAUDE.md"), "@AGENTS.md\n");
+    writeFileSync(
+      join(repo, "skills-lock.json"),
+      JSON.stringify({
+        version: 2,
+        skills: { unchecked: { source: "example/repo", skillPath: "SKILL.md", computedHash: "" } },
+      }),
+    );
+    syncConfigs(repo, POLICY);
+    expect(runDoctor(repo, POLICY).sourceErrors).toEqual([
+      expect.stringContaining("empty computedHash for unchecked"),
     ]);
   });
 });

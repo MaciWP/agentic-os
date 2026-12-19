@@ -7,8 +7,6 @@ export type HostId = (typeof HOST_IDS)[number];
 
 type JsonObject = Record<string, unknown>;
 
-const CODEX_SHELL_TOOLS = new Set(["Bash", "exec_command", "shell", "shell_command"]);
-
 function asObject(value: unknown): JsonObject | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonObject) : null;
 }
@@ -21,8 +19,8 @@ function extractCommand(host: HostId, payload: JsonObject): string | null {
     return typeof args?.CommandLine === "string" ? args.CommandLine : null;
   }
   const toolName = typeof payload.tool_name === "string" ? payload.tool_name : "";
-  if (host === "claude" && toolName !== "Bash") return null;
-  if (host === "codex" && !CODEX_SHELL_TOOLS.has(toolName)) return null;
+  // Codex reports every shell call, unified exec included, under its canonical name `Bash`.
+  if (toolName !== "Bash") return null;
   const input = asObject(payload.tool_input);
   if (!input) return null;
   if (typeof input.command === "string") return input.command;

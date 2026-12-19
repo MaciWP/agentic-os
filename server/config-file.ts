@@ -18,10 +18,13 @@ export function editConfig(
   edit: (raw: Record<string, unknown>) => Record<string, unknown>,
 ): Promise<Config> {
   const run = writing.then(async () => {
-    const raw = JSON.parse(await readFile(configPath, "utf8").catch(() => "{}")) as Record<
-      string,
-      unknown
-    >;
+    // Only a missing file is an empty one: any other failure to read it (permissions, too many
+    // open files) must not let the rename below replace the user's config with defaults.
+    const text = await readFile(configPath, "utf8").catch((err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT") return "{}";
+      throw err;
+    });
+    const raw = JSON.parse(text) as Record<string, unknown>;
     const next = edit(raw);
     const parsed = ConfigSchema.safeParse(next);
     if (!parsed.success)

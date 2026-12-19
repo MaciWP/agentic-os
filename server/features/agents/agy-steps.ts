@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ConversationMessage, ConversationStep } from "../../../shared/terminals.ts";
-import { assemble, type Part, redact, userText } from "./turns.ts";
+import { assemble, covered, errorLines, type Part, thought, userText } from "./turns.ts";
 
 // An agy (Antigravity CLI) conversation, for the reader: its SQLite file holds one row per step,
 // and each step's payload is protobuf with no published schema. The field numbers below were
@@ -92,7 +92,7 @@ function began(payload: Uint8Array): string | null {
 
 const summary = (raw: string) => {
   const line = (raw.split("\n").find((l) => l.trim()) ?? "").trim();
-  const short = redact(line.replace(/\/(?:Users|home)\/[^/\s"']+/g, "~"));
+  const short = covered(line);
   return short.length > SUMMARY_CHARS ? `${short.slice(0, SUMMARY_CHARS - 1)}…` : short;
 };
 const fileName = (path: string) => path.replace(/\/+$/, "").split("/").at(-1) ?? path;
@@ -150,14 +150,15 @@ export function agyStepParts(type: number, payload: Uint8Array): Part[] {
   }
   if (type === ERROR) {
     const raw = text(at(payload, [24, 3, 1]));
-    return raw ? [{ kind: "msg", role: "assistant", text: raw.trim(), at: when }] : other;
+    return raw ? [{ kind: "msg", role: "assistant", text: errorLines(raw), at: when }] : other;
   }
   if (type !== ANSWER) return [];
   const answer = at(payload, [20]);
   if (!answer) return other;
   const parts: Part[] = [];
-  const thought = text(at(answer, [3]));
-  if (thought) parts.push({ kind: "step", step: { type: "thinking", text: thought }, at: when });
+  const thinking = text(at(answer, [3]));
+  if (thinking)
+    parts.push({ kind: "step", step: { type: "thinking", text: thought(thinking) }, at: when });
   for (const call of all(answer, 7)) {
     const name = text(at(call, [2]));
     if (name)

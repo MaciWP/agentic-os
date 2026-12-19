@@ -1,9 +1,18 @@
 import { z } from "zod";
+import type { Orphan } from "../../../shared/orphans.ts";
+import { readJson, writeJson } from "../../json-file.ts";
 import type { Proc } from "../system/orphans.ts";
 import type { Tick } from "./episodes.ts";
 
-// The memory guard (the owner's decision of 2026-12-07, after a night that ended in a forced
-// reboot): while the Mac's memory stays pressed, the tree of our own tooling that grows most is
+// The leftovers the guard may pause: only what the PTY host started and no terminal owns any
+// more. A parentless bun or node may be a launchd service or a nohup of the user's that the app
+// never ran. A harness left behind is the owner's to close in the system panel, never paused.
+export const pausableOrphans = (orphans: Orphan[], harnesses: ReadonlySet<string>) =>
+  orphans
+    .filter((o) => o.reason === "hostChildWithoutTerminal" && !harnesses.has(o.family))
+    .map((o) => ({ pid: o.pid, label: o.command }));
+
+// The memory guard: while the Mac's memory stays pressed, the tree of our own tooling that grows most is
 // paused (SIGSTOP), and resumed when the pressure is gone. It never closes a process: a pause
 // frees nothing, it only stops the growth, so it acts at "warning", before "critical".
 //
@@ -40,7 +49,8 @@ const Paused = z.object({
   told: z.boolean().default(false),
 });
 export type Paused = z.infer<typeof Paused>;
-const Stored = z.array(Paused);
+// data/memory-guard.json; scripts/busy.ts reads it too.
+export const GuardFile = z.array(Paused);
 
 export type GuardEnv = {
   // ps's rows for this user's processes (system/orphans.ts psProcs).
@@ -62,6 +72,14 @@ export type GuardEnv = {
   load: () => unknown;
   save: (list: Paused[]) => void;
 };
+
+// The paused list kept in a file. No file is no list; one that cannot be read throws, and is
+// never taken for empty. Written whole or not at all: a half-written list would hide what is
+// stopped.
+export const pausedFile = (path: string): Pick<GuardEnv, "load" | "save"> => ({
+  load: () => readJson(path, z.unknown()) ?? [],
+  save: (list) => writeJson(path, list),
+});
 
 type Agent = { pid: number; label: string; terminal?: string };
 type Tree = {
@@ -163,7 +181,7 @@ export class MemoryGuard {
   // Answers how many it found.
   async recover(): Promise<number> {
     this.unread = true;
-    this.list = Stored.parse(this.env.load());
+    this.list = GuardFile.parse(this.env.load());
     this.unread = false;
     const found = this.list.length;
     await this.wake(this.list);

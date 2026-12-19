@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LockBusy, lock } from "./lock.ts";
+import { CHILD, LockBusy, leftChild, lock, noteChild } from "./lock.ts";
 
 const base = mkdtempSync(join(tmpdir(), "aos-lock-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -35,5 +35,23 @@ describe("lock", () => {
     const old = new Date(Date.now() - 11_000);
     utimesSync(dir, old, old);
     (await lock(dir, "t", { ...fast, waitMs: 20 }))();
+  });
+
+  test("a dead owner's child is ended only while it is still that same process", () => {
+    const dir = join(base, "child");
+    mkdirSync(dir);
+    const sleeper = Bun.spawn(["sleep", "30"]);
+    try {
+      noteChild(dir, sleeper.pid);
+      expect(leftChild(dir)).toBe(sleeper.pid);
+      // The same pid with another start time: a reused pid, someone else's process.
+      writeFileSync(join(dir, CHILD), `${sleeper.pid} Thu Jan  1 00:00:00 1970`);
+      expect(leftChild(dir)).toBeNull();
+      // A note without a start time, as written before it was kept: never ended.
+      writeFileSync(join(dir, CHILD), String(sleeper.pid));
+      expect(leftChild(dir)).toBeNull();
+    } finally {
+      sleeper.kill();
+    }
   });
 });

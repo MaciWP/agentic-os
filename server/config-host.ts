@@ -13,6 +13,8 @@ export const DATA_DIR = resolve(
     join(import.meta.dir, "..", "data", ...(process.env.NODE_ENV === "development" ? ["dev"] : [])),
 );
 export const APP_ROOT = resolve(import.meta.dir, "..");
+// The agents' CLI, as prompts and hooks name it.
+export const AOS_BIN = join(APP_ROOT, "bin", "aos");
 
 // Not "." or "..": those would rewrite the API path the token is sent to.
 const GITHUB_NAME = /^(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;

@@ -1,8 +1,9 @@
 import { statfsSync } from "node:fs";
-import { cpus, homedir, loadavg, totalmem, uptime } from "node:os";
+import { homedir, loadavg, totalmem, uptime } from "node:os";
 import { isAgentHarness } from "../../../shared/harness-capabilities.ts";
 import { footprintKb } from "../../footprint.ts";
 import { run } from "../../run.ts";
+import { type CpuTimes, cpuTimes } from "../system/load.ts";
 import type { HostInfo } from "../system/system.ts";
 import type { Terminals } from "../terminals/contract.ts";
 import {
@@ -42,9 +43,9 @@ import {
   type VmStat,
 } from "./sample.ts";
 
-// C6's sampler (plan 010): every 30 s the whole Mac, grouped by who uses it. It runs in a worker
-// of its own, so a frozen server thread (2026-12-05, 8 min 48 s) does not blind it; the server
-// keeps the last tick, two hours of them in memory, and the episodes in a capped file (L12).
+// C6's sampler: every 30 s the whole Mac, grouped by who uses it. It runs in a worker of its own,
+// so a frozen server thread does not blind it; the server keeps the last tick, two hours of them
+// in memory, and the episodes in a capped file (episodes.ts).
 
 export const TICK_MS = 30_000;
 // A tick older than this is no reading: the worker or the Mac stopped, and nothing stale is
@@ -87,13 +88,6 @@ export type MachineTick = Tick & {
   procs?: { total: number; runtimes: number };
   battery?: Battery | null;
 };
-
-type CpuTimes = { idle: number; total: number }[];
-const cpuTimes = (): CpuTimes =>
-  cpus().map((c) => {
-    const t = c.times;
-    return { idle: t.idle, total: t.user + t.nice + t.sys + t.idle + t.irq };
-  });
 
 // Busy cores between two reads: each core's non-idle share of the interval, summed.
 export function busyCores(before: CpuTimes, now: CpuTimes): number {
@@ -178,16 +172,16 @@ export function reader(names: ProcessNames = NO_PROCESS_NAMES) {
   return async (roots: Root[], at = Date.now()): Promise<MachineTick> => {
     const t0 = performance.now();
     const [ps, vmText, level, swapText] = await Promise.all([
-      text(["ps", "-A", "-o", "pid=,ppid=,time=,rss=,comm="]),
-      text(["vm_stat"]),
-      text(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"]),
+      text(["/bin/ps", "-A", "-o", "pid=,ppid=,time=,rss=,comm="]),
+      text(["/usr/bin/vm_stat"]),
+      text(["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"]),
       // A failed read is no swap figure, never a lost tick.
-      text(["sysctl", "-n", "vm.swapusage"]).catch(() => ""),
+      text(["/usr/sbin/sysctl", "-n", "vm.swapusage"]).catch(() => ""),
       at - topAt >= TOP_EVERY_MS
         ? Promise.all([
-            text(["top", "-l", "1", "-stats", "pid,mem"]),
-            text(["ioreg", "-r", "-d", "1", "-c", "IOAccelerator", "-w0"]),
-            text(["pmset", "-g", "batt"]).catch(() => ""),
+            text(["/usr/bin/top", "-l", "1", "-stats", "pid,mem"]),
+            text(["/usr/sbin/ioreg", "-r", "-d", "1", "-c", "IOAccelerator", "-w0"]),
+            text(["/usr/bin/pmset", "-g", "batt"]).catch(() => ""),
           ]).then(
             ([t, io, batt]) => {
               topKb = parseTopMem(t);
@@ -296,7 +290,7 @@ export async function machineRoots(
   ];
 }
 
-// W1 (plan 010): C6's history survives a restart as process gauges in telemetry.db's
+// C6's history survives a restart as process gauges in telemetry.db's
 // histo_minute, no new table: per group its memory (MB) and CPU (cores), and the pressure level,
 // two readings a minute (avg = sum / n, peak = max). Prefixed "machine " so the event-loop
 // readers skip them; a group with nothing running reads 0, not "no data".

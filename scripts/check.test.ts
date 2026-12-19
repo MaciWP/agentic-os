@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUSY, nextGreen, pausedByGuard, run, touchedTests, treeHashes, treeKey } from "./check.ts";
+import { BUSY } from "./busy.ts";
+import { nextGreen, run, touchedTests, treeHashes, treeKey } from "./check.ts";
 import { CHILD, lock } from "./lock.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "aos-check-"));
@@ -133,47 +134,6 @@ describe("one check at a time", () => {
     expect(await code).toBe(BUSY);
     expect(ran).toBe(0);
     expect(existsSync(lockDir)).toBe(false);
-  });
-
-  test("reads what the guard wrote, and a missing or broken file holds nothing", async () => {
-    const file = join(dir, "memory-guard.json");
-    expect(pausedByGuard(file)).toEqual([]);
-    writeFileSync(file, "{ half");
-    expect(pausedByGuard(file)).toEqual([]);
-    // A process really stopped, as the guard leaves one.
-    const held = Bun.spawn(["/bin/sleep", "30"]);
-    try {
-      process.kill(held.pid, "SIGSTOP");
-      const state = () => Bun.spawnSync(["/bin/ps", "-o", "state=", "-p", `${held.pid}`]);
-      // Bounded: a test cut by its timeout would skip the kill below and leave it stopped.
-      for (let i = 0; !state().stdout.toString().startsWith("T"); i++) {
-        if (i > 100) throw new Error("the sleep never stopped");
-        await Bun.sleep(10);
-      }
-      const entry = (label: string, pid: number) => ({ label, mb: 900, procs: [{ pid }] });
-      writeFileSync(file, JSON.stringify([entry("lead: bun", held.pid)]));
-      expect(pausedByGuard(file)).toEqual(["lead: bun"]);
-      // A list left behind by a reboot holds nothing: its pids are gone, or belong by now to a
-      // process that runs (this one).
-      const gone = Bun.spawn(["/usr/bin/true"]);
-      await gone.exited;
-      writeFileSync(
-        file,
-        JSON.stringify([
-          entry("gone: tsc", gone.pid),
-          entry("reused: node", process.pid),
-          entry("lead: bun", held.pid),
-        ]),
-      );
-      expect(pausedByGuard(file)).toEqual(["lead: bun"]);
-      writeFileSync(
-        file,
-        JSON.stringify([entry("gone: tsc", gone.pid), entry("reused: node", process.pid)]),
-      );
-      expect(pausedByGuard(file)).toEqual([]);
-    } finally {
-      held.kill("SIGKILL");
-    }
   });
 
   test("a wait that runs out exits BUSY with the owner's pid, checks nothing and keeps no green", async () => {

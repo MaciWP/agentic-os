@@ -1,4 +1,4 @@
-// The whole Mac at one moment, grouped by who uses it (plan 010, pain C6): every process with
+// The whole Mac at one moment, grouped by who uses it (pain C6): every process with
 // its physical footprint and CPU time, attributed by its parent chain to an agent terminal,
 // Agentic OS itself, a dev stack, a browser, corporate tooling or an app by name. Pure: the
 // readers (ps, vm_stat, sysctl) live in the sampler. Only names leave here: an app's bundle

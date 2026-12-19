@@ -11,53 +11,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { CHILD, endFamily, LockBusy, lock } from "./lock.ts";
+import { BUSY, heldByGuard, pausedByGuard } from "./busy.ts";
+import { endFamily, LockBusy, lock, noteChild } from "./lock.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const BIN = join(ROOT, "node_modules", ".bin");
 const GREEN = join(ROOT, "data", "check-green.json");
-// What the server's memory guard holds stopped (server/features/machine/guard.ts writes it).
-const GUARD = join(ROOT, "data", "memory-guard.json");
-const Guarded = z.array(
-  z.object({ label: z.string(), procs: z.array(z.object({ pid: z.number().int().positive() })) }),
-);
-// Which of these pids ps shows stopped (state T). None when ps finds none of them.
-function stopped(pids: number[]): Set<number> {
-  if (pids.length === 0) return new Set();
-  const ps = Bun.spawnSync(["/bin/ps", "-o", "pid=,state=", "-p", pids.join(",")]);
-  return new Set(
-    ps.stdout
-      .toString()
-      .split("\n")
-      .flatMap((line) => {
-        const [pid, state] = line.trim().split(/\s+/);
-        return state?.startsWith("T") ? [Number(pid)] : [];
-      }),
-  );
-}
-// Their labels. No file, or one that does not parse, holds nothing: the guard is the server's
-// and this is a courtesy to it, not a gate. Neither does an entry with no process stopped: a
-// reboot or a killed server leaves the file behind, and a pid alone proves nothing on a Mac
-// where pids come round again within the hour.
-export function pausedByGuard(file = GUARD): string[] {
-  try {
-    const list = Guarded.parse(JSON.parse(readFileSync(file, "utf8")));
-    const held = stopped(list.flatMap((p) => p.procs.map((x) => x.pid)));
-    return list.filter((p) => p.procs.some((x) => held.has(x.pid))).map((p) => p.label);
-  } catch {
-    return [];
-  }
-}
-// Whether the guard holds something paused, said in one line to whoever would have run `what`.
-// A tsc, a build or a browser would feed the very pressure it paused something for.
-export function heldByGuard(what: string, paused: string[], say: (line: string) => void) {
-  if (paused.length === 0) return false;
-  say(
-    `${what}: busy, the Mac is short of memory and Agentic OS paused ${paused.join(", ")}. Nothing ran: run it again once that runs again.`,
-  );
-  return true;
-}
-
 const Green = z.object({
   key: z.string().nullable(),
   at: z.string(),
@@ -133,7 +92,7 @@ function readGreen(): Green | null {
 let child: Bun.Subprocess | null = null;
 export async function step(argv: string[], cwd = ROOT, lockDir?: string): Promise<boolean> {
   child = Bun.spawn(argv, { cwd, stdio: ["inherit", "inherit", "inherit"] });
-  if (lockDir) writeFileSync(join(lockDir, CHILD), String(child.pid));
+  if (lockDir) noteChild(lockDir, child.pid);
   const code = await child.exited;
   child = null;
   return code === 0;
@@ -151,9 +110,6 @@ export function endWithChild(cleanup: () => void) {
 // TypeScript 7 checks with 4 checkers by default. Measured on this tree (peak memory, time):
 // default 2.10 GB in 2.3 s, `--checkers 2` 1.50 GB in 2.3 s, `--checkers 1` 1.16 GB in 3.0 s.
 const TSC = ["--noEmit", "--checkers", "1"];
-
-// The exit code of a check that gave up waiting for another session's check: nothing was checked.
-export const BUSY = 75;
 
 type Run = {
   force: boolean;

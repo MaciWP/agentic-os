@@ -89,6 +89,11 @@ const AGENT_FILES = [
   ".gemini",
   ".husky",
   ".githooks",
+  // Hook managers' configs: the hook they install runs them on the next commit, outside.
+  "lefthook.yml",
+  ".lefthook.yml",
+  "lefthook-local.yml",
+  ".pre-commit-config.yaml",
   "CLAUDE.md",
   "CLAUDE.local.md",
   "AGENTS.md",
@@ -114,6 +119,9 @@ export function srtSettings(p: SandboxPlan) {
   // Only a worktree commits, and only on its own branch: its index and HEAD in its own folder,
   // new objects and that one ref. A plain repo's git data, other branches, tags and remotes stay
   // read-only, so nothing the model writes there is read as config or moves another ref.
+  // The object store is shared: packs and objects/info (alternates, the pack list) stay
+  // read-only, so it cannot point the repo at other objects or drop a pack. A loose object other
+  // branches use could still be removed; a commit cannot be made without writing objects there.
   const tree = git && git.own !== git.common ? git : null;
   const gitWrite = !tree
     ? []
@@ -134,6 +142,7 @@ export function srtSettings(p: SandboxPlan) {
     join(p.cwd, ".git"),
     join(p.cwd, "**", ".git"),
     ...(tree ? ["commondir", "gitdir", "config.worktree"].map((f) => join(tree.own, f)) : []),
+    ...(tree ? ["info", "pack"].map((f) => join(tree.common, "objects", f)) : []),
   ];
   const agentDeny = AGENT_FILES.flatMap((f) => [join(p.cwd, f), join(p.cwd, "**", f)]);
   return {
@@ -142,9 +151,16 @@ export function srtSettings(p: SandboxPlan) {
       // Credential stores inside folders it may read.
       denyRead: [
         p.home,
-        ...[".cargo/credentials", ".cargo/credentials.toml", ".config/git/credentials"].map((f) =>
-          join(p.home, f),
-        ),
+        ...[
+          ".cargo/credentials",
+          ".cargo/credentials.toml",
+          ".config/git/credentials",
+          // ~/.local is read for the tools it holds (claude links into .local/share/claude);
+          // these are the logins it also keeps.
+          ".local/share/gh",
+          ".local/share/uv/credentials",
+          ".local/share/keyrings",
+        ].map((f) => join(p.home, f)),
       ],
       allowRead: [
         p.cwd,
@@ -340,6 +356,9 @@ export function refuseLinks(paths: string[]): void {
 function claudeFolder(home: string, base: string, cwd: string): string {
   const dir = join(base, "claude");
   mkdirSync(dir, { recursive: true });
+  // Checked again right before use: another sandboxed session in the same folder shares `base`
+  // and may have swapped these for links since the launch's first check.
+  refuseLinks([dir, join(dir, "projects")]);
   for (const entry of LINKED) {
     const real = join(home, ".claude", entry);
     if (existsSync(real)) relink(real, join(dir, entry));
@@ -373,7 +392,6 @@ function claudeFolder(home: string, base: string, cwd: string): string {
   return dir;
 }
 
-// The launch wrapped in srt. Throws rather than launch bare.
 // Whether `child` is `parent` or lies below it.
 const within = (child: string, parent: string) =>
   child === parent || child.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
@@ -460,6 +478,32 @@ export function sandboxRefusal(cwd: string): string | undefined {
   return launchRefusal(real, home, protectedRoots(home).roots);
 }
 
+// The part of the login environment a sandboxed session keeps: what a shell and its tools need
+// to run (paths, terminal, language, time zone). Everything else, a GH_TOKEN or AWS_* a profile
+// exports, stays outside; the terminal's own variables are added after this.
+const SANDBOX_ENV = new Set([
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TERM",
+  "TERM_PROGRAM",
+  "COLORTERM",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "LC_MESSAGES",
+  "TZ",
+  "TMPDIR",
+]);
+export const sandboxEnv = (env: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => SANDBOX_ENV.has(k)));
+
+// srt reads these characters in a path as a glob: a folder holding one would open its siblings.
+const GLOB = /[*?[\]{}]/;
+
+// The launch wrapped in srt. Throws rather than launch bare.
 export async function sandboxed(
   argv: string[],
   cwd: string,
@@ -507,6 +551,12 @@ export async function sandboxed(
     ...linked,
   ];
   const git = await gitDirs(real, env);
+  // srt reads * ? [ ] { } in a path as a pattern, which could cover more than the folder.
+  const pattern = [real, git?.common, git?.own].find((d) => d && GLOB.test(d));
+  if (pattern)
+    throw new LaunchError(
+      `the local model cannot start in ${real}: ${pattern} has a character the sandbox reads as a pattern (* ? [ ] { })`,
+    );
   pinGit(join(dirname(base), `${basename(base)}.git.json`), git);
   const gitOverlap = git && protectedOverlap(git.common, roots);
   if (gitOverlap)

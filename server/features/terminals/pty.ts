@@ -61,7 +61,7 @@ import {
   RelaunchRow,
   ResumeRow,
 } from "./lost.ts";
-import { sandboxed, sandboxRefusal } from "./sandbox.ts";
+import { sandboxEnv, sandboxed, sandboxRefusal } from "./sandbox.ts";
 import { Screen, type Snapshot } from "./screen.ts";
 import { Splitter } from "./splitter.ts";
 import { claudeTranscript } from "./transcript.ts";
@@ -134,8 +134,10 @@ export class TerminalManager implements Terminals {
   }
 
   // A Claude terminal on the local model starts inside the sandbox (sandbox.ts), resumes too,
-  // unless the user launched it outside one (`unsandboxed`); every other launch keeps its argv.
-  private contained(
+  // unless the user launched it outside one (`unsandboxed`); every other launch keeps its argv
+  // and the login environment. A sandboxed one gets only sandboxEnv's part of that environment:
+  // a token the login shell exports must not reach a model with the web open.
+  private async contained(
     harness: Harness,
     model: string | null | undefined,
     unsandboxed: boolean,
@@ -143,9 +145,11 @@ export class TerminalManager implements Terminals {
     cwd: string,
     env: Record<string, string>,
     config: HostConfig,
-  ): Promise<string[]> {
-    if (harness !== "claude" || model !== LOCAL_MODEL || unsandboxed) return Promise.resolve(argv);
-    return this.sandbox(argv, cwd, env, localModelEnv(config).ANTHROPIC_BASE_URL ?? "");
+  ): Promise<{ argv: string[]; env: Record<string, string> }> {
+    if (harness !== "claude" || model !== LOCAL_MODEL || unsandboxed) return { argv, env };
+    const inside = sandboxEnv(env);
+    const base = localModelEnv(config).ANTHROPIC_BASE_URL ?? "";
+    return { argv: await this.sandbox(argv, cwd, inside, base), env: inside };
   }
 
   get env(): Promise<Record<string, string>> {
@@ -196,7 +200,7 @@ export class TerminalManager implements Terminals {
     // The server checked it already; anything holding the token can call the host too.
     if (spec.unsandboxed && (spec.harness !== "claude" || model !== LOCAL_MODEL))
       throw new LaunchError("only the local model runs in or out of a sandbox");
-    const argv = await this.contained(
+    const { argv, env: launchEnv } = await this.contained(
       spec.harness,
       model,
       spec.unsandboxed === true,
@@ -222,7 +226,7 @@ export class TerminalManager implements Terminals {
       spec.harness,
       location,
       argv,
-      { ...env, ...own, ...(codeMode && CODE_MODE_ENV) },
+      { ...launchEnv, ...own, ...(codeMode && CODE_MODE_ENV) },
       spec,
     );
     // Its resumes stay in Code Mode, as a restart into it does.
@@ -251,12 +255,14 @@ export class TerminalManager implements Terminals {
   // hibernated. Only one that `resume` can bring back: false otherwise, with nothing stopped.
   // `quietMs`: refused when something was typed or pasted into it that recently, which the
   // caller's list, read before it decided, may not show.
+  // Not one already being stopped (a restart's window), and not one without a session id:
+  // after a host restart only rows with one are shown again (hibernatedRows).
   hibernate(id: string, quietMs = 0): boolean {
     const l = this.live.get(id);
-    if (!l?.proc || l.info.state !== "running") return false;
+    if (!l?.proc || l.info.state !== "running" || l.stopping) return false;
     if (l.inputAt !== undefined && this.clock.now() - l.inputAt < quietMs) return false;
     const row = lostRow(this.db, id, "running");
-    if (!row || !canResume(row) || this.sandboxRefuses(id, row)) return false;
+    if (!row?.sessionId || !canResume(row) || this.sandboxRefuses(id, row)) return false;
     l.hibernating = true;
     return this.stop(id);
   }
@@ -329,7 +335,7 @@ export class TerminalManager implements Terminals {
   async restart(id: string, opts: RestartOptions = {}): Promise<RestartResult | undefined> {
     const l = this.live.get(id);
     if (!l) return undefined;
-    if (l.info.state !== "running" || !l.proc) return { refused: "not_running" };
+    if (l.info.state !== "running" || !l.proc || l.stopping) return { refused: "not_running" };
     if (opts.codeMode && l.info.harness !== "claude") return { refused: "not_claude" };
     const raw = lostRow(this.db, id, "running");
     // A new session needs no session id to come back to.
@@ -388,7 +394,7 @@ export class TerminalManager implements Terminals {
       log("terminals").info(
         `${r.id}: session ${r.sessionId} was never written, starting a new one`,
       );
-    const argv = await this.contained(
+    const { argv, env: launchEnv } = await this.contained(
       r.harness,
       r.model,
       r.unsandboxed,
@@ -431,7 +437,7 @@ export class TerminalManager implements Terminals {
       r.harness,
       location,
       argv,
-      { ...env, ...own, ...(codeMode && CODE_MODE_ENV) },
+      { ...launchEnv, ...own, ...(codeMode && CODE_MODE_ENV) },
       {
         id: r.id,
         ticket: r.ticket ?? undefined,
@@ -673,10 +679,13 @@ export class TerminalManager implements Terminals {
   }
 
   // The screen as text, without attaching: the open window keeps its place.
+  // A terminal restored hibernated has no screen yet: it reads as empty, not as missing, so a
+  // send to it can still wake it.
   read(id: string, lines = READ_LINES): Promise<ScreenText | undefined> {
     const l = this.live.get(id);
-    const screen = l?.screen;
-    if (!l || !screen) return Promise.resolve(undefined);
+    if (!l) return Promise.resolve(undefined);
+    const screen = l.screen;
+    if (!screen) return Promise.resolve({ text: "", seq: 0, state: l.info.state });
     const count = Math.min(Math.max(1, Math.floor(lines)), MAX_READ_LINES);
     const seq = screen.seq;
     return new Promise((resolve) =>
@@ -817,7 +826,6 @@ export class TerminalManager implements Terminals {
 
   // Runs once the process has exited and its output is drained (or the grace ran out).
   private exited(l: Live, code: number): void {
-    if (l.killTimer && !l.stopping) clearTimeout(l.killTimer);
     l.screen?.write(l.splitter.flush());
     const signal = l.proc?.signalCode ?? null;
     const hibernated = l.hibernating === true && !this.closing;

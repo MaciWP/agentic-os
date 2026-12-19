@@ -10,9 +10,9 @@ import {
 import { z } from "zod";
 import type { Attributed } from "./sample.ts";
 
-// Episodes of C6 (plan 010): stretches when the Mac ran short of memory or CPU, with who used it
-// at the start and at the peak, and which group grew just before. Kept in one capped file
-// (DECISIONS.md L12) so a restart or a freeze does not lose them. Names and our ids only.
+// Episodes of C6: stretches when the Mac ran short of memory or CPU, with who used it at the
+// start and at the peak, and which group grew just before. Kept in one capped file so a restart
+// or a freeze does not lose them. Names and our ids only.
 
 export type Tick = {
   at: number;

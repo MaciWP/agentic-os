@@ -166,3 +166,20 @@ test("a conversation file reads as the user's words, the answers and an error, o
   await Bun.write(join(dir, "broken.db"), "not sqlite");
   expect(await agyConversation(join(dir, "broken.db"), 40)).toBeNull();
 });
+
+test("agy's thinking and errors go out as Claude's do: home shortened, secrets covered", () => {
+  const [thinking] = agyStepParts(
+    15,
+    answer("", [], "Using GH_TOKEN=ghp_abcdefghijklmnop1234 in /Users/someone/repo"),
+  );
+  expect(thinking).toMatchObject({
+    step: { type: "thinking", text: "Using GH_TOKEN=••• in ~/repo" },
+  });
+  const failed = encode([
+    [1, 17],
+    [24, [[3, [[1, "Bearer abc.def failed in /Users/someone/x"]]]]],
+  ]);
+  expect(agyStepParts(17, failed)).toMatchObject([
+    { kind: "msg", role: "assistant", text: "Bearer ••• failed in ~/x" },
+  ]);
+});

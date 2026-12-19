@@ -1,7 +1,8 @@
 import { t as tr } from "./i18n.ts";
 
 // Links from untrusted text (Jira content, a terminal program's output). Jira's open only as
-// http(s): `safeHref`. A terminal's open as the Mac would: `openLink`.
+// http(s): `safeHref`. A terminal's (`openLink`): http(s) in a new tab, `file:` through the server's
+// checks, and the few app schemes in HANDED_OFF; anything else is refused with a notice.
 
 export function safeHref(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -13,16 +14,16 @@ export function safeHref(value: unknown): string | null {
   }
 }
 
-// Schemes that run or read inside the browser itself, never handed to an app.
-const REFUSED = new Set([
-  "javascript:",
-  "data:",
-  "blob:",
-  "vbscript:",
-  "about:",
-  "chrome:",
-  "view-source:",
-  "filesystem:",
+// The apps a terminal's link may be handed to: the browser still asks before it opens one. Any
+// other scheme stays here, since the text that carries it is untrusted.
+const HANDED_OFF = new Set([
+  "mailto:",
+  "vscode:",
+  "vscode-insiders:",
+  "cursor:",
+  "zed:",
+  "jetbrains:",
+  "slack:",
 ]);
 
 export type LinkHandlers = {
@@ -31,7 +32,7 @@ export type LinkHandlers = {
   openPath: (target: string) => void;
   // http(s): a new tab, cut off from this page.
   open?: (href: string) => unknown;
-  // Any other scheme (vscode:, mailto:, slack:): the browser hands it to its app, asking first.
+  // A scheme in HANDED_OFF (vscode:, mailto:, slack:): the browser hands it to its app, asking first.
   handOff?: (href: string) => void;
 };
 
@@ -57,7 +58,6 @@ export function openLink(
   }
   if (url.protocol === "https:" || url.protocol === "http:") open(url.href);
   else if (url.protocol === "file:") openPath(uri);
-  else if (REFUSED.has(url.protocol))
-    notice(tr("This link does not open here; copy the address to open it elsewhere."));
-  else handOff(url.href);
+  else if (HANDED_OFF.has(url.protocol)) handOff(url.href);
+  else notice(tr("This link does not open here; copy the address to open it elsewhere."));
 }
