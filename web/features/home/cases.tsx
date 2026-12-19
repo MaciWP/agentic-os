@@ -1,8 +1,8 @@
-import { cn } from "cn";
 import { RefreshCwIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import { duration } from "../monitor/queries.ts";
 import type { InboxData } from "./data.ts";

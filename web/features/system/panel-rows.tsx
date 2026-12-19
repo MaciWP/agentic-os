@@ -80,7 +80,7 @@ export function PausedSection({
 export const usageOr = (u: Usage | null | { cpu: number | null; rssKb: number | null }) =>
   (u && usageText(u.cpu, u.rssKb)) ?? tx("not found");
 
-// What the line opens: the app, each running terminal, the subscription and the sleep guard.
+// How long the screen stays unlocked, or with no limit.
 const SCREEN_CHOICES: { choice: ScreenChoice; label: string }[] = [
   { choice: 60, label: "1 h" },
   { choice: 120, label: "2 h" },
@@ -147,9 +147,9 @@ const RENDERER_CHOICES: { choice: RendererChoice; label: string }[] = [
   { choice: "dom", label: "CPU" },
 ];
 
-// Who draws this page's terminals, switched live to compare what each costs.
 const terminals = (n: number) => plural(n, { one: "{n} terminal", other: "{n} terminals" });
 
+// Who draws this page's terminals, switched live to compare what each costs.
 export function RendererRow({
   state,
   onChoose,

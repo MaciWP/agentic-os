@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import type { ReactNode } from "react";
 import { t } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import type { Delta } from "./ledger.ts";

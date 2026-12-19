@@ -79,6 +79,7 @@ export function FolderPicker({
   const goHint = shown && rows.length === 0 && text && elsewhere !== shown.path;
 
   const keys = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       if (canPick) onPick(shown.path);
@@ -240,7 +241,7 @@ function ListNote({
     );
   return (
     <>
-      {go && note(`Enter: go to ${go}`)}
+      {go && note(tx("Enter: go to {folder}", { folder: go }))}
       {!go && empty && note(tx("No subfolders."))}
       {!go && unmatched && note(tx("No folder starts like that."))}
       {truncated && note(tx("More than 2000 folders: type the path."))}

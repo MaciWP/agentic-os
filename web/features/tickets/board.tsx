@@ -1,8 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
 import type { Pr } from "../../../server/features/github/prs.ts";
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { errorText, GroupHead, InlineError } from "../../ui.tsx";
 import { type Kickoff, kickoffText, useKickoffStart } from "../kickoff/kickoff.tsx";
@@ -159,7 +159,7 @@ export function WhoFilter({
       {team.state === "ok" && (
         <>
           {chip("all", tx("Whole team"), team.tickets.length)}
-          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--line)]" />
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--border-subtle)]" />
           {sorted.map((p) => chip(p.id, p.name.split(" ")[0] ?? p.name, p.count, p.name))}
           {unassigned > 0 && chip("none", tx("Unassigned"), unassigned)}
           {/* A link's filter the board no longer offers stays named, so nothing looks unfiltered. */}

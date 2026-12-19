@@ -9,6 +9,8 @@ import { machineUrl } from "./machine.ts";
 export const api = hc<AppType>("/", {
   fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(machineUrl(String(input)), init),
 });
+// The hub's own API, whatever machine the tab works on.
+export const hubApi = hc<AppType>("/");
 
 // Provider errors must surface as errors, never as empty data.
 export class ApiError extends Error {

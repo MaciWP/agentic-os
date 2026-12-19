@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { type ComponentType, useState } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { plural, t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { SkeletonRows } from "../../ui.tsx";
 import type { TicketRow } from "../tickets/groups.ts";

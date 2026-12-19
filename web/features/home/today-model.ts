@@ -229,7 +229,7 @@ export const fromGmail = (t: MailThread): MailItem => ({
 // What a mail dragged to "Today" (or its "Task" button) becomes: its subject read by the same
 // rules as a typed task, linked to the mail so a second drop makes nothing new.
 export function taskFromMail(m: Pick<MailItem, "account" | "key" | "subject">, now = new Date()) {
-  const subject = (m.subject ?? "").trim() || "(no subject)";
+  const subject = (m.subject ?? "").trim() || tx("(no subject)");
   const p = parseTask(subject.slice(0, 200), now, undefined, LANGUAGE);
   const goal: NewGoal = {
     title: p.title.slice(0, 200),

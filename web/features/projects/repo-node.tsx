@@ -12,7 +12,7 @@ import { WorktreeActions } from "./worktree.tsx";
 
 // What a row of a repo is: its main checkout or a worktree. The pill the tree already uses.
 const Tag = ({ children }: { children: string }) => (
-  <span className="pill h-4 shrink-0 px-1 text-[10px]">{children}</span>
+  <span className="pill h-4 shrink-0 px-1 text-2xs">{children}</span>
 );
 
 // A repo is a heading over its checkouts: the main one and each worktree, siblings with the

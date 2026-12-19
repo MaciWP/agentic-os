@@ -25,18 +25,18 @@ import {
 } from "./plan-text.ts";
 import { hubSystemOptions, type SystemSnapshot } from "./queries.ts";
 
-// The status bar's system groups, each a door to its dialog (round 10, one glass frame): the
+// The status bar's system groups, each a door to its dialog, in one glass frame: the
 // subscriptions (a button per subscription with a bar and a percent per window), the Mac (CPU and RAM in percent from 1700 px, the worst figure
 // below it, swap or disk only when they worry), each worker from the hub's probe (whether it
 // answers, CPU and RAM), the processes left without a terminal (only when there are some) and
 // the awake mark. A machine's figure is a percent; a quota window, its bar and its percent.
 // The bar reads the hub whatever machine the tab works on.
 
-// What a subscription shows (owner's pick, 12-16): a bar and its percent for each window, the
+// What a subscription shows: a bar and its percent for each window, the
 // session's first, then the week's; "used up" when a window is, "—" with no reading. A window
 // off or renewed since its reading keeps its place, empty and "—". Each window's level gives
 // its bar's fill and its figure's colour; `tone` is the whole button's.
-export type SubWindow = { minutes: number; share: number; text: string; level: Level };
+type SubWindow = { minutes: number; share: number; text: string; level: Level };
 export function subFigure(
   sub: Sub,
   now: number,
@@ -76,7 +76,7 @@ function WindowBar({ w }: { w: SubWindow }) {
 }
 
 // What a screen reader hears for one subscription: every window in words.
-export function subLabel(sub: Sub, now: number): string {
+function subLabel(sub: Sub, now: number): string {
   const { plan } = sub;
   const name = sub.group ? `Antigravity ${sub.name}` : sub.name;
   if ("error" in plan) return tx("{name}: no reading", { name });
@@ -180,6 +180,8 @@ function Mac({ s }: { s: SystemSnapshot }) {
 // the dialog's tab for it; the machine switch is what moves the tab there.
 function Workers() {
   const q = useMachines();
+  if (q.isError && !q.data)
+    return <span className="text-bad text-xs">{tx("Machines unavailable")}</span>;
   return q.data?.machines.map((m) => {
     const state = workerState(m);
     const figures = workerFigures(m.load);

@@ -28,7 +28,7 @@ export function MachineSwitch() {
     })),
   ];
   return (
-    // The top bar's group (round 10).
+    // The top bar's group.
     <fieldset className="bar-seg">
       <legend className="sr-only">{tx("Machine")}</legend>
       {options.map((o) => (

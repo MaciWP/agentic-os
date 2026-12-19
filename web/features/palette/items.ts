@@ -31,6 +31,16 @@ export const GROUPS: PaletteGroup[] = [
   "Open deck",
   "System",
 ];
+// A group as the palette heads it.
+export const GROUP_LABEL: Record<PaletteGroup, string> = {
+  Pages: tx("Pages"),
+  Terminals: tx("Terminals"),
+  Projects: tx("Projects"),
+  Tickets: tx("Tickets"),
+  "Pull requests": tx("Pull requests"),
+  "Open deck": tx("Open deck"),
+  System: tx("System"),
+};
 
 export type PaletteItem = {
   key: string;

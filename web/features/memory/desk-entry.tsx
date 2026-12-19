@@ -1,5 +1,5 @@
-import { cn } from "cn";
 import type { ReactNode } from "react";
+import { cn } from "../../lib/utils.ts";
 import { StatusIcon } from "../tickets/icons.tsx";
 import { WRITABLE } from "./desk-model.ts";
 import type { Tk } from "./desk-tickets.ts";

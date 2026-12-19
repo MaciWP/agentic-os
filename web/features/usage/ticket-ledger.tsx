@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import { relativeTime } from "../../format.ts";
 import { plural, t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { DeltaText, HarnessStrip, Spark } from "./charts.tsx";
 import { ALL, sumBuckets, type TicketCost } from "./ledger.ts";

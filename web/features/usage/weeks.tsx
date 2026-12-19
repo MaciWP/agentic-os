@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { PCT0, pct } from "./charts.tsx";
@@ -18,7 +18,7 @@ import {
 } from "./weeks-view.ts";
 
 // The foot of General: how the AI is used, week by week, in four lanes on one time axis: the
-// decisions Oriol makes, Log Pose's calibration, the advisor's spend they share, and Log Pose's
+// decisions the owner makes, Log Pose's calibration, the advisor's spend they share, and Log Pose's
 // skill routing against the hook it replaced. Each lane says in one line how it is doing; the
 // dated changes are drawn on every chart, to see what each one did.
 

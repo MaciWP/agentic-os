@@ -59,7 +59,7 @@ function Heat({
               onClick={() => onPick(day)}
               style={{ background: LEVEL[level(n)] }}
               className={cn(
-                "size-[13px] rounded-[3px]",
+                "size-[13px] rounded-sm",
                 picked === day && "ring-2 ring-ink ring-offset-1 ring-offset-[var(--bg)]",
               )}
             />
@@ -76,7 +76,7 @@ function Heat({
           · {tx("{n} weeks", { n: WEEKS })}
         </span>
         {LEVEL.map((l) => (
-          <span key={l} aria-hidden className="size-2 rounded-[2px]" style={{ background: l }} />
+          <span key={l} aria-hidden className="size-2 rounded-sm" style={{ background: l }} />
         ))}
       </p>
     </section>
@@ -102,8 +102,8 @@ function RailItem({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1 text-left text-ui",
-        active ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]",
+        "flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-1 text-left text-ui transition-colors duration-120",
+        active ? "bg-[var(--glass-selected)] text-ink" : "hover:bg-[var(--glass-hover)]",
         className,
       )}
     >
@@ -219,7 +219,7 @@ export function Rail({
   return (
     <nav
       aria-label={tx("Filters")}
-      className="hidden shrink-0 flex-col overflow-y-auto border-r border-line px-2 pt-2 pb-16 md:flex md:w-[232px]"
+      className="hidden shrink-0 flex-col overflow-y-auto border-r border-glass-line bg-glass px-2 pt-2 pb-16 backdrop-blur-md md:flex md:w-[232px]"
     >
       <RailItem active={!filter} onClick={() => setFilter(null)} count={all.length}>
         {tx("All", { ctx: "notes" })}

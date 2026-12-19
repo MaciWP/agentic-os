@@ -1,5 +1,5 @@
-import { cn } from "cn";
 import type { ReactNode } from "react";
+import { cn } from "../../lib/utils.ts";
 import { DisabledState, ErrorState, GroupHead, isOff, SkeletonRows } from "../../ui.tsx";
 
 // The pieces of "Today": a section that says how its source was read.

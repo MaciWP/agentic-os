@@ -49,8 +49,8 @@ describe("groupsOf", () => {
     expect(groupsOf([reading({ id: "A1" })])).toEqual([]);
   });
 
-  test("every confirmed id names the post that confirmed it", () => {
-    for (const post of Object.values(CONFIRMED)) expect(post).toMatch(/^[0-9a-f]{8}$/);
+  test("every confirmed id is a register id", () => {
+    for (const id of CONFIRMED) expect(id).toMatch(/^[A-D][0-9]+[a-z]?$/);
   });
 });
 

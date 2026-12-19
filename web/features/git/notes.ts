@@ -6,10 +6,10 @@ import {
   NOTE_KINDS,
   type NoteKind,
 } from "../../../shared/terminals.ts";
-import { mutate } from "../../api.ts";
 import { t as tx } from "../../i18n.ts";
 import { storageFamily } from "../../storage.ts";
 import { createStore, useStore } from "../../store.ts";
+import { bringTo } from "../terminals/bring.ts";
 import type { DiffLine } from "./diff.ts";
 
 // Notes on a checkout's diff, written in the git tile and sent at once to an agent working in
@@ -176,9 +176,7 @@ export function payload(list: readonly Note[]): DiffNote[] {
 export async function sendNotes(location: string, terminal: string) {
   const list = pendingOf(notesOf(location)).slice(0, MAX_BRING_NOTES);
   if (list.length === 0) return;
-  await mutate<{ sent: boolean }>(`/api/terminals/${encodeURIComponent(terminal)}/bring`, "POST", {
-    notes: payload(list),
-  });
+  await bringTo(terminal, { notes: payload(list) });
   const ids = new Set(list.map((n) => n.id));
   const now = Date.now();
   write(location, (all) => all.map((n) => (ids.has(n.id) ? { ...n, sent: now } : n)));

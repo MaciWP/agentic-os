@@ -2,18 +2,26 @@ import type { ReactNode } from "react";
 import type { Load } from "../../../server/features/system/load.ts";
 import type { MachineView } from "../../../shared/machine-view.ts";
 import { t as tx } from "../../i18n.ts";
-import { LOCALE } from "../../locale.ts";
 import { currentMachine, switchMachine } from "../../machine.ts";
 import { ErrorState, SkeletonRows } from "../../ui.tsx";
 import { useMachines } from "../machines/queries.ts";
-import { barFigures, cpuPercent, TONE_TEXT, type Tone, usedKb } from "./pc-text.ts";
+import {
+  barFigures,
+  byShare,
+  cpuPercent,
+  cpuShareTone,
+  gbOfTotal,
+  TONE_TEXT,
+  type Tone,
+  usedKb,
+} from "./pc-text.ts";
 
-// The machines as the status bar and the System dialog's machine tab show them (round 10): the
+// The machines as the status bar and the System dialog's machine tab show them: the
 // Mac from the hub's own snapshot, every worker from the hub's probe of its health (CPU and
 // RAM, no process scan). Inspecting a machine opens the dialog; switching the tab to it is the
 // machine switch's job, and says so.
 
-export type HostFigure = {
+type HostFigure = {
   key: string;
   label: string;
   value: string;
@@ -21,13 +29,8 @@ export type HostFigure = {
   tone: Tone;
 };
 
-const GB = 1024 ** 3;
-const one = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
-const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 const CPU = "CPU";
 const RAM = "RAM";
-const byShare = (share: number, warn: number, bad: number): Tone =>
-  share >= bad ? "bad" : share >= warn ? "warn" : "ok";
 
 // The Mac's CPU and RAM with how full each is, from the figures the dialog shows.
 export function macFigures(m: MachineView): HostFigure[] {
@@ -62,12 +65,12 @@ export function workerFigures(load: Load | null): HostFigure[] | null {
       label: CPU,
       value: load.cpu === null ? "—" : `${Math.round(load.cpu)} %`,
       share: load.cpu,
-      tone: load.cpu === null ? "ok" : byShare(load.cpu, 70, 90),
+      tone: load.cpu === null ? "ok" : cpuShareTone(load.cpu),
     },
     {
       key: "ram",
       label: RAM,
-      value: `${one.format(load.ramUsed / GB)}/${whole.format(load.ramTotal / GB)} GB`,
+      value: gbOfTotal(load.ramUsed, load.ramTotal),
       share: ram,
       tone: byShare(ram, 80, 90),
     },
@@ -94,7 +97,7 @@ export function workerState(m: Worker): { dot: string; words: string | null; ton
 // The dialog's track under each figure, in the figure's tone.
 const FILL: Record<Tone, string> = { ok: "bg-ink-2/70", warn: "bg-warn", bad: "bg-bad" };
 
-// A figure as the bar reads it (round 12): how full it is, in percent, one grammar for CPU and
+// A figure as the bar reads it: how full it is, in percent, one grammar for CPU and
 // RAM alike; no track. The exact value ("12/32 GB") stays in the block's title and the dialog,
 // and the tone keeps its own source (the Mac's RAM goes by memory pressure, not by the share).
 export function Meter({ f, className = "" }: { f: HostFigure; className?: string }) {
@@ -142,6 +145,49 @@ export function HostBlock({
     </span>
   );
 }
+
+// The Mac and the workers that answer, out of all; null until the machine list is read, so a
+// failed read never shows as a fleet all online.
+export function fleetCounts(
+  machines: { online: boolean }[] | undefined,
+): { online: number; total: number } | null {
+  if (!machines) return null;
+  return { online: 1 + machines.filter((m) => m.online).length, total: 1 + machines.length };
+}
+
+// Why a worker that answers shows no CPU or RAM.
+export const noFigures = (version: string | null, hub: string | null | undefined) =>
+  version === hub
+    ? tx("No figures yet: they arrive with the next reading.")
+    : tx("No figures: update it to this Mac’s code to see its CPU and RAM.");
+
+// The door from a worker's card to switching this tab to it; none for the tab's own machine.
+export function SwitchFooter({
+  m,
+  className,
+}: {
+  m: { id: string; label: string; online: boolean };
+  className: string;
+}) {
+  if (!m.online || m.id === currentMachine) return null;
+  return (
+    <footer className={className}>
+      <span className="min-w-0 truncate">
+        {tx("Its processes and settings show once this tab works on it.")}
+      </span>
+      <button
+        type="button"
+        className="bar-btn h-7 shrink-0 text-xs"
+        onClick={() => switchMachine(m.id)}
+      >
+        {tx("Switch this tab to {machine}", { machine: m.label })}
+      </button>
+    </footer>
+  );
+}
+
+export const fleetNote = () =>
+  tx("Read from each machine’s health every 15 s, with no process scan.");
 
 const CARD = "rounded-lg border border-line bg-bg p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]";
 
@@ -212,30 +258,13 @@ export function MachinesView({ focus }: { focus: string | null }) {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-ink-2">
-                {m.version === hub
-                  ? tx("No figures yet: they arrive with the next reading.")
-                  : tx("No figures: update it to this Mac’s code to see its CPU and RAM.")}
-              </p>
+              <p className="text-sm text-ink-2">{noFigures(m.version, hub)}</p>
             )}
-            {m.online && m.id !== currentMachine && (
-              <footer className="flex flex-wrap items-center gap-3 text-xs text-ink-2">
-                <span>{tx("Its processes and settings show once this tab works on it.")}</span>
-                <button
-                  type="button"
-                  className="bar-btn h-7 text-xs"
-                  onClick={() => switchMachine(m.id)}
-                >
-                  {tx("Switch this tab to {machine}", { machine: m.label })}
-                </button>
-              </footer>
-            )}
+            <SwitchFooter m={m} className="flex flex-wrap items-center gap-3 text-xs text-ink-2" />
           </section>
         );
       })}
-      <p className="text-xs text-ink-2">
-        {tx("Read from each machine’s health every 15 s, with no process scan.")}
-      </p>
+      <p className="text-xs text-ink-2">{fleetNote()}</p>
     </div>
   );
 }

@@ -40,7 +40,7 @@ const BAD_DATA: Record<Agent, string> = {
   agy: tx("Antigravity reported its limits in another format."),
 };
 
-export function planError(agent: Agent, plan: PlanUsage & { error: string }): string {
+function planError(agent: Agent, plan: PlanUsage & { error: string }): string {
   if (plan.error === "reading") return tx("Reading its limits…");
   if (plan.error === "failed")
     return tx("The last reading failed; it is tried again within a minute.");
@@ -49,7 +49,7 @@ export function planError(agent: Agent, plan: PlanUsage & { error: string }): st
 
 // A bar filled to the percent, coloured by how near the limit it is; the figure beside it says
 // the same in words.
-export function Meter({ w, now, label }: { w: LimitWindow; now: number; label: string }) {
+function LimitBar({ w, now, label }: { w: LimitWindow; now: number; label: string }) {
   const level = levelOf(w, now);
   const value = level === "off" || level === "renewed" ? 0 : Math.min(100, w.percent ?? 0);
   return (
@@ -88,7 +88,7 @@ function WindowRow({ w, now, sub }: { w: LimitWindow; now: number; sub: string }
           {levelText(w, now)}
         </span>
       </div>
-      <Meter w={w} now={now} label={`${sub} · ${name}`} />
+      <LimitBar w={w} now={now} label={`${sub} · ${name}`} />
       <p className="text-2xs text-ink-2 tabular-nums">
         {reset}
         {pace && ` · ${pace}`}
@@ -118,7 +118,7 @@ export function Card({
     <section
       id={id}
       aria-label={label ?? (typeof title === "string" ? title : undefined)}
-      className={`flex min-w-0 flex-col gap-3 rounded-lg border bg-bg p-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] ${lit ? "border-ink-2" : "border-line"}`}
+      className={`surface-card flex min-w-0 flex-col gap-3 p-3 ${lit ? "border-ink-2" : ""}`}
     >
       <div className="flex min-w-0 items-center gap-2">
         <h3 className="flex min-w-0 items-center gap-1.5 font-semibold text-ui text-ink">
@@ -167,7 +167,7 @@ function SubCard({
     </>
   );
   // A row of one list: who and how fresh on the left, its windows in two columns that line up
-  // from row to row (round 10, 12-14: read at a glance, no tall empty cards).
+  // from row to row (read at a glance, no tall empty cards).
   return (
     <section
       id={`sub-${sub.key}`}

@@ -2,37 +2,31 @@ import { byWorst, type PainReading } from "../../../shared/observe/pain.ts";
 import { t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 
-// The entry rule (plan 010, U5): a pain shows its figure on /observe only once a second route
-// reproduced it at the same cut. Each id maps to the room post that confirmed it; edit this map
-// when a confirmation lands (DECISIONS.md TG1). Every other reading is named, never figured.
-export const CONFIRMED: Readonly<Record<string, string>> = {
-  // The weekly readings only; the projection has its own key below.
-  A1: "47c37d06",
-  B5: "3830c458",
-  C1: "031bd8ea",
-  // 111 of 203 at 2026-12-05T15:00Z; unchanged by the window-edge fix that followed.
-  C5: "7857772b",
-  D3: "9e182625",
-  // Each card's own confirming post, as the lead mapped them in 8d12fadf.
-  A2a: "15b279cb",
-  A2b: "15b279cb",
-  A3a: "15b279cb",
-  A3b: "15b279cb",
-  A5: "15b279cb",
-  B1: "15b279cb",
+// The entry rule: a pain shows its figure on /observe only once a second route reproduced it
+// at the same cut; add its id here when that happens. Every other reading is named, never
+// figured. A1 counts its weekly readings only: the projection waits for its own score.
+export const CONFIRMED: ReadonlySet<string> = new Set([
+  "A1",
+  "A2a",
+  "A2b",
+  "A3a",
+  "A3b",
+  "A5",
+  "B1",
+  "B2",
   // The aggregation only.
-  B4: "15b279cb",
-  C3: "15b279cb",
-  B2: "4b29a1f3",
-  B9: "4b29a1f3",
-  D1: "e5b928a0",
-  D2: "e5b928a0",
+  "B4",
+  "B5",
+  "B9",
+  "C1",
+  "C3",
+  "C5",
   // The live figure, not the episodes.
-  C6: "0b334974",
-};
-// A1's projection, its band and its "reaches 100 % on" line: owner-measured until a second route
-// scores them (42356bb8 asks for it). null hides them.
-export const PROJECTION_CONFIRMED: string | null = null;
+  "C6",
+  "D1",
+  "D2",
+  "D3",
+]);
 
 // The register's four groups, in the page's order; a reading joins the one its id starts with.
 export const GROUPS = [
@@ -63,9 +57,9 @@ export function groupsOf(readings: PainReading[]): Group[] {
     return {
       letter,
       title,
-      shown: mine.filter((r) => r.value !== null && r.id in CONFIRMED),
+      shown: mine.filter((r) => r.value !== null && CONFIRMED.has(r.id)),
       counting: mine.filter((r) => r.value === null),
-      waiting: mine.filter((r) => r.value !== null && !(r.id in CONFIRMED)),
+      waiting: mine.filter((r) => r.value !== null && !CONFIRMED.has(r.id)),
     };
   }).filter((g) => g.shown.length + g.counting.length + g.waiting.length > 0);
 }
@@ -95,9 +89,9 @@ export function changeOf(r: PainReading): Change {
       text: r.previousAt ? t("same as a week before") : t("same as the window before"),
       worse: null,
     };
-  const unit = r.unit === "count" ? "" : r.unit === "%" ? t(" points") : ` ${r.unit}`;
   const worse = r.better === "lower" ? d > 0 : d < 0;
-  const delta = `${d > 0 ? "+" : "−"}${NUM.format(Math.abs(d))}${unit}`;
+  const n = `${d > 0 ? "+" : "−"}${NUM.format(Math.abs(d))}`;
+  const delta = r.unit === "%" ? t("{n} points", { n }) : r.unit === "count" ? n : `${n} ${r.unit}`;
   return {
     kind: "change",
     text: r.previousAt

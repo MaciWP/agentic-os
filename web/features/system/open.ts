@@ -6,7 +6,7 @@ import { createStore, useStore } from "../../store.ts";
 // the machines view. ⌥⌘S opens the last one seen.
 
 export type SystemView = "subs" | "pc" | "machines";
-export type SystemDialog = {
+type SystemDialog = {
   open: SystemView | "restart" | null;
   last: SystemView;
   focus: string | null;

@@ -1,7 +1,7 @@
-import { cn } from "cn";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
+import { cn } from "../../lib/utils.ts";
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -150,7 +150,7 @@ function DropdownMenuLabel({
       data-slot="dropdown-menu-label"
       data-inset={inset}
       className={cn(
-        "px-2 pt-1.5 pb-1 font-medium text-[10px] text-ink-2 uppercase tracking-[0.07em] data-inset:pl-7",
+        "px-2 pt-1.5 pb-1 font-medium text-caps text-ink-2 uppercase tracking-[0.07em] data-inset:pl-7",
         className,
       )}
       {...props}
@@ -216,15 +216,19 @@ function DropdownMenuSubContent({
   className,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+  // In a portal: the menu's glass (backdrop-filter) would hold a fixed submenu inside its own
+  // box, and its overflow-hidden would clip it.
   return (
-    <DropdownMenuPrimitive.SubContent
-      data-slot="dropdown-menu-sub-content"
-      className={cn(
-        "z-50 w-max min-w-44 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden float-glass rounded-xl p-1 text-popover-foreground duration-150 [animation-timing-function:var(--ease-out)] data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95",
-        className,
-      )}
-      {...props}
-    />
+    <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.SubContent
+        data-slot="dropdown-menu-sub-content"
+        className={cn(
+          "z-50 w-max min-w-44 max-w-80 origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden float-glass rounded-xl p-1 text-popover-foreground duration-150 [animation-timing-function:var(--ease-out)] data-open:animate-in data-open:fade-in-0 motion-safe:data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 motion-safe:data-closed:zoom-out-95",
+          className,
+        )}
+        {...props}
+      />
+    </DropdownMenuPrimitive.Portal>
   );
 }
 

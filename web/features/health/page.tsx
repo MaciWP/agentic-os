@@ -86,7 +86,7 @@ export function HealthPage() {
         <Choice label={tx("Window")} options={WINDOWS} value={since} onChange={setSince} />
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-8 px-4 pt-5 pb-16 md:px-8 xl:px-10">
+        <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-8 px-4 pt-5 pb-16 md:px-8 xl:px-10">
           {q.isPending ? (
             <Loading count={6} source={tx("the telemetry for this window")} />
           ) : q.isError && !data ? (
@@ -454,7 +454,7 @@ function Trend({
   return (
     <Box className="flex flex-col gap-2 p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <Label className="text-[10px] font-semibold uppercase tracking-[0.07em]">{label}</Label>
+        <Label className="text-caps font-semibold uppercase tracking-[0.07em]">{label}</Label>
         <span className="font-mono text-xs tabular-nums">{figure}</span>
       </div>
       <Spark values={values} color={color} />

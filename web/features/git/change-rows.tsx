@@ -182,7 +182,7 @@ function Rows({
             {f.orig && <span className="truncate text-ink-2">← {f.orig}</span>}
             {noted > 0 && (
               <span
-                className="ml-auto inline-grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-warn px-1 font-semibold text-[10px] text-[var(--on-accent)] tabular-nums"
+                className="ml-auto inline-grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-warn px-1 font-semibold text-2xs text-[var(--on-accent)] tabular-nums"
                 title={plural(noted, { one: "1 note not sent", other: "{n} notes not sent" })}
               >
                 {noted}

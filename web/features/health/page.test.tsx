@@ -30,7 +30,7 @@ const health = (over: Partial<TelemetryHealthOn> = {}): TelemetryHealthOn => ({
 });
 
 const connections = (status: "connected" | "error" = "connected") => ({
-  connections: [{ provider: "github", status, account: "oriol", detail: null }],
+  connections: [{ provider: "github", status, account: "octocat", detail: null }],
 });
 
 const page = (data: [unknown[], unknown][] = [], setup?: Parameters<typeof renderWith>[2]) =>

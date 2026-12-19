@@ -5,7 +5,7 @@ import { plural, t } from "../../i18n.ts";
 import { typingIn } from "../../keys.ts";
 import { LOCALE } from "../../locale.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
-import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { ErrorState, Segmented, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { useNarrow } from "../terminals/mobile.tsx";
 import { Capture, SearchBox } from "./desk-capture.tsx";
 import { Entry } from "./desk-entry.tsx";
@@ -165,7 +165,7 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
       {/* Below md one column at a time, as in Tickets: the list, or the open note. */}
       <section
         aria-label={t("Note list")}
-        className={`${search.id ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-line md:w-[280px] md:border-r lg:w-[360px]`}
+        className={`${search.id ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-glass-line bg-[var(--glass-surface-subtle)] md:w-[280px] md:border-r lg:w-[360px]`}
       >
         <PageBar>
           <PageTitle>{t("Notes")}</PageTitle>
@@ -177,7 +177,7 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
           />
           <button
             type="button"
-            className="btn ml-auto"
+            className="bar-btn ml-auto text-xs text-ink"
             aria-expanded={creating}
             onClick={() => {
               if (narrow && !creating) openDoc(null);
@@ -204,24 +204,15 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
             setRange={setRange}
           />
           <div className="flex items-center gap-2">
-            <fieldset aria-label={t("Group")} className="flex gap-0.5">
-              {(
-                [
-                  [undefined, t("By ticket")],
-                  ["day", t("By day")],
-                ] as const
-              ).map(([v, label]) => (
-                <button
-                  key={label}
-                  type="button"
-                  className="nav-item text-xs"
-                  aria-pressed={grouping === v}
-                  onClick={() => go({ v })}
-                >
-                  {label}
-                </button>
-              ))}
-            </fieldset>
+            <Segmented
+              label={t("Group")}
+              value={grouping ?? "ticket"}
+              options={[
+                { value: "ticket", label: t("By ticket") },
+                { value: "day", label: t("By day") },
+              ]}
+              onChange={(next) => go({ v: next === "day" ? "day" : undefined })}
+            />
           </div>
           {search.v !== "day" && tk.jira.state !== "ok" && tk.jira.state !== "loading" && (
             <p className="px-1 text-2xs text-ink-2">
@@ -283,9 +274,9 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
       </section>
       <article
         aria-label={t("Note")}
-        className={`${search.id ? "flex" : "hidden md:flex"} min-w-0 flex-1 overflow-y-auto`}
+        className={`${search.id ? "flex" : "hidden md:flex"} min-w-0 flex-1 overflow-y-auto p-3 md:p-5`}
       >
-        <div className="flex w-full max-w-[820px] flex-col px-4 pt-4 pb-16 md:px-6 md:pt-8 lg:px-10">
+        <div className="surface-card mx-auto flex min-h-full w-full max-w-[820px] flex-col px-5 pt-5 pb-16 md:px-8 md:pt-7">
           <div className="md:hidden">
             <button type="button" className="btn-ghost -ml-2" onClick={() => openDoc(null)}>
               ← {t("Notes")}

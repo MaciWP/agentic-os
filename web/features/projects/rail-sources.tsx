@@ -43,7 +43,7 @@ export function RailSources({ node }: { node?: string }) {
   };
   return (
     <section aria-label={names[tab]} className="flex min-h-0 flex-col border-line border-t pt-3">
-      {/* One group, the top bar's look, at 14px (round 10, 12-14: the titles were too small). */}
+      {/* One group, the top bar's look, at 14px (the titles were too small). */}
       <fieldset aria-label={t("Rail sources")} className="bar-seg mx-2 flex">
         {RAIL_SOURCES.map((s) => (
           <button

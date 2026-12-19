@@ -1,8 +1,8 @@
 import type { TerminalKind } from "../../../server/features/terminals/contract.ts";
-import type { CrewSummary } from "../../../shared/crews.ts";
+import { type CrewSummary, roomTile } from "../../../shared/crews.ts";
 import { isOpen } from "../../../shared/host-contract.ts";
 import { failedCode } from "../../../shared/terminals.ts";
-import { plural } from "../../format.ts";
+import { plural, t as tr } from "../../i18n.ts";
 import { createStore, useStore } from "../../store.ts";
 import type { JobSummary } from "../projects/env-jobs.ts";
 import { jobTile } from "../terminals/grid-state.ts";
@@ -35,39 +35,43 @@ export type Alert = {
   quiet?: true;
 };
 
+const failed = (error: string | null | undefined) =>
+  error ? tr("failed: {error}", { error }) : tr("failed");
+
 // A crew's agent has no tile: its alert opens the crew's room (`crew`), which shows it.
 export function terminalAlert(t: TerminalInfo, crew: string | null = null): Alert {
   const base = {
     key: `terminal:${t.id}`,
     title: `${terminalLabel(t)} · ${shortPath(t.cwd)}`,
-    tile: crew ? `room:${crew}` : t.id,
+    tile: crew ? roomTile(crew) : t.id,
     terminal: t.id,
     harness: t.harness,
   };
   if (!isOpen(t.state)) {
     const bad = t.state !== "exited" || failedCode(t.exitCode);
-    const code = failedCode(t.exitCode) ? ` with code ${t.exitCode}` : "";
     return {
       ...base,
       kind: "ended",
       tone: bad ? "bad" : "warn",
       detail:
         t.state === "lost"
-          ? "was lost"
+          ? tr("was lost")
           : t.state === "failed"
-            ? `failed${t.error ? `: ${t.error}` : ""}`
-            : `finished${code}`,
+            ? failed(t.error)
+            : failedCode(t.exitCode)
+              ? tr("finished with code {code}", { code: String(t.exitCode) })
+              : tr("finished"),
     };
   }
   // Through the hook, while the agent works on: one of its subagents waits for leave.
   if (subagentAsks(t))
-    return { ...base, kind: "asks", tone: "warn", detail: "has a subagent asking permission" };
+    return { ...base, kind: "asks", tone: "warn", detail: tr("has a subagent asking permission") };
   // Its own, also before its state says so.
   if (t.agent?.asks === "permission" || (!t.agent?.asks && t.agent?.permits?.length))
-    return { ...base, kind: "asks", tone: "warn", detail: "asks permission to continue" };
+    return { ...base, kind: "asks", tone: "warn", detail: tr("asks permission to continue") };
   if (t.agent?.asks)
-    return { ...base, kind: "asks", tone: "warn", detail: "is asking you something" };
-  return { ...base, kind: "turn", tone: "warn", detail: "finished its turn" };
+    return { ...base, kind: "asks", tone: "warn", detail: tr("is asking you something") };
+  return { ...base, kind: "turn", tone: "warn", detail: tr("finished its turn") };
 }
 
 export function jobAlert(j: JobSummary): Alert {
@@ -78,7 +82,7 @@ export function jobAlert(j: JobSummary): Alert {
     kind: ok ? "job_ok" : "job_failed",
     tone: ok ? "ok" : "bad",
     title: what,
-    detail: ok ? "done" : `failed${j.error ? `: ${j.error}` : ""}`,
+    detail: ok ? tr("done") : failed(j.error),
     tile: j.env ? jobTile(j.env) : null,
     terminal: null,
     harness: "env",
@@ -90,10 +94,13 @@ export function crewWaitText(c: Pick<CrewSummary, "waiting" | "mentions">) {
   const mentions = c.mentions ?? 0;
   const decisions = c.waiting - mentions;
   const parts = [
-    decisions > 0 && plural(decisions, "decision", "decisions"),
-    mentions > 0 && plural(mentions, "mention", "mentions"),
+    decisions > 0 && plural(decisions, { one: "{n} decision", other: "{n} decisions" }),
+    mentions > 0 && plural(mentions, { one: "{n} mention", other: "{n} mentions" }),
   ].filter(Boolean);
-  return `${parts.join(" · ")} ${c.waiting === 1 ? "waits" : "wait"} for you`;
+  const what = parts.join(" · ");
+  return c.waiting === 1
+    ? tr("{what} waits for you", { what })
+    : tr("{what} wait for you", { what });
 }
 
 export function crewAlert(c: CrewSummary): Alert {
@@ -103,7 +110,7 @@ export function crewAlert(c: CrewSummary): Alert {
     tone: "warn",
     title: c.name,
     detail: crewWaitText(c),
-    tile: `room:${c.id}`,
+    tile: roomTile(c.id),
     terminal: null,
     harness: "room",
   };

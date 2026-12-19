@@ -19,7 +19,7 @@ export function SearchBox({
       ref={ref}
       type="search"
       aria-label={t("Search notes and memory")}
-      className="btn h-8 min-w-0 flex-1 basis-40 md:max-w-80"
+      className="glass-input h-8 min-w-0 flex-1 basis-40 px-2.5 text-xs placeholder:text-ink-2 md:max-w-80"
       placeholder={t("Search notes  /")}
       value={q}
       onChange={(e) => onSearch(e.target.value)}
@@ -64,7 +64,7 @@ export function Capture({ tk, onOpen }: { tk: Tk; onOpen: (id: string) => void }
     <form onSubmit={submit} className="flex flex-col gap-1">
       <input
         aria-label={t("Quick note")}
-        className="h-9 w-full rounded-md border border-line bg-panel px-3 text-sm placeholder:text-ink-2 focus-visible:border-ink-2 focus-visible:outline-none"
+        className="glass-input h-9 w-full px-3 text-sm placeholder:text-ink-2"
         placeholder={
           tk.projects.size > 0
             ? t("Quick note · name {project}-123 to file it under the ticket", {

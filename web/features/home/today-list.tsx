@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import { GoalTitle, type Task } from "../../../shared/objectives.ts";
@@ -8,6 +7,7 @@ import { ApiError } from "../../api.ts";
 import { clockTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LANGUAGE, LOCALE } from "../../locale.ts";
 import { ErrorState, errorText, GroupHead, InlineError, SkeletonRows } from "../../ui.tsx";
 import { useObjectiveActions, useTasks } from "../objectives/queries.ts";

@@ -1,5 +1,6 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Component, type ReactNode, useEffect } from "react";
+import { t } from "./i18n.ts";
 import { reportError } from "./report.ts";
 import { ErrorState } from "./ui.tsx";
 
@@ -8,7 +9,7 @@ import { ErrorState } from "./ui.tsx";
 // The crash also goes to data/server.log.
 export function Crash({ error, reset, what }: { error: unknown; reset: () => void; what: string }) {
   useEffect(() => reportError("render", error, what), [error, what]);
-  return <ErrorState error={error} onRetry={reset} title={`${what} failed`} />;
+  return <ErrorState error={error} onRetry={reset} title={t("{what} failed", { what })} />;
 }
 
 // The router's error component: a page that throws is replaced by this inside the Shell, which

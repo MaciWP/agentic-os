@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
 import type { ReactNode } from "react";
 import {
   DropdownMenu,
@@ -11,6 +10,7 @@ import type { OutsideAgent } from "../../../server/features/monitor/monitor.ts";
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { SkeletonRows } from "../../ui.tsx";
 import { deckSearch, ownerOf, readDecks } from "../terminals/decks.ts";
 import { MAX_TILES } from "../terminals/grid-state.ts";

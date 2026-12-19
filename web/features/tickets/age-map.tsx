@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import type { Harness } from "../../../shared/harness-capabilities.ts";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { GroupHead, InlineError } from "../../ui.tsx";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import { ageWords, type ColumnAge } from "./age.ts";
@@ -255,7 +255,7 @@ function MapDot({
       aria-label={name}
       title={`${name}\n${d.t.summary}`}
       aria-current={picked ? "page" : undefined}
-      className="group/dot absolute grid size-5 -translate-x-1/2 place-items-center rounded-full hover:bg-[var(--hover)] aria-[current=page]:bg-[var(--selected)]"
+      className="group/dot absolute grid size-6 -translate-x-1/2 place-items-center rounded-full hover:bg-[var(--glass-hover)] aria-[current=page]:bg-[var(--glass-selected)]"
       style={{ left: `calc(50% + ${d.x}px)`, bottom: d.bottom }}
     >
       <span

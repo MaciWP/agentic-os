@@ -67,6 +67,14 @@
   --h-freehand: oklch(0.62 0.11 205);
   --h-shell: oklch(0.62 0.03 270);
   --h-env: oklch(0.62 0.17 320);
+  /* A tool call's kind in the reader (conversation-parts.tsx TOOL_TONE), each at a 30 % border
+     and a 10 % fill: the shell, edits, reads, the web, sub-agents and skills. */
+  --tool-shell: #38bdf8;
+  --tool-edit: #f59e0b;
+  --tool-read: #a78bfa;
+  --tool-web: #60a5fa;
+  --tool-agent: #34d399;
+  --tool-skill: #fb7185;
   /* Not harnesses: the Deck's git, code and recorded-meeting tiles. */
   --h-git: oklch(0.62 0.12 95);
   --h-code: oklch(0.62 0.13 280);
@@ -81,16 +89,14 @@
   --blk-amber: oklch(0.66 0.15 275);
   --blk-rose: oklch(0.68 0.17 340);
   --blk-violet: oklch(0.7 0.13 300);
-  /* Agent hues (R5, direction B): the dot beside an agent's name, its toggle, question frame and
-     composer ring when its tile has focus. Every hue of the wheel that means nothing else (ola3
-     step 3, T1): each sits ≥0.12 OKLab from --ok, --warn, --bad, the chromatic blocks, --ink,
-     every --h-*, --term-info, --term-plan, --note, the greys --ink-2 and slate, and every other
-     agent hue, ≥0.10 from every --prj-* tag, and ≥5.3:1 on bg, panel and raised
-     (data/evidence/ux/2026-12-05/sistema-agentes-t1.py). Once T2 runs, the workspace gives
-     each newly launched agent the next hue its Deck's agents do not keep (agent-tones.ts
-     nextTone); agents already open at that first start keep their id's hash (teal or orchid).
-     Greens and yellows that also pass read as finished or asking, and blush (0.88 0.11 327)
-     reads as orchid at 8px: they stay out (doubt). */
+  /* Agent hues: the dot beside an agent's name, its toggle, question frame and composer ring
+     when its tile has focus. Every hue of the wheel that means nothing else: each sits ≥0.12
+     OKLab from --ok, --warn, --bad, the chromatic blocks, --ink, every --h-*, --term-info,
+     --term-plan, --note, the greys --ink-2 and slate, and every other agent hue, ≥0.10 from
+     every --prj-* tag, and ≥5.3:1 on bg, panel and raised. Each newly launched agent takes the
+     next hue its Deck's agents do not keep (agent-tones.ts nextTone). Greens and yellows that
+     also pass read as finished or asking, and blush (0.88 0.11 327) reads as orchid at 8px:
+     they stay out. */
   --agent-teal: oklch(0.88 0.16 175);
   --agent-orchid: oklch(0.79 0.2 327);
   --agent-fuchsia: oklch(0.68 0.29 324);
@@ -135,7 +141,7 @@
     repeating-linear-gradient(38deg, rgb(125 211 252 / 0.028) 0 1px, transparent 1px 64px);
   --glass: rgb(14 18 27 / 0.66);
   --glass-line: rgb(255 255 255 / 0.1);
-  /* Smoked obsidian glass surface for terminal tiles (`atmo=textura` + B2): translucent tint +
+  /* Smoked obsidian glass surface for terminal tiles: translucent tint +
      crisp top sheen over static --atmos; protects >= 4.5:1 xterm contrast (`deck-glass.e2e.ts`)
      and falls back to opaque --term-bg under reduced transparency. */
   --term-glass: rgb(10 13 20 / 0.76);
@@ -145,6 +151,14 @@
   --surface-card: rgb(15 19 29 / 0.68);
   --border-hairline: rgb(255 255 255 / 0.11);
   --border-specular: inset 0 1px 0 rgb(255 255 255 / 0.1);
+  /* Unified Obsidian cool-slate translucent interaction & input tokens. */
+  --glass-hover: rgb(255 255 255 / 0.055);
+  --glass-selected: rgb(255 255 255 / 0.11);
+  --glass-surface-subtle: rgb(14 18 27 / 0.46);
+  --glass-subnav: rgb(13 16 23 / 0.42);
+  --glass-sticky: rgb(13 17 26 / 0.92);
+  --surface-input: rgb(10 13 20 / 0.62);
+  --border-subtle: rgb(255 255 255 / 0.075);
   /* A Deck tile in the grid: a card with air around it (grid.tsx `deck-air`). */
   --radius-tile: 14px;
   /* The terminal's own chrome: xterm's background, its header and bars, and the message
@@ -183,6 +197,22 @@
     --term-header-glass: var(--term-header);
     --term-sheen: none;
     --surface-card: var(--panel);
+    --border-specular: none;
+    --glass-hover: var(--hover);
+    --glass-selected: var(--selected);
+    --glass-surface-subtle: var(--panel);
+    --glass-subnav: var(--panel);
+    --glass-sticky: var(--bg);
+    --surface-input: var(--bg);
+    --border-subtle: var(--line);
+  }
+}
+@media (forced-colors: active) {
+  :root {
+    --line: CanvasText;
+    --glass-line: CanvasText;
+    --border-hairline: CanvasText;
+    --border-subtle: CanvasText;
     --border-specular: none;
   }
 }
@@ -252,6 +282,12 @@
   --color-term-other: var(--term-other);
   --color-term-error: var(--term-error);
   --color-term-ask: var(--term-ask);
+  --color-tool-shell: var(--tool-shell);
+  --color-tool-edit: var(--tool-edit);
+  --color-tool-read: var(--tool-read);
+  --color-tool-web: var(--tool-web);
+  --color-tool-agent: var(--tool-agent);
+  --color-tool-skill: var(--tool-skill);
   --color-background: var(--bg);
   --color-foreground: var(--ink);
   --color-card: var(--panel);
@@ -284,8 +320,10 @@
    `useRise` (web/motion.ts) starts it again when there is something new. It ends at full opacity. */
 /* The shell's type steps (docs/DESIGN_SYSTEM.md §Type scale): Tailwind's text-xs (12px) and
    text-sm (14px, the body), with this 13px metadata step between them, and text-2xs (11px)
-   below text-xs for counts and meta outside the shell. */
+   below text-xs for counts and meta outside the shell; text-caps (10px) only for a label in
+   capitals, whose line height it leaves to its line. */
 @theme {
+  --text-caps: 0.625rem;
   --text-ui: 0.8125rem;
   --text-ui--line-height: 1.4;
   --text-2xs: 0.6875rem;
@@ -317,6 +355,11 @@ body {
   /* rem, so the reader's font-size setting reaches it; the root keeps the browser's size. */
   font-size: 0.875rem;
   -webkit-font-smoothing: antialiased;
+  caret-color: var(--block, var(--accent));
+}
+::selection {
+  background: color-mix(in oklab, var(--block, var(--accent)) 28%, transparent);
+  color: var(--ink);
 }
 :focus-visible {
   outline: 2px solid var(--block, var(--accent));
@@ -334,18 +377,18 @@ body {
 ) {
   scrollbar-color: var(--scroll-thumb) transparent;
 }
-/* biome-ignore-start lint/complexity/noImportantStyles: reduced motion must beat every component's own animation */
+/* Reduced motion: stop infinite loops and smooth scrolling while preserving intentional
+   opacity-only fades gated by prefers-reduced-motion: no-preference on spatial transforms. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
-    scroll-behavior: auto !important;
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-attention,
+  .animate-pulse,
+  .animate-spin {
+    animation: none;
   }
 }
-/* biome-ignore-end lint/complexity/noImportantStyles: reduced motion block */
 /* Inside a smoked-glass tile, Read shares the parent glass ground (the terminal underneath is
    hidden with `visibility: hidden` while reading); Canvas and crew DMs keep opaque bg-term-bg.
    Unlayered so it overrides `bg-term-bg` utility inside `.term-glass` only. */
@@ -369,10 +412,10 @@ body {
     text-decoration: none;
   }
   .row:hover {
-    background: var(--hover);
+    background: var(--glass-hover);
   }
   .row[aria-current="page"] {
-    background: var(--selected);
+    background: var(--glass-selected);
   }
   .row:focus-visible {
     outline-offset: -2px;
@@ -386,8 +429,8 @@ body {
     gap: 8px;
     height: 32px;
     padding: 0 16px;
-    background: var(--bg);
-    border-bottom: 1px solid var(--line);
+    background: rgb(12 15 22 / 0.88);
+    border-bottom: 1px solid var(--border-subtle);
     font-size: 0.75rem;
     font-weight: 500;
   }
@@ -396,8 +439,9 @@ body {
     align-items: center;
     height: 20px;
     padding: 0 7px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-hairline);
     border-radius: 999px;
+    background: rgb(255 255 255 / 0.03);
     font-size: 0.75rem;
     color: var(--ink-2);
     white-space: nowrap;
@@ -433,9 +477,10 @@ body {
     align-items: center;
     height: 26px;
     padding: 0 10px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-hairline);
     border-radius: var(--radius);
-    background: var(--raised);
+    background: rgb(255 255 255 / 0.055);
+    box-shadow: var(--border-specular);
     color: var(--ink);
     font-size: 0.875rem;
     font-weight: 500;
@@ -443,15 +488,18 @@ body {
     white-space: nowrap;
   }
   .btn:hover:not(:disabled) {
-    background: var(--hover);
+    background: rgb(255 255 255 / 0.1);
+    border-color: rgb(255 255 255 / 0.16);
   }
   .btn:disabled {
     cursor: default;
     color: var(--ink-2);
+    opacity: 0.65;
   }
   .btn-primary {
     background: var(--accent);
     border-color: var(--accent);
+    box-shadow: none;
     color: var(--on-accent);
   }
   /* Beats `.btn:disabled` (same specificity, later): a faded fill, never grey ink on the accent. */
@@ -461,12 +509,14 @@ body {
   }
   .btn-primary:hover:not(:disabled) {
     background: var(--accent);
+    border-color: var(--accent);
     filter: brightness(1.08);
   }
   /* For the one click that destroys work; dark ink holds on the red as it does on the accent. */
   .btn-danger {
     background: var(--bad);
     border-color: var(--bad);
+    box-shadow: none;
     color: var(--on-accent);
   }
   .btn-danger:disabled {
@@ -475,6 +525,7 @@ body {
   }
   .btn-danger:hover:not(:disabled) {
     background: var(--bad);
+    border-color: var(--bad);
     filter: brightness(1.08);
   }
   .btn-ghost {
@@ -487,10 +538,28 @@ body {
     text-decoration: none;
   }
   .btn-ghost:hover {
-    background: var(--hover);
+    background: var(--glass-hover);
     color: var(--ink);
   }
-  /* The top bar's controls (round 9, his pick 12-14 from the canvas): each a 32px group with the
+  .glass-input {
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius);
+    background: var(--surface-input);
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+    transition:
+      border-color 140ms var(--ease-out),
+      background-color 140ms var(--ease-out);
+  }
+  .glass-input:hover {
+    border-color: rgb(255 255 255 / 0.16);
+  }
+  .glass-input:focus-visible {
+    border-color: color-mix(in oklab, var(--block, var(--accent)) 65%, transparent);
+    outline: none;
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--block, var(--accent)) 28%, transparent);
+  }
+  /* The top bar's controls: each a 32px group with the
      same glass edge, radius and "on" state, a lone control a group of one (.bar-btn). Items are
      26px; .bar-icon makes one square. */
   .bar-seg,
@@ -525,7 +594,7 @@ body {
   }
   .bar-btn:hover:not(:disabled),
   .bar-item:hover:not(:disabled) {
-    background: var(--hover);
+    background: var(--glass-hover);
     color: var(--ink);
   }
   .bar-btn:disabled,
@@ -534,14 +603,15 @@ body {
   }
   .bar-item[aria-pressed="true"],
   .bar-item[aria-current="page"] {
-    background: var(--selected);
+    background: var(--glass-selected);
+    box-shadow: var(--border-specular);
     color: var(--ink);
   }
   .bar-icon {
     width: 26px;
     padding: 0;
   }
-  /* What floats over the frame (menus and submenus, round 10, his pick 12-14): the bar's glass
+  /* What floats over the frame (menus and submenus): the bar's glass
      edge on a darker, nearly opaque fill, so the rows stay readable over a busy terminal. */
   .float-glass {
     border: 1px solid rgb(255 255 255 / 0.1);
@@ -562,12 +632,12 @@ body {
     font-weight: 500;
   }
   .nav-item:hover:not([aria-disabled]) {
-    background: var(--hover);
+    background: var(--glass-hover);
     color: var(--ink);
   }
   .nav-item[aria-current="page"],
   .nav-item[aria-pressed="true"] {
-    background: var(--selected);
+    background: var(--glass-selected);
     color: var(--ink);
   }
   .nav-item > svg {
@@ -579,7 +649,7 @@ body {
     height: 26px;
     border: 1px solid transparent;
   }
-  /* Active top-bar nav capsule (M4, 12-18): subtle tinted pill matching the active Deck block,
+  /* Active top-bar nav capsule: subtle tinted pill matching the active Deck block,
      falling back cleanly to neutral ink with no block. Mixed in oklab to prevent hue drift. */
   .bar-seg > .nav-item[aria-current="page"] {
     background: color-mix(in oklab, var(--block, var(--accent)) 16%, rgb(255 255 255 / 0.06));
@@ -729,9 +799,9 @@ body {
     font-weight: 600;
     white-space: nowrap;
   }
-  /* A terminal's harness in its tile header (direction A, 12-13): a solid pill of its colour
+  /* A terminal's harness in its tile header: a solid pill of its colour
      with the background as text: 5.0:1 (env) to 5.8:1 (codex) at L 0.62, measured 12-13. */
-  /* The pill as the harness's mark alone (the tile header, round 12): square, the mark in the
+  /* The pill as the harness's mark alone (the tile header): square, the mark in the
      pill's ink, not in its own hue, which is the fill. */
   .harness-pill.harness-mark {
     inline-size: 22px;
@@ -810,7 +880,7 @@ body {
     border-radius: inherit;
   }
   /* From md, the grid leaves 12px of air between tiles and each tile is a card with a glass edge
-     (direction A, round 13 specular rim). On a phone tiles stay edge to edge. */
+     (a specular rim). On a phone tiles stay edge to edge. */
   .deck-air > .tile {
     border-radius: var(--radius-tile);
     border: 1px solid rgb(255 255 255 / 0.11);
@@ -832,7 +902,7 @@ body {
       0 12px 32px rgb(0 0 0 / 0.38),
       0 0 28px -8px color-mix(in oklab, var(--agent, var(--block, var(--accent))) 34%, transparent);
   }
-  /* Smoked obsidian glass surface for terminal tiles (round 13): no backdrop-filter on tile bodies. */
+  /* Smoked obsidian glass surface for terminal tiles: no backdrop-filter on tile bodies. */
   .term-glass {
     background: var(--term-sheen), var(--term-glass);
   }
@@ -840,8 +910,8 @@ body {
     background: var(--term-header-glass);
     border-bottom-color: rgb(255 255 255 / 0.07);
   }
-  /* The focus ring is a 65% hairline of the block, 3:1 on the panel for the darkest block (round 9, 12-14: his "a less intense
-     border"), and a tile that waits on the user glows outside in its phase's colour too. */
+  /* The focus ring is a 65% hairline of the block, 3:1 on the panel for the darkest block (a less intense
+     border), and a tile that waits on the user glows outside in its phase's colour too. */
   .tile:focus-within::after {
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--block, var(--accent)) 65%, transparent);
   }
@@ -879,17 +949,20 @@ body {
     background-size: 3px 4px;
     opacity: 0.6;
   }
-  /* The ⌘K palette: a modal near the top, one dense list, the active row as the selection. */
+  /* The ⌘K palette: a smoked obsidian glass modal near the top, one dense list. */
   .palette {
     margin: 12vh auto auto;
     width: min(640px, calc(100vw - 32px));
     max-height: min(560px, 76vh);
     padding: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-hairline);
     border-radius: var(--radius-float);
-    background: var(--panel);
+    background: rgb(15 19 27 / 0.92);
+    backdrop-filter: blur(20px) saturate(1.3);
     color: var(--ink);
-    box-shadow: var(--shadow-2);
+    box-shadow:
+      var(--shadow-2),
+      inset 0 1px 0 rgb(255 255 255 / 0.08);
     overflow: hidden;
   }
   .palette[open] {
@@ -898,6 +971,28 @@ body {
   }
   .palette::backdrop {
     background: var(--backdrop);
+  }
+  @media (prefers-reduced-transparency: no-preference) {
+    .palette::backdrop,
+    dialog[data-modal]::backdrop {
+      backdrop-filter: blur(4px);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .palette,
+    .float-glass {
+      background: var(--panel);
+      backdrop-filter: none;
+    }
+    .btn {
+      background: var(--raised);
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--hover);
+    }
+    .group-head {
+      background: var(--bg);
+    }
   }
   /* A list a combobox points into: the palette, the folder picker (web/listbox.ts). */
   .option-list {
@@ -923,7 +1018,8 @@ body {
     white-space: nowrap;
   }
   .option[aria-selected="true"] {
-    background: var(--selected);
+    background: var(--glass-selected);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
   }
   .option[aria-disabled="true"] {
     color: var(--ink-2);
@@ -1120,5 +1216,63 @@ details:not([open])::details-content {
     transition-duration: 220ms;
     transition-timing-function: var(--ease-out);
     transition-behavior: allow-discrete;
+  }
+}
+
+/* CSS-only scrollability shadows (modern-web-guidance: scrollability-affordance-hints).
+   Uses scroll-state container queries where available, with scroll-driven animation fallback. */
+.scroll-shadows {
+  container-type: scroll-state;
+}
+.scroll-shadows::before,
+.scroll-shadows::after {
+  content: "";
+  display: block;
+  position: sticky;
+  block-size: 0.75rem;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms var(--ease-out);
+}
+.scroll-shadows::before {
+  inset-block-start: 0;
+  margin-block-end: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.34), transparent);
+}
+.scroll-shadows::after {
+  inset-block-end: 0;
+  margin-block-start: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.34), transparent);
+}
+@container scroll-state(scrollable: block-start) {
+  .scroll-shadows::before {
+    opacity: 1;
+  }
+}
+@container scroll-state(scrollable: block-end) {
+  .scroll-shadows::after {
+    opacity: 1;
+  }
+}
+@supports not (container-type: scroll-state) {
+  @supports (animation-timeline: scroll()) {
+    .scroll-shadows::before,
+    .scroll-shadows::after {
+      animation: aos-scroll-shadow linear both;
+      animation-timeline: scroll();
+    }
+    .scroll-shadows::before {
+      animation-range: 0 2rem;
+    }
+    .scroll-shadows::after {
+      animation-direction: reverse;
+      animation-range: calc(100% - 2rem) 100%;
+    }
+  }
+}
+@keyframes aos-scroll-shadow {
+  to {
+    opacity: 1;
   }
 }

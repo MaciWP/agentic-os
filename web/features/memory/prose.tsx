@@ -1,7 +1,7 @@
-import { cn } from "cn";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { t } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 
 // Markdown as reading text: Inter at 15px with room between lines, mono only for code. The
 // document's own h1 is the page title, so a heading inside the body starts one step lower.

@@ -3,6 +3,7 @@ import type { MailMessage, MailThreadFull } from "../../../server/features/googl
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { LOCALE } from "../../locale.ts";
 import { DisabledState, ErrorState, isOff, SkeletonRows } from "../../ui.tsx";
 
 // One mail thread read inside "Today" (a Gmail thread, or an Outlook mail as a thread of one):
@@ -102,7 +103,7 @@ function MessageItem({ m, now, app }: { m: MailMessage; now: number; app: string
         </span>
         <time
           dateTime={m.at}
-          title={new Date(m.at).toLocaleString()}
+          title={new Date(m.at).toLocaleString(LOCALE)}
           className="shrink-0 text-[12px] text-ink-2"
         >
           {relativeTime(m.at, now)}

@@ -136,7 +136,7 @@ function Card({
   return (
     <section
       aria-label={title}
-      className={`surface-card flex min-w-0 flex-col px-3 py-2 ${wide ? "col-span-2" : ""}`}
+      className={`flex min-w-0 flex-col rounded-lg border border-[var(--border-subtle)] bg-white/[0.025] px-3 py-2 ${wide ? "col-span-2" : ""}`}
     >
       <GroupHead title={title} action={action} />
       <div className={`flex min-w-0 flex-col ${wide ? "" : "min-h-16"}`}>{children}</div>

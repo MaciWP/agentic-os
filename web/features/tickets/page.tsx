@@ -163,7 +163,7 @@ export function TicketsPage() {
               ticketKey={key}
             />
             {boardList.length > 1 && (
-              <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--line)]" />
+              <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--border-subtle)]" />
             )}
             <WhoFilter
               who={who}
@@ -229,7 +229,7 @@ export function TicketsPage() {
       {key && (
         <aside
           aria-label={tx("Ticket")}
-          className="flex min-h-0 w-full flex-col overflow-y-auto bg-panel md:w-[480px] md:shrink-0 md:border-l md:border-line"
+          className="enter-side flex min-h-0 w-full flex-col overflow-y-auto bg-glass backdrop-blur-md md:w-[480px] md:shrink-0 md:border-l md:border-glass-line"
         >
           <div className="hidden justify-end px-3 pt-3 md:flex">
             <Link to="/tickets" search={search} className="btn-ghost">

@@ -2,15 +2,17 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { AgendaEvent } from "../../../server/features/google/client.ts";
 import { clockTime } from "../../format.ts";
-import { t as tx } from "../../i18n.ts";
+import { plural, t as tx } from "../../i18n.ts";
+import { Icon } from "../../icons.tsx";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { errorText, InlineError, isOff } from "../../ui.tsx";
 import { captureTarget, entryLine } from "../memory/journal.ts";
 import { appendToNote, useInvalidateMemory } from "../memory/queries.ts";
 import { useWaiting } from "../terminals/attention.tsx";
-import { waitCount } from "../terminals/panel.tsx";
+import { waitCount, waitWords } from "../terminals/panel.tsx";
 import { useTerminals } from "../terminals/queries.ts";
 import { useAgenda, useMail, useOutlookAgenda, useOutlookInbox } from "../today/queries.ts";
+import type { InboxData } from "./data.ts";
 import { DAY_CLOSED } from "./day-close.ts";
 import { mergedAgenda } from "./today-model.ts";
 
@@ -193,7 +195,7 @@ function CloseDay() {
       )}
       <button
         type="button"
-        className="btn text-xs"
+        className="bar-btn text-xs text-ink"
         disabled={pending}
         title={tx("Writes the time in today's journal; “Since” counts from it")}
         onClick={close}
@@ -201,5 +203,113 @@ function CloseDay() {
         {pending ? tx("Closing…") : tx("Close the day")}
       </button>
     </span>
+  );
+}
+
+// Compact top obsidian band on Home answering "what needs me now?" from live Deck waits,
+// the active/next calendar event, and pending PR reviews — zero invented counts.
+export function AttentionStrip({ data, onLanes }: { data: InboxData; onLanes: () => void }) {
+  const agenda = mergedAgenda(useAgenda(), useOutlookAgenda());
+  const terminals = useTerminals();
+  const waiting = useWaiting();
+  const now = Date.now();
+
+  const counts = terminals.data ? waitCount(terminals.data.terminals, waiting) : null;
+  const waits = counts ? waitWords(counts) : "";
+  const urgentAgents = counts ? counts.asks + counts.failed : 0;
+
+  const events = agenda.data && !isOff(agenda.data) ? agenda.data.events : undefined;
+  const next = events ? nextMeeting(events, now) : null;
+
+  const prSource = data.sources.find((s) => s.id === "prs");
+  const reviewCount = data.inbox.needs.filter((i) => i.kind === "pr").length;
+
+  return (
+    <section
+      aria-label={tx("Waiting on you now")}
+      className="surface-card mx-3 mt-3 flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2 text-xs"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden
+          className={`size-2 shrink-0 rounded-full ${
+            terminals.isError
+              ? "bg-bad"
+              : urgentAgents > 0
+                ? "bg-warn"
+                : waits
+                  ? "bg-ok"
+                  : "bg-ink-2/50"
+          }`}
+        />
+        {terminals.isPending ? (
+          <span className="text-ink-2">{tx("Agents: reading…")}</span>
+        ) : terminals.isError ? (
+          <span className="text-bad">{tx("Agents: could not be read")}</span>
+        ) : waits ? (
+          <Link
+            to="/terminals"
+            className={`font-medium no-underline hover:underline ${urgentAgents > 0 ? "text-warn" : "text-ink"}`}
+          >
+            {waits}
+          </Link>
+        ) : (
+          <Link to="/terminals" className="text-ink-2 no-underline hover:text-ink">
+            {tx("No agent needs you.")}
+          </Link>
+        )}
+      </div>
+
+      <span aria-hidden className="hidden h-3.5 w-px bg-[var(--border-subtle)] sm:block" />
+
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon name="today" size={13} className="shrink-0 text-ink-2" />
+        {!events ? (
+          <span className="truncate text-ink-2">{gap(agenda, tx("Agenda"))}</span>
+        ) : !next ? (
+          <span className="truncate text-ink-2">{tx("No more meetings today")}</span>
+        ) : (
+          <a
+            href={next.e.meet ?? next.e.link ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-w-0 items-center gap-1.5 truncate text-ink no-underline hover:underline"
+          >
+            <span className={next.live ? "font-medium text-ok" : "text-ink-2"}>{when(next)}</span>
+            <span className="truncate font-medium">{next.e.title ?? tx("(untitled)")}</span>
+          </a>
+        )}
+      </div>
+
+      <span aria-hidden className="hidden h-3.5 w-px bg-[var(--border-subtle)] sm:block" />
+
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon name="pr" size={13} className="shrink-0 text-ink-2" />
+        {prSource?.state === "loading" ? (
+          <span className="text-ink-2">
+            {tx("Loading {what}…", { what: tx("the GitHub PRs") })}
+          </span>
+        ) : prSource?.state === "error" ? (
+          <span className="text-bad">
+            {tx("Could not read {what}", { what: tx("the GitHub PRs") })}
+          </span>
+        ) : prSource?.state === "off" ? (
+          <span className="text-ink-2">{tx("GitHub is not configured")}</span>
+        ) : reviewCount > 0 ? (
+          <button
+            type="button"
+            className="cursor-pointer font-medium text-ink hover:underline"
+            onClick={onLanes}
+          >
+            {plural(reviewCount, {
+              one: "{n} review requested",
+              other: "{n} reviews requested",
+            })}
+          </button>
+        ) : (
+          <span className="text-ink-2">{tx("No pending reviews")}</span>
+        )}
+      </div>
+    </section>
   );
 }

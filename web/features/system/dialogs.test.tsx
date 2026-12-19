@@ -192,7 +192,7 @@ describe("status bar", () => {
     const html = bar(snap());
     for (const h of ["claude", "codex", "grok", "agy"])
       expect(html).toContain(`data-harness="${h}"`);
-    // A bar and its percent per window, the session's first (owner's pick, 12-16).
+    // A bar and its percent per window, the session's first.
     expect(figure(snap(), "claude")).toEqual({ text: "8 % · 29 %", tone: "ok" });
     expect(figure(snap(), "codex")).toEqual({ text: "13 %", tone: "ok" });
     const claude = subscriptions(snap()).find((x) => x.key === "claude");

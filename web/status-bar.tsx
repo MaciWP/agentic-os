@@ -1,12 +1,15 @@
 import { MAX_CREW_RUNNING, MAX_RUNNING } from "../shared/terminals.ts";
+import { Tip } from "./components/ui/tooltip.tsx";
 import { useCrews } from "./features/crews/queries.ts";
 import { MachineSwitch } from "./features/machines/switch.tsx";
+import { usePalette } from "./features/palette/palette.tsx";
 import { SystemBar } from "./features/system/bar.tsx";
 import { useNarrow } from "./features/terminals/mobile.tsx";
 import { phaseOf } from "./features/terminals/panel.tsx";
 import { useTerminals } from "./features/terminals/queries.ts";
 import { useConnections } from "./features/tickets/queries.ts";
 import { t as tx } from "./i18n.ts";
+import { Icon } from "./icons.tsx";
 import { shortcut } from "./keys.ts";
 import { Reconnect } from "./ui.tsx";
 
@@ -108,10 +111,11 @@ function Count({ n, max, what }: { n: number; max: number; what: string }) {
 // The strip along the foot of every page from md: the machine, the integrations, the load, the
 // system's use (out of the top bar, which keeps to navigation and what waits) and the two
 // shortcuts worth remembering. One glass frame whose controls are the top bar's 32px groups
-// (round 10); the keys go first when room runs short, then the tracks, then the plans' figures.
+//; the keys go first when room runs short, then the tracks, then the plans' figures.
 // A min height and wrapping between controls, so larger text grows it, never clips it. Not
 // mounted below md, so a phone page reads nothing for a strip it never shows.
 export function StatusBar() {
+  const palette = usePalette();
   if (useNarrow()) return null;
   return (
     <footer className="flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap border-t border-glass-line bg-glass px-2 py-0.5 text-xs text-ink-2 backdrop-blur-md">
@@ -128,6 +132,18 @@ export function StatusBar() {
             <kbd className="font-sans text-ink">{shortcut(".", { shift: true })}</kbd> {tx("Next")}
           </span>
         </span>
+        {palette && (
+          <Tip label={tx("Keyboard shortcuts")}>
+            <button
+              type="button"
+              className="btn-ghost hidden size-6 justify-center p-0 lg:inline-flex"
+              aria-label={tx("Keyboard shortcuts")}
+              onClick={palette.shortcuts}
+            >
+              <Icon name="question" size={13} />
+            </button>
+          </Tip>
+        )}
       </span>
     </footer>
   );

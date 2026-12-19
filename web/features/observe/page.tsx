@@ -1,10 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
 import type { UnusedRow } from "../../../shared/observe/controls.ts";
 import type { PainReading, PainVerdict } from "../../../shared/observe/pain.ts";
 import type { QuotaView } from "../../../shared/observe/quota.ts";
 import { t } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { Note, Panel, Section, Stat, StatStrip, Table } from "../usage/kit.tsx";
@@ -13,12 +13,10 @@ import { GeneralPeriod } from "../usage/period.tsx";
 import { ticketParam } from "../usage/ticket-ledger.tsx";
 import { usePains, useQuota, useUnused } from "./queries.ts";
 import {
-  CONFIRMED,
   changeOf,
   type Group,
   groupsOf,
   momentText,
-  PROJECTION_CONFIRMED,
   spanText,
   timesIn,
   valueText,
@@ -43,14 +41,14 @@ export function ObservePage() {
       <PageBar>
         <PageTitle>{t("Observe")}</PageTitle>
         {report && (
-          <span className="min-w-0 truncate text-[12px] text-ink-2 tabular-nums">
+          <span className="min-w-0 truncate text-xs text-ink-2 tabular-nums">
             {t("Cut {moment}, the 7 days before", { moment: momentText(report.until) })}
           </span>
         )}
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex max-w-[90rem] flex-col gap-10 px-4 pt-5 pb-16 md:px-8 xl:px-10">
-          <QuotaSection a1={report?.historical.find((r) => r.id === "A1")} />
+        <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-10 px-4 pt-5 pb-16 md:px-8 xl:px-10">
+          <QuotaSection />
           <UsageWeek />
           {pains.isPending ? (
             <Loading count={6} source={t("the observability register")} />
@@ -71,7 +69,7 @@ export function ObservePage() {
   );
 }
 
-// The /usage General block as it is there (L23): the week's spend by origin, the week before
+// The /usage General block as it is there: the week's spend by origin, the week before
 // dashed, the projection with its margin, and the plan quota strip under it.
 function UsageWeek() {
   const navigate = useNavigate();
@@ -89,7 +87,7 @@ function Verdict({ v }: { v: PainVerdict }) {
   const d = VERDICT[v];
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center gap-1 text-[12px] font-medium", d.className)}
+      className={cn("inline-flex shrink-0 items-center gap-1 text-xs font-medium", d.className)}
     >
       <Icon name={d.icon} className="size-3.5" />
       {d.text}
@@ -99,13 +97,12 @@ function Verdict({ v }: { v: PainVerdict }) {
 
 const PCT = (n: number) => `${Math.round(n)} %`;
 
-// A1: the quota readings a second route confirmed; the quota projection's verdict and action only
-// once one has scored it too (PROJECTION_CONFIRMED). The week's chart is /usage General itself
-// (L23), mounted below as it is there.
-function QuotaSection({ a1 }: { a1: PainReading | undefined }) {
+// A1: the quota readings a second route confirmed. The projection's verdict and action wait for
+// a second route to score them. The week's chart is /usage General itself, mounted below as it
+// is there.
+function QuotaSection() {
   const q = useQuota();
   const v = q.data;
-  const confirmed = PROJECTION_CONFIRMED !== null;
   return (
     <Section
       id="observe-quota"
@@ -127,19 +124,12 @@ function QuotaSection({ a1 }: { a1: PainReading | undefined }) {
         <>
           {q.isError && <StaleNotice error={q.error} onRetry={() => q.refetch()} />}
           <QuotaFigures v={v} />
-          {confirmed && a1 ? (
-            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
-              <Verdict v={a1.verdict} />
-              <span data-i18n="server">{a1.action}</span>
+          {v.projection && (
+            <p className="text-xs text-ink-2">
+              {t(
+                "Quota projection not scored by a second route yet: its verdict and action wait for that score.",
+              )}
             </p>
-          ) : (
-            v.projection && (
-              <p className="text-[12px] text-ink-2">
-                {t(
-                  "Quota projection not scored by a second route yet: its verdict and action wait for that score.",
-                )}
-              </p>
-            )
           )}
         </>
       ) : null}
@@ -232,7 +222,10 @@ function GroupSection({ g }: { g: Group }) {
         </ul>
       )}
       {g.counting.length > 0 && (
-        <ul aria-label={t("Counting, no figure yet")} className="flex flex-col gap-1.5 text-[12px]">
+        <ul
+          aria-label={t("Counting, no figure yet")}
+          className="flex flex-col gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--glass-surface-subtle)] px-4 py-3 text-xs"
+        >
           {g.counting.map((r) => (
             <li key={r.id} className="flex min-w-0 flex-wrap gap-x-2">
               <span data-i18n="server" className="font-medium text-ink">
@@ -246,7 +239,7 @@ function GroupSection({ g }: { g: Group }) {
         </ul>
       )}
       {g.waiting.length > 0 && (
-        <p className="text-[12px] text-ink-2">
+        <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--glass-surface-subtle)] px-4 py-2.5 text-xs text-ink-2">
           {t("Waiting for a second route, so no figure yet:")}{" "}
           {g.waiting.map((r, i) => (
             <span key={r.id}>
@@ -273,20 +266,20 @@ function PainBlock({ r }: { r: PainReading }) {
     <li className="grid min-w-0 gap-x-8 gap-y-3 px-4 py-4 md:grid-cols-[minmax(0,18rem)_minmax(0,9rem)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <h3 data-i18n="server" className="text-[13px] font-medium">
+          <h3 data-i18n="server" className="text-ui font-medium">
             <span className="text-ink-2">{r.id}</span> {r.title}
           </h3>
           <Verdict v={r.verdict} />
         </div>
         <span
           data-i18n="server"
-          className="text-[22px] leading-none font-semibold tracking-[-0.01em] tabular-nums"
+          className="text-[1.375rem] leading-none font-semibold tracking-[-0.01em] tabular-nums"
         >
           {value}
         </span>
         <span
           className={cn(
-            "text-[12px] tabular-nums",
+            "text-xs tabular-nums",
             change.kind === "change" && change.worse === true
               ? "text-warn"
               : change.kind === "change" && change.worse === false
@@ -295,20 +288,19 @@ function PainBlock({ r }: { r: PainReading }) {
           )}
         >
           {change.kind === "change" && change.worse !== null && (
-            <span>{change.worse ? t("Worse: ") : t("Better: ")}</span>
+            <span>{change.worse ? t("Worse:") : t("Better:")} </span>
           )}
           <span data-i18n={r.notComparable ? "server" : undefined}>{timesIn(change.text)}</span>
         </span>
       </div>
       <WeekSpark r={r} />
-      <div className="flex min-w-0 flex-col gap-1.5 text-[12px]">
-        <p data-i18n="server" className="text-[13px] text-ink">
+      <div className="flex min-w-0 flex-col gap-1.5 text-xs">
+        <p data-i18n="server" className="text-ui text-ink">
           {r.action}
         </p>
         <p className="text-ink-2 tabular-nums">
           {spanText(r)}
-          {r.harnesses.length === 1 && r.harnesses[0] === "claude" && t(", Claude only")}
-          {t(", confirmed in {post}", { post: String(CONFIRMED[r.id]) })}
+          {r.harnesses.length === 1 && r.harnesses[0] === "claude" && ` · ${t("Claude only")}`}
         </p>
         <details className="text-ink-2">
           <summary className="w-fit cursor-pointer select-none hover:text-ink">

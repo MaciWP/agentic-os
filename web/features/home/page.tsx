@@ -1,10 +1,10 @@
-import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MailThreadFull } from "../../../server/features/google/client.ts";
 import type { MailAccount } from "../../../shared/mail-sort.ts";
 import type { Meeting } from "../../../shared/meetings.ts";
 import type { Task } from "../../../shared/objectives.ts";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { errorText, GroupHead, InlineError, isOff } from "../../ui.tsx";
 import { useObjectiveActions, useTasks } from "../objectives/queries.ts";
 import { CleanupView } from "../today/cleanup.tsx";
@@ -24,7 +24,7 @@ import { MailColumn, macTitle } from "./mail-column.tsx";
 import { ProposalView, SortActions } from "./mail-sort.tsx";
 import { type Join, MeetingNoteView } from "./meeting-note.tsx";
 import { MyTickets, Reviews, Since } from "./side.tsx";
-import { HomeBar } from "./summary.tsx";
+import { AttentionStrip, HomeBar } from "./summary.tsx";
 import { Agenda, type MailLink, TodayList } from "./today-list.tsx";
 import {
   type Day,
@@ -159,11 +159,12 @@ export function HomePage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <HomeBar />
       {error && (
-        <InlineError className="border-b border-line px-4 py-1 text-xs">{error}</InlineError>
+        <InlineError className="border-b border-glass-line px-4 py-1 text-xs">{error}</InlineError>
       )}
+      <AttentionStrip data={data} onLanes={() => setCentre({ kind: "lanes" })} />
       <div
         className={cn(
-          "grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden",
+          "grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden",
         )}
       >
         {/* relative: what is drawn out of flow (sr-only) is clipped by this scroller, not the page.
@@ -171,7 +172,7 @@ export function HomePage() {
             with its chips or its error line under it (96px). */}
         <section
           aria-label={tx("Center")}
-          className="relative min-w-0 border-b border-white/[0.07] lg:scroll-pb-24 lg:overflow-y-auto lg:border-r lg:border-b-0"
+          className="surface-card scroll-shadows relative min-w-0 lg:scroll-pb-24 lg:overflow-y-auto"
         >
           <div
             className={cn(
@@ -231,14 +232,14 @@ export function HomePage() {
         {wide && (
           <section
             aria-label={tx("Agenda column")}
-            className="relative flex min-w-0 flex-col border-r border-line px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto"
+            className="surface-card scroll-shadows relative flex min-w-0 flex-col px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto"
           >
             <Agenda day={day} mailOf={mailOf} onNote={openNote} fill />
           </section>
         )}
         {/* Mail only: each inbox as tall as its rows, Personal up to half; when they do not fit,
             Work's list shrinks and scrolls on its own, and free height falls below them. */}
-        <div className="flex min-w-0 flex-col px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto">
+        <div className="surface-card scroll-shadows flex min-w-0 flex-col px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto">
           <section
             aria-label={tx("Mail")}
             className={cn(!wide && READABLE, "flex flex-col gap-1 lg:min-h-0 lg:flex-1")}

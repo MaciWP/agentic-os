@@ -2,10 +2,9 @@ import { t as tx } from "../../i18n.ts";
 import { pct } from "./charts.tsx";
 
 // What each controlled figure should be, so a figure reads as on target, to watch or off.
-// Agreed with Oriol on 2026-10-16, Log Pose's turns and judge on 2026-10-22; shares are 0-1.
-// On 2026-10-27 the figures with a before were set from it (weekly chart, R6), and those with
-// none lost their goal until they have one.
-// ponytail: constants in code, move to data/config.json when he wants to tune them himself.
+// Shares are 0-1. A figure with a before took its goal from it (the weekly chart); one with none
+// has no goal until it has one.
+// ponytail: constants in code, move to data/config.json when the owner wants to tune them.
 
 type Better = "up" | "down";
 export type Target =

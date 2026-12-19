@@ -89,7 +89,7 @@ function Mark({ off = 0, faults = 0 }: { off?: number; faults?: number }) {
 // once: no fade on the label or the underline.
 export function UsageTabList({ marks }: { marks: TabMarks }) {
   return (
-    <div className="shrink-0 border-b border-white/[0.07] bg-[rgb(13_16_23_/_0.38)] px-4 md:px-8 xl:px-10">
+    <div className="shrink-0 border-b border-glass-line bg-[var(--glass-subnav)] px-4 md:px-8 xl:px-10">
       <TabsList
         variant="line"
         aria-label={tx("Usage topics")}
@@ -101,7 +101,7 @@ export function UsageTabList({ marks }: { marks: TabMarks }) {
             <TabsTrigger
               key={id}
               value={id}
-              className="h-10 flex-none gap-2 rounded-none px-0 text-[13px] font-medium text-ink-2 transition-none after:bg-ink after:transition-none group-data-horizontal/tabs:after:-bottom-px hover:text-ink data-active:text-ink dark:text-ink-2 dark:hover:text-ink dark:data-active:text-ink [&_svg]:size-auto"
+              className="h-10 flex-none gap-2 rounded-none px-0 text-ui font-medium text-ink-2 transition-none after:bg-ink after:transition-none group-data-horizontal/tabs:after:-bottom-px hover:text-ink data-active:text-ink dark:text-ink-2 dark:hover:text-ink dark:data-active:text-ink [&_svg]:size-auto"
             >
               <span className="text-ink-2">
                 <Icon name={t.icon} size={15} />
@@ -219,14 +219,14 @@ export function Stat({
   return (
     <div className="flex min-w-0 flex-col gap-1.5 px-4 py-3.5" title={title}>
       <div className="flex min-w-0 items-center gap-1.5">
-        <Label className="min-w-0 text-[10px] font-semibold uppercase tracking-[0.07em]">
+        <Label className="min-w-0 text-caps font-semibold uppercase tracking-[0.07em]">
           {label}
         </Label>
         {why && <Why>{why}</Why>}
       </div>
       <span
         className={cn(
-          "text-[22px] leading-tight font-medium tracking-[-0.015em] break-words tabular-nums",
+          "text-[1.375rem] leading-tight font-medium tracking-[-0.015em] break-words tabular-nums",
           shade === "ok" && "text-ok",
           shade === "warn" && "text-warn",
           shade === "bad" && "text-bad",
@@ -282,7 +282,7 @@ export function Table<T>({
     <div className="overflow-x-auto">
       <table aria-label={label} className="w-full text-xs">
         <thead>
-          <tr className="border-b border-white/[0.07] bg-white/[0.02] text-left text-[10px] uppercase tracking-[0.07em] text-ink-2">
+          <tr className="border-b border-white/[0.07] bg-white/[0.02] text-left text-caps uppercase tracking-[0.07em] text-ink-2">
             {cols.map((c) => (
               <th
                 key={c.head}
@@ -371,7 +371,7 @@ export function Panel({
         {rows > PANEL_ROWS && (
           <button
             type="button"
-            className="btn-ghost w-full rounded-none border-t border-line py-1.5 text-xs"
+            className="btn-ghost w-full rounded-none border-t border-glass-line py-1.5 text-xs"
             aria-expanded={all}
             onClick={() => setAll((a) => !a)}
           >

@@ -67,7 +67,7 @@ export function TicketDetail({
         {t.summary}
       </h1>
 
-      <dl className="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-2 border-y border-line py-3">
+      <dl className="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-2 border-y border-glass-line py-3">
         <Prop label={tx("Status")}>
           <JiraStatus status={t.status} />
         </Prop>
@@ -121,7 +121,7 @@ export function TicketDetail({
             {t.acceptanceCriteria.map((ac, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: ACs can repeat and have no id
               <li key={i} className="flex gap-2.5">
-                <span className="mt-[3px] size-3.5 shrink-0 rounded-[4px] border border-ink-2/50" />
+                <span className="mt-[3px] size-3.5 shrink-0 rounded-sm border border-ink-2/50" />
                 <span>
                   <InlineMarkdown text={ac} />
                 </span>

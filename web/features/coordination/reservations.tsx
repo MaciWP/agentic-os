@@ -1,9 +1,10 @@
-import { cn } from "cn";
+import { useState } from "react";
 import { relativeTime } from "../../format.ts";
 import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
-import { ErrorState, GroupHead, InfoTip } from "../../ui.tsx";
+import { ConfirmDialog, ErrorState, GroupHead, InfoTip } from "../../ui.tsx";
 import { shortPath } from "../terminals/panel.tsx";
 import { useTerminals } from "../terminals/queries.ts";
 import { Party, partyName } from "./parts.tsx";
@@ -40,6 +41,7 @@ const indent = (depth: number) => ({ paddingLeft: `${0.5 + depth}rem` });
 export function Reservations({ data, agent }: { data: Summary; agent?: string }) {
   const action = useCoordAction(),
     terminals = useTerminals();
+  const [releasing, setReleasing] = useState<Held | null>(null);
   const list = data.reservations.filter((r) => !agent || r.owner === agent);
   const audit = data.audit.filter((e) => !agent || e.owner === agent || e.actor === agent);
   const label = (root: string) =>
@@ -118,14 +120,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
                       project: label(root),
                     })}
                     disabled={action.isPending}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          t("Release the reservation on {path}?", { path: row.r.path }),
-                        )
-                      )
-                        action.mutate({ path: `/reservations/${row.r.id}`, method: "DELETE" });
-                    }}
+                    onClick={() => setReleasing(row.r)}
                   >
                     {t("Release")}
                   </button>
@@ -222,6 +217,18 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
           </button>
         </form>
       </details>
+      {releasing && (
+        <ConfirmDialog
+          title={t("Release")}
+          body={t("Release the reservation on {path}?", { path: releasing.path })}
+          confirmLabel={t("Release")}
+          danger
+          onConfirm={() =>
+            action.mutate({ path: `/reservations/${releasing.id}`, method: "DELETE" })
+          }
+          onClose={() => setReleasing(null)}
+        />
+      )}
     </div>
   );
 }

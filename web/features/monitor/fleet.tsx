@@ -1,25 +1,42 @@
 import { useQuery } from "@tanstack/react-query";
 import { t as tx } from "../../i18n.ts";
-import { currentMachine, switchMachine } from "../../machine.ts";
-import { ErrorState, KpiStat, SkeletonRows } from "../../ui.tsx";
+import { currentMachine } from "../../machine.ts";
+import { ErrorState, InlineError, KpiStat, SkeletonRows } from "../../ui.tsx";
 import { useMachines } from "../machines/queries.ts";
-import { macFigures, workerFigures, workerState } from "../system/hosts.tsx";
+import {
+  fleetCounts,
+  fleetNote,
+  macFigures,
+  noFigures,
+  SwitchFooter,
+  workerFigures,
+  workerState,
+} from "../system/hosts.tsx";
 import { openSystem } from "../system/open.ts";
 import { gbOfKb, pressureOf, TONE_TEXT } from "../system/pc-text.ts";
 import { hubSystemOptions } from "../system/queries.ts";
-import { HARNESS_LABEL, useTerminals } from "../terminals/queries.ts";
+import { useWaiting } from "../terminals/attention.tsx";
+import { HARNESS_LABEL, hubTerminalsOptions } from "../terminals/queries.ts";
+import { countAgents } from "./queries.ts";
 
 // Fleet Monitor: parallel hardware cards for the Mac hub and
 // configured workers, reusing the hub's existing snapshots with zero extra Windows CIM scans.
 export function FleetMonitor() {
   const sys = useQuery(hubSystemOptions);
   const machines = useMachines();
-  const terminals = useTerminals();
+  // The Mac's own terminals, also from a tab that works on a worker.
+  const terminals = useQuery(hubTerminalsOptions);
 
-  const liveTerminals = (terminals.data?.terminals ?? []).filter((t) => t.state === "running");
-  const waitingCount = liveTerminals.filter((t) => t.agent?.state === "needs_you").length;
+  // Unknown ("—") until read, and while a read fails: never a 0 that only means "no answer".
+  const liveTerminals = terminals.data?.terminals.filter((t) => t.state === "running") ?? null;
+  const live = liveTerminals?.length ?? "—";
+  // The same rule as Activity's "Waiting": a question, or a finished turn not yet seen.
+  const unread = useWaiting();
+  const waitingCount = liveTerminals
+    ? countAgents(liveTerminals, () => undefined, unread).waiting
+    : null;
   const harnessCounts = new Map<string, number>();
-  for (const t of liveTerminals) {
+  for (const t of liveTerminals ?? []) {
     harnessCounts.set(t.harness, (harnessCounts.get(t.harness) ?? 0) + 1);
   }
 
@@ -30,8 +47,7 @@ export function FleetMonitor() {
   const pressure = mac ? pressureOf(mac) : null;
 
   const workers = machines.data?.machines ?? [];
-  const totalMachines = 1 + workers.length;
-  const onlineMachines = 1 + workers.filter((w) => w.online).length;
+  const counts = fleetCounts(machines.data?.machines);
   const hubVersion = machines.data?.version;
 
   return (
@@ -44,18 +60,24 @@ export function FleetMonitor() {
         <div className="rounded-xl border border-[color-mix(in_oklab,var(--block,var(--blk-blue))_45%,transparent)] bg-[color-mix(in_oklab,var(--block,var(--blk-blue))_14%,var(--surface-card))] p-3 shadow-[var(--border-specular)]">
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="font-semibold text-sm text-ink">{tx("Fleet")}</h2>
-            <span className="text-2xs text-ink-2 tabular-nums">
-              {tx("{online} of {total}", { online: onlineMachines, total: totalMachines })}
-            </span>
+            {counts && (
+              <span className="text-2xs text-ink-2 tabular-nums">
+                {tx("{online} of {total}", { online: counts.online, total: counts.total })}
+              </span>
+            )}
           </div>
           <div className="mt-3 flex items-start justify-between gap-2">
-            <KpiStat compact label={tx("Online")} value={`${onlineMachines}/${totalMachines}`} />
-            <KpiStat compact label={tx("Live")} value={liveTerminals.length} />
+            <KpiStat
+              compact
+              label={tx("Online")}
+              value={counts ? `${counts.online}/${counts.total}` : "—"}
+            />
+            <KpiStat compact label={tx("Live")} value={live} />
             <KpiStat
               compact
               label={tx("Waiting")}
-              value={waitingCount}
-              tone={waitingCount > 0 ? "warn" : undefined}
+              value={waitingCount ?? "—"}
+              tone={waitingCount ? "warn" : undefined}
             />
           </div>
         </div>
@@ -71,20 +93,20 @@ export function FleetMonitor() {
             </div>
             <div className="grid grid-cols-3 gap-2 text-2xs tabular-nums">
               <div>
-                <span className="block text-[9.5px] text-ink-2 uppercase">CPU</span>
+                <span className="block text-caps text-ink-2 uppercase">CPU</span>
                 <span className="font-medium text-ink">
                   {macCpu?.share != null ? `${Math.round(macCpu.share)} %` : "—"}
                 </span>
               </div>
               <div>
-                <span className="block text-[9.5px] text-ink-2 uppercase">RAM</span>
+                <span className="block text-caps text-ink-2 uppercase">RAM</span>
                 <span className="font-medium text-ink">
                   {macRam?.share != null ? `${Math.round(macRam.share)} %` : "—"}
                 </span>
               </div>
               <div>
-                <span className="block text-[9.5px] text-ink-2 uppercase">{tx("Live")}</span>
-                <span className="font-medium text-ink">{liveTerminals.length}</span>
+                <span className="block text-caps text-ink-2 uppercase">{tx("Live")}</span>
+                <span className="font-medium text-ink">{live}</span>
               </div>
             </div>
           </div>
@@ -106,13 +128,13 @@ export function FleetMonitor() {
                 {figs && (
                   <div className="grid grid-cols-2 gap-2 text-2xs tabular-nums">
                     <div>
-                      <span className="block text-[9.5px] text-ink-2 uppercase">CPU</span>
+                      <span className="block text-caps text-ink-2 uppercase">CPU</span>
                       <span className="font-medium text-ink">
                         {figs[0]?.share != null ? `${Math.round(figs[0].share)} %` : "—"}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[9.5px] text-ink-2 uppercase">RAM</span>
+                      <span className="block text-caps text-ink-2 uppercase">RAM</span>
                       <span className="font-medium text-ink">
                         {figs[1]?.share != null ? `${Math.round(figs[1].share)} %` : "—"}
                       </span>
@@ -130,9 +152,9 @@ export function FleetMonitor() {
         <div className="grid grid-cols-2 gap-4 border-b border-white/[0.08] pb-4 sm:grid-cols-4">
           <KpiStat
             label={tx("Machines online")}
-            value={onlineMachines}
-            unit={`/ ${totalMachines}`}
-            tone={onlineMachines < totalMachines ? "warn" : "ok"}
+            value={counts?.online ?? "—"}
+            unit={counts ? `/ ${counts.total}` : undefined}
+            tone={counts ? (counts.online < counts.total ? "warn" : "ok") : undefined}
           />
           <KpiStat
             label="Mac CPU"
@@ -152,8 +174,14 @@ export function FleetMonitor() {
           />
           <KpiStat
             label={tx("Live terminals")}
-            value={liveTerminals.length}
-            sub={waitingCount > 0 ? tx("{n} waiting", { n: waitingCount }) : tx("None waiting")}
+            value={live}
+            sub={
+              waitingCount === null
+                ? undefined
+                : waitingCount > 0
+                  ? tx("{n} waiting", { n: waitingCount })
+                  : tx("None waiting")
+            }
           />
         </div>
 
@@ -183,7 +211,13 @@ export function FleetMonitor() {
               </span>
             </header>
 
-            {sys.isPending ? (
+            {sys.isError ? (
+              <ErrorState
+                error={sys.error}
+                title={tx("Could not read the Mac")}
+                onRetry={() => void sys.refetch()}
+              />
+            ) : sys.isPending ? (
               <SkeletonRows count={2} />
             ) : mac ? (
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -220,10 +254,16 @@ export function FleetMonitor() {
             )}
 
             <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-2">
+              <span className="text-caps font-semibold uppercase tracking-[0.07em] text-ink-2">
                 {tx("Active harnesses")}
               </span>
-              {harnessCounts.size > 0 ? (
+              {terminals.isError ? (
+                <InlineError className="text-xs">
+                  {tx("Could not read the Mac's terminals.")}
+                </InlineError>
+              ) : !liveTerminals ? (
+                <SkeletonRows count={1} />
+              ) : harnessCounts.size > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {[...harnessCounts.entries()].map(([h, n]) => (
                     <span
@@ -300,35 +340,19 @@ export function FleetMonitor() {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-ink-2">
-                    {w.version === hubVersion
-                      ? tx("No figures yet: they arrive with the next reading.")
-                      : tx("No figures: update it to this Mac’s code to see its CPU and RAM.")}
-                  </p>
+                  <p className="text-xs text-ink-2">{noFigures(w.version, hubVersion)}</p>
                 )}
 
-                {w.online && w.id !== currentMachine && (
-                  <footer className="mt-auto flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3 text-xs text-ink-2">
-                    <span className="truncate">
-                      {tx("Its processes and settings show once this tab works on it.")}
-                    </span>
-                    <button
-                      type="button"
-                      className="bar-btn h-7 shrink-0 text-xs"
-                      onClick={() => switchMachine(w.id)}
-                    >
-                      {tx("Switch this tab to {machine}", { machine: w.label })}
-                    </button>
-                  </footer>
-                )}
+                <SwitchFooter
+                  m={w}
+                  className="mt-auto flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3 text-xs text-ink-2"
+                />
               </section>
             );
           })}
         </div>
 
-        <p className="text-xs text-ink-2">
-          {tx("Read from each machine’s health every 15 s, with no process scan.")}
-        </p>
+        <p className="text-xs text-ink-2">{fleetNote()}</p>
       </div>
     </div>
   );

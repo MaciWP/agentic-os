@@ -1,8 +1,8 @@
-import { cn } from "cn";
 import { useState } from "react";
 import type { Pr } from "../../../server/features/github/prs.ts";
 import type { Ticket } from "../../../server/features/jira/issues.ts";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { InlineError } from "../../ui.tsx";
 import { jiraStep, prStep, type ReviewStep, type StepState, useTakeReview } from "./queries.ts";
 

@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import { clockTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { GroupHead } from "../../ui.tsx";
 import { sessionLabel } from "../sessions/panel.tsx";

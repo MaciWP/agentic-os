@@ -9,13 +9,13 @@ import { Icon } from "./icons.tsx";
 import { storageKey } from "./storage.ts";
 
 const PROVIDER_ERROR: Record<string, string> = {
-  jira: "Jira returned an error",
-  envs: "The environments provider failed",
+  jira: t("Jira returned an error"),
+  envs: t("The environments provider failed"),
 };
 
 const providerTitle = (error: unknown) =>
   error instanceof ApiError && error.code === "provider_error"
-    ? (PROVIDER_ERROR[error.provider ?? ""] ?? "An external service returned an error")
+    ? (PROVIDER_ERROR[error.provider ?? ""] ?? t("An external service returned an error"))
     : null;
 
 // An inline error line that, like ErrorState, says which provider failed.
@@ -44,11 +44,11 @@ export function ErrorState({
     heading ??
     (reconnect
       ? google
-        ? "Google needs to be connected"
-        : "Jira needs to be reconnected"
+        ? t("Google needs to be connected")
+        : t("Jira needs to be reconnected")
       : ((provider && PROVIDER_ERROR[provider]) ??
         providerTitle(error) ??
-        "Could not load the data"));
+        t("Could not load the data")));
   const detail = error instanceof Error ? error.message : String(error);
   return (
     <div role="alert" className="m-4 rounded-md border border-bad/40 bg-bad/5 px-4 py-3">
@@ -56,18 +56,18 @@ export function ErrorState({
       <p className="mt-1 break-words font-mono text-xs text-ink-2">{detail}</p>
       {error instanceof ApiError && error.requestId && (
         <p className="mt-1 select-all font-mono text-2xs text-ink-2">
-          Request ID: {error.requestId}
+          {t("Request ID: {id}", { id: error.requestId })}
         </p>
       )}
       <div className="mt-3 flex gap-2">
         {reconnect && (
           <Reconnect provider={google ? "google" : "atlassian"} className="btn btn-primary">
-            {google ? "Connect Google" : "Reconnect Jira"}
+            {google ? t("Connect Google") : t("Reconnect Jira")}
           </Reconnect>
         )}
         {onRetry && (
           <button type="button" className="btn" onClick={onRetry}>
-            Retry
+            {t("Retry")}
           </button>
         )}
       </div>
@@ -90,7 +90,7 @@ export function Reconnect({
   const access = useAccess();
   if (access.isPending) return null;
   if (access.data?.desktop === false)
-    return <span className="text-xs text-ink-2">Reconnect it from the Mac</span>;
+    return <span className="text-xs text-ink-2">{t("Reconnect it from the Mac")}</span>;
   return (
     <a href={`/auth/${provider}/start`} className={className}>
       {children}
@@ -120,7 +120,7 @@ export function InlineError({
 export function StaleNotice({
   error,
   onRetry,
-  children = "Could not refresh; what you see may be out of date",
+  children = t("Could not refresh; what you see may be out of date"),
   className = "",
 }: {
   error: unknown;
@@ -138,7 +138,7 @@ export function StaleNotice({
         <>
           {" "}
           <button type="button" className="underline" onClick={onRetry}>
-            Retry
+            {t("Retry")}
           </button>
         </>
       )}
@@ -151,7 +151,11 @@ export type Off = { disabled: true };
 export const isOff = <T extends object>(data: T | Off): data is Off => "disabled" in data;
 
 export function DisabledState({ provider }: { provider: string }) {
-  return <p className="px-4 py-3 text-xs text-ink-2">{provider} is turned off in this profile.</p>;
+  return (
+    <p className="px-4 py-3 text-xs text-ink-2">
+      {t("{provider} is turned off in this profile.", { provider })}
+    </p>
+  );
 }
 
 export function SkeletonRows({ count = 6 }: { count?: number }) {
@@ -173,7 +177,7 @@ export function InfoTip({ children }: { children: string }) {
       <button
         type="button"
         aria-label={children}
-        className="inline-flex size-4 shrink-0 items-center justify-center self-center rounded-sm text-ink-2 opacity-60 hover:opacity-100 focus-visible:opacity-100"
+        className="inline-flex size-6 shrink-0 items-center justify-center self-center rounded-md text-ink-2 opacity-60 hover:bg-[var(--glass-hover)] hover:opacity-100 focus-visible:opacity-100"
       >
         <Icon name="info" size={13} />
       </button>
@@ -261,7 +265,7 @@ export function Fold({
   return (
     <button
       type="button"
-      className="grid size-5 shrink-0 place-items-center rounded text-ink-2 hover:bg-[var(--hover)] hover:text-ink"
+      className="grid size-6 shrink-0 place-items-center rounded-md text-ink-2 hover:bg-[var(--glass-hover)] hover:text-ink"
       aria-expanded={open}
       aria-controls={controls}
       aria-label={open ? t("Collapse {label}", { label }) : t("Expand {label}", { label })}
@@ -326,7 +330,7 @@ export function Block({
           {title}
         </Title>
         {count !== undefined && <span className="text-2xs text-ink-2 tabular-nums">{count}</span>}
-        {soon && <span className="pill">soon</span>}
+        {soon && <span className="pill">{t("soon")}</span>}
         {action && <span className="ml-auto">{action}</span>}
       </div>
       {collapsible ? (
@@ -337,6 +341,27 @@ export function Block({
         children
       )}
     </section>
+  );
+}
+
+// One image at full size in a Modal, as large as the window lets it.
+export function ImageModal({
+  title,
+  src,
+  alt,
+  onClose,
+}: {
+  title: string;
+  src: string;
+  alt: string;
+  onClose: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="grid place-items-center bg-bg p-2">
+        <img src={src} alt={alt} className="max-h-[70vh] max-w-full object-contain" />
+      </div>
+    </Modal>
   );
 }
 
@@ -374,11 +399,11 @@ export function Modal({
       ref={dialog}
       data-modal=""
       aria-label={title}
-      className={`${wide ? "mx-auto mt-[5vh] mb-auto" : "m-auto"} overflow-hidden ${wide ? "max-h-[min(900px,90vh)] w-[min(1040px,calc(100vw-32px))]" : "max-h-[min(720px,85vh)] w-[min(560px,calc(100vw-32px))]"} rounded-xl border border-line bg-panel p-0 text-ink shadow-[var(--shadow-2)] backdrop:bg-[var(--backdrop)] open:flex open:flex-col`}
+      className={`${wide ? "mx-auto mt-[5vh] mb-auto" : "m-auto"} overflow-hidden ${wide ? "max-h-[min(900px,90vh)] w-[min(1040px,calc(100vw-32px))]" : "max-h-[min(720px,85vh)] w-[min(560px,calc(100vw-32px))]"} float-glass rounded-xl border-glass-line p-0 text-ink backdrop:bg-[var(--backdrop)] open:flex open:flex-col`}
       onClose={onClose}
       onClick={(e) => e.target === dialog.current && dialog.current?.close()}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-glass-line pr-2 pl-4">
         <h2 className="font-semibold text-ui">{title}</h2>
         {actions && <div className="ml-3 min-w-0">{actions}</div>}
         <button
@@ -397,6 +422,52 @@ export function Modal({
   // On the body: inside a strip that hides (a row's hover actions), an open modal would hide
   // with it and leave the page inert. Server rendering (unit tests) has no body; it stays in place.
   return typeof document === "undefined" ? modal : createPortal(modal, document.body);
+}
+
+// Glass confirmation modal replacing native window.confirm() for destructive or disruptive actions.
+export function ConfirmDialog({
+  title,
+  body,
+  confirmLabel,
+  danger = false,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  body: ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="space-y-4 p-4">
+        <p className="text-sm text-ink-2">{body}</p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            data-autofocus={danger ? "" : undefined}
+            className="btn"
+            onClick={onClose}
+          >
+            {t("Cancel")}
+          </button>
+          <button
+            type="button"
+            data-autofocus={danger ? undefined : ""}
+            className={`btn ${danger ? "btn-danger" : "btn-primary"}`}
+            onClick={() => {
+              onClose();
+              onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 // Micro-label + tabular hero figure + optional progress bar and one-line subtitle.
@@ -444,13 +515,13 @@ export function KpiStat({
   return (
     <div className={`min-w-0 ${className}`}>
       <div className="flex items-center gap-1">
-        <span className="truncate text-[10px] font-semibold uppercase tracking-[0.07em] text-ink-2">
+        <span className="truncate text-caps font-semibold uppercase tracking-[0.07em] text-ink-2">
           {label}
         </span>
         {tip && <InfoTip>{tip}</InfoTip>}
       </div>
       <div
-        className={`mt-0.5 flex items-baseline gap-1 font-medium tabular-nums leading-tight ${compact ? "text-sm" : "text-[24px]"} ${toneClass}`}
+        className={`mt-0.5 flex items-baseline gap-1 font-medium tabular-nums leading-tight ${compact ? "text-sm" : "text-[1.375rem]"} ${toneClass}`}
       >
         <span className="truncate">{value}</span>
         {unit && (

@@ -28,7 +28,7 @@ export function Stepper({ steps, current }: { steps: RemoveStep[]; current: Remo
           >
             {i > 0 && <span className={`h-px w-8 ${i <= at ? "bg-primary" : "bg-line"}`} />}
             <span
-              className={`grid size-5 place-items-center rounded-full border text-[10px] font-semibold ${
+              className={`grid size-5 place-items-center rounded-full border text-2xs font-semibold ${
                 i < at
                   ? "border-primary bg-primary text-[var(--on-accent)]"
                   : i === at

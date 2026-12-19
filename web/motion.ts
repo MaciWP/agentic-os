@@ -35,7 +35,7 @@ export function useRise(n: number) {
 // The working spinners turn together, 45° eight times a second, on one timer: every one steps
 // in the same frame, so a Deck of agents costs 8 frames a second however many show. The timer
 // runs only while one shows, the page is visible and the user has not asked for less motion;
-// then the icon stands still, upright and in sight: with no visible word for working (12-07),
+// then the icon stands still, upright and in sight: with no visible word for working,
 // the icon, its `title` and the tile's `sr-only` state carry it.
 const spinners = new Set<HTMLElement>();
 const step = createStore(0);

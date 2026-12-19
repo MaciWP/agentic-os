@@ -6,7 +6,7 @@ import { api, unwrap } from "../../api.ts";
 import { pollEvery } from "../../poll.ts";
 
 // The server keeps each cut a minute (PAINS_TTL_MS), so a faster poll would read the same answer.
-export const OBSERVE_POLL_MS = 60_000;
+const OBSERVE_POLL_MS = 60_000;
 
 // Each answer is checked against its shared schema: it crosses a boundary. The page reads the
 // latest cut; a past one (`?until=`) is the CLI's job (`bin/aos pains --until`).

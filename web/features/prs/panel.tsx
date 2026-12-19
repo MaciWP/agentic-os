@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Pr, PrKind } from "../../../server/features/github/prs.ts";
 import { api, serverCachedQuery, unwrap } from "../../api.ts";
 import { t } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { InlineError } from "../../ui.tsx";
 import {
   HarnessButtons,

@@ -263,7 +263,7 @@ describe("ProjectsTree", () => {
   test("the bar above the tree opens its tools in the marked row, kept in this browser", async () => {
     const bar = (html: string) =>
       html.match(/<fieldset aria-label="Open in the marked row".*?<\/fieldset>/)?.[0] ?? "";
-    // Nothing marked: every tool waits for a row, all in sight (round 10: no "⋯").
+    // Nothing marked: every tool waits for a row, all in sight (no "⋯").
     const none = bar(await render(projects()));
     expect(none).not.toContain("More agents");
     for (const name of ["Claude", "Codex", "Grok", "Antigravity", "Shell", "Git", "Code"])

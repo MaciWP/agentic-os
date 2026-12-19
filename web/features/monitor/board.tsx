@@ -1,13 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { sessionLabel } from "../sessions/panel.tsx";
 import { deckSearch } from "../terminals/decks.ts";
 import { HarnessChip } from "../terminals/harness.tsx";
+import { useMedia } from "../terminals/mobile.tsx";
 import { shortPath } from "../terminals/panel.tsx";
 import { HARNESS_LABEL, kindLabel, nodeKey, terminalLabel } from "../terminals/queries.ts";
 import { ConversationReader, canRead } from "../terminals/reader.tsx";
@@ -45,12 +46,13 @@ const STATE_TEXT: Partial<Record<Row["state"]["bucket"], string>> = {
 const TH = "px-2 py-1.5 text-left text-2xs font-medium whitespace-nowrap text-ink-2";
 const TD = "px-2 py-2 align-top";
 // The actions stay in sight while a narrow screen scrolls the row sideways under them.
-const STICK = "sticky right-0 bg-bg group-hover/row:bg-[var(--hover)]";
+const STICK = "sticky right-0 bg-[var(--glass-sticky)] group-hover/row:bg-[var(--glass-hover)]";
 
-function Head({ hidden }: { hidden?: boolean }) {
+// The columns' names, for a screen reader: the rows say what each cell is by its look.
+function Head() {
   return (
-    <thead className={hidden ? "sr-only" : undefined}>
-      <tr className="border-b border-line">
+    <thead className="sr-only">
+      <tr className="border-b border-white/[0.06]">
         <th scope="col" className={TH}>
           {tx("State")}
         </th>
@@ -86,7 +88,7 @@ function AgentRow({ r, v }: { r: Row; v: AgentsView }) {
   const quiet = r.state.bucket === "waiting" && span.last !== null && v.now - span.last > QUIET_MS;
   const process = costFacts(r, v.now).join(" · ");
   return (
-    <tr className="group/row border-b border-line hover:bg-[var(--hover)]">
+    <tr className="group/row border-b border-white/[0.06] hover:bg-[var(--glass-hover)]">
       <td className={TD}>
         <span
           className={cn(
@@ -155,21 +157,11 @@ function AgentRow({ r, v }: { r: Row; v: AgentsView }) {
   );
 }
 
-function AgentTable({
-  rows,
-  v,
-  label,
-  hiddenHead,
-}: {
-  rows: Row[];
-  v: AgentsView;
-  label: string;
-  hiddenHead?: boolean;
-}) {
+function AgentTable({ rows, v, label }: { rows: Row[]; v: AgentsView; label: string }) {
   return (
     <div className="relative overflow-x-auto">
       <table aria-label={label} className="w-full border-collapse">
-        <Head hidden={hiddenHead} />
+        <Head />
         <tbody>
           {rows.map((r) => (
             <AgentRow key={r.t.id} r={r} v={v} />
@@ -291,7 +283,7 @@ function PerformanceCard({
           <span className="font-medium text-lg leading-none text-ink tabular-nums">
             {totalCalls !== null ? totalCalls.toLocaleString(LOCALE) : "—"}
           </span>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-ink-2">
+          <span className="text-caps font-semibold uppercase tracking-[0.06em] text-ink-2">
             {tx("Calls")}
           </span>
           <span
@@ -399,7 +391,7 @@ function SessionInspector({ row, onClose }: { row: Row; onClose: () => void }) {
 export function Board({ v }: { v: AgentsView }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const wide = typeof matchMedia !== "undefined" && matchMedia("(min-width: 1440px)").matches;
+  const wide = useMedia("(min-width: 1440px)");
   const live = v.rows
     .filter((r) => r.state.bucket === "waiting" || r.state.bucket === "working")
     .sort((a, b) => ORDER(a) - ORDER(b));
@@ -410,9 +402,14 @@ export function Board({ v }: { v: AgentsView }) {
   const n = (b: Row["state"]["bucket"]) => quiet.filter((r) => r.state.bucket === b).length;
   const inspected = selectedId
     ? (live.find((r) => r.t.id === selectedId && canRead(r.t)) ?? null)
-    : wide && !dismissed
-      ? (live.find((r) => canRead(r.t)) ?? null)
-      : null;
+    : null;
+  // Wide, the inspector opens on the first readable agent and keeps it: the list reorders on
+  // every poll, and the agent under the cursor must not change before the next Enter. It moves
+  // on only once that agent is no longer shown.
+  const first = live.find((r) => canRead(r.t))?.t.id ?? null;
+  useEffect(() => {
+    if (wide && !dismissed && !inspected && first) setSelectedId(first);
+  }, [wide, dismissed, inspected, first]);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 xl:flex-row">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
@@ -444,7 +441,7 @@ export function Board({ v }: { v: AgentsView }) {
         )}
         <FoldRow title={tx("Closed")} count={closed.length} hint={tx("View · Grid · Remove")}>
           {closed.length > 0 ? (
-            <AgentTable rows={closed} v={v} label={tx("Closed")} hiddenHead />
+            <AgentTable rows={closed} v={v} label={tx("Closed")} />
           ) : (
             <p className="px-2 text-xs text-ink-2">{tx("None.")}</p>
           )}
@@ -458,7 +455,7 @@ export function Board({ v }: { v: AgentsView }) {
           })}
         >
           {quiet.length > 0 ? (
-            <AgentTable rows={quiet} v={v} label={tx("Idle, failed and no data")} hiddenHead />
+            <AgentTable rows={quiet} v={v} label={tx("Idle, failed and no data")} />
           ) : (
             <p className="px-2 text-xs text-ink-2">{tx("None.")}</p>
           )}
@@ -536,6 +533,7 @@ export function Board({ v }: { v: AgentsView }) {
       </div>
       {inspected && (
         <SessionInspector
+          key={inspected.t.id}
           row={inspected}
           onClose={() => {
             setSelectedId(null);

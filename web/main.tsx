@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod";
 import { App } from "./app.tsx";
+import { UI_LANGUAGE } from "./locale.ts";
 import { watchErrors } from "./report.ts";
 import { storageKey } from "./storage.ts";
 import "@fontsource-variable/inter";
@@ -24,6 +25,7 @@ window.addEventListener("vite:preloadError", (event) => {
 });
 
 watchErrors(window);
+document.documentElement.lang = UI_LANGUAGE === "es" ? "es" : "en";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },

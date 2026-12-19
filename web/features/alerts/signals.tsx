@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { roomCrew } from "../../../shared/crews.ts";
 import {
   armChime,
   chime,
@@ -105,7 +106,8 @@ function useGo() {
   const openTile = useOpenTile();
   return (a: Alert) => {
     // A crew agent's alert: its room, with that agent picked.
-    if (a.tile?.startsWith("room:") && a.terminal) pickMember(a.tile.slice(5), a.terminal);
+    const crew = a.tile ? roomCrew(a.tile) : null;
+    if (crew && a.terminal) pickMember(crew, a.terminal);
     if (a.tile) openTile(a.tile);
     looked(a);
   };
@@ -169,9 +171,9 @@ const KIND: Record<Tune, { icon: IconName; text: string }> = {
   done: { icon: "check", text: "text-ok" },
 };
 
-// The top bar's two controls: "Next" while something waits, and the sound.
-// The bar's end: what waits next, then one group of icons (the sound, then `children`: the
-// images and search). ml-auto keeps it at the end when the page leaves its slot empty.
+// The top bar's end: "Next" while something waits, then one group of icons (the sound, then
+// `children`: the images and search). ml-auto keeps it at the end when the page leaves its slot
+// empty.
 export function Signals({ children }: { children?: ReactNode }) {
   return (
     <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -187,7 +189,7 @@ export function Signals({ children }: { children?: ReactNode }) {
 export function NextWaiting() {
   const alerts = useAlerts();
   const go = useGo();
-  // The newest, whatever its kind (his call 2026-10-27): the store keeps the newest first.
+  // The newest, whatever its kind: the store keeps the newest first.
   const next = alerts[0];
   // The tab's count: a finished env command is reachable from here but waits on nobody.
   const count = pending(alerts);

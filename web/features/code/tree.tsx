@@ -61,7 +61,7 @@ function Folder({ dir, depth, ...p }: Props & Roving & { dir: string; depth: num
               aria-posinset={i + 1}
               aria-expanded={folder ? opened : undefined}
               aria-selected={!folder ? p.selected === e.path : undefined}
-              title={e.ignored ? `${e.path} (ignored by git)` : e.path}
+              title={e.ignored ? tx("{path} (ignored by git)", { path: e.path }) : e.path}
               className={`flex h-6 w-full items-center gap-1 truncate pr-2 text-left font-mono text-[12px] hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none aria-selected:bg-[var(--selected)] ${
                 e.ignored ? "text-ink-2/60" : "text-ink"
               }`}

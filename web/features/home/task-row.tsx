@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { type CSSProperties, type KeyboardEvent, useState } from "react";
 import type { Task } from "../../../shared/objectives.ts";
 import { plural, t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { useObjectiveActions } from "../objectives/queries.ts";
 import { type Day, daysLate, isDone, TASK_DRAG, type TaskRow } from "./today-model.ts";
 

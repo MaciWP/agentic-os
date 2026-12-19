@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "../../i18n.ts";
 import { SkeletonRows } from "../../ui.tsx";
 
-export const SLOW_MS = 3000;
+const SLOW_MS = 3000;
 
 // A first read that takes long says which source it waits on, so a slow part of the page is
 // never a blank one. Only the first load shows it: a poll keeps the figures already drawn. The

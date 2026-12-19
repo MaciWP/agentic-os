@@ -56,8 +56,8 @@ export const TOOLS = [
 export type Tool = (typeof TOOLS)[number];
 // What opens the place itself rather than an agent in it: the bar's second group.
 const PLACE_TOOLS: ReadonlySet<Tool> = new Set(["shell", "git", "code"]);
-// A launcher: 28px wide at the default rail, 26 then 24 as the row narrows (Codex's sums,
-// round 10: ten buttons, two groups, 323px of content at 340px).
+// A launcher: 28px wide at the default rail, 26 then 24 as the row narrows (ten buttons in two
+// groups make 323px of content at 340px).
 const LAUNCHER =
   "h-[26px] w-7 min-w-0 shrink-0 px-0 @max-[313px]/bar:w-[26px] @max-[293px]/bar:w-6";
 // The row picked to launch in, kept in this browser; "" for none.
@@ -185,7 +185,7 @@ export function ToolBar({
   return (
     // The marked row shows what the icons open in: its background differs. min-w-0: a fieldset
     // is never narrower than its content otherwise, and would overflow the rail. Every tool in
-    // sight, the agents then what opens the place (round 10, his ask 12-14: no "⋯"); the
+    // sight, the agents then what opens the place (no "⋯"); the
     // buttons narrow with the row (`@container/bar` in tree.tsx) and the groups wrap only
     // below 274px.
     <fieldset
@@ -299,7 +299,7 @@ export function Node({
           data-node={id}
           data-marked={marked || undefined}
           aria-current={current || undefined}
-          className={`flex min-h-7 items-center gap-x-1 rounded px-1 ${target ? "cursor-pointer hover:bg-[var(--hover)]" : ""} ${current || marked ? "bg-[var(--selected)] hover:bg-[var(--selected)]" : ""}`}
+          className={`flex min-h-7 items-center gap-x-1 rounded-md px-1 ${target ? "cursor-pointer hover:bg-[var(--glass-hover)]" : ""} ${current || marked ? "bg-[var(--glass-selected)] hover:bg-[var(--glass-selected)]" : ""}`}
           onClick={(e) => {
             if (!target || (e.target as HTMLElement).closest("button, a")) return;
             pick();
@@ -318,7 +318,7 @@ export function Node({
           {hasBody ? (
             <Fold open={shown} onToggle={toggle} label={label} controls={body} />
           ) : (
-            <span aria-hidden className="size-5 shrink-0" />
+            <span aria-hidden className="size-6 shrink-0" />
           )}
           {icon && (
             <span aria-hidden className="grid shrink-0 text-ink-2">

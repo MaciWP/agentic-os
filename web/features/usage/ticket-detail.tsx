@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { StatusIcon } from "../tickets/icons.tsx";
 import { DeltaText, harnessName, pct, share, widthOf } from "./charts.tsx";

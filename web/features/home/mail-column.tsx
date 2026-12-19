@@ -1,9 +1,9 @@
-import { cn } from "cn";
 import { type ReactNode, useState } from "react";
 import { ApiError } from "../../api.ts";
 import { relativeTime } from "../../format.ts";
 import { plural, t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { Quiet, Section } from "../today/parts.tsx";
 import { MAIL_DRAG, type MailItem } from "./today-model.ts";

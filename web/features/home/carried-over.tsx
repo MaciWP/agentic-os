@@ -1,9 +1,9 @@
-import { cn } from "cn";
 import { useId, useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import type { Task } from "../../../shared/objectives.ts";
 import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, errorText, GroupHead, InlineError, SkeletonRows } from "../../ui.tsx";
 import { useMemoryDoc } from "../memory/queries.ts";

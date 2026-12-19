@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { type ControlId, MAX_UI_BATCH } from "../../../shared/observe/controls.ts";
 import { api } from "../../api.ts";
 
@@ -60,16 +60,14 @@ export const pageControl = (pathname: string): ControlId | undefined =>
 
 // One use each time a page of the main menu opens, by any route: the menu, the palette, a link.
 // A move inside one page (/tickets to /tickets/$key) is not a new opening, and the remembered page
-// also absorbs StrictMode's second effect in dev.
-const countOpening = (() => {
-  let last: ControlId | undefined;
-  return (id: ControlId | undefined) => {
-    if (id === last) return;
-    last = id;
-    if (id) countUse(id);
-  };
-})();
+// (a ref, which StrictMode keeps across its second effect in dev) absorbs that effect.
 export function useCountPages() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  useEffect(() => countOpening(pageControl(pathname)), [pathname]);
+  const last = useRef<ControlId>(undefined);
+  useEffect(() => {
+    const id = pageControl(pathname);
+    if (id === last.current) return;
+    last.current = id;
+    if (id) countUse(id);
+  }, [pathname]);
 }

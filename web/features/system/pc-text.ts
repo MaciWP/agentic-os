@@ -5,7 +5,8 @@ import type { SystemSnapshot } from "./queries.ts";
 
 // The PC's figures as the status bar and the PC dialog say them, each with how worrying it is.
 // Thresholds: swap past 80 % of its file, under 20 GB of free disk (10 GB: macOS starts failing
-// updates and builds), the 1-minute load past the cores, a battery under 20 % off the charger.
+// updates and builds), the 1-minute load past the cores, the CPU from 70 % (red from 90 %), a
+// battery under 20 % off the charger.
 
 export type Tone = "ok" | "warn" | "bad";
 
@@ -25,6 +26,14 @@ const one = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 export const gb = (bytes: number) => `${one.format(bytes / GB)} GB`;
 export const gbOfKb = (kb: number) => gb(kb * 1024);
+// Used of total, in bytes: "12,4/32 GB".
+export const gbOfTotal = (used: number, total: number) =>
+  `${one.format(used / GB)}/${whole.format(total / GB)} GB`;
+// A share as a tone: amber from `warn` percent, red from `bad`.
+export const byShare = (share: number, warn: number, bad: number): Tone =>
+  share >= bad ? "bad" : share >= warn ? "warn" : "ok";
+// The CPU's percent, the same on the Mac and on a worker.
+export const cpuShareTone = (percent: number) => byShare(percent, 70, 90);
 
 export const TONE_TEXT: Record<Tone, string> = { ok: "", warn: "text-warn", bad: "text-bad" };
 const worse = (a: Tone, b: Tone): Tone =>
@@ -47,21 +56,21 @@ export const usedKb = (m: MachineView) =>
 export const cpuPercent = (m: MachineView) =>
   m.cpu.cores > 0 ? Math.round((m.cpu.busyCores / m.cpu.cores) * 100) : 0;
 
-export function swapTone(m: MachineView): Tone {
+function swapTone(m: MachineView): Tone {
   if (!m.swap || m.swap.totalBytes === 0) return "ok";
   const share = m.swap.usedBytes / m.swap.totalBytes;
   return share >= 0.95 ? "bad" : share >= 0.8 ? "warn" : "ok";
 }
-export const diskTone = (m: MachineView): Tone =>
+const diskTone = (m: MachineView): Tone =>
   m.disk.freeBytes < 10e9 ? "bad" : m.disk.freeBytes < 20e9 ? "warn" : "ok";
-export function loadTone(m: MachineView): Tone {
+function loadTone(m: MachineView): Tone {
   const load = m.cpu.load[0];
   if (load === undefined || m.cpu.cores === 0) return "ok";
   return load > 2 * m.cpu.cores ? "bad" : load > m.cpu.cores ? "warn" : "ok";
 }
-const cpuTone = (m: MachineView): Tone => (cpuPercent(m) >= 90 ? "warn" : "ok");
+const cpuTone = (m: MachineView): Tone => cpuShareTone(cpuPercent(m));
 
-export function uptimeText(s: number): string {
+function uptimeText(s: number): string {
   const days = Math.floor(s / 86_400);
   if (days >= 1) return tx("{n} d", { n: days });
   const hours = Math.floor(s / 3600);
@@ -166,10 +175,7 @@ export function barFigures(m: MachineView): Figure[] {
     {
       key: "ram",
       label: "RAM",
-      value:
-        used === null
-          ? "—"
-          : `${one.format(used / 1024 ** 2)}/${whole.format(m.memory.totalKb / 1024 ** 2)} GB`,
+      value: used === null ? "—" : gbOfTotal(used * 1024, m.memory.totalKb * 1024),
       sub: pressure.word,
       tone: pressure.tone,
     },
@@ -188,7 +194,7 @@ export function barFigures(m: MachineView): Figure[] {
   ];
 }
 
-// The one figure the bar keeps below 1440 px: the worst, or the CPU when all are fine.
+// The one figure the bar keeps below 1700 px: the worst, or the CPU when all are fine.
 export function worstFigure(m: MachineView): Figure {
   const all = barFigures(m);
   return (

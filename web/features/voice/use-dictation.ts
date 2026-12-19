@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MAX_DICTATION_SECONDS } from "../../../shared/voice.ts";
 import { ApiError, api, mutate, unwrap } from "../../api.ts";
+import { t as tr } from "../../i18n.ts";
 import { isMacClient } from "../../keys.ts";
 import { errorText } from "../../ui.tsx";
+import { sendTo } from "../terminals/queries.ts";
 import { audioGraph, type Recording, startRecording } from "./capture.ts";
 import { fieldAtFocus } from "./field-target.ts";
 import { createPendingStore, type PendingStore } from "./pending.ts";
@@ -47,19 +49,18 @@ const base64 = (pcm: Int16Array) => {
 
 export function voiceErrorText(err: unknown): string {
   if (err instanceof ApiError && err.code === "voice_not_configured")
-    return "dictation is not configured: add voice.model to config.json";
-  if (err instanceof ApiError && err.code === "too_large") return "the dictation is too long";
+    return tr("dictation is not configured: add voice.model to config.json");
+  if (err instanceof ApiError && err.code === "too_large") return tr("the dictation is too long");
   if (err instanceof ApiError && err.code === "waking")
-    return "the agent was hibernated and is waking: send again in a moment";
+    return tr("the agent was hibernated and is waking: send again in a moment");
   if (err instanceof ApiError && (err.code === "not_running" || err.code === "not_found"))
-    return "the terminal is no longer running";
+    return tr("the terminal is no longer running");
   return errorText(err);
 }
 
 const transcriptions = createPendingStore({
   transcribe,
-  send: (terminal, text) =>
-    mutate(`/api/terminals/${encodeURIComponent(terminal)}/send`, "POST", { text }),
+  send: (terminal, text) => sendTo(terminal, { text }),
   message: voiceErrorText,
 });
 
@@ -128,7 +129,7 @@ export function useDictation(
       callbacks.current.onError(message);
     };
     if (seconds < MIN_SECONDS) return fail("too_short", tooShort());
-    if (!pcm) return fail("silent", "nothing was heard; check the microphone");
+    if (!pcm) return fail("silent", tr("nothing was heard; check the microphone"));
     const released = performance.now();
     // Set by `to` when the text comes back: the closure assigns it, so the cast keeps the type.
     let into = null as "field" | "missed" | null;
@@ -227,4 +228,6 @@ export type Dictation = ReturnType<typeof useDictation>;
 
 // Too short to transcribe: what to do instead, with the keys this keyboard has.
 export const tooShort = (mac = isMacClient()) =>
-  `the recording was too short; ${mac ? "hold ⌃⌘ while you speak" : "speak a little longer before stopping"}`;
+  mac
+    ? tr("the recording was too short; hold ⌃⌘ while you speak")
+    : tr("the recording was too short; speak a little longer before stopping");

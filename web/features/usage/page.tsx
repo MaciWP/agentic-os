@@ -105,7 +105,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
       >
         <UsageTabList marks={marks} />
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="px-4 pt-5 pb-16 md:px-8 xl:px-10">
+          <div className="mx-auto w-full max-w-[90rem] px-4 pt-5 pb-16 md:px-8 xl:px-10">
             <Panel tab="general">
               <GeneralPeriod search={search} onTicket={onChartTicket} />
               <WeeklyUse note={notSplitBy(f, null)} />

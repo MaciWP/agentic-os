@@ -16,7 +16,7 @@ import {
 import { CoordinationPage, type CoordinationSection } from "../coordination/page.tsx";
 import { useMachines } from "../machines/queries.ts";
 import { places, useProjects } from "../projects/queries.ts";
-import { macFigures } from "../system/hosts.tsx";
+import { fleetCounts, macFigures } from "../system/hosts.tsx";
 import { hubSystemOptions } from "../system/queries.ts";
 import { useWaiting } from "../terminals/attention.tsx";
 import { activeDeck, useDecks } from "../terminals/decks.ts";
@@ -66,7 +66,7 @@ export function AgentsPage({ search }: { search: AgentsSearch }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <nav
         aria-label={tx("Agents sections")}
-        className="flex shrink-0 flex-wrap gap-1 border-b border-glass-line bg-glass/50 px-3 py-2"
+        className="flex shrink-0 flex-wrap gap-1 border-b border-glass-line bg-[var(--glass-subnav)] px-4 py-1.5"
       >
         {(
           [
@@ -195,9 +195,7 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
   );
   const mac = sys.data?.machine ?? null;
   const macFigs = mac ? macFigures(mac) : null;
-  const workers = machines.data?.machines ?? [];
-  const totalMachines = 1 + workers.length;
-  const onlineMachines = 1 + workers.filter((w) => w.online).length;
+  const fleet = fleetCounts(machines.data?.machines);
   // Every source that failed, on one line: what is missing and why.
   const failures = [
     ...(action.isError
@@ -220,6 +218,9 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
             error: errorText(projects.error),
           }),
         ]
+      : []),
+    ...(machines.isError
+      ? [tx("the machines ({error})", { error: errorText(machines.error) })]
       : []),
     ...(activity.isError
       ? [
@@ -251,7 +252,7 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
           />
           <select
             aria-label={tx("Harness")}
-            className="btn"
+            className="bar-btn cursor-pointer text-xs text-ink"
             value={search.h ?? ""}
             onChange={(e) => go({ h: e.target.value || undefined })}
           >
@@ -264,7 +265,7 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
           </select>
           <select
             aria-label={tx("Project")}
-            className="btn max-w-[160px]"
+            className="bar-btn max-w-[160px] cursor-pointer text-xs text-ink"
             value={search.p ?? ""}
             onChange={(e) => go({ p: e.target.value || undefined })}
           >
@@ -279,8 +280,9 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
       </PageBar>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {terminals.data && !placing && (
-          <div className="grid grid-cols-2 gap-4 border-b border-white/[0.08] pb-3.5 sm:grid-cols-4">
+          <div className="surface-card grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden sm:grid-cols-4 sm:divide-x sm:divide-y-0">
             <KpiStat
+              className="px-4 py-3.5"
               label={tx("Active sessions")}
               value={counts.working + counts.waiting + counts.idle}
               sub={
@@ -288,20 +290,23 @@ function AgentsOverview({ search }: { search: AgentsSearch }) {
               }
             />
             <KpiStat
+              className="px-4 py-3.5"
               label={tx("Waiting")}
               value={counts.waiting}
               tone={counts.waiting > 0 ? "warn" : undefined}
               sub={waits || tx("0 waiting")}
             />
             <KpiStat
+              className="px-4 py-3.5"
               label={tx("Calls · 2 h")}
               value={activity.data ? totalCalls.toLocaleString(LOCALE) : "—"}
               sub={tx("{n} terminals shown", { n: shown.length })}
             />
             <KpiStat
+              className="px-4 py-3.5"
               label={tx("Machines")}
-              value={`${onlineMachines}/${totalMachines}`}
-              tone={onlineMachines < totalMachines ? "warn" : "ok"}
+              value={fleet ? `${fleet.online}/${fleet.total}` : "—"}
+              tone={fleet ? (fleet.online < fleet.total ? "warn" : "ok") : undefined}
               sub={
                 macFigs?.[0]?.share != null
                   ? tx("Mac CPU {n} %", { n: Math.round(macFigs[0].share) })

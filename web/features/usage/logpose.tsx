@@ -1,7 +1,7 @@
-import { cn } from "cn";
 import type { LogPoseView } from "../../../server/features/usage/types.ts";
 import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { pct, share, widthOf } from "./charts.tsx";
 import { logPoseGoals, routerFailed } from "./goals.ts";

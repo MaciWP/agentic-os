@@ -81,10 +81,9 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
     );
   };
   const head = (
-    // No heading: the rail's tab above names it (round 10, 12-14).
-    // Glass like the rail around it, so it is no dark slab over the rail's light (round 10, his
-    // capture 12-14); the blur keeps the rows under it unreadable.
-    <div className="@container/bar sticky top-0 z-10 border-glass-line border-b bg-glass px-2 pt-1 pb-2 backdrop-blur-xl">
+    // No heading: the rail's tab above names it.
+    // Sticky obsidian scrim (no nested backdrop-filter inside the blurred rail).
+    <div className="@container/bar sticky top-0 z-10 border-b border-glass-line bg-[var(--glass-sticky)] px-2 pt-1 pb-2">
       <ToolBar
         picked={picked}
         busy={run.pending || jobs.pending}

@@ -51,11 +51,11 @@ export function prettyJson(path: string, text: string): string | null {
 type Mode = "view" | "code";
 
 const SAVE_LABEL: Record<SaveStatus, string> = {
-  saved: "Saved",
-  dirty: "Unsaved",
-  saving: "Saving…",
-  conflict: "Changed on disk",
-  failed: "Not saved",
+  saved: tx("Saved"),
+  dirty: tx("Unsaved"),
+  saving: tx("Saving…"),
+  conflict: tx("Changed on disk"),
+  failed: tx("Not saved"),
 };
 
 // A file opened at a line (a diff, a definition) opens on its code, where the line is marked.
@@ -181,7 +181,7 @@ export function FileView({
                   !editing &&
                   painted?.lang &&
                   !painted.tokens &&
-                  "no colour (large file)",
+                  tx("no colour (large file)"),
                 size(data.size),
               ]
                 .filter(Boolean)
@@ -196,7 +196,7 @@ export function FileView({
               }
               title={saving?.status === "failed" ? errorText(saving.error) : undefined}
             >
-              {!data.editable ? "Read only" : SAVE_LABEL[saving?.status ?? "saved"]}
+              {!data.editable ? tx("Read only") : SAVE_LABEL[saving?.status ?? "saved"]}
             </span>
           )}
           {pretty && mode === "code" && (!editing || (data?.kind === "text" && data.editable)) && (
@@ -208,8 +208,8 @@ export function FileView({
               className="nav-item h-6 px-2 text-[12px]"
               title={
                 editing
-                  ? "Indent the JSON in the file (⌘Z undoes it)"
-                  : "View the JSON indented; the file does not change"
+                  ? tx("Indent the JSON in the file (⌘Z undoes it)")
+                  : tx("View the JSON indented; the file does not change")
               }
               onClick={() => (editing ? setFormatAsk((n) => n + 1) : setFormatted((f) => !f))}
             >
@@ -279,8 +279,8 @@ export function FileView({
           ) : data.kind !== "text" ? (
             <p className="px-4 py-3 text-[12px] text-ink-2">
               {data.kind === "binary"
-                ? `Binary file of ${size(data.size)}: not shown.`
-                : `File of ${size(data.size)}: over the viewer’s 1 MB limit.`}
+                ? tx("Binary file of {size}: not shown.", { size: size(data.size) })
+                : tx("File of {size}: over the viewer’s 1 MB limit.", { size: size(data.size) })}
             </p>
           ) : mode === "view" && MARKDOWN.test(path) ? (
             <section

@@ -54,7 +54,7 @@ export function useStopOrphans() {
   });
 }
 
-export function useStopOrphan() {
+function useStopOrphan() {
   const client = useQueryClient();
   return useMutation({
     // The start time goes back with the pid: the server refuses a pid reused by another process.
@@ -67,7 +67,8 @@ export function useStopOrphan() {
 }
 
 const mb = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
-const memory = (n: number | null) => (n === null ? "memory unknown" : `${mb.format(n)}\u00a0MB`);
+const memory = (n: number | null) =>
+  n === null ? tx("memory unknown") : `${mb.format(n)}\u00a0MB`;
 
 // One process: its pid with its start time, so a reused pid is another row.
 export const orphanId = (o: Pick<Orphan, "pid" | "startedAt">) => `${o.pid}@${o.startedAt}`;

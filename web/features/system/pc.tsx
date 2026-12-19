@@ -53,7 +53,7 @@ const PART_FILL = {
 } as const;
 
 // The figures read first, large; the rest on one quiet line under them, unless one is bad
-// (round 10, 12-14: at a glance).
+// (at a glance).
 const MAIN_FIGURES = new Set(["pressure", "swap", "cpu", "disk"]);
 
 function Strip({ m }: { m: MachineView }) {
@@ -476,7 +476,7 @@ export function SettingsView({
 }) {
   return (
     <Card title={tx("Settings")}>
-      {/* Full width under both stacks, two settings a row (round 10). */}
+      {/* Full width under both stacks, two settings a row. */}
       <div className="grid items-start gap-x-8 gap-y-4 md:grid-cols-2">
         {language && <div className="flex flex-col gap-1.5">{language}</div>}
         <Setting title={tx("Keep awake")}>
@@ -530,7 +530,7 @@ export function PcView({
         </p>
       )}
       <div className="grid items-start gap-3 md:grid-cols-2">
-        {/* Balanced by height (round 10): the memory, what runs loose and the app on one side,
+        {/* Balanced by height: the memory, what runs loose and the app on one side,
             the long list of who uses the memory on the other. */}
         <div className="flex min-w-0 flex-col gap-3">
           {m && <MemoryCard m={m} />}

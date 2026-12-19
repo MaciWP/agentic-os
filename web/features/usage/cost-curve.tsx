@@ -1,5 +1,5 @@
-import { cn } from "cn";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { harnessName, share, widthOf } from "./charts.tsx";
 import { amountOf, type Bucket, sumBuckets, type TicketCost } from "./ledger.ts";
 import { DAY_MS, dateText, type Ledger, startOf } from "./ledger-view.ts";

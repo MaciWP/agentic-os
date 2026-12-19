@@ -90,7 +90,7 @@ export default function CodeEditor({
         ariaLabel: latest.current.label,
         readOnly: !first.editable,
         readOnlyMessage: {
-          value: "This file is not edited here: it is not UTF-8 or it is in .git.",
+          value: tx("This file is not edited here: it is not UTF-8 or it is in .git."),
         },
         automaticLayout: true,
         minimap: { enabled: false },

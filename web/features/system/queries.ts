@@ -1,16 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { hc } from "hono/client";
-import type { AppType } from "../../../server/app.ts";
 import type { LimitWindow, PlanUsage } from "../../../server/features/system/plan-usage.ts";
 import type { Plans, SystemSnapshot } from "../../../server/features/system/system.ts";
-import { api, mutate, unwrap } from "../../api.ts";
+import { api, hubApi, mutate, unwrap } from "../../api.ts";
 import { currentMachine, machineUrl } from "../../machine.ts";
 import { pollEvery } from "../../poll.ts";
 
 export type { LimitWindow, Plans, PlanUsage, SystemSnapshot };
 
 // 15 s, not 5: the bar reads costs and plan use that move slowly, and each read runs `ps`
-// (11k a day at 5 s). R6, 2026-10-27.
+// (11k a day at 5 s).
 export const SYSTEM_POLL_MS = 15_000;
 
 // What the app costs and the subscription's use, for the top bar. Paused while the tab is
@@ -22,9 +20,8 @@ export const systemOptions = {
 };
 
 // The hub's own snapshot whatever machine the tab works on, for the status bar's Mac block and
-// plans (round 10): a tab switched to a worker never polls the worker's /api/system for the bar,
+// plans: a tab switched to a worker never polls the worker's /api/system for the bar,
 // a process scan through CIM on Windows. On the hub it is the same query as `systemOptions`.
-const hubApi = hc<AppType>("/");
 export const hubSystemOptions =
   currentMachine === ""
     ? systemOptions
@@ -51,7 +48,6 @@ export function useHoldScreen() {
   });
 }
 
-// "Restart": the server alone (terminals keep running) or with the PTY host.
 // Everything the memory guard holds paused runs again now, and the guard leaves it alone until
 // the memory has eased and gone short again. The next reading says what is still paused.
 export function useResumePaused() {
@@ -62,6 +58,7 @@ export function useResumePaused() {
   });
 }
 
+// "Restart": the server alone (terminals keep running) or with the PTY host.
 export type RestartScope = "server" | "all";
 
 export const RESTART_WAIT_MS = 90_000;

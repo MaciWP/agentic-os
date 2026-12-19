@@ -1,11 +1,18 @@
-import { cn } from "cn";
 import { type CSSProperties, useState } from "react";
 import { type Attempt, Consultation, type Participant } from "../../../shared/coordination.ts";
 import { HARNESS_CAPABILITIES } from "../../../shared/harness-capabilities.ts";
 import { relativeTime } from "../../format.ts";
 import { plural, t } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
-import { ErrorState, GroupHead, InfoTip, InlineError, SkeletonRows } from "../../ui.tsx";
+import {
+  ConfirmDialog,
+  ErrorState,
+  GroupHead,
+  InfoTip,
+  InlineError,
+  SkeletonRows,
+} from "../../ui.tsx";
 import { duration } from "../monitor/queries.ts";
 import { HarnessLogo } from "../terminals/logos.tsx";
 import { HARNESS_LABEL, useTerminals } from "../terminals/queries.ts";
@@ -264,6 +271,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
   const query = useConsultation(id),
     action = useCoordAction();
   const [synthesis, setSynthesis] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   if (query.isPending) return <SkeletonRows />;
   if (query.isError) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   const q = query.data,
@@ -368,21 +376,28 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
               type="button"
               className="btn"
               disabled={action.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(t("Delete this consultation, its answers and the local snapshot?"))
-                )
-                  action.mutate(
-                    { path: `/consultations/${id}`, method: "DELETE", body: { confirm: id } },
-                    { onSuccess: onDeleted },
-                  );
-              }}
+              onClick={() => setConfirmDelete(true)}
             >
               {t("Delete consultation")}
             </button>
           )}
         </div>
       </div>
+      {confirmDelete && (
+        <ConfirmDialog
+          title={t("Delete consultation")}
+          body={t("Delete this consultation, its answers and the local snapshot?")}
+          confirmLabel={t("Delete")}
+          danger
+          onConfirm={() =>
+            action.mutate(
+              { path: `/consultations/${id}`, method: "DELETE", body: { confirm: id } },
+              { onSuccess: onDeleted },
+            )
+          }
+          onClose={() => setConfirmDelete(false)}
+        />
+      )}
       {synthesis && (
         <form
           className="flex flex-wrap items-end gap-2"

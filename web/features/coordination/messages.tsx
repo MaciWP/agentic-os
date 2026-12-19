@@ -1,9 +1,9 @@
-import { cn } from "cn";
 import { useState } from "react";
 import { MessageRecord } from "../../../shared/coordination.ts";
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, GroupHead, InfoTip, InlineError, SkeletonRows } from "../../ui.tsx";
 import { HARNESS_LABEL } from "../terminals/queries.ts";

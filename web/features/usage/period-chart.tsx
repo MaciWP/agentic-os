@@ -1,7 +1,7 @@
-import { cn } from "cn";
 import { type PointerEvent, useState } from "react";
 import type { QuotaSample } from "../../../server/features/usage/types.ts";
 import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { harnessName } from "./charts.tsx";
 import { isDataSeries, type Pace, type Series } from "./period-view.ts";

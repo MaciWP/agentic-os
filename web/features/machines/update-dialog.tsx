@@ -34,6 +34,10 @@ export function UpdateDialog({
       onClose();
     },
   });
+  // One sentence for the translation, split around the command the line shows as code.
+  const [pairBefore, pairAfter] = tx("{machine} token: on it, run {command} and paste it here.", {
+    machine: machine.label,
+  }).split("{command}");
   const pair = useMutation({
     mutationFn: () => mutate(`${base}/token`, "PUT", { token: token.trim() }),
     onSuccess: () => update.mutate(),
@@ -64,8 +68,9 @@ export function UpdateDialog({
           >
             <label className="block space-y-1">
               <span>
-                {tx("{machine} token: on it, run", { machine: machine.label })}{" "}
-                <code>bun scripts/pair.ts</code> {tx("and paste it here.")}
+                {pairBefore}
+                <code>bun scripts/pair.ts</code>
+                {pairAfter}
               </span>
               <input
                 className={`${field} font-mono`}

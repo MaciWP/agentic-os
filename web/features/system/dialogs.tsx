@@ -73,7 +73,11 @@ export function SystemDialogs() {
 
 function SystemModal({ view, focus }: { view: SystemView; focus: string | null }) {
   // The plans are the hub's, as the bar reads them; the machine view is this tab's machine.
-  const q = useQuery(view === "subs" ? hubSystemOptions : systemOptions);
+  // The machines tab reads its own figures: it polls neither.
+  const q = useQuery({
+    ...(view === "subs" ? hubSystemOptions : systemOptions),
+    enabled: view !== "machines",
+  });
   const terminals = useTerminals();
   const machines = useMachines().data?.machines ?? [];
   const list = terminals.data?.terminals ?? [];
@@ -95,7 +99,7 @@ function SystemModal({ view, focus }: { view: SystemView; focus: string | null }
         ]),
   ];
   const tabs = (
-    // The top bar's group (round 10).
+    // The top bar's group.
     <fieldset className="bar-seg">
       <legend className="sr-only">{tx("System")}</legend>
       {views.map((v) => (
@@ -133,7 +137,7 @@ function SystemModal({ view, focus }: { view: SystemView; focus: string | null }
     );
   return (
     <Modal wide title={tx("System")} actions={tabs} onClose={closeSystem}>
-      {q.isError && q.data && (
+      {view !== "machines" && q.isError && q.data && (
         <p className="px-4 pt-3 text-xs text-warn">
           {tx("Not updated: {error}", { error: errorText(q.error) })}
         </p>

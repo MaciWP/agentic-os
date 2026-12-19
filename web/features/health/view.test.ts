@@ -15,7 +15,7 @@ import {
 const connection = (over: Partial<Connection> = {}): Connection => ({
   provider: "github",
   status: "connected",
-  account: "oriol",
+  account: "octocat",
   detail: null,
   ...over,
 });
