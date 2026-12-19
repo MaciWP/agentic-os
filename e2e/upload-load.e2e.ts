@@ -5,9 +5,16 @@ import { homedir, loadavg } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type CDPSession, expect, type Page, test } from "@playwright/test";
-import { origin, removeTerminals, resetWorkspace, waitReady, workspaceIntent } from "./helpers.ts";
+import {
+  origin,
+  removeTerminals,
+  resetWorkspace,
+  screenText,
+  waitReady,
+  workspaceIntent,
+} from "./helpers.ts";
 
-// Slice C's load acceptance (data/evidence/ux/2026-12-17/equipo/decision-C.md:55): the largest
+// The upload under load: the largest
 // file (50 MiB) dropped on a Deck tile while six shells print without pause and a second client
 // watches one of them. Budgets: under 96 MiB extra per process (browser heap, hub RSS, PTY host
 // RSS), under 100 ms browser input delay (asserted on the worst key while the file goes up, not
@@ -81,12 +88,6 @@ const p95 = (xs: number[]) => {
   return Math.round(s[Math.floor(0.95 * (s.length - 1))] ?? 0);
 };
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1] ?? 0;
-
-const screenText = async (page: Page, id: string) => {
-  const res = await page.request.get(`/api/terminals/${encodeURIComponent(id)}/text`);
-  if (!res.ok()) throw new Error(`GET /api/terminals/${id}/text: ${res.status()}`);
-  return ((await res.json()) as { text: string }).text;
-};
 
 // The published file (never the `.upload` partial) of this name written since a time.
 function find(name: string, since: number) {
@@ -234,7 +235,7 @@ async function measure(page: Page, label: string, throttle: boolean) {
       }),
       loop(250, async () => {
         const t = Date.now();
-        await screenText(page, busy[0] ?? "");
+        await screenText(page.request, busy[0] ?? "");
         hubMs.push(Date.now() - t);
       }),
       // locator.press focuses its tile first: the drop moves focus to the target.
@@ -283,7 +284,9 @@ async function measure(page: Page, label: string, throttle: boolean) {
       })
       .toBe(SIZE);
     await expect
-      .poll(async () => (await screenText(page, target)).replace(/\n/g, ""), { timeout: 30_000 })
+      .poll(async () => (await screenText(page.request, target)).replace(/\n/g, ""), {
+        timeout: 30_000,
+      })
       .toContain(name);
     secs = Math.round((Date.now() - started) / 100) / 10;
     to = await page.evaluate(() => performance.now());

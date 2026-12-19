@@ -1,10 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
-import { origin, removeTerminals, waitReady } from "./helpers.ts";
+import { origin, removeTerminals, screenText, waitReady } from "./helpers.ts";
 
 const headers = { origin, "content-type": "application/json" };
-
-const screenText = async (page: Page, id: string) =>
-  ((await (await page.request.get(`/api/terminals/${id}/text`)).json()) as { text: string }).text;
 
 // Wheel events over the screen: `steps` of `rows` rows each, in pixels (a trackpad) or in
 // lines (a mouse's notch).
@@ -55,20 +52,20 @@ test("a program that asked for the wheel gets one report per row of travel", asy
     // Asks for wheel reports in SGR, as Claude does; the marker shows once the command ran.
     await page.keyboard.type("printf '\\033[?1000h\\033[?1006h'; echo wheel-$((1+1)); cat -v");
     await page.keyboard.press("Enter");
-    await expect.poll(() => screenText(page, id)).toContain("wheel-2");
+    await expect.poll(() => screenText(page.request, id)).toContain("wheel-2");
     // The page's xterm has read the request too (the server's copy can be ahead of it).
     await expect(tile.locator(".xterm")).toHaveClass(/enable-mouse-events/);
     // A trackpad: twelve small steps of a quarter row are three rows, so three reports (xterm
     // alone sent none for steps this small: the text stood still, then jumped).
     await wheel(page, id, 12, 0.25, 0);
-    await expect.poll(async () => reports(await screenText(page, id))).toBe(3);
+    await expect.poll(async () => reports(await screenText(page.request, id))).toBe(3);
     // A mouse's notch of three lines glides over frames and still ends three rows further.
     await wheel(page, id, 1, 3, 1);
-    await expect.poll(async () => reports(await screenText(page, id))).toBe(6);
+    await expect.poll(async () => reports(await screenText(page.request, id))).toBe(6);
     // One row back up is one report up, with nothing left over from the way down.
     await wheel(page, id, 1, -1, 0);
-    await expect.poll(async () => reports(await screenText(page, id), 64)).toBe(1);
-    expect(reports(await screenText(page, id))).toBe(6);
+    await expect.poll(async () => reports(await screenText(page.request, id), 64)).toBe(1);
+    expect(reports(await screenText(page.request, id))).toBe(6);
   } finally {
     await removeTerminals(request, [id]);
   }

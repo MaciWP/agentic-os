@@ -154,9 +154,7 @@ test("a confirmed pain shows its figure; an unconfirmed one is named without it"
   await noClippedControls(page);
 });
 
-test("an unconfirmed quota projection keeps A1's verdict and action back (L23)", async ({
-  page,
-}) => {
+test("an unconfirmed quota projection keeps A1's verdict and action back", async ({ page }) => {
   const level = [0, 2, null, 5, 9, 12];
   const mid = Array.from({ length: 168 - level.length }, (_, i) => 12 + i * 2);
   await serve(page, {

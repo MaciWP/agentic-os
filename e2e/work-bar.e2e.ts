@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { terminal } from "../web/features/terminals/test-fixtures.ts";
 import { origin, removeTerminals, resetWorkspace, waitReady } from "./helpers.ts";
+import { REPO_ONE } from "./repos.ts";
 
 // The rituals and the objective chip on the real server: a shell's "⋯" Rituals menu reads and
 // edits the seeded "Mine rituals" and refuses to send it with its reason; a free agent (stubbed)
 // takes it from a round pill; a goal is created, set and closed from the tile's chip. Home's goal lane reads a stubbed agent, since an idle
-// shell is not in Home. Only one shell at repo:contract is launched and removed again.
+// shell is not in Home. Only one shell at the first throwaway repo is launched and removed again.
 const EVIDENCE = "data/evidence/work-bar";
 const headers = { origin, "content-type": "application/json" };
 
@@ -15,7 +16,7 @@ test.describe("rituals", () => {
   test.beforeAll(async ({ request }) => {
     const res = await request.post("/api/terminals", {
       headers,
-      data: { harness: "shell", location: "repo:contract" },
+      data: { harness: "shell", location: REPO_ONE },
     });
     expect(res.ok(), await res.text()).toBe(true);
     ids.push(((await res.json()) as { terminal: { id: string } }).terminal.id);

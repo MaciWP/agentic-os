@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { origin, removeTerminals, resetWorkspace, waitReady } from "./helpers.ts";
 
-// The reader's composer of a Claude tile, round 5: a dictation released in a question's own
+// The reader's composer of a Claude tile: a dictation released in a question's own
 // field ("Other…") goes there and not to the message box, and comes back to the box when the
 // field has gone meanwhile; ↑ at the start of the box brings back what the user sent. A shell
 // stands in for the agent, Chromium's fake microphone plays a synthetic phrase and the voice
@@ -94,6 +94,8 @@ async function open(page: Page, request: APIRequestContext, ask: typeof QUESTION
   await page.goto(`/terminals?t=${id}`);
   const tile = page.locator(`section[data-terminal-id="${id}"]`);
   await waitReady(tile, id);
+  // A terminal opens on its screen; the reader is one click away.
+  await tile.getByRole("button", { name: "Read the conversation" }).click();
   return { id, tile, state };
 }
 

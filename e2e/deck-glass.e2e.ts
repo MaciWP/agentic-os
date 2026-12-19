@@ -7,11 +7,12 @@ import {
   READY_MS,
   removeTerminals,
   resetWorkspace,
+  screenText,
   waitReady,
   workspaceIntent,
 } from "./helpers.ts";
 
-// The parts of slice A's gate (data/evidence/ux/2026-12-17/equipo/decision-A.md:13,31) that the
+// What the glass Deck must hold that the
 // load benchmark (terminal-perf-gpu.e2e.ts) does not cover: the Deck chip at 1439, 1440 and 1728
 // px, the size a tile keeps when the window changes while it is hidden under Read, and the glass's
 // contrast and glyph edges read from real pixels on both renderers, against the opaque fallback
@@ -38,6 +39,8 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(async ({ request }) => {
   await removeTerminals(request, ids);
 });
+// The terminals' poll can be inside agentsAre's route.fetch when a test ends: that is no failure.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
 async function shoot(target: Page | Locator, name: string) {
   if (!SHOTS) return;
@@ -64,12 +67,6 @@ async function agentsAre(page: Page, count: () => number) {
     });
   });
 }
-
-const screenText = async (page: Page, id: string) => {
-  const res = await page.request.get(`/api/terminals/${encodeURIComponent(id)}/text`);
-  if (!res.ok()) throw new Error(`GET /api/terminals/${id}/text: ${res.status()}`);
-  return ((await res.json()) as { text: string }).text;
-};
 
 test("the Deck chip hides below 1440 px and fits whole at 1440 and 1728 px, with 0 to 6 agents", async ({
   page,
@@ -106,6 +103,8 @@ test("the Deck chip hides below 1440 px and fits whole at 1440 and 1728 px, with
           continue;
         }
         await expect(chip).toBeVisible();
+        // The count comes with the terminals' list, after the chip shows the Deck's name.
+        if (n > 0) await expect(chip).toHaveAttribute("aria-description", new RegExp(`${n} agent`));
         const summary = (await chip.getAttribute("aria-description")) ?? "";
         expect(summary).toContain(deck.name);
         if (deck.block) expect(summary).toContain(deck.block);
@@ -156,7 +155,8 @@ test("a tile resized while hidden under Read keeps the size a fresh fit gives it
     let found = "";
     await expect
       .poll(async () => {
-        found = new RegExp(`${mark} (\\d+ \\d+)`).exec(await screenText(page, a))?.[1] ?? "";
+        found =
+          new RegExp(`${mark} (\\d+ \\d+)`).exec(await screenText(page.request, a))?.[1] ?? "";
         return found;
       })
       .not.toBe("");
@@ -316,7 +316,7 @@ for (const renderer of renderers) {
           await page.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches),
         ).toBe(mode === "opaque");
         const tile = page.locator(`section[data-terminal-id="${a}"]`);
-        await expect.poll(() => screenText(page, a), { timeout: READY_MS }).toMatch(/\S/);
+        await expect.poll(() => screenText(page.request, a), { timeout: READY_MS }).toMatch(/\S/);
         if (renderer === "gpu") {
           await expect(tile.locator(".xterm-screen canvas").first()).toBeVisible();
           await expect(tile.locator(".xterm-rows")).toHaveCount(0);
@@ -326,7 +326,7 @@ for (const renderer of renderers) {
           "clear; printf '\\e[0mINK sample WWWW\\n\\e[90mDIM sample WWWW\\n\\e[31mRED sample WWWW\\n\\e[34mBLUE sample WWWW\\n\\e[30mBLACK sample WWWW\\e[0m\\n'",
         );
         await page.keyboard.press("Enter");
-        await expect.poll(() => screenText(page, a)).toMatch(/^BLACK sample WWWW/m);
+        await expect.poll(() => screenText(page.request, a)).toMatch(/^BLACK sample WWWW/m);
         await page.waitForTimeout(300);
         const screen = tile.locator(".xterm-screen");
         const png = await screen.screenshot();

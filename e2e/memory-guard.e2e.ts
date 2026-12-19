@@ -17,7 +17,7 @@ const MANY: Paused[] = [
   {
     key: "1:a",
     label:
-      "Observabilidad · revisión del plan 010 y cierre del crew de noche: chrome-headless-shell",
+      "A long-running review of the nightly reports and their follow-up: chrome-headless-shell",
     mb: 12_480,
     pausedAt: "2026-12-07T01:00:00.000Z",
   },

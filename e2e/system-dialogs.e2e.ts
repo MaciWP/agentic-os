@@ -77,7 +77,7 @@ test("⌘K lists the System commands and ⌥⌘S reopens the last dialog seen", 
   await expect(restart).toHaveCount(0);
 });
 
-// A worker as the hub's probe reports it (round 10): the e2e server drives none, so the list is
+// A worker as the hub's probe reports it: the e2e server drives none, so the list is
 // the test's own. The bar's block inspects it; only the machine switch moves the tab there.
 const GB = 1024 ** 3;
 const worker = (extra: Record<string, unknown>) => ({
@@ -107,7 +107,7 @@ test("a worker's block shows its CPU and RAM and opens its tab; one that does no
   await page.goto("/");
   const block = page.getByRole("button", { name: /^PC ·/ });
   await expect(block).toContainText("CPU 37 %");
-  // The bar reads a percent (round 12); the exact amount stays in the block's name and hover.
+  // The bar reads a percent; the exact amount stays in the block's name and hover.
   await expect(block).toContainText("RAM 38 %");
   await expect(block).toHaveAttribute("title", /RAM 12\/32 GB/);
   await block.click();
@@ -186,7 +186,7 @@ test("three workers, a 40-character name, a long reason and full figures still f
   await page.screenshot({ path: `${EVIDENCE}/worst-workers-dialog-1024.png` });
 });
 
-// A tab switched to a worker (round 10): the bar's Mac block and plans still come from the hub,
+// A tab switched to a worker: the bar's Mac block and plans still come from the hub,
 // so the bar never polls the worker's /api/system (a CIM process scan on Windows), and the Mac
 // block opens nothing that would show the worker under the Mac's name.
 test("a tab on a worker reads the bar from the hub and never asks the worker's system scan", async ({

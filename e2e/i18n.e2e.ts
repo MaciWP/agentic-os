@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { noClippedControls, PAGE_BARS } from "./helpers.ts";
 
-// The interface in another language (plan 011). The isolated server always writes
+// The interface in another language. The isolated server always writes
 // <html lang="en"> (scripts/e2e-isolated.ts), so these tests rewrite the document the server
 // sends: its 200 HTML responses get another lang, every header (the CSP included) unchanged.
 
@@ -24,7 +24,8 @@ test("the rewrite sets the language and keeps the server's headers", async ({ pa
   expect(await page.evaluate(() => document.documentElement.lang)).toBe("qps");
 });
 
-// Zones are done when web/i18n/zones/<zone>.json says so (web/i18n.test.ts checks their source).
+// Zones are done when web/i18n/zones/<zone>.json says so (web/i18n.test.ts checks every zone's
+// source).
 // `roots`: where the zone's text lives on its routes (the page, its bar), so a route is judged
 // on its own zone and not on the shell around it. `ready`: an element, found the same way in
 // every language, that shows once the route's data is in; the check also waits until no

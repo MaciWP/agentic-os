@@ -11,13 +11,15 @@ import {
   removeTerminals,
   resetWorkspace,
   rowPlus,
+  shoot,
   typeIn,
   waitReady,
   workspaceIntent,
 } from "./helpers.ts";
+import { NAME_TWO, REPO_ONE, REPO_TWO } from "./repos.ts";
 
 // The grid: three shells from two projects side by side, each taking its own keys. Only shells
-// are launched, at repo:contract and repo:frontend, where no other suite counts terminals; they
+// are launched, at the two throwaway repos, where no other suite counts terminals; they
 // are stopped and removed again (DELETE answers removed false until the shell has exited).
 const EVIDENCE = "data/evidence/w6";
 const headers = { origin, "content-type": "application/json" };
@@ -31,18 +33,6 @@ const readingOrder = (page: Page) =>
     .evaluateAll((els) => els.map((el) => el.getAttribute("data-terminal-id")));
 
 test.beforeEach(async ({ request }) => resetWorkspace(request));
-
-async function shoot(page: Page, name: string) {
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await noClippedControls(page);
-    for (const scheme of ["dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${EVIDENCE}/${name}-${width}-${scheme}.png` });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-}
 
 // A tile moved by its header, with real pointer events, to a point another call returns.
 async function dragHeader(page: Page, tile: Locator, to: () => Promise<{ x: number; y: number }>) {
@@ -66,7 +56,7 @@ test.describe("terminal grid", () => {
   const ids: string[] = [];
 
   test.beforeAll(async ({ request }) => {
-    for (const location of ["repo:contract", "repo:contract", "repo:frontend"]) {
+    for (const location of [REPO_ONE, REPO_ONE, REPO_TWO]) {
       const res = await request.post("/api/terminals", {
         headers,
         data: { harness: "shell", location },
@@ -102,7 +92,7 @@ test.describe("terminal grid", () => {
       for (const other of [121, 144, 169].filter((x) => x !== n))
         await expect(tiles.nth(i).locator(".xterm-rows")).not.toContainText(`${other}g`);
     }
-    await shoot(page, "grid");
+    await shoot(page, EVIDENCE, "grid");
 
     // A window of its own takes the second terminal; only that tile says so.
     const other = await context.newPage();
@@ -200,12 +190,12 @@ test.describe("terminal grid", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(async () => await readingOrder(page)).toEqual([ids[0], ids[2], ids[1]]);
     await expect(page.getByRole("button", { name: "Move terminal 2" })).toBeFocused();
-    await expect(tiles.nth(1)).toHaveAttribute("aria-label", /frontend$/);
+    await expect(tiles.nth(1)).toHaveAttribute("aria-label", new RegExp(`${NAME_TWO}$`));
     await expect(tiles.locator(".xterm[data-mark='kept']")).toHaveCount(3);
     await expect(
       page.getByRole("separator", { name: "Height between terminals 1 · 2 and 3" }),
     ).toBeVisible();
-    await shoot(page, "layout");
+    await shoot(page, EVIDENCE, "layout");
 
     // A reload keeps the layout.
     await page.reload();
@@ -265,7 +255,7 @@ test.describe("terminal grid", () => {
     await layout("Grid");
     const res = await request.post("/api/terminals", {
       headers,
-      data: { harness: "shell", location: "repo:frontend" },
+      data: { harness: "shell", location: REPO_TWO },
     });
     const extra = ((await res.json()) as { terminal: { id: string } }).terminal.id;
     try {
@@ -358,7 +348,7 @@ test.describe("terminal grid", () => {
     await tiles.nth(2).locator('[data-part="tile-header"] [data-part="harness"]').dblclick();
     await expect(tiles).toHaveCount(1);
     await expect.poll(async () => (await currentDeck(page))?.max).toBe(ids[2]);
-    await expect(tiles.first()).toHaveAttribute("aria-label", /frontend$/);
+    await expect(tiles.first()).toHaveAttribute("aria-label", new RegExp(`${NAME_TWO}$`));
     const back = tiles.first().getByRole("button", { name: "Back to the grid" });
     await expect(back).toBeVisible();
     // Esc is the terminal's (it interrupts an agent): pressed inside, the tile stays maximized.
@@ -368,7 +358,7 @@ test.describe("terminal grid", () => {
     await expect(tiles).toHaveCount(1);
     expect((await currentDeck(page))?.max).toBe(ids[2]);
     await expect(back).toBeVisible();
-    await shoot(page, "max");
+    await shoot(page, EVIDENCE, "max");
     await back.click();
     await expect(tiles).toHaveCount(3);
     await expect.poll(async () => (await currentDeck(page))?.max).toBeUndefined();
@@ -398,6 +388,11 @@ test.describe("terminal grid", () => {
     // opens it again instead of toggling a closed palette shut.
     await page.keyboard.press("ControlOrMeta+k");
     await expect(palette.getByRole("combobox")).toBeFocused();
+    // The maximize's view transition may still run, and while it does a click lands on the
+    // page's root: the click waits until the backdrop, the dialog's, is under the pointer.
+    await expect
+      .poll(() => page.evaluate(() => document.elementFromPoint(5, 5)?.tagName))
+      .toBe("DIALOG");
     await page.mouse.click(5, 5);
     await expect(page.locator("dialog.palette")).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+k");
@@ -429,7 +424,7 @@ test.describe("terminal grid", () => {
       if (second) await removeTerminals(request, [second]);
       const res = await request.post("/api/terminals", {
         headers,
-        data: { harness: "shell", location: "repo:frontend" },
+        data: { harness: "shell", location: REPO_TWO },
       });
       expect(res.ok()).toBe(true);
       second = ((await res.json()) as { terminal: { id: string } }).terminal.id;
@@ -507,8 +502,8 @@ test.describe("terminal grid", () => {
     await expect.poll(() => css(head.locator(".harness-dot"), "background-color")).toBe(hue);
     expect(hue).not.toBe(await computed("var(--ink)"));
 
-    // The header: the agent's dot, then the harness as a solid pill of its colour (direction A,
-    // 12-13) holding its mark in the pill's ink (round 12), named on hover and in words for a
+    // The header: the agent's dot, then the harness as a solid pill of its colour
+    // holding its mark in the pill's ink, named on hover and in words for a
     // screen reader; no outlined chip. A shell has no dot.
     await expect(head.locator('[data-part="harness"]')).toHaveAttribute("title", "Claude");
     await expect(head.locator('[data-part="harness"] svg')).toHaveCount(1);
@@ -531,18 +526,21 @@ test.describe("terminal grid", () => {
     expect(await css(card.locator(".harness-dot"), "background-color")).toBe(hue);
     expect(await css(card, "border-top-color")).not.toBe(hue);
 
-    // Another tile has the focus: the agent's tile keeps today's colours.
+    // Another tile has the focus: the agent's tile, open in the reader, keeps today's colours.
+    await a.getByRole("button", { name: "Read the conversation" }).click();
     const toggle = a.getByRole("button", { name: "Show the terminal" });
     const question = a.getByRole("region", { name: "Claude asks", exact: true });
     await expect(question).toBeVisible();
     await shellHead.locator('[data-part="title"]').focus();
     await expect.poll(() => s.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    expect(await css(toggle, "color")).not.toBe(hue);
+    // The toggle's text is a light tint of the hue, so it reads on the hue's own wash.
+    const tint = await computed("color-mix(in oklab, var(--agent-fuchsia) 72%, white)");
+    expect(await css(toggle, "color")).not.toBe(tint);
     expect(await css(question, "border-top-color")).not.toBe(hue);
     // The agent's tile takes it: the toggle, the question's frame and the composer's ring.
     const box = a.locator("[data-composer] textarea");
     await box.focus();
-    await expect.poll(() => css(toggle, "color")).toBe(hue);
+    await expect.poll(() => css(toggle, "color")).toBe(tint);
     expect(await css(question, "border-top-color")).toBe(hue);
     expect(await css(box, "outline-color")).toBe(hue);
     await page.screenshot({ path: `${EVIDENCE}/agent-colour-1280.png` });
@@ -560,7 +558,7 @@ test.describe("terminal grid", () => {
 
     await page.setViewportSize({ width: 2400, height: 1200 });
     await box.focus();
-    await expect.poll(() => css(toggle, "color")).toBe(hue);
+    await expect.poll(() => css(toggle, "color")).toBe(tint);
     await page.screenshot({ path: `${EVIDENCE}/agent-colour-2400.png` });
 
     // A second agent put in the Deck has no hue yet: the page asks, and the server gives the
@@ -634,7 +632,7 @@ test.describe("terminal grid", () => {
   }) => {
     const res = await request.post("/api/terminals", {
       headers,
-      data: { harness: "shell", location: "repo:frontend" },
+      data: { harness: "shell", location: REPO_TWO },
     });
     expect(res.ok()).toBe(true);
     const doomed = ((await res.json()) as { terminal: { id: string } }).terminal.id;
@@ -649,22 +647,21 @@ test.describe("terminal grid", () => {
       const tile = page.locator(`[data-terminal-id="${doomed}"]`);
       await waitReady(tile);
       const close = tile.getByRole("button", { name: /^Close / });
-      const asked: string[] = [];
 
       // No: nothing changes.
-      page.once("dialog", (d) => {
-        asked.push(d.message());
-        void d.dismiss();
-      });
       await close.click();
-      await expect.poll(() => asked).toHaveLength(1);
-      expect(asked[0]).toMatch(/It stops and the terminal is removed/);
+      const dialog = page.getByRole("dialog", { name: "Close terminal" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText(/It stops and the terminal is removed/);
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toHaveCount(0);
       await expect(tile).toBeVisible();
       expect((await listed())?.state).toBe("running");
 
       // Yes: stopped, freed and off the Deck, with no "Outside the decks" left to clear.
-      page.once("dialog", (d) => void d.accept());
       await close.click();
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Close terminal", exact: true }).click();
       await expect(tile).toHaveCount(0);
       await expect.poll(listed, { timeout: 12_000 }).toBeUndefined();
       await expect.poll(async () => (await currentDeck(page))?.ids).toEqual([ids[0]]);
@@ -680,7 +677,7 @@ test.describe("terminal grid", () => {
   }) => {
     const res = await request.post("/api/terminals", {
       headers,
-      data: { harness: "shell", location: "repo:frontend" },
+      data: { harness: "shell", location: REPO_TWO },
     });
     expect(res.ok()).toBe(true);
     const doomed = ((await res.json()) as { terminal: { id: string } }).terminal.id;
@@ -743,14 +740,14 @@ test.describe("terminal grid", () => {
     const loose = page.getByRole("region", { name: "Outside the decks" });
     await expect(loose.locator(`[data-loose="${ids[2]}"]`)).toBeVisible();
     await expect(loose.locator(`[data-loose="${ids[0]}"]`)).toHaveCount(0);
-    await shoot(page, "loose");
+    await shoot(page, EVIDENCE, "loose");
     await loose.locator(`[data-loose="${ids[2]}"]`).click();
     await expect(tiles).toHaveCount(2);
     await expect.poll(async () => (await currentDeck(page))?.ids).toEqual([ids[0], ids[2]]);
 
     await page.goto("/terminals");
     await expect(tiles).toHaveCount(2);
-    await expect(tiles.nth(1)).toHaveAttribute("aria-label", /frontend$/);
+    await expect(tiles.nth(1)).toHaveAttribute("aria-label", new RegExp(`${NAME_TWO}$`));
   });
 });
 

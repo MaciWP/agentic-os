@@ -364,7 +364,7 @@ test("the tree's sticky head stays flush with its scroller, so no row shows abov
   await page.setViewportSize({ width: 1280, height: 520 });
   await page.goto("/terminals");
   const rail = await openTree(page);
-  // The head holds the launchers only (round 10: the rail's tab names it).
+  // The head holds the launchers only: the rail's tab names it.
   const head = rail.getByRole("group", { name: "Open in the marked row" }).locator("xpath=..");
   const edges = await head.evaluate((h) => {
     let s = h.parentElement;

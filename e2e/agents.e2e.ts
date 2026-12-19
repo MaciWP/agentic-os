@@ -1,23 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import { currentDeck, noClippedControls, origin, removeTerminals } from "./helpers.ts";
+import { currentDeck, origin, removeTerminals, shoot } from "./helpers.ts";
+import { REPO_ONE } from "./repos.ts";
 
 // The agent monitor: a shell that prints for 8 s shows working, then idle; a hidden page
 // reads no snapshot; the row's actions reach the grid, the workspace and the terminal. One
-// shell at repo:contract, found by its id, so the grid suite's shells there never match.
+// shell at the first throwaway repo, found by its id, so the grid suite's shells there never match.
 const EVIDENCE = "data/evidence/w7";
 const headers = { origin, "content-type": "application/json" };
-
-async function shoot(page: Page, name: string) {
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await noClippedControls(page);
-    for (const scheme of ["dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${EVIDENCE}/${name}-${width}-${scheme}.png` });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-}
 
 // Hidden or shown as the browser would say it; TanStack listens on the window.
 const setVisible = (page: Page, visible: boolean) =>
@@ -46,7 +35,7 @@ test.describe("agent monitor", () => {
   test.beforeAll(async ({ request }) => {
     const res = await request.post("/api/terminals", {
       headers,
-      data: { harness: "shell", location: "repo:contract" },
+      data: { harness: "shell", location: REPO_ONE },
     });
     expect(res.ok()).toBe(true);
     id = ((await res.json()) as { terminal: { id: string } }).terminal.id;
@@ -91,7 +80,7 @@ test.describe("agent monitor", () => {
     await expect(row(page)).toContainText("working", { timeout: 10_000 });
     await expect(row(page)).toContainText(/tick\d+/, { timeout: 10_000 });
     await expect(page.getByText(/^[1-9]\d* working · /)).toBeVisible();
-    await shoot(page, "working");
+    await shoot(page, EVIDENCE, "working");
     // The loop has ended; from here the row must settle within the window plus the dwell.
     await expect
       .poll(
@@ -153,11 +142,11 @@ test.describe("agent monitor", () => {
       .getByRole("link", { name: /^View / })
       .click();
     await expect.poll(async () => (await currentDeck(page))?.ids).toContain(id);
-    await expect.poll(async () => (await currentDeck(page))?.node).toBe("repo:contract");
+    await expect.poll(async () => (await currentDeck(page))?.node).toBe(REPO_ONE);
 
     await page.goto("/agents?h=shell");
     await expect(page.getByRole("combobox", { name: "Harness" })).toHaveValue("shell");
-    await shoot(page, "filtered");
+    await shoot(page, EVIDENCE, "filtered");
     // The lanes carry the same row and keep the filter; back to the board drops `v`.
     await page.getByRole("button", { name: "Lanes" }).click();
     await expect(page).toHaveURL(/v=lanes/);
@@ -167,7 +156,7 @@ test.describe("agent monitor", () => {
       "true",
     );
     await expect(row(page)).toContainText("idle");
-    await shoot(page, "lanes");
+    await shoot(page, EVIDENCE, "lanes");
     await page.getByRole("button", { name: "By state" }).click();
     await expect(page).not.toHaveURL(/v=lanes/);
     await open(page, "Idle, failed and no data");
@@ -191,4 +180,38 @@ test.describe("agent monitor", () => {
     };
     expect(terminals.some((t) => t.id === id)).toBe(false);
   });
+});
+
+// The row's Stop, then Stop and close, takes the terminal off the server's list in one go.
+test("Stop and close from a row removes the terminal for good", async ({ page, request }) => {
+  const res = await request.post("/api/terminals", {
+    headers,
+    data: { harness: "shell", location: REPO_ONE },
+  });
+  expect(res.ok()).toBe(true);
+  const id = ((await res.json()) as { terminal: { id: string } }).terminal.id;
+
+  try {
+    await page.goto("/agents");
+    const row = page.locator("li, tr", { has: page.locator(`a[href*="${id}&node="]`) });
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await row.getByRole("button", { name: /^More actions for / }).click();
+    await page.getByRole("menuitem", { name: /^Stop / }).click();
+    await page.getByRole("button", { name: "Stop and close" }).click();
+    // The terminal must leave the server's list for good.
+    await expect
+      .poll(
+        async () => {
+          const { terminals } = (await (await request.get("/api/terminals")).json()) as {
+            terminals: { id: string }[];
+          };
+          return !terminals.some((t) => t.id === id);
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    await expect(row).toHaveCount(0, { timeout: 8_000 });
+  } finally {
+    await removeTerminals(request, [id]);
+  }
 });

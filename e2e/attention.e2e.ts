@@ -8,9 +8,10 @@ import {
   resetWorkspace,
   waitReady,
 } from "./helpers.ts";
+import { REPO_TWO } from "./repos.ts";
 
 // A terminal that needs the user: one chime, "Next" in the top bar, a blinking ring and a
-// chip on its tile, its tree row and the tab's title say so until the user looks at it. Only a shell at repo:frontend is launched, and
+// chip on its tile, its tree row and the tab's title say so until the user looks at it. Only a shell at the second throwaway repo is launched, and
 // it is removed again. The Environments header's buttons open their modals without running anything.
 const EVIDENCE = "data/evidence/attention";
 const headers = { origin, "content-type": "application/json" };
@@ -34,7 +35,7 @@ test("a shell that ends while the user looks elsewhere chimes, shows Next, blink
   });
   const res = await request.post("/api/terminals", {
     headers,
-    data: { harness: "shell", location: "repo:frontend" },
+    data: { harness: "shell", location: REPO_TWO },
   });
   expect(res.ok()).toBe(true);
   const id = ((await res.json()) as { terminal: { id: string } }).terminal.id;

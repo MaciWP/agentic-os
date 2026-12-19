@@ -62,7 +62,7 @@ test("the rail's head is one row, Decks and a +: its menu makes a Deck, a block 
     // The capture waits for the menu's fade-in to end.
     await expect(page.getByRole("menu")).toHaveCSS("opacity", "1");
     await page.screenshot({
-      path: `data/evidence/ux/2026-12-05/deck-R6-despues/rail-plus-${width}.png`,
+      path: `data/evidence/deck-rail/rail-plus-${width}.png`,
     });
     await page.keyboard.press("Escape");
     await expect(plus).toBeFocused();

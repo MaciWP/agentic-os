@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { origin, removeTerminals, resetWorkspace } from "./helpers.ts";
 
-// The working signal (12-07): a working agent shows the spinner alone in its tile's header, in the
+// The working signal: a working agent shows the spinner alone in its tile's header, in the
 // terminal view and in the read view, with no visible word; the conversation's last line starts
 // with the spinner, then the elapsed time, which never truncates, then the tool, which does.
 // A real shell; the agent, its tool and its conversation are fixtures. Runs under e2e:isolated.

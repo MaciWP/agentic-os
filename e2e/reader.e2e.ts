@@ -1,9 +1,10 @@
-import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, test } from "@playwright/test";
 import {
   noClippedControls,
   origin,
   removeTerminals,
   resetWorkspace,
+  screenText,
   waitReady,
 } from "./helpers.ts";
 
@@ -13,9 +14,6 @@ import {
 
 const headers = { origin, "content-type": "application/json" };
 test.use({ viewport: { width: 1514, height: 900 } });
-
-const screenText = async (page: Page, id: string) =>
-  ((await (await page.request.get(`/api/terminals/${id}/text`)).json()) as { text: string }).text;
 
 // Another terminal coming and going makes the page read the list again; the tile's new name
 // (`as`, which the caller's route gives it) shows the read was drawn: one read can be dropped
@@ -36,7 +34,7 @@ async function drawn(request: APIRequestContext, tile: Locator, made: string[], 
 // A box's top edge; NaN when it is not drawn, which fails any comparison.
 const top = async (l: Locator) => (await l.boundingBox())?.y ?? Number.NaN;
 
-// The session's strip sits right over the box (round 13): one per tile, the first row of the
+// The session's strip sits right over the box: one per tile, the first row of the
 // composer's frame, with nothing but attached files between it and the text, and one row high
 // unless the frame is too narrow for it (`row`).
 async function hudOverBox(tile: Locator, row = true) {
@@ -199,7 +197,7 @@ test("a desktop agent tile reads its conversation, writes from the composer and 
     expect(await clipped()).toBe(false);
     const answer = reader.getByRole("article", { name: "Claude" });
     await expect(answer.getByText("3 earlier steps")).toBeVisible();
-    // Redacted thinking above completed tool boxes hides the orphan header (`thread=limpio`).
+    // Redacted thinking above completed tool boxes hides the orphan header.
     await expect(answer.getByText("Thinking")).toHaveCount(0);
     await expect(answer.getByText("Read 2 files")).toBeVisible();
     // A plugin's message is one line that opens, never a post of the user's.
@@ -218,10 +216,10 @@ test("a desktop agent tile reads its conversation, writes from the composer and 
     await expect(send).toBeDisabled();
     await box.click();
     await page.keyboard.type("echo reader-$((2+3))");
-    expect(await screenText(page, id)).not.toContain("reader-");
+    expect(await screenText(page.request, id)).not.toContain("reader-");
     await expect(send).toBeEnabled();
     await page.keyboard.press("Enter");
-    await expect.poll(() => screenText(page, id)).toContain("reader-5");
+    await expect.poll(() => screenText(page.request, id)).toContain("reader-5");
     await expect(box).toHaveValue("");
 
     // An image waits in the strip above the box; ✕ takes it off.
@@ -253,11 +251,11 @@ test("a desktop agent tile reads its conversation, writes from the composer and 
     ).toBeVisible();
     await expect(box).toHaveValue("echo with-image");
     await expect(strip.getByRole("listitem")).toHaveCount(1);
-    expect(await screenText(page, id)).not.toContain("with-image");
+    expect(await screenText(page.request, id)).not.toContain("with-image");
     // Accepted: the image's path goes first, then the words with Enter, and both empty.
     await page.unroute(`**/api/terminals/${id}/bring`);
     await box.press("Enter");
-    await expect.poll(() => screenText(page, id)).toMatch(/\.png'? echo with-image/);
+    await expect.poll(() => screenText(page.request, id)).toMatch(/\.png'? echo with-image/);
     await expect(box).toHaveValue("");
     await expect(strip).toBeHidden();
     // Typed but the words refused: the path is the prompt's now, so the strip lets it go and
@@ -278,7 +276,7 @@ test("a desktop agent tile reads its conversation, writes from the composer and 
     await box.press("Enter");
     // Two paths with a space between them; the lines are joined because the screen wraps paths.
     await expect
-      .poll(async () => (await screenText(page, id)).replaceAll("\n", ""))
+      .poll(async () => (await screenText(page.request, id)).replaceAll("\n", ""))
       .toMatch(/\.png'? '?\/\S+\.png'? echo send-refused/);
     await expect(strip).toBeHidden();
     await expect(box).toHaveValue("");
@@ -304,7 +302,7 @@ test("a desktop agent tile reads its conversation, writes from the composer and 
     await expect(tile.locator("[data-conversation]")).toHaveCount(0);
     await tile.getByRole("button", { name: "Read the conversation" }).click();
     await expect(reader).toBeVisible();
-    // The press lands in the message box, not on the terminal left inert underneath (round 12).
+    // The press lands in the message box, not on the terminal left inert underneath.
     await expect(box).toBeFocused();
 
     // A permission is a card at the end of the conversation, read from Claude's dialog on the
@@ -402,7 +400,7 @@ test("a desktop agent tile reads its conversation, writes from the composer and 
     // In a half-height tile the question takes the room it needs: its four options and
     // "Other…" without a scroll of its own; the conversation keeps a few lines above it.
     // 1600 wide: the e2e status bar (Connect links, Update PC) keeps one row there; at 1514 it
-    // takes two since the quota bars came back (12-16), and the test is about the card's room.
+    // takes two since the quota bars came back, and the test is about the card's room.
     await page.setViewportSize({ width: 1600, height: 620 });
     const four = [1, 2, 3, 4].map((n) => ({
       label: `Option ${n}`,
@@ -829,24 +827,26 @@ test("the reader's controls change the mode, stop the agent and send a command, 
     // Compact is one press; Clear asks first, and a "no" sends nothing.
     await tile.getByRole("button", { name: "Compact", exact: true }).click();
     await expect.poll(() => sent.at(-1)).toEqual({ text: "/compact", enter: true });
-    page.once("dialog", (dialog) => void dialog.dismiss());
+    const clearDialog = page.getByRole("dialog", { name: "New conversation…" });
     await tile.getByRole("button", { name: "New conversation…", exact: true }).click();
+    await expect(clearDialog).toBeVisible();
+    await clearDialog.getByRole("button", { name: "Cancel" }).click();
     expect(sent.at(-1)).toEqual({ text: "/compact", enter: true });
-    page.once("dialog", (dialog) => void dialog.accept());
     await tile.getByRole("button", { name: "New conversation…", exact: true }).click();
+    await expect(clearDialog).toBeVisible();
+    await clearDialog.getByRole("button", { name: "New conversation…", exact: true }).click();
     await expect.poll(() => sent.at(-1)).toEqual({ text: "/clear", enter: true });
     // From the "/" list too: Clear asks first.
     const cleared = sent.length;
-    const asked = page.waitForEvent("dialog").then((dialog) => dialog.dismiss());
     await box.fill("/clear");
     await page.keyboard.press("Enter");
-    await asked;
+    await expect(clearDialog).toBeVisible();
+    await clearDialog.getByRole("button", { name: "Cancel" }).click();
     expect(sent.length).toBe(cleared);
     // Typed whole and sent another way, it asks all the same: Esc shuts the list, then Enter; Tab
     // takes the command with a space, then Enter; the Send button. A "no" sends nothing and keeps
     // the text.
     for (const how of ["Escape", "Tab", "button"] as const) {
-      const again = page.waitForEvent("dialog").then((dialog) => dialog.dismiss());
       if (how === "button") {
         await box.fill("/clear");
         await page.keyboard.press("Escape");
@@ -856,12 +856,14 @@ test("the reader's controls change the mode, stop the agent and send a command, 
         await page.keyboard.press(how);
         await page.keyboard.press("Enter");
       }
-      await again;
+      await expect(clearDialog, how).toBeVisible();
+      await clearDialog.getByRole("button", { name: "Cancel" }).click();
       expect(sent.length, how).toBe(cleared);
       await expect(box, how).toHaveValue(/^\/clear\s*$/);
     }
-    page.once("dialog", (dialog) => void dialog.accept());
     await page.keyboard.press("Enter");
+    await expect(clearDialog).toBeVisible();
+    await clearDialog.getByRole("button", { name: "New conversation…", exact: true }).click();
     await expect.poll(() => sent.length).toBe(cleared + 1);
     expect(sent.at(-1)).toEqual({ text: "/clear", enter: true });
     await box.fill("");
@@ -935,8 +937,8 @@ test("the reader's controls change the mode, stop the agent and send a command, 
     await expect(mode).toHaveCount(0);
     await expect(stop).toHaveCount(0);
     const bar = tile.locator("[data-hud]");
-    // The policy under the box, where Claude's mode is; the model and the figures in the strip
-    // (direction A, 12-13). Each piece carries its name for a screen reader ("Model: …").
+    // The policy under the box, where Claude's mode is; the model and the figures in the strip.
+    // Each piece carries its name for a screen reader ("Model: …").
     const policy = tile.locator("[data-composer]");
     await expect(policy).toContainText("Bypass");
     await expect(bar).not.toContainText("Bypass");
@@ -1520,7 +1522,7 @@ test("a permission from the hook is answered in its card, with the text of a No 
   }
 });
 
-// Round 4: what the chat shows that the terminal does not, or shows better. The hud's figures
+// What the chat shows that the terminal does not, or shows better. The hud's figures
 // over the composer (read from the screen's last rows, the 5-hour window from the system read),
 // the working state on the tile and at the conversation's end, code in its colours, a Mermaid
 // block as a diagram under the page's CSP, and a plan read whole and approved in the chat.
@@ -1660,7 +1662,7 @@ test("the reader shows the hud, the working state, rich code and diagrams, and a
     await tile.getByRole("button", { name: "Read the conversation" }).click();
     const reader = tile.locator("[data-conversation]");
 
-    // Working (12-07): motion, not a word. The conversation's last line starts with the shared
+    // Working: motion, not a word. The conversation's last line starts with the shared
     // spinner, then the time and the tool; the header shows the spinner alone, in both views; no
     // bar, no tint. "Working" is case-sensitive: the header's sr-only state says "working".
     const line = reader.locator("[data-working-line]");
@@ -1926,7 +1928,7 @@ test("Read stays on the tile where it was pressed; a new terminal opens on its s
     await tileOf(b).locator(".xterm").click();
     await page.keyboard.type("echo typed-$((4+4))");
     await page.keyboard.press("Enter");
-    await expect.poll(() => screenText(page, b)).toContain("typed-8");
+    await expect.poll(() => screenText(page.request, b)).toContain("typed-8");
   } finally {
     await removeTerminals(request, made);
   }

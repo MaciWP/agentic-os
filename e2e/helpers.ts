@@ -87,14 +87,17 @@ export const READY_MS = 60_000;
 // A terminal ready for keys: the server's screen has text, then `view` (a tile, or the page of
 // /terminal/:id) draws it. A failure names the half that did not happen: the shell wrote
 // nothing (slow or stuck), or it did and the browser shows none of it (a render or restore bug).
+// What a terminal's screen reads now, as the server keeps it.
+export async function screenText(request: APIRequestContext, id: string) {
+  const res = await request.get(`/api/terminals/${encodeURIComponent(id)}/text`);
+  if (!res.ok()) throw new Error(`GET /api/terminals/${id}/text: ${res.status()}`);
+  return ((await res.json()) as { text: string }).text;
+}
+
 export async function waitReady(view: Locator, id?: string) {
   const terminal = id ?? (await view.getAttribute("data-terminal-id"));
   if (!terminal) throw new Error("waitReady: no terminal id on the view; pass it");
-  const server = async () => {
-    const res = await view.page().request.get(`/api/terminals/${terminal}/text`);
-    if (!res.ok()) throw new Error(`GET /api/terminals/${terminal}/text: ${res.status()}`);
-    return ((await res.json()) as { text: string }).text;
-  };
+  const server = () => screenText(view.page().request, terminal);
   await expect
     .poll(server, {
       timeout: READY_MS,
@@ -119,17 +122,17 @@ export async function typeIn(view: Locator, line: string, id?: string) {
 }
 
 // Terminals a test launched, stopped and removed: DELETE answers removed false until the
-// shell has exited. They leave the Decks too: a Deck keeps a removed terminal's tile ("This
-// terminal no longer exists"), and the next file's layout then starts with it.
+// shell has exited, and 404 once the test itself removed it. They leave the Decks too: a Deck
+// keeps a removed terminal's tile ("This terminal no longer exists"), and the next file's layout
+// then starts with it.
 export async function removeTerminals(request: APIRequestContext, ids: readonly string[]) {
   for (const id of ids) {
     await request.post(`/api/terminals/${id}/stop`, { headers });
-    const removed = async () =>
-      (
-        (await (await request.delete(`/api/terminals/${id}`, { headers })).json()) as {
-          removed?: boolean;
-        }
-      ).removed;
+    const removed = async () => {
+      const res = await request.delete(`/api/terminals/${id}`, { headers });
+      if (res.status() === 404) return true;
+      return ((await res.json()) as { removed?: boolean }).removed;
+    };
     await expect
       .poll(removed, { timeout: 8000, message: `terminal ${id}: not removed 8 s after its stop` })
       .toBe(true);
@@ -410,11 +413,23 @@ export async function openSystemDialog(page: Page, view: "Subscriptions" | "Comp
   if (view === "Computer") await page.getByRole("button", { name: /^Mac ·/ }).click();
   else await page.getByRole("list", { name: "Subscriptions" }).getByRole("button").first().click();
   const dialog = page.getByRole("dialog", { name: "System" });
-  // The machine's tab is named after it, as the bar names it (round 11).
+  // The machine's tab is named after it, as the bar names it.
   const tab = view === "Computer" ? "Mac" : view;
   await expect(dialog.getByRole("button", { name: tab, exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   return dialog;
+}
+
+// Dark screenshots of the page at each width into `dir`, each checked for clipped controls;
+// the page goes back to 1280 px after.
+export async function shoot(page: Page, dir: string, name: string, widths = [1280, 390]) {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    await noClippedControls(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: `${dir}/${name}-${width}-dark.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
 }

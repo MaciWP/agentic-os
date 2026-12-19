@@ -14,9 +14,10 @@ import {
 } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
+import { E2E_REPOS } from "../e2e/repos.ts";
 import { hostPaths, isHostPid, readHostFile } from "../server/host/files.ts";
 import { errorGroups, openTelemetry, telemetryPath } from "../server/telemetry/store.ts";
-import { BUSY, heldByGuard, pausedByGuard } from "./check.ts";
+import { BUSY, heldByGuard, pausedByGuard } from "./busy.ts";
 import { lock } from "./lock.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -69,6 +70,26 @@ async function stopHost() {
 // A run killed without its cleanup (SIGKILL, a tool's timeout) leaves its server and PTY host
 // behind, and every later run then fails on a taken port. Holding the lock, a run stops them,
 // once `ps` shows the pid is still that server: on this data dir, never the user's.
+// A throwaway repo with one commit, made again on every run: the specs' shells start in it.
+function throwawayRepo(id: string) {
+  const dir = join(DATA, "repos", id);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const git = (...args: string[]) => {
+    const run = Bun.spawnSync(
+      ["git", "-c", "user.name=e2e", "-c", "user.email=e2e@localhost", ...args],
+      {
+        cwd: dir,
+        stderr: "pipe",
+      },
+    );
+    if (run.exitCode !== 0) throw new Error(`git ${args[0]} in ${dir}: ${run.stderr.toString()}`);
+  };
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "Start");
+  return { id, localPath: dir };
+}
+
 async function stopOrphan() {
   let pid = Number.NaN;
   try {
@@ -122,7 +143,8 @@ try {
   if (build.exitCode !== 0) throw new Error("the build failed");
 
   // The user's config, or AOS_E2E_CONFIG's (the README screenshots use one with no private
-  // repos), on this port. A data dir of its own: its DB, notes and PTY host.
+  // repos), on this port, with the throwaway repos first. A data dir of its own: its DB, notes
+  // and PTY host.
   let config: Record<string, unknown> = {};
   try {
     const base = process.env.AOS_E2E_CONFIG ?? join(ROOT, "data", "config.json");
@@ -136,11 +158,22 @@ try {
     JSON.stringify(
       {
         ...config,
+        // The README's screenshots show only the config's own repos.
+        repos: [
+          ...(process.env.AOS_README_SHOTS ? [] : E2E_REPOS.map(throwawayRepo)),
+          ...((config.repos as { id?: unknown }[] | undefined) ?? []).filter(
+            (r) => !(E2E_REPOS as readonly unknown[]).includes(r.id),
+          ),
+        ],
         // The specs read English dates, notes and dictation, whatever the user's language.
         language: "en",
         port: PORT,
         images,
         remote: { enabled: false },
+        // Never the user's workers: a worker that does not answer holds /api/machines 2 s and grows
+        // the status bar a row, so results would hang on whether the PC is up. Specs that need a
+        // machine route /api/machines themselves.
+        machines: [],
         terminals: {
           ...((config.terminals as object) ?? {}),
           editor: EDITOR,

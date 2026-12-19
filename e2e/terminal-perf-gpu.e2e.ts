@@ -6,6 +6,7 @@ import {
   railOf,
   removeTerminals,
   resetWorkspace,
+  screenText,
   workspaceIntent,
 } from "./helpers.ts";
 
@@ -31,15 +32,9 @@ async function heapMB(cdp: CDPSession) {
   return Math.round((usedSize + backingStorageSize) / 1e5) / 10;
 }
 
-async function screenText(page: Page, id: string) {
-  const res = await page.request.get(`/api/terminals/${encodeURIComponent(id)}/text`);
-  if (!res.ok()) throw new Error(`GET /api/terminals/${id}/text: ${res.status()}`);
-  return ((await res.json()) as { text: string }).text;
-}
-
 async function waitReadyRenderer(page: Page, tile: Locator, id: string, renderer: "gpu" | "dom") {
   await expect
-    .poll(() => screenText(page, id), {
+    .poll(() => screenText(page.request, id), {
       timeout: READY_MS,
       message: `terminal ${id}: shell produced no text within ${READY_MS / 1000}s`,
     })
@@ -127,7 +122,9 @@ async function burst(
   }
   for (let i = 0; i < N; i++) {
     const marker = `END_${round * 100 + i}x`;
-    await expect.poll(() => screenText(page, ids[i] ?? ""), { timeout: 180_000 }).toContain(marker);
+    await expect
+      .poll(() => screenText(page.request, ids[i] ?? ""), { timeout: 180_000 })
+      .toContain(marker);
   }
   const metrics = await stop();
   const secs = Math.round((Date.now() - started) / 100) / 10;
@@ -246,7 +243,7 @@ function definePerfSuite(renderer: "gpu" | "dom") {
             const afterRemount = await tiles.nth(0).locator(".xterm-screen").screenshot();
             await type(tiles.nth(0), `echo REMOUNT_${roundBase}x`);
             await expect
-              .poll(() => screenText(page, ids[0] ?? ""))
+              .poll(() => screenText(page.request, ids[0] ?? ""))
               .toContain(`REMOUNT_${roundBase}x`);
             await expect
               .poll(async () =>
@@ -269,7 +266,7 @@ function definePerfSuite(renderer: "gpu" | "dom") {
 }
 
 // AOS_PERF_WORKSPACE=20: that many shells in Decks of five, measured apart from the burst suite
-// (decision-A.md:31 asked for 25; the server runs at most 20 terminals at once). Per mode and
+// (the server runs at most 20 terminals at once). Per mode and
 // renderer: 10 s at rest with all of them alive, ten Deck switches from the rail, then 20,000
 // lines in each tile of the Deck in view.
 const WORKSPACE = Number.parseInt(process.env.AOS_PERF_WORKSPACE ?? "0", 10) || 0;
@@ -364,7 +361,9 @@ function defineWorkspaceSuite(renderer: "gpu" | "dom") {
             );
           for (let t = 0; t < PER_DECK; t++)
             await expect
-              .poll(() => screenText(page, ids[shown * PER_DECK + t] ?? ""), { timeout: 180_000 })
+              .poll(() => screenText(page.request, ids[shown * PER_DECK + t] ?? ""), {
+                timeout: 180_000,
+              })
               .toContain(`WS_${round}_${t}x`);
           report.burst = await stop();
           await expect(page.getByText(GAVE_UP)).toHaveCount(0);

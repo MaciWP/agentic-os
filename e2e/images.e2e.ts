@@ -362,7 +362,10 @@ test.describe("image history", () => {
     await page.keyboard.press("ControlOrMeta+Shift+V");
     const panel = page.getByRole("dialog", { name: "Recent images" });
     await expect(panel).toHaveAttribute("data-picker", "app");
-    await expect(panel.getByRole("button", { name: /^Paste/ })).toHaveCount(0);
+    // No paste action (image-grid.tsx); a pasted image's thumbnail reads "Pasted, …".
+    await expect(
+      panel.getByRole("button", { name: /^(Paste this|Paste \(\d+\)|Pasting…)$/ }),
+    ).toHaveCount(0);
     // The panel hangs from the header's right end over the top of the right tile: its lower
     // part still takes the drop.
     await expect(panel).toBeVisible();

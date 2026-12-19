@@ -34,6 +34,7 @@ test("the New crew dialog sends one crew with its lead and agents", async ({ pag
         createdAt: new Date().toISOString(),
         stoppedAt: null,
         status: "launching",
+        waiting: 0,
         members: [],
         posts: [],
       },
@@ -535,7 +536,7 @@ test("the member pane writes to its agent alone; ⌃⌘ dictates in the pane and
     const pane = page.getByRole("region", { name: "@lead" });
     await expect(pane).toContainText("Ready for the guide.");
     await expect(pane).toContainText("Direct to @lead");
-    // The session's strip is the first row of the direct box, right over the text (round 13).
+    // The session's strip is the first row of the direct box, right over the text.
     await expect(pane.locator("[data-hud]")).toHaveCount(1);
     await expect(pane.locator("[data-composer-frame] > [data-hud]:first-child")).toHaveCount(1);
 
@@ -842,6 +843,7 @@ test("⌘K New crew launches a crew at the place picked", async ({ page, request
           createdAt: new Date().toISOString(),
           stoppedAt: null,
           status: "launching",
+          waiting: 0,
           members: [],
           posts: [],
         },

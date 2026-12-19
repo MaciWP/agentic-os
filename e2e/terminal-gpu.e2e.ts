@@ -6,6 +6,7 @@ import {
   READY_MS,
   removeTerminals,
   resetWorkspace,
+  screenText,
 } from "./helpers.ts";
 
 // The terminal on the GPU renderer, the app's default with a hardware GPU. Headless Chromium
@@ -30,21 +31,20 @@ test("draws the terminal on a canvas and keeps it after output", async ({ page }
   const res = await api("/api/terminals", "POST", { harness: "shell", location: "app" });
   expect(res.ok()).toBe(true);
   const { terminal } = (await res.json()) as { terminal: { id: string } };
-  const screenText = async () =>
-    ((await (await api(`/api/terminals/${terminal.id}/text`, "GET")).json()) as { text: string })
-      .text;
   try {
     await page.goto(`/terminal/${terminal.id}`);
     await expect(page.getByText("running").first()).toBeVisible();
     const screen = page.locator(".xterm-screen");
     await expect(screen.locator("canvas").first()).toBeVisible();
     await expect(page.locator(".xterm-rows")).toHaveCount(0);
-    await expect.poll(screenText, { timeout: READY_MS }).toMatch(/\S/);
+    await expect
+      .poll(() => screenText(page.request, terminal.id), { timeout: READY_MS })
+      .toMatch(/\S/);
     const before = await screen.screenshot();
     await page.locator(".xterm-helper-textarea").focus();
     await page.keyboard.type("echo $((6*7))gpu");
     await page.keyboard.press("Enter");
-    await expect.poll(screenText).toContain("42gpu");
+    await expect.poll(() => screenText(page.request, terminal.id)).toContain("42gpu");
     // What the shell printed reached the canvas, which still draws after the output.
     await expect.poll(async () => (await screen.screenshot()).equals(before)).toBe(false);
     await expect(page.locator(".xterm-rows")).toHaveCount(0);

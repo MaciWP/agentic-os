@@ -353,7 +353,7 @@ test("an inactive Deck shows attention and selecting its tab does not acknowledg
     "true",
   );
   // Its frame is the same hairline on every side, never a bar at its start that thins out in
-  // the rounded corners (round 9).
+  // the rounded corners.
   const edges = await waiting.evaluate((el) => {
     const c = getComputedStyle(el);
     return [
@@ -363,7 +363,7 @@ test("an inactive Deck shows attention and selecting its tab does not acknowledg
       c.boxShadow !== "none",
     ];
   });
-  // ...and it glows (the halo, his pick 12-14).
+  // ...and it glows (the halo).
   expect(edges).toEqual(["1px", "1px", true, true]);
   await waiting.click();
   await expect(waiting).toBeVisible();
@@ -574,7 +574,7 @@ test("a tile dropped on the list's free room opens a new Deck with that terminal
   await expect(tile(page, ids[0] ?? "").locator(".xterm-rows")).toContainText("221fresh");
 });
 
-// AC6 of plan 007: each tab states its own add; the server keeps both, in any arrival order.
+// Each tab states its own add; the server keeps both, in any arrival order.
 test("two tabs adding different terminals to one Deck at once both end with both", async ({
   page,
   context,

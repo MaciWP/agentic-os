@@ -1,15 +1,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { throwawayParent } from "./fixture.ts";
-import {
-  currentDeck,
-  noClippedControls,
-  openTree,
-  origin,
-  removeTerminals,
-  rowActions,
-} from "./helpers.ts";
+import { currentDeck, openTree, origin, removeTerminals, rowActions, shoot } from "./helpers.ts";
 
 // Runs env commands, so only against a fake provider: the profile under test points envs.bin
 // at AOS_E2E_ENVS_FIXTURE/envcli, a script under the system temp folder that lists the envs
@@ -21,18 +14,6 @@ const EVIDENCE = "data/evidence/w5";
 
 type Terminal = { id: string; state: string; env: string | null; action?: string };
 type Job = { id: string; state: string; output: string };
-
-async function shoot(page: Page, name: string, widths = [1280, 390]) {
-  for (const width of widths) {
-    await page.setViewportSize({ width, height: 800 });
-    await noClippedControls(page);
-    for (const scheme of ["dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${EVIDENCE}/${name}-${width}-${scheme}.png` });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-}
 
 test.describe("env commands", () => {
   test.skip(!FIXTURE, "needs AOS_E2E_ENVS_FIXTURE and a profile whose envs.bin is its envcli");
@@ -93,7 +74,7 @@ test.describe("env commands", () => {
     const result = tile.getByLabel("Result: Start fake-a");
     await expect(result).toContainText("FAKE-ENV start fake-a");
     await expect(result).toContainText("finished");
-    await shoot(page, "env");
+    await shoot(page, EVIDENCE, "env");
     await expect(page.locator(".xterm-rows")).toHaveCount(0);
     expect(called()).toContain("start fake-a\n");
   });
@@ -139,7 +120,7 @@ test.describe("env commands", () => {
     await form.getByRole("checkbox", { name: "Yes, delete fake-b" }).check();
     await expect(submit).toBeEnabled();
     // Below md the rail, and the modal it opened, are not mounted.
-    await shoot(page, "remove", [1280]);
+    await shoot(page, EVIDENCE, "remove", [1280]);
     await submit.click();
 
     // The remove's output opens as a tile, and stays once the env is gone.
@@ -168,7 +149,7 @@ test.describe("env commands", () => {
     await expect(pane.getByLabel("Result: Create environment abc-123")).toContainText(
       "FAKE-ENV create abc-123",
     );
-    await shoot(page, "envs");
+    await shoot(page, EVIDENCE, "envs");
     expect(called()).toContain(
       "create abc-123 --repos backend --branch feature/ABC-123 --new --yes\n",
     );

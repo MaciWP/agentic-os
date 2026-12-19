@@ -144,13 +144,14 @@ test("a file shows as what it is: Markdown, image, indented JSON", async ({ page
     );
     await row("README.md").click();
     const view = tile.getByRole("region", { name: "View of README.md" });
-    // Prose starts at h2: the page has its own h1.
-    await expect(view.getByRole("heading", { name: "Agentic OS", level: 2 })).toBeVisible();
+    // Prose starts at h2: the page has its own h1. The README's title is raw HTML, which the view
+    // leaves out, so its first section stands for it.
+    await expect(view.getByRole("heading", { name: "What it does", level: 2 })).toBeVisible();
     await page.screenshot({ path: `${EVIDENCE}/code-markdown-1440-dark.png` });
     // The wire carries a 304 and no body; Playwright reports the 200 the cache makes of it.
     expect((await (await revalidated).sizes()).responseBodySize).toBe(0);
     await tile.getByRole("button", { name: "Code", exact: true }).click();
-    await expect(lines).toContainText("# Agentic OS");
+    await expect(lines).toContainText('<h1 align="center">Agentic OS</h1>');
 
     // An image is itself, with its size in the header.
     await quickOpen("e2e/fixtures/code-image.png");
