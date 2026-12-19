@@ -4,6 +4,22 @@ import type { Dictionary } from "../../i18n.ts";
 // of Spain, informal "tú", terms as in web/i18n/GLOSSARY.md. A key with a context is written
 // "English\u0004context".
 export const DECK: Dictionary = {
+  "Could not read the crews: {error}": "No se han podido leer las crews: {error}",
+  "Copied. Paste it anywhere.": "Copiado. Pégalo donde quieras.",
+  "Pasted image": "Imagen pegada",
+  "{name} is not on the Canvas.": "{name} no está en el Canvas.",
+  "Canvas: in the Deck in the middle of the view, or a new one":
+    "Canvas: en el Deck del centro de la vista, o en uno nuevo",
+  "Canvas: in the middle of the view": "Canvas: en el centro de la vista",
+  "Some terminals remain in {decks}. Open them from the list.":
+    "Quedan terminales en {decks}. Ábrelos desde la lista.",
+  "The deck is full ({n} panels): it shows alone, outside the grid.":
+    "El Deck está lleno ({n} paneles): se muestra solo, fuera de la cuadrícula.",
+  "Could not bring {what} to {to}: {error}.": "No se ha podido llevar {what} a {to}: {error}.",
+  "{what} → {to}. Sent.": "{what} → {to}. Enviado.",
+  "{what} → {to}. Check the text and press Enter in the terminal.":
+    "{what} → {to}. Revisa el texto y pulsa Intro en el terminal.",
+  "Plan {done} of {total}": "Plan: {done} de {total}",
   "Attach files to {tile}…": "Adjuntar ficheros a {tile}…",
   "The terminal has changed. Check it before inserting paths.":
     "El terminal ha cambiado. Revísalo antes de insertar las rutas.",
@@ -68,8 +84,8 @@ export const DECK: Dictionary = {
   "Dictation: {notice}.": "Dictado: {notice}.",
   "The field had closed when the text came back: it is in the message box.":
     "El campo ya se había cerrado cuando llegó el texto: está en el cuadro de mensaje.",
-  "the field had closed when the text came back: it is in the card's draft":
-    "el campo ya se había cerrado cuando llegó el texto: está en el borrador de la tarjeta",
+  "The field had closed when the text came back: it is in the card's draft.":
+    "El campo ya se había cerrado cuando llegó el texto: está en el borrador de la tarjeta.",
   "Dictating to {name}: release to add it to the draft, Esc discards it":
     "Dictando a {name}: suelta para añadirlo al borrador; Esc lo descarta",
   "Dictating to {name}: press Stop dictation to add it to the draft, Esc discards it":
@@ -666,4 +682,5 @@ export const DECK: Dictionary = {
   Split: "Dividir",
   "Split Read and Terminal": "Dividir Lectura y Terminal",
   "Close split view": "Cerrar vista dividida",
+  "Restart in Code Mode": "Reiniciar en Code Mode",
 };

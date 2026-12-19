@@ -1,8 +1,7 @@
 # Spanish glossary
 
 The interface is written in English in the code; `web/i18n/es/<zone>.ts` holds the Spanish
-(plan 011, `.claude/plans/011-interfaz-es/PLAN.md`). One term, one translation, in every zone.
-Owner: the crew lead. A member that needs a term not listed here asks the lead and carries on.
+(`web/i18n.ts` reads it). One term, one translation, in every zone.
 
 ## Voice
 

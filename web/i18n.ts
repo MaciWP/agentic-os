@@ -1,13 +1,13 @@
 import { ZONES } from "./i18n/es/index.ts";
 import { UI_LANGUAGE } from "./locale.ts";
 
-// The interface text in the user's language (plan 011). The code is written in English and the
+// The interface text in the user's language. The code is written in English and the
 // English text is the key: t("Open terminal") shows "Abrir terminal" when the language is es.
 // A text the dictionary lacks shows in English, so a missing translation never breaks a screen.
 // Every argument is a string literal: web/i18n.test.ts reads them from the source to check that
 // each one has its Spanish entry.
 
-export type Vars = Readonly<Record<string, string | number>>;
+type Vars = Readonly<Record<string, string | number>>;
 type Options = Vars & { readonly ctx?: string };
 export type Dictionary = Readonly<Record<string, string>>;
 

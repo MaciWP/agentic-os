@@ -6,25 +6,39 @@ import {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
+  isBinaryExpression,
   isCallExpression,
+  isCaseClause,
+  isConditionalExpression,
+  isElementAccessExpression,
+  isExportDeclaration,
+  isExpressionStatement,
   isFunctionExpression,
   isIdentifier,
   isImportDeclaration,
   isJsxAttribute,
+  isJsxElement,
   isJsxExpression,
+  isJsxFragment,
   isJsxText,
   isNamedImports,
+  isNewExpression,
   isNoSubstitutionTemplateLiteral,
   isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
   isPropertyAssignment,
   isSatisfiesExpression,
   isShorthandPropertyAssignment,
   isSpreadAssignment,
   isStringLiteral,
   isTemplateExpression,
+  isThrowStatement,
+  isTypeNode,
   isVariableStatement,
   type Node,
   type SourceFile,
+  SyntaxKind,
 } from "typescript/unstable/ast";
 import { API } from "typescript/unstable/async";
 import { z } from "zod";
@@ -191,7 +205,27 @@ const TEXT_PROPERTIES = new Set([
   "tooltip",
 ]);
 // Class lists and identifiers, such as dot: "bg-ok", are not interface text.
-const CLASS_LIKE = /^[a-z0-9:_/[\]\-. ]+$/;
+const CLASS_LIKE = /^[a-z0-9:_/[\](),%\-. ]+$/;
+// Words a person reads, outside a JSX text or a text attribute: two words of letters side by side
+// ("memory unknown", "has a subagent asking permission"), so keys, selectors, media queries and
+// class lists ("input, textarea", "(min-width: 1440px)") are not taken for interface text.
+const SENTENCE = /(^|[\s(“"'])[A-Za-z][a-z']+\s+[a-z][a-z']+(\s|[.,;:!?…)”"']|$)/;
+const CODE_LIKE = /[{}<>=#\\|]|=>|^\/|^https?:|var\(--/;
+// Operators whose operands are compared or picked, never shown: `kind === "asks"`.
+const COMPARE = new Set([
+  SyntaxKind.EqualsEqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsEqualsToken,
+  SyntaxKind.EqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsToken,
+]);
+// Operators that pass one side through as the value: `title ?? "Could not load the data"`.
+const PICK = new Set([
+  SyntaxKind.QuestionQuestionToken,
+  SyntaxKind.BarBarToken,
+  SyntaxKind.AmpersandAmpersandToken,
+]);
+// Calls whose text is for a developer or the browser: errors, logs and reports.
+const QUIET_CALLS = /^(console\.\w+|reportError|report|Error|TypeError|RangeError|ApiError)$/;
 const hasWords = (text: string) => /[A-Za-z]/.test(text.replaceAll(/&\w+;/g, ""));
 const tidy = (text: string) => text.replaceAll(/\s+/g, " ").trim();
 
@@ -249,7 +283,41 @@ function scanFile(file: SourceFile, name: string, scan: Scan) {
       scan.nonLiteral.push(`${name}: ctx is not a literal in ${source(call)}`);
     return value === undefined ? undefined : `${CTX}${value}`;
   };
-  const unwrapped = (text: string) => scan.unwrapped.push(`${name}: ${tidy(text)}`);
+  // Each literal reported once, whichever pass meets it first.
+  const seen = new Set<number>();
+  const unwrapped = (text: string, at?: Node) => {
+    if (at) {
+      if (seen.has(at.pos)) return;
+      seen.add(at.pos);
+    }
+    scan.unwrapped.push(`${name}: ${tidy(text)}`);
+  };
+  const textOf = (node: Node) =>
+    literal(node) ?? (isTemplateExpression(node) ? source(node) : undefined);
+  // What a reader sees of a literal: a template's own text, without the values it takes in.
+  const ownText = (node: Node) =>
+    isTemplateExpression(node)
+      ? [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(" ")
+      : (literal(node) ?? "");
+  // A class list joins its parts inside a word ("h-7", "lg:grid"); a sentence's colon has a space.
+  const classLike = (text: string) => CLASS_LIKE.test(text) && /\S[-:/[]\S/.test(text);
+  // The literals an expression can show: through `?:` and the operators that pass a side on.
+  const leaves = (node: Node | undefined): Node[] => {
+    if (!node) return [];
+    if (isParenthesizedExpression(node)) return leaves(node.expression);
+    if (isConditionalExpression(node)) return [...leaves(node.whenTrue), ...leaves(node.whenFalse)];
+    if (isBinaryExpression(node) && PICK.has(node.operatorToken.kind))
+      return node.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken
+        ? leaves(node.right)
+        : [...leaves(node.left), ...leaves(node.right)];
+    return textOf(node) === undefined ? [] : [node];
+  };
+  const shown = (node: Node | undefined) => {
+    for (const leaf of leaves(node)) {
+      const text = ownText(leaf);
+      if (hasWords(text) && !classLike(text)) unwrapped(textOf(leaf) ?? text, leaf);
+    }
+  };
 
   const visit = (node: Node): void => {
     if (isImportDeclaration(node)) return;
@@ -286,12 +354,16 @@ function scanFile(file: SourceFile, name: string, scan: Scan) {
       }
     }
     if (isJsxText(node) && hasWords(node.text)) unwrapped(node.text);
+    // A child in braces: {busy ? "Saving" : "Save"}.
+    if (
+      isJsxExpression(node) &&
+      node.parent &&
+      (isJsxElement(node.parent) || isJsxFragment(node.parent))
+    )
+      shown(node.expression);
     if (isJsxAttribute(node) && isIdentifier(node.name) && ATTRIBUTES.has(node.name.text)) {
       const value = node.initializer;
-      const inner = value && isJsxExpression(value) ? value.expression : value;
-      const text =
-        literal(inner) ?? (inner && isTemplateExpression(inner) ? source(inner) : undefined);
-      if (text !== undefined && hasWords(text)) unwrapped(text);
+      shown(value && isJsxExpression(value) ? value.expression : value);
     }
     node.forEachChild(visit);
   };
@@ -306,7 +378,7 @@ function scanFile(file: SourceFile, name: string, scan: Scan) {
       const text = literal(value) ?? (isTemplateExpression(value) ? source(value) : undefined);
       const isText = TEXT_PROPERTIES.has(key) || key.startsWith("aria");
       if (isText && text !== undefined && hasWords(text)) {
-        if (!(CLASS_LIKE.test(text) && /[-:]/.test(text))) unwrapped(text);
+        if (!classLike(text)) unwrapped(text, value);
         return;
       }
     }
@@ -324,6 +396,43 @@ function scanFile(file: SourceFile, name: string, scan: Scan) {
     for (const declaration of statement.declarationList.declarations)
       if (declaration.initializer) table(declaration.initializer);
   }
+
+  // Anywhere else, a literal that reads as a sentence: a returned message, a property such as
+  // `detail`, a default prop, a branch of a value built before the JSX. Code that only compares,
+  // keys, types, imports or reports to a developer is left out.
+  const loose = (node: Node): void => {
+    if (isImportDeclaration(node) || isExportDeclaration(node) || isTypeNode(node)) return;
+    if (isThrowStatement(node) || isCaseClause(node) || isElementAccessExpression(node)) return;
+    // A directive such as "use client".
+    if (isExpressionStatement(node) && literal(node.expression) !== undefined) return;
+    if (isBinaryExpression(node) && COMPARE.has(node.operatorToken.kind)) return;
+    if (isJsxAttribute(node) && !(isIdentifier(node.name) && ATTRIBUTES.has(node.name.text)))
+      return;
+    if (isCallExpression(node) || isNewExpression(node)) {
+      const callee = node.expression;
+      if (isIdentifier(callee) && names.has(callee.text)) return;
+      const called = isIdentifier(callee)
+        ? callee.text
+        : isPropertyAccessExpression(callee)
+          ? source(callee)
+          : "";
+      if (QUIET_CALLS.test(called)) return;
+    }
+    if (isPropertyAssignment(node)) {
+      loose(node.initializer);
+      return;
+    }
+    const text = textOf(node);
+    if (text !== undefined) {
+      const words = ownText(node);
+      if (SENTENCE.test(words) && !CODE_LIKE.test(words) && !classLike(words))
+        unwrapped(text, node);
+      if (isTemplateExpression(node)) node.forEachChild(loose);
+      return;
+    }
+    node.forEachChild(loose);
+  };
+  loose(file);
 }
 
 let scanned: Promise<Scan> | undefined;
@@ -362,8 +471,9 @@ function scanWeb() {
 
 // One file per zone: its source paths, its routes, where its text sits on them (`roots`, CSS) and
 // what shows once their data is in (`ready`), whether it is done, and its exceptions
-// ("web/<file>: <text>" → reason). A zone is done when its scan is empty and its routes pass in
-// qps (e2e/i18n.e2e.ts reads the same files).
+// ("web/<file>: <text>" → reason). Every zone's scan is empty; a zone is done when its routes
+// also pass in qps (e2e/i18n.e2e.ts reads the same files), which needs the data they show marked
+// data-i18n="server".
 const ZoneSchema = z
   .strictObject({
     paths: z.array(z.string().startsWith("web/")).min(1),
@@ -402,18 +512,17 @@ describe("the source", () => {
     });
   }, 60_000);
 
-  test("a done zone shows no text outside t(), and its exceptions still match", async () => {
+  test("no zone shows text outside t(), and its exceptions still match", async () => {
     const scan = await scanWeb();
     const found = new Set(scan.unwrapped);
     const problems: string[] = [];
-    for (const { zone, paths, done, allow } of zones) {
+    for (const { zone, paths, allow } of zones) {
       const mine = scan.unwrapped.filter((hit) =>
         paths.some((path) => owns(path, hit.slice(0, hit.indexOf(": ")))),
       );
       for (const entry of Object.keys(allow))
         if (!found.has(entry)) problems.push(`${zone}: stale exception ${entry}`);
-      if (done)
-        problems.push(...mine.filter((hit) => !(hit in allow)).map((hit) => `${zone}: ${hit}`));
+      problems.push(...mine.filter((hit) => !(hit in allow)).map((hit) => `${zone}: ${hit}`));
     }
     expect(problems).toEqual([]);
   }, 60_000);

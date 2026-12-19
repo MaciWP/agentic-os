@@ -4,6 +4,50 @@ import type { Dictionary } from "../../i18n.ts";
 // of Spain, informal "tú", terms as in web/i18n/GLOSSARY.md. A key with a context is written
 // "English\u0004context".
 export const PROJECTS: Dictionary = {
+  Saved: "Guardado",
+  Unsaved: "Sin guardar",
+  "Changed on disk": "Cambiado en el disco",
+  "Not saved": "No guardado",
+  "Indent the JSON in the file (⌘Z undoes it)": "Indentar el JSON en el fichero (⌘Z lo deshace)",
+  "View the JSON indented; the file does not change": "Ver el JSON indentado; el fichero no cambia",
+  "Binary file of {size}: not shown.": "Fichero binario de {size}: no se muestra.",
+  "File of {size}: over the viewer’s 1 MB limit.":
+    "Fichero de {size}: supera el límite de 1 MB del visor.",
+  "no colour (large file)": "sin color (fichero grande)",
+  "This file is not edited here: it is not UTF-8 or it is in .git.":
+    "Este fichero no se edita aquí: no es UTF-8 o está en .git.",
+  "{path} (ignored by git)": "{path} (ignorado por git)",
+  "Enter: go to {folder}": "Intro: ir a {folder}",
+  "Free folder": "Carpeta libre",
+  "memory unknown": "memoria desconocida",
+  "could not open the microphone": "no se ha podido abrir el micrófono",
+  "the browser has no permission for the microphone (or macOS denies it)":
+    "el navegador no tiene permiso para el micrófono (o macOS lo deniega)",
+  "no microphone is connected": "no hay ningún micrófono conectado",
+  "another application is using the microphone": "otra aplicación está usando el micrófono",
+  "could not open the microphone: {error}": "no se ha podido abrir el micrófono: {error}",
+  "dictation is not configured: add voice.model to config.json":
+    "el dictado no está configurado: añade voice.model a config.json",
+  "the dictation is too long": "el dictado es demasiado largo",
+  "the terminal is no longer running": "el terminal ya no está en marcha",
+  "nothing was heard; check the microphone": "no se ha oído nada; revisa el micrófono",
+  "the recording was too short; hold ⌃⌘ while you speak":
+    "la grabación ha sido demasiado corta; mantén ⌃⌘ mientras hablas",
+  "the recording was too short; speak a little longer before stopping":
+    "la grabación ha sido demasiado corta; habla un poco más antes de parar",
+  "was lost": "se ha perdido",
+  "finished with code {code}": "ha terminado con el código {code}",
+  finished: "ha terminado",
+  "has a subagent asking permission": "tiene un subagente que pide permiso",
+  "asks permission to continue": "pide permiso para seguir",
+  "is asking you something": "te está preguntando algo",
+  "failed: {error}": "ha fallado: {error}",
+  "{n} decision": "{n} decisión",
+  "{n} decisions": "{n} decisiones",
+  "{n} mention": "{n} mención",
+  "{n} mentions": "{n} menciones",
+  "{what} waits for you": "{what} te espera",
+  "{what} wait for you": "{what} te esperan",
   "working…": "trabajando…",
   running: "en marcha",
   partial: "parcial",
@@ -775,8 +819,8 @@ export const PROJECTS: Dictionary = {
   "Sends this Mac’s code to {machine} and restarts its server. Its terminals keep running.":
     "Envía el código de este Mac a {machine} y reinicia su servidor. Sus terminales siguen en marcha.",
   "Updating {machine}… wait for it to come back.": "Actualizando {machine}… espera a que vuelva.",
-  "{machine} token: on it, run": "Token de {machine}: en esa máquina, ejecuta",
-  "and paste it here.": "y pégalo aquí.",
+  "{machine} token: on it, run {command} and paste it here.":
+    "Token de {machine}: en esa máquina, ejecuta {command} y pégalo aquí.",
   "Pair and update": "Emparejar y actualizar",
   "This Mac": "Este Mac",
   "{machine} is not responding: {error}": "{machine} no responde: {error}",
@@ -959,11 +1003,15 @@ export const PROJECTS: Dictionary = {
   "1 without a terminal": "1 sin terminal",
   "{n} without a terminal": "{n} sin terminal",
   Computer: "Equipo",
-  // Round 10: the status bar's machine blocks and the System dialog's machines tab.
+  // The status bar's machine blocks and the System dialog's machines tab.
   "no answer": "sin respuesta",
   "waiting for sign-in": "esperando inicio de sesión",
   "no figures": "sin datos",
   "Could not read the machines": "No se han podido leer los equipos",
+  "Could not read the Mac": "No se ha podido leer el Mac",
+  "Could not read the Mac's terminals.": "No se han podido leer los terminales del Mac.",
+  "the machines ({error})": "los equipos ({error})",
+  "Machines unavailable": "Equipos no disponibles",
   answers: "responde",
   "{ms} ms to answer": "responde en {ms} ms",
   "No figures yet: they arrive with the next reading.":

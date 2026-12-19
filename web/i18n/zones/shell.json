@@ -12,6 +12,7 @@
     "web/features/palette/",
     "web/format.ts",
     "web/icons.tsx",
+    "web/kept-size.tsx",
     "web/keys.ts",
     "web/lib/",
     "web/links.ts",
@@ -33,5 +34,10 @@
   "roots": ["body header", "footer"],
   "ready": "main",
   "done": false,
-  "allow": {}
+  "allow": {
+    "web/links.ts: noopener noreferrer": "window.open's features",
+    "web/shell.tsx: Agentic OS": "the app's name",
+    "web/features/palette/items.ts: Pull requests": "a group's key; GROUP_LABEL names it",
+    "web/features/palette/items.ts: Open deck": "a group's key; GROUP_LABEL names it"
+  }
 }

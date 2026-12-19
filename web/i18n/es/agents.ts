@@ -507,6 +507,8 @@ export const AGENTS: Dictionary = {
   Terminals: "Terminales",
   "View the deck": "Ver el Deck",
   "Could not read the terminals: {error}.": "No se pudieron leer los terminales: {error}.",
+  "Could not read the terminals, so a blocked member would not show here.":
+    "No se pudieron leer los terminales: aquí no se vería un miembro bloqueado.",
   "No terminals running.": "No hay terminales en marcha.",
   "Running terminals": "Terminales en marcha",
   "Closed ({n})": "Cerrados ({n})",

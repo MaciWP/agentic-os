@@ -16,11 +16,8 @@
     "web/features/today/cleanup.tsx: Esc": "key name",
     "web/features/home/mail-sort.tsx: Esc": "key name",
     "web/features/home/page.tsx: Esc": "key name",
-    "web/features/home/parts.tsx: `${text} ${s.who}`": "values only, joined with punctuation",
-    "web/features/home/side.tsx: `${HARNESS_LABEL[a.harness]} · ${phaseOf(a).label}`": "values only, joined with punctuation",
-    "web/features/home/carried-over.tsx: `${title} · ${shortDay(m.start)} · ${SOURCE_NAME[m.source]}`": "values only, joined with punctuation",
-    "web/features/memory/desk-reader.tsx: `${SOURCE_LABEL[doc.source]} · ${doc.rel} · ${ago(doc, now)}`": "values only, joined with punctuation",
     "web/features/tickets/review.tsx: PR": "term of art, same in Spanish",
-    "web/features/tickets/age-map.tsx: `${name}\\n${d.t.summary}`": "values only, joined with punctuation"
+    "web/features/tickets/groups.ts: En curso": "a Jira status name, as Jira returns it",
+    "web/features/home/day-close.ts: Day closed": "the journal's marker line, read back by its parser"
   }
 }

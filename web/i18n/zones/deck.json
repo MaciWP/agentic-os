@@ -23,6 +23,7 @@
     "web/features/terminals/canvas-voice.tsx",
     "web/features/terminals/canvas-wait.ts",
     "web/features/terminals/canvas.tsx",
+    "web/features/terminals/card-parts.tsx",
     "web/features/terminals/clipboard-keys.ts",
     "web/features/terminals/context-dialog.tsx",
     "web/features/terminals/deck-blocks.ts",
@@ -74,11 +75,12 @@
     "web/features/terminals/canvas-decision.tsx: K": "key name in a kbd",
     "web/features/terminals/canvas.tsx: Esc": "key name in a kbd",
     "web/features/terminals/deck-layout.tsx: Claude": "product name on the launch button",
-    "web/features/terminals/deck-tabs.tsx: `${v.hover}${v.where ? `\\n${v.where}` : \"\"}`": "joins the Deck's hover and places, built in deck-view.tsx from names and standingLabel; no words of its own",
     "web/features/terminals/overview.tsx: Deck": "product name, English by the glossary",
     "web/features/terminals/overview.tsx: Canvas": "product name, English by the glossary",
     "web/features/terminals/grid.tsx: Deck": "product name, English by the glossary",
     "web/features/terminals/grid.tsx: Decks": "product name, English by the glossary",
-    "web/features/terminals/grid.tsx: Claude": "product name on the launch button"
+    "web/features/terminals/grid.tsx: Claude": "product name on the launch button",
+    "web/features/terminals/terminal-socket.ts: window closed": "a WebSocket close reason, never shown",
+    "web/features/terminals/canvas.tsx: ol button, input, textarea": "a CSS selector"
   }
 }

@@ -524,4 +524,8 @@ export const HOME: Dictionary = {
   "Done\u0004tasks": "Hechas",
   "Show {n} earlier meetings": "Mostrar {n} reuniones anteriores",
   "Show fewer": "Mostrar menos",
+  "Waiting on you now": "Qué te espera ahora",
+  "{n} review requested": "{n} revisión pedida",
+  "{n} reviews requested": "{n} revisiones pedidas",
+  "No pending reviews": "Sin revisiones pendientes",
 };
