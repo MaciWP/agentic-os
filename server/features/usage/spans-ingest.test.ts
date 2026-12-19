@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +7,8 @@ import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-ho
 import { AlwaysOnSampler, type ReadableSpan, TracerProvider } from "@opentelemetry/sdk-trace";
 import { openDb } from "../../db.ts";
 import { compactionReading, pains as contextPains } from "../observe/context.ts";
-import { MEASURED_ONCE, spanRows, pains as waitPains, waitReadings } from "../observe/waits.ts";
+import { observeDbs } from "../observe/dbs.ts";
+import { spanRows, pains as waitPains, waitReadings } from "../observe/waits.ts";
 import { BACKFILL_FILE, UsageIngest, upsertSpans, WRITE_ROWS } from "./ingest.ts";
 import type { Span } from "./spans.ts";
 
@@ -149,7 +149,12 @@ describe("agent_spans", () => {
       n: 0,
     });
 
-    const dbs = { app: db, telemetry: null, projectOf: () => "app", placeProject: new Map() };
+    const dbs = observeDbs({
+      app: db,
+      telemetry: null,
+      projectOf: () => "app",
+      placeProject: new Map(),
+    });
     const until = Date.parse("2026-12-02T00:00:00Z");
     const w = { since: until - 7 * 86_400_000, until, now: until };
     const rows = spanRows(dbs, w.since - 86_400_000, until, [
@@ -280,13 +285,13 @@ describe("agent_spans", () => {
     const until = Date.parse("2026-12-05T15:00:00Z");
     const w = { since: until - 7 * 86_400_000, until, now: until };
     const read = async (backfill: Record<string, unknown> | null) => {
-      const dbs = {
+      const dbs = observeDbs({
         app: db,
         telemetry: null,
         projectOf: () => "app",
         placeProject: new Map(),
         backfill,
-      };
+      });
       const all = [...(await waitPains(dbs, w)), ...(await contextPains(dbs, w))];
       return Object.fromEntries(all.map((r) => [r.id, r.notComparable]));
     };
@@ -328,13 +333,13 @@ describe("agent_spans", () => {
     upsertSpans(db, [permitAt("2026-11-20T10:00:00.000Z")]);
     expect((await read({ startedAt: started, left: 0 })).A2c).toBeUndefined();
     const old = { since: until - 30 * 86_400_000, until, now: until };
-    const dbs = {
+    const dbs = observeDbs({
       app: db,
       telemetry: null,
       projectOf: () => "app",
       placeProject: new Map(),
       backfill: { startedAt: started, left: 0 },
-    };
+    });
     expect((await waitPains(dbs, old))[0]?.notComparable).toContain(
       "older than the span backfill reaches",
     );
@@ -379,34 +384,5 @@ describe("agent_spans", () => {
     expect(db.query("SELECT read_bytes AS b FROM agent_sources").get()).toEqual({
       b: statSync(file).size,
     });
-  });
-  test("a measured-once figure serves cuts at or after its own, and none before it", async () => {
-    const data = join(home, "data");
-    mkdirSync(join(data, "evidence", "observability"), { recursive: true });
-    const db = new Database(join(data, "agentic-os.db"));
-    const at = "2026-12-05T15:00:00.000Z";
-    const until = Date.parse(at);
-    const w = (u: number) => ({ since: u - 7 * 86_400_000, until: u, now: u });
-    const [empty] = waitReadings([], w(until));
-    writeFileSync(
-      join(data, MEASURED_ONCE),
-      JSON.stringify([{ ...empty, value: 26.2, verdict: "bad", coverage: "Measured once" }]),
-    );
-    const dbs = {
-      app: db,
-      telemetry: null,
-      projectOf: () => "app",
-      placeProject: new Map(),
-      backfill: null,
-    };
-    expect((await waitPains(dbs, w(until + 3_600_000)))[0]).toMatchObject({
-      value: 26.2,
-      notComparable: expect.stringContaining(`measured once at ${at}`),
-    });
-    const before = (await waitPains(dbs, w(until - 3_600_000)))[0];
-    expect(before?.value).toBeNull();
-    expect(before?.notComparable).toBeUndefined();
-    expect(before?.coverage).toContain("agent_spans does not exist yet");
-    db.close();
   });
 });

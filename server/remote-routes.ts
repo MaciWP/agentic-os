@@ -198,7 +198,7 @@ export const ROUTES: Record<string, Reach> = {
   "GET /api/observe/quota": "remote",
   // Control uses from the web counter (pain C5); the phone uses controls too.
   "POST /api/observe/ui": "remote",
-  // W3: controls and routes by use, least used first; a read, safe from any device.
+  // Controls and routes by use, least used first; a read, safe from any device.
   "GET /api/observe/unused": "remote",
   "POST /api/coordination/remote/inbound": "remote",
   "GET /api/coordination/remote/outbox": "remote",
@@ -219,7 +219,7 @@ export const ROUTES: Record<string, Reach> = {
   "PUT /api/objectives/terminals/:id": "remote",
   "GET /api/terminals": "remote",
   "POST /api/terminals": "remote",
-  // The Canvas's group answer and interrupt: the user works the Canvas from the personal PC too.
+  // The Canvas's group interrupt: the user works the Canvas from another computer too.
   "POST /api/terminals/interrupt": "remote",
   "DELETE /api/terminals/:id": "remote",
   "POST /api/terminals/:id/attach": "remote",

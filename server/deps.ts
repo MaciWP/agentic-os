@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { httpsPort } from "../shared/access.ts";
@@ -7,10 +6,10 @@ import { AgentHarness } from "../shared/coordination.ts";
 import { CONVERSATION, MAX_CREW_RUNNING, MAX_RUNNING } from "../shared/terminals.ts";
 import { cached } from "./cache.ts";
 import { APP_ROOT, type Config, DATA_DIR, loadConfig } from "./config.ts";
+import { AOS_BIN } from "./config-host.ts";
 import { errorMessage } from "./error-message.ts";
 import { AgentAsks, atRest, onDialog, withAsks } from "./features/agents/asks.ts";
 import { terminalConversation } from "./features/agents/conversation.ts";
-import { claudeTranscript } from "./features/agents/doing.ts";
 import { AgentTracker, withAgents } from "./features/agents/state.ts";
 import { AiEngine, aiPaths } from "./features/ai/engine.ts";
 import { AttachmentStore, attachmentRoot } from "./features/attachments/store.ts";
@@ -34,7 +33,7 @@ import { type JiraClient, jiraClient } from "./features/jira/client.ts";
 import { boardLoader, teamLoader, ticketLoader } from "./features/jira/routes.ts";
 import { Kickoffs } from "./features/kickoff/run.ts";
 import { EPISODES_FILE } from "./features/machine/episodes.ts";
-import { MemoryGuard } from "./features/machine/guard.ts";
+import { MemoryGuard, pausableOrphans, pausedFile } from "./features/machine/guard.ts";
 import { memoryLevel } from "./features/machine/level.ts";
 import {
   MachineSampler,
@@ -62,7 +61,9 @@ import { Drafts } from "./features/terminals/drafts.ts";
 import { loadLoginEnv, loginEnvLoader } from "./features/terminals/env.ts";
 import { Hibernator, SHELLS, waking } from "./features/terminals/hibernate.ts";
 import { HostClient } from "./features/terminals/host-client.ts";
+import { terminalsOpen } from "./features/terminals/lost.ts";
 import { withModels } from "./features/terminals/models.ts";
+import { claudeTranscript } from "./features/terminals/transcript.ts";
 import { AttachTokens } from "./features/terminals/ws-guard.ts";
 import { CALL_LEAD_MS } from "./features/transcripts/calls.ts";
 import { livePorts, missingPieces } from "./features/transcripts/live.ts";
@@ -90,7 +91,7 @@ import { NotesStore } from "./features/workspace/notes.ts";
 import { WorkspaceStore } from "./features/workspace/store.ts";
 import { footprintKb } from "./footprint.ts";
 import { hostPaths, isHostPid, readHostFile } from "./host/files.ts";
-import { connectHost, hostBuild, hostPidFrom } from "./host/launch.ts";
+import { connectHost, hostBuild, hostPidFrom, livePtyHost } from "./host/launch.ts";
 import { Lifecycle } from "./lifecycle.ts";
 import { log, makePrivate, rotate } from "./log.ts";
 import { machineTokens } from "./machine-tokens.ts";
@@ -345,10 +346,7 @@ function build(deps: Deps) {
   // the owner's server runs it: the e2e server must never stop a process of the real Mac.
   const guardFile = join(memoryRoots.dataDir, "memory-guard.json");
   const orphanEnv = systemOrphanEnv(
-    appContext({ terminals: deps.terminals, coordination }, async () => {
-      const pid = hostPidFrom(DATA_DIR);
-      return pid !== null && (await isHostPid(pid)) ? pid : null;
-    }),
+    appContext({ terminals: deps.terminals, coordination }, () => livePtyHost(DATA_DIR)),
   );
   const harnesses = new Set<string>(AgentHarness.options);
   const guard = owners
@@ -367,11 +365,7 @@ function build(deps: Deps) {
                 ]
               : [],
           ),
-        // A harness left behind is the owner's to close in the system panel, never paused.
-        orphans: async () =>
-          (await listOrphans(orphanEnv))
-            .filter((o) => !harnesses.has(o.family))
-            .map((o) => ({ pid: o.pid, label: o.command })),
+        orphans: async () => pausableOrphans(await listOrphans(orphanEnv), harnesses),
         shell: (name) => SHELLS.has(name),
         harness: (name) => harnesses.has(name),
         signal: (pid, signal) => process.kill(pid, signal),
@@ -381,20 +375,7 @@ function build(deps: Deps) {
             .saysGuard(terminal, text)
             .catch((err) => log("machine").warn("memory guard: room not told", { err })),
         now: Date.now,
-        // No file is no list; one that cannot be read throws, and is never taken for empty.
-        load: () => {
-          try {
-            return JSON.parse(readFileSync(guardFile, "utf8"));
-          } catch (err) {
-            if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-            throw err;
-          }
-        },
-        // Whole or not at all: a half-written list would hide what is stopped.
-        save: (list) => {
-          writeFileSync(`${guardFile}.tmp`, JSON.stringify(list), { mode: 0o600 });
-          renameSync(`${guardFile}.tmp`, guardFile);
-        },
+        ...pausedFile(guardFile),
       })
     : undefined;
   const guarded = (work: Promise<void> | undefined) =>
@@ -454,14 +435,7 @@ function build(deps: Deps) {
       bus.publish("workspace");
       notes.prune();
     },
-    // Open = running or lost: a lost agent can be resumed by hand, hibernated or not (lost.ts).
-    () =>
-      db
-        .query<{ id: string; open: number }, []>(
-          "SELECT id, state IN ('running','lost') AS open FROM terminal_sessions",
-        )
-        .all()
-        .map((r) => ({ id: r.id, open: r.open === 1 })),
+    () => terminalsOpen(db),
   );
   const transcripts = deps.transcripts ?? transcriptsFor(config, db, deps.voice, meetings);
   const review = new Review({
@@ -494,7 +468,7 @@ function build(deps: Deps) {
     terminals: crewTerminals,
     workspace,
     images,
-    aos: join(APP_ROOT, "bin", "aos"),
+    aos: AOS_BIN,
     // From what the usage ingest stored (every USAGE_EVERY_MS): a budget step can come a few
     // minutes late. A line with no calls spent nothing.
     spend: (ids, from) => {
@@ -573,6 +547,8 @@ function build(deps: Deps) {
     memoryLevel: () => pressure.get(),
     // A test hands in its own; the real one exists only on the owner's server.
     memoryGuard: guard ?? deps.memoryGuard,
+    // What the System page reads and stops of the PTY host's leftovers; none on Windows.
+    orphanEnv: process.platform === "win32" ? null : orphanEnv,
   };
 }
 
@@ -615,15 +591,15 @@ export type Services = ReturnType<typeof build>;
 // Services that went through here come back as they are: serverRoot builds, then createApp.
 export const wire = (deps: Deps | Services): Services => ("bus" in deps ? deps : build(deps));
 
+// The hub's code version, read again at most every few seconds: the machine list polls it.
+const hubVersion = cached(async () => appVersion(APP_ROOT), { ttlMs: 10_000 });
+
 // What the process hands the root: a restart quiesces the server, then stops it.
 export type ProcessExit = { quiesce: () => void; stop: () => Promise<void> };
 
 // The real server's services: the PTY host client, the agent tracker, the sleep guard, voice,
 // the restarter and the clipboard watcher on top of `build`, with their background work
 // (usage ingest, log rotation) on the same list.
-// The hub's code version, read again at most every few seconds: the machine list polls it.
-const hubVersion = cached(async () => appVersion(APP_ROOT), { ttlMs: 10_000 });
-
 export function serverRoot(config: Config, db: Database, exit: ProcessExit): Services {
   let crews: Crews | undefined;
   const loginEnv = loginEnvLoader(() => loadLoginEnv(config.terminals.shell));

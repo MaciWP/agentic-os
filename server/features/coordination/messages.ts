@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import type { CoordMessage } from "../../../shared/coordination.ts";
 import { envFor, isAgentHarness } from "../../../shared/harness-capabilities.ts";
-import { APP_ROOT } from "../../config-host.ts";
+import { AOS_BIN } from "../../config-host.ts";
 import { errorMessage } from "../../error-message.ts";
 import { log } from "../../log.ts";
 import { run } from "../../run.ts";
@@ -34,7 +33,7 @@ export type CodexQueue = (thread: string, text: string) => Promise<boolean>;
 // Codex's app-server daemon. A run that does not end in 30 s throws: its message is uncertain.
 // What a session gets: the message and how to answer it. The path is absolute because a
 // harness may replace the PATH the terminal was started with (Claude's `env.PATH` setting).
-const AOS = join(APP_ROOT, "bin", "aos");
+const AOS = AOS_BIN;
 // A room copy also carries what the crew knows of its reader (RoomPrefix): whether the post is
 // for that reader, the posts it got without a turn since its last one, and the crew's budget.
 export type RoomPrefix = { audience: string; digest: string[]; budget?: string };

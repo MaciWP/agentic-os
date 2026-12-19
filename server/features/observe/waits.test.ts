@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { compactionReading, compactionsOf, liveReading } from "./context.ts";
+import { blocks } from "./dbs.ts";
 import {
   answerWaits,
-  blocks,
   permitWaits,
   reviewWaits,
   type SpanRow,
@@ -171,28 +171,5 @@ describe("readings", () => {
       since: null,
     });
     expect(liveReading([], T)).toMatchObject({ value: null, verdict: "unknown" });
-  });
-});
-
-describe("before migration 020", () => {
-  test("the sources answer with no figure and say why", async () => {
-    const { Database } = await import("bun:sqlite");
-    const { pains: waits } = await import("./waits.ts");
-    const { pains: context } = await import("./context.ts");
-    const app = new Database(":memory:");
-    app.exec(
-      "CREATE TABLE agent_usage (harness TEXT, id TEXT, session_id TEXT, place_id INTEGER, agent TEXT, model TEXT, at TEXT, input INTEGER, cache_read INTEGER, cache_write INTEGER, cache_write_1h INTEGER, output INTEGER, role TEXT)",
-    );
-    app.exec("CREATE TABLE agent_places (id INTEGER PRIMARY KEY, cwd TEXT, branch TEXT)");
-    const dbs = { app, telemetry: null, projectOf: (c: string) => c, placeProject: new Map() };
-    const out = [...(await waits(dbs, week)), ...(await context(dbs, week))];
-    expect(out.map((r) => [r.id, r.kind, r.value])).toEqual([
-      ["A2a", "historical", null],
-      ["A2b", "historical", null],
-      ["A2c", "historical", null],
-      ["A3a", "historical", null],
-      ["A3b", "live", null],
-    ]);
-    expect(out[0]?.coverage).toContain("migration 020");
   });
 });

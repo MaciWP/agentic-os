@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ContextUsage } from "./context-usage.ts";
 
 // Terminal size bounds, shared so the window never asks for a size the server would change.
 export const COLS = { min: 20, max: 500 };
@@ -12,10 +13,6 @@ export const clampSize = (cols: number, rows: number) => ({
   rows: clamp(rows, ROWS),
 });
 
-// Terminals running at once, in two pools: the user's own (MAX_RUNNING) and the crews' members
-// (MAX_CREW_RUNNING), so a crew never takes the user's room. The server refuses one more in a
-// full pool (features/terminals/capacity.ts), the host refuses past both together (MAX_TOTAL),
-// and the status bar shows each count against its cap.
 // A terminal that ended without a failure: no exit code (a signal ended it), 0, or 129, which
 // is 128 + SIGHUP: Claude's exit when Agentic OS closes it, the same close the other harnesses
 // meet as a bare signal.
@@ -23,6 +20,10 @@ const SIGHUP_EXIT = 129;
 export const failedCode = (exitCode: number | null) =>
   exitCode !== null && exitCode !== 0 && exitCode !== SIGHUP_EXIT;
 
+// Terminals running at once, in two pools: the user's own (MAX_RUNNING) and the crews' members
+// (MAX_CREW_RUNNING), so a crew never takes the user's room. The server refuses one more in a
+// full pool (features/terminals/capacity.ts), the host refuses past both together (MAX_TOTAL),
+// and the status bar shows each count against its cap.
 export const MAX_RUNNING = 20;
 export const MAX_CREW_RUNNING = 30;
 export const MAX_TOTAL = MAX_RUNNING + MAX_CREW_RUNNING;
@@ -39,7 +40,8 @@ export const MAX_PASTE_IMAGE_BYTES = 10 << 20;
 export const MAX_BRING_IMAGES = 5;
 export const MAX_FILE_BYTES = 50 << 20;
 export const FILE_CHUNK = 1536 << 10;
-export const FILE_REQUEST_LIMIT = (FILE_CHUNK / 3) * 4 + 1024;
+// A piece goes as raw bytes: a request holds one piece, or a small JSON op, and no more.
+export const FILE_REQUEST_LIMIT = FILE_CHUNK + 1024;
 export const FILE_ID = /^file:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export const FileAck = z.strictObject({
   upload: z.uuidv4(),
@@ -241,6 +243,16 @@ export const Conversation = z.object({
   effort: z.string().max(40).optional(),
 });
 export type Conversation = z.infer<typeof Conversation>;
+// What the reader reads (`steps=1`): also the last `/context` the session ran, and for a Codex
+// terminal, from its rollout, the share of its context window in use (its screen gives no bar)
+// and Codex's own words for when it asks and what it may touch.
+export const ReaderConversation = Conversation.extend({
+  context: ContextUsage.optional(),
+  contextPercent: z.number().min(0).max(100).optional(),
+  approval: z.string().max(40).optional(),
+  sandbox: z.string().max(40).optional(),
+});
+export type ReaderConversation = z.infer<typeof ReaderConversation>;
 // `from` of the mark Claude leaves where the user stopped a turn: no message, a line.
 export const FROM_INTERRUPT = "interrupt";
 export const CONVERSATION = { limit: 40, max: 200, steps: 30, images: IMAGES_MAX };

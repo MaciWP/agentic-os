@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "../../db.ts";
 import { onDialog } from "../agents/asks.ts";
-import { claudeTranscript } from "../agents/doing.ts";
 import type { TerminalInfo } from "./contract.ts";
 import { due, Hibernator, lastWrite, shellsUnder, waking } from "./hibernate.ts";
+import { claudeTranscript } from "./transcript.ts";
 
 // The rule the composition root gives the Hibernator (server/deps.ts).
 const atRest = (t: TerminalInfo) =>

@@ -9,7 +9,7 @@ export const MIN_PROJECTION_HOURS = 6;
 // The pace is what the last this-many hours spent.
 export const PACE_HOURS = 24;
 // The weeks before need this many with spend for their shape to say anything.
-export const MIN_PROFILE_WEEKS = 2;
+const MIN_PROFILE_WEEKS = 2;
 // This period against the weeks before, so far: a busier week stays busier. Backtested on the
 // closed weeks of sept.-oct. 2026: ×0,25-×4 erred 38 % at a quarter, half and three quarters of
 // the week, ×0,5-×2 45 %, the last day's pace 53 %.
@@ -86,7 +86,7 @@ export function profileRest(o: {
     if (k < o.elapsed && k >= o.elapsed - o.window) normalDay += m;
   }
   const scale =
-    expected >= whole * MIN_SCALE_SHARE
+    expected > 0 && expected >= whole * MIN_SCALE_SHARE
       ? Math.min(SCALE[1], Math.max(SCALE[0], o.spent / expected))
       : 1;
   const carry = (add: (slot: number) => number) => {

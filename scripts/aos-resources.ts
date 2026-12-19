@@ -12,10 +12,11 @@ import {
   reader,
 } from "../server/features/machine/sampler.ts";
 import { MACHINE_ROLLUP, openTelemetry, telemetryPath } from "../server/telemetry/store.ts";
+import { parseSince } from "./aos-trace.ts";
 
-// `aos resources` (plan 010, C6): the Mac now, grouped by who uses it, and the last episodes
+// `aos resources` (pain C6): the Mac now, grouped by who uses it, and the last episodes
 // when it ran short. It reads the Mac itself (two reads 2 s apart for CPU, as `top -l 2`), so it
-// answers with the server down; the episodes come from the sampler's file (L12).
+// answers with the server down; the episodes come from the sampler's file.
 
 export type ResourcesArgs = { since?: string; json?: boolean };
 
@@ -35,12 +36,12 @@ const GiB = 1024 * 1024;
 const gib = (kb: number) => `${(kb / GiB).toFixed(1)} GiB`;
 const DAY = 86_400_000;
 
+// --since: a span as every aos command reads it (parseSince), or here also an ISO time.
 function sinceMs(since: string | undefined, now: number): number {
-  if (!since) return now - 7 * DAY;
-  const m = /^(\d+)([dh])$/.exec(since);
-  if (m) return now - Number(m[1]) * (m[2] === "d" ? DAY : DAY / 24);
+  if (since === undefined || /^\d+[smhd]$/.test(since)) return now - parseSince(since, 7 * DAY);
   const at = Date.parse(since);
-  if (Number.isNaN(at)) throw new Error(`--since takes 7d, 24h or an ISO time, not ${since}`);
+  if (Number.isNaN(at))
+    throw new Error(`--since takes a span like 24h or 7d, or an ISO time, not ${since}`);
   return at;
 }
 
@@ -51,10 +52,10 @@ const byGroup = (gs: Attributed[]) => {
   return [...m].sort((a, b) => b[1] - a[1]);
 };
 
-// The sampler's stored minutes since the cut (W1): per group its average and peak memory and its
+// The sampler's stored minutes since the cut: per group its average and peak memory and its
 // average CPU, and the minutes under memory pressure. Past 7 days the rows are 3-hour folds
 // (MACHINE_ROLLUP), so pressure there counts 3-hour rows, and the line says so.
-export function historyLine(db: Database, since: number): string {
+export function historyLine(db: Database, since: number, now = Date.now()): string {
   const from = Math.floor(since / 60_000);
   const rows = db
     .query<{ key: string; n: number; sum: number; max: number; first: number }, [number]>(
@@ -83,7 +84,7 @@ export function historyLine(db: Database, since: number): string {
       .get(MACHINE_KEY.pressure, from, level)?.n ?? 0;
   return [
     `Stored history since ${new Date(first * 60_000).toISOString()}: ${groups.join(" · ")}`,
-    `Minutes under memory pressure: warning or worse ${pressed(2)}, critical ${pressed(4)}${since < Date.now() - MACHINE_ROLLUP.after ? ` (3-hour rows before ${new Date(Date.now() - MACHINE_ROLLUP.after).toISOString()})` : ""}`,
+    `Minutes under memory pressure: warning or worse ${pressed(2)}, critical ${pressed(4)}${since < now - MACHINE_ROLLUP.after ? ` (3-hour rows before ${new Date(now - MACHINE_ROLLUP.after).toISOString()})` : ""}`,
   ].join("\n");
 }
 
@@ -128,11 +129,11 @@ export function render(
   return lines.join("\n");
 }
 
-function history(dataDir: string, since: number): string {
+function history(dataDir: string, since: number, now: number): string {
   let db: Database | null = null;
   try {
     db = openTelemetry(telemetryPath(dataDir, "server"), true);
-    return historyLine(db, since);
+    return historyLine(db, since, now);
   } catch (err) {
     return `Stored history: telemetry.db unreadable (${err instanceof Error ? err.message : String(err)})`;
   } finally {
@@ -189,6 +190,6 @@ export async function runResources(
   const seconds = Math.round((Date.now() - t0) / 100) / 10;
   const { episodes, skipped } = readEpisodes(join(dataDir, EPISODES_FILE));
   if (a.json) out(JSON.stringify({ now: tick, seconds, episodes, skipped }, null, 2));
-  else out(`${render(tick, seconds, episodes, since, noList)}\n${history(dataDir, since)}`);
+  else out(`${render(tick, seconds, episodes, since, noList)}\n${history(dataDir, since, now)}`);
   return 0;
 }

@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type Cached, cached } from "../../cache.ts";
 import { APP_ROOT, type Config, onGithub } from "../../config.ts";
+import { CONFIG_PATH } from "../../config-file.ts";
 import type { Deps } from "../../deps.ts";
 import { listLocations } from "../../launching.ts";
 import { isInside, samePath } from "../../paths.ts";
@@ -17,7 +18,7 @@ import {
 } from "../envs/provider.ts";
 import type { TerminalInfo, Terminals } from "../terminals/contract.ts";
 import { addWorktree, listBranches, removeWorktree, worktreeRoot } from "./native.ts";
-import { addRepo, CONFIG_PATH, removable, removeRepo } from "./places.ts";
+import { addRepo, removable, removeRepo } from "./places.ts";
 import { type RepoScan, scanRepos } from "./worktrees.ts";
 
 const AddBody = z.object({

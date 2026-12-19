@@ -8,6 +8,7 @@ import { emptyHisto, record } from "../../telemetry/histogram.ts";
 import { HOST_GAUGES, MEMORY_GAUGES } from "../../telemetry/index.ts";
 import { openTelemetry, writeBatch } from "../../telemetry/store.ts";
 import { appendEpisode, EPISODES_FILE } from "../machine/episodes.ts";
+import { observeDbs } from "./dbs.ts";
 import { growth, MIN_RUN_MS, machine, pains, stalls } from "./system.ts";
 
 const MINUTE = 60_000;
@@ -25,12 +26,13 @@ function appDb(callsAt: number[] = []) {
   return d;
 }
 
-const dbs = (telemetry: Database | null, app = appDb()) => ({
-  app,
-  telemetry,
-  projectOf: (cwd: string) => cwd,
-  placeProject: new Map<number, string>(),
-});
+const dbs = (telemetry: Database | null, app = appDb()) =>
+  observeDbs({
+    app,
+    telemetry,
+    projectOf: (cwd: string) => cwd,
+    placeProject: new Map<number, string>(),
+  });
 
 function gauge(db: Database, at: number, key: string, value: number) {
   db.query(

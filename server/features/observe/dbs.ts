@@ -6,6 +6,9 @@ import type { PainReading } from "../../../shared/observe/pain.ts";
 import { type Config, loadConfig } from "../../config.ts";
 import { readJson } from "../../json-file.ts";
 import { openTelemetry, telemetryPath } from "../../telemetry/store.ts";
+import { CrewStore } from "../crews/store.ts";
+import { BACKFILL_FILE } from "../usage/ingest.ts";
+import { JudgeStore } from "../usage/judge.ts";
 import { gitRoot, placeOf } from "../usage/place-of.ts";
 
 // What every observability measure reads: the two databases, opened read-only so a measure can
@@ -20,6 +23,10 @@ export type ObserveDbs = {
   // `placeProject` when they carry agent_places' id.
   projectOf: (cwd: string, branch?: string) => string;
   placeProject: Map<number, string>;
+  // The stores observe reads through, over `app`'s read-only connection: built once per open,
+  // sharing nothing with the server's.
+  crews: CrewStore;
+  judges: JudgeStore;
   // data/agent-spans-backfill.json, read once at open; null before the first backfill.
   backfill?: Record<string, unknown> | null;
   // The data folder, for the daily snapshot of live readings (snapshots.ts) and the inventory
@@ -30,6 +37,27 @@ export type ObserveDbs = {
 
 // Epoch ms. `until` is the cut of historical measures; `now` stamps live ones.
 export type PainWindow = { since: number; until: number; now: number };
+
+// The series every historical pain reads: the window, the one before it and older blocks, each
+// as long as the window and ending at the cut, oldest first.
+// ponytail: trailing blocks, not the usage chart's quota weeks; switch when PainWindow carries
+// the shared week edges (quotaWeeks of quota.ts).
+export type Cut = { from: number; to: number };
+const WEEKS = 5;
+export function blocks(w: PainWindow, n = WEEKS): Cut[] {
+  const span = w.until - w.since;
+  return Array.from({ length: n }, (_, i) => {
+    const to = w.until - (n - 1 - i) * span;
+    return { from: to - span, to };
+  });
+}
+export const inCut = (at: number, c: Cut) => at > c.from && at <= c.to;
+// A cut's rows of histo_minute, as [from, to) for `minute >= ? AND minute < ?`: a row's minute
+// starts at or after `from` and ends by `to`.
+export const minutes = (c: Cut): [number, number] => [
+  Math.ceil(c.from / 60_000),
+  Math.floor(c.to / 60_000),
+];
 
 // Each area file exports one of these. It may read files beside the databases (router and Log
 // Pose logs, memory notes), read-only and cut at `window.until` like the rows; usage-left.ts
@@ -53,15 +81,22 @@ export function openObserveDbs(dataDir: string): ObserveDbs {
   const app = new Database(appPath, { readonly: true, strict: true });
   app.exec("PRAGMA busy_timeout = 1000;");
   const tPath = telemetryPath(dataDir, "server");
-  return {
+  return observeDbs({
     app,
     telemetry: existsSync(tPath) ? openTelemetry(tPath, true) : null,
     projectOf,
     placeProject: placesOf(app, projectOf),
-    backfill: backfillOf(join(dataDir, "agent-spans-backfill.json")),
+    backfill: backfillOf(join(dataDir, BACKFILL_FILE)),
     dataDir,
-  };
+  });
 }
+
+// The connections and their stores; tests build theirs through this too.
+export const observeDbs = (parts: Omit<ObserveDbs, "crews" | "judges">): ObserveDbs => ({
+  ...parts,
+  crews: new CrewStore(parts.app),
+  judges: new JudgeStore(parts.app),
+});
 
 function backfillOf(path: string): Record<string, unknown> | null {
   try {

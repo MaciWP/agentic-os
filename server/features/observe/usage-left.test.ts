@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { UI_CONTROLS } from "../../../shared/observe/controls.ts";
 import { PainReading } from "../../../shared/observe/pain.ts";
 import { ROUTES } from "../../remote-routes.ts";
+import { observeDbs } from "./dbs.ts";
 import {
   c5Reading,
   entryDates,
@@ -41,13 +42,14 @@ function oldStamps(): string {
   );
   return dir;
 }
-const dbs = (telemetry: Database | null, dataDir: string | undefined = oldStamps()) => ({
-  app: new Database(":memory:"),
-  telemetry,
-  projectOf: () => "p",
-  placeProject: new Map<number, string>(),
-  dataDir,
-});
+const dbs = (telemetry: Database | null, dataDir: string | undefined = oldStamps()) =>
+  observeDbs({
+    app: new Database(":memory:"),
+    telemetry,
+    projectOf: () => "p",
+    placeProject: new Map<number, string>(),
+    dataDir,
+  });
 const CUTS = [
   { from: W.since - 7 * DAY, to: W.since },
   { from: W.since, to: UNTIL },

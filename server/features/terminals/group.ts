@@ -5,8 +5,7 @@ import type { TerminalInfo, Terminals } from "./contract.ts";
 
 // What the Canvas does to several terminals at once. Each terminal is read again here, just
 // before its keys go, and skipped with its reason unless it still is what the user saw: the
-// answer reaches only a Claude still asking the very same thing, the interrupt only a terminal
-// still at work.
+// interrupt reaches only a terminal still at work.
 export type GroupResult = { sent: string[]; skipped: { id: string; reason: string }[] };
 type Writer = Pick<Terminals, "get" | "write">;
 

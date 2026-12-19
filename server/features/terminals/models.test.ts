@@ -53,7 +53,7 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
   const claude = join(dir, "claude");
   writeFileSync(
     claude,
-    '#!/bin/sh\necho "SANDBOXED=$SANDBOXED BASE=$ANTHROPIC_BASE_URL TOKEN=$ANTHROPIC_AUTH_TOKEN ARGS=$*"\nsleep 5\n',
+    '#!/bin/sh\necho "SANDBOXED=$SANDBOXED BASE=$ANTHROPIC_BASE_URL TOKEN=$ANTHROPIC_AUTH_TOKEN GH=$GH_TOKEN ARGS=$*"\nsleep 5\n',
   );
   chmodSync(claude, 0o755);
   const config = ConfigSchema.parse({
@@ -65,7 +65,7 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
   const manager = new TerminalManager(
     config,
     db,
-    () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {})),
+    () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin", GH_TOKEN: "login-token" }, {})),
     realClock,
     fakeSandbox,
     async () => true,
@@ -81,13 +81,15 @@ test("a lost Local Claude terminal resumes on the local model, never on the Anth
     await manager.waitFor("lost-local", { quietMs: 300, timeoutMs: 3000 });
     const text = (await manager.read("lost-local"))?.text ?? "";
     expect(text).toContain(
-      "SANDBOXED=1 BASE=http://127.0.0.1:4999/api/machines/win/ai TOKEN=local",
+      "SANDBOXED=1 BASE=http://127.0.0.1:4999/api/machines/win/ai TOKEN=local GH= ",
     );
     expect(text).toContain(`--resume ${session} --model local`);
     // A terminal on the Anthropic login is never wrapped.
     const plain = await manager.create({ harness: "claude", location: "app" });
     await manager.waitFor(plain.id, { quietMs: 300, timeoutMs: 3000 });
+    // It keeps the login environment; the sandboxed one above did not get the token.
     expect((await manager.read(plain.id))?.text ?? "").toContain("SANDBOXED= BASE= ");
+    expect((await manager.read(plain.id))?.text ?? "").toContain("GH=login-token");
   } finally {
     await manager.stopAll(200);
     rmSync(dir, { recursive: true, force: true });

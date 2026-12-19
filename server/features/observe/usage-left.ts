@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -9,12 +8,18 @@ import {
   uiOp,
 } from "../../../shared/observe/controls.ts";
 import type { PainReading } from "../../../shared/observe/pain.ts";
-import { readJson } from "../../json-file.ts";
+import { readJson, writeJson } from "../../json-file.ts";
 import { log } from "../../log.ts";
 import { ROUTES } from "../../remote-routes.ts";
 import { run } from "../../run.ts";
-import type { ObserveDbs, PainSource, PainWindow } from "./dbs.ts";
-import { blocks, type Cut } from "./waits.ts";
+import {
+  blocks,
+  type Cut,
+  minutes,
+  type ObserveDbs,
+  type PainSource,
+  type PainWindow,
+} from "./dbs.ts";
 
 // Pain C5, source (a): what in Agentic OS nobody uses, read from what the server already
 // stores. The denominator is every API route the server classifies (ROUTES in
@@ -27,7 +32,7 @@ import { blocks, type Cut } from "./waits.ts";
 // Source (b), C5b: each use of a control the web counter reports is the op `ui <id>`
 // (server/features/observe/ui-counts.ts); the denominator is UI_CONTROLS
 // (shared/observe/controls.ts), and its history starts at the first `ui` op stored.
-// Age (plan Addendum 2 B4, Addendum 5 W3): an entry counts in a cut only when it entered the
+// Age: an entry counts in a cut only when it entered the
 // inventory before the cut starts and at least MIN_HISTORY_DAYS before it ends (so a window
 // longer than 14 days needs the whole window); a younger one is "too early", and one that
 // entered after the cut is not in that cut's inventory. Its entry date is the first
@@ -39,7 +44,7 @@ const DAY = 86_400_000;
 const ROOT = join(import.meta.dir, "../../..");
 const STAMPS = "observe-inventory.json";
 const leftLog = log("usage-left");
-// Less history than this and "unused" is not a verdict (plan Addendum 2, B4).
+// Less history than this and "unused" is not a verdict.
 export const MIN_HISTORY_DAYS = 14;
 
 // The feature that owns a route: the path segment after /api ("GET /api/git/status" → git).
@@ -60,7 +65,7 @@ function callsIn(db: Database, c: Cut, rows: Rows): Map<string, number> {
       `SELECT key, sum(n) AS n FROM histo_minute
         WHERE metric = ? AND key LIKE ? AND minute >= ? AND minute < ? GROUP BY key`,
     )
-    .all(rows.metric, rows.like, Math.floor(c.from / 60_000) + 1, Math.floor(c.to / 60_000) + 1)
+    .all(rows.metric, rows.like, ...minutes(c))
     .map((r) => Sum.parse(r));
   return new Map(sums.map((r) => [r.key, r.n]));
 }
@@ -148,7 +153,7 @@ export function c5Reading(
   const young = inventory.filter((e) => !oldEnough(e, last) && entered(e) <= last.to).length;
   const days = dataFrom === null ? 0 : Math.floor((w.until - dataFrom) / DAY);
   const early = days < MIN_HISTORY_DAYS;
-  // No figure yet (plan G6): counting since the first stored use. The first figure is due when
+  // No figure yet: counting since the first stored use. The first figure is due when
   // a whole cut lies after the first use and the oldest entry is old enough for a cut.
   const oldest = since?.size ? Math.min(...since.values()) : null;
   const span = last.to - last.from;
@@ -298,10 +303,8 @@ export async function entryDates(
     mine[entry] = new Date(at).toISOString();
   }
   try {
-    // A name of its own: the CLI and the page's worker may write at the same moment.
-    const tmp = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ ...stamps, [spec.id]: mine }, null, 2), { mode: 0o600 });
-    renameSync(tmp, path);
+    // The CLI and the page's worker may write at the same moment: writeJson's names differ.
+    writeJson(path, { ...stamps, [spec.id]: mine });
   } catch (error) {
     leftLog.warn("stamps not written", { path, error });
   }
@@ -331,7 +334,7 @@ export const pains: PainSource = async ({ telemetry: db, dataDir }, w: PainWindo
   await reading(db, CONTROLS_SPEC, UI_ROWS, [...UI_CONTROLS], w, dataDir),
 ];
 
-// Pure: the W3 rows of one source at the cut `c`, least used first, too-young entries last.
+// Pure: the unused rows of one source at the cut `c`, least used first, too-young entries last.
 export function unusedRows(
   kind: UnusedRow["kind"],
   spec: Spec,
@@ -363,7 +366,7 @@ const byUse = (a: UnusedRow, b: UnusedRow) =>
   (a.uses ?? Number.POSITIVE_INFINITY) - (b.uses ?? Number.POSITIVE_INFINITY) ||
   a.id.localeCompare(b.id);
 
-// W3: routes and controls at the window's last cut. Missing telemetry or unreadable entry
+// The unused list: routes and controls at the window's last cut. Missing telemetry or unreadable entry
 // dates are errors, never an empty list.
 export async function unusedList(dbs: ObserveDbs, w: PainWindow): Promise<UnusedList> {
   const db = dbs.telemetry;

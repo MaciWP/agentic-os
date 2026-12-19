@@ -2,6 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { z } from "zod";
+import { jsonOrNull } from "../../json.ts";
 import { powershell, run } from "../../run.ts";
 import type { Harness } from "../terminals/harness.ts";
 
@@ -256,7 +257,7 @@ async function scanGrok(deps: ScanDeps): Promise<Partial> {
 }
 
 // The first line of a Codex rollout.
-export const CodexMeta = z.looseObject({
+const CodexMeta = z.looseObject({
   type: z.literal("session_meta"),
   payload: z.looseObject({
     id: z.string().min(1),
@@ -331,7 +332,7 @@ async function scanCodex(deps: ScanDeps): Promise<Partial> {
 }
 
 // agy's last conversation per folder, `~/.gemini/antigravity-cli/cache/last_conversations.json`.
-export const AgyLastFile = z.record(z.string().min(1), z.uuid());
+const AgyLastFile = z.record(z.string().min(1), z.uuid());
 
 // ponytail: agy keeps no pid per conversation and only the last one of each folder here, so its
 // sessions are never "active", app-launched ones are not filtered out, and an older one of the
@@ -342,11 +343,7 @@ async function scanAgy(deps: ScanDeps): Promise<Partial> {
   const exists = raw !== null || (await list(root)) !== null;
   const res: Partial = { sessions: [], skipped: 0, ended: 0, missing: !exists };
   if (!raw) return res;
-  let json: unknown = null;
-  try {
-    json = JSON.parse(raw.text);
-  } catch {}
-  const file = AgyLastFile.safeParse(json);
+  const file = AgyLastFile.safeParse(jsonOrNull(raw.text));
   if (!file.success) {
     res.skipped++;
     return res;
@@ -393,11 +390,7 @@ async function scanFreehand(deps: ScanDeps): Promise<Partial> {
     );
     if (mtime === null || deps.now - mtime > NO_PID_WINDOW_MS) continue;
     const raw = await readSmall(join(dir, "session.json"));
-    let json: unknown = null;
-    try {
-      json = raw && JSON.parse(raw.text);
-    } catch {}
-    const meta = FreehandMeta.safeParse(json);
+    const meta = FreehandMeta.safeParse(raw && jsonOrNull(raw.text));
     if (!meta.success || meta.data.id !== id) {
       res.skipped++;
       continue;

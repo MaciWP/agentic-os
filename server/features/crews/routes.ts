@@ -7,6 +7,12 @@ import { CoordinationError } from "../coordination/store.ts";
 import type { Terminals } from "../terminals/contract.ts";
 import type { Crews } from "./service.ts";
 
+// `since`: the room post after which to read; `paths=1` gives pasted images as file paths.
+const ViewQuery = z.object({
+  since: z.string().min(1).max(200).optional(),
+  paths: z.enum(["0", "1"]).optional(),
+});
+
 const logger = log("crews");
 // The posts the user marks "Done" at once: "Clear all" sends every one that waits.
 const DoneInput = z.object({ posts: z.array(z.string().min(1).max(100)).min(1).max(500) });
@@ -55,15 +61,12 @@ export function crewRoutes({
       .get("/", async (c) => c.json(await crews.summaries()))
       // Declared before /:id so "self" is never read as a crew id.
       .get("/self", async (c) => c.json(crews.self(await agent(c))))
-      .get("/:id", async (c) =>
-        c.json(
-          await crews.view(
-            c.req.param("id"),
-            c.req.query("since") || undefined,
-            c.req.query("paths") === "1",
-          ),
-        ),
-      )
+      .get("/:id", async (c) => {
+        const q = ViewQuery.safeParse(c.req.query());
+        if (!q.success)
+          throw new CoordinationError("bad_request", "since: a post id; paths: 1", 400);
+        return c.json(await crews.view(c.req.param("id"), q.data.since, q.data.paths === "1"));
+      })
       .post("/:id/retry", async (c) => {
         await user(c);
         return c.json(await crews.retry(c.req.param("id")));

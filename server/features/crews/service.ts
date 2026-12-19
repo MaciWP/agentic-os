@@ -24,6 +24,7 @@ import {
   type RoomPost,
   type Route,
   rolesOf,
+  roomTile,
   routeOf,
   type SlotRecord,
   waitingItems,
@@ -47,10 +48,9 @@ const logger = log("crews");
 const now = () => new Date().toISOString();
 const uuid = () => crypto.randomUUID();
 export const BLOCK = "crews";
-export const roomTile = (crew: string) => `room:${crew}`;
 
 // A crew's next launch waits this long, at most, for the Mac's memory to ease.
-export const MEMORY_WAIT_MS = 10 * 60_000;
+const MEMORY_WAIT_MS = 10 * 60_000;
 
 export type CrewDeps = {
   // How pressed the Mac's memory is (machine/level.ts). Without it nothing waits.
@@ -111,13 +111,13 @@ const NOWHERE: Extract<Route, { ok: true }> = {
 // Posts listed in one room copy's digest; older ones are left to `room read`.
 const DIGEST_MAX = 8;
 
-// One crew's life: launch, the room, the lead's proposals and the user's decisions.
 // The lead's own question, quoted short in the answer so the answer stays readable.
 const clip = (text: string) => {
   const chars = [...text];
   return chars.length > 120 ? `${chars.slice(0, 119).join("")}…` : text;
 };
 
+// One crew's life: launch, the room, the lead's proposals and the user's decisions.
 export class Crews {
   constructor(private readonly d: CrewDeps) {}
 
@@ -160,6 +160,8 @@ export class Crews {
           }));
       if (c.slots.some((s) => s.state === "pending")) void this.kick(c.id);
     }
+    // Crews past the ledger window go at each start too, not only at the next launch.
+    this.prune().catch((err) => logger.warn("prune failed", { err }));
   }
   // The lead's terminal while it runs: a new member needs a live parent to report to.
   private runningLead(crew: CrewRecord) {
@@ -201,7 +203,7 @@ export class Crews {
 
   async launch(input: CrewInput): Promise<CrewView> {
     const id = input.requestId;
-    const prior = this.d.store.list().find((c) => c.id === id);
+    const prior = this.d.store.find(id);
     if (!prior) {
       // The Deck first: a crew never runs without its room in sight. A workspace no browser
       // has synced yet has no Decks, so the launch stops with that error.
@@ -607,7 +609,7 @@ export class Crews {
   roomPrefix(m: CoordMessage): RoomPrefix | undefined {
     const ref = m.room;
     if (!ref) return;
-    const crew = this.d.store.list().find((c) => c.id === ref.crew);
+    const crew = this.d.store.find(ref.crew);
     const role = crew?.slots.find((s) => s.terminalId === m.to)?.role;
     if (!crew || !role) return;
     const posts = this.d.store.posts(crew.id);
@@ -1270,7 +1272,7 @@ export class Crews {
   }
   // The crew of the calling agent: the newest one it is a member of.
   crewOf(from: string) {
-    return this.d.store.list().find((c) => c.slots.some((s) => s.terminalId === from));
+    return this.d.store.byTerminal(from);
   }
   self(from: string) {
     const crew = this.crewOf(from);
@@ -1313,7 +1315,7 @@ export class Crews {
   // A Claude session started in a member's terminal (agents/state.ts onSession): kept, so the
   // crew's cost counts it after a /clear replaces it.
   recordSession(terminalId: string, sessionId: string) {
-    const crew = this.d.store.list().find((c) => c.slots.some((s) => s.terminalId === terminalId));
+    const crew = this.crewOf(terminalId);
     if (!crew) return;
     if (crew.slots.find((s) => s.terminalId === terminalId)?.sessions.includes(sessionId)) return;
     this.d.store.update(crew.id, (c) => ({

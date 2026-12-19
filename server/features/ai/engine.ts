@@ -77,10 +77,10 @@ const MEASURE_DELAY_MS = 250;
 
 // The flags measured in the 2026-10-11 trial. One slot: the MTP
 // drafter only loads with one, and requests queue for it. No prompt logging flag.
-// Qwen4 (2026-12-13): its MTP layer is built in, and its embedding table stays in RAM.
-// Measured 2026-12-14 on the RTX 5090: loading without a memory map holds 1.5 GB of RAM instead
-// of 23.5 GB (the mapped copy of weights already in VRAM) and starts in 4 s instead of 8; a
-// physical batch of 2048 reads prompts at 12,400 tok/s instead of 8,000 for 1 GB more VRAM.
+// Qwen4's MTP layer is built in, and its embedding table stays in RAM. Loading without a memory
+// map keeps no mapped copy of weights already in VRAM (1.5 GB of RAM instead of 23.5 GB on a
+// 32 GB card) and starts twice as fast; a physical batch of 2048 reads prompts about half again
+// faster for 1 GB more VRAM.
 export function engineArgv(cfg: EngineConfig): string[] {
   return [
     cfg.bin,

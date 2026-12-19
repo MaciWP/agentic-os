@@ -48,10 +48,20 @@ const row = (db: ReturnType<typeof openDb>, id: string) =>
     )
     .get(id);
 
+// A Codex agent whose rollout was linked: hibernation keeps only what a session id brings back.
+async function linkedAgent(
+  manager: ReturnType<typeof host>["manager"],
+  db: ReturnType<typeof host>["db"],
+) {
+  const made = await manager.create({ harness: "codex", location: "app" });
+  db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = ?").run(SID, made.id);
+  return made;
+}
+
 describe("hibernation in the PTY host", () => {
   test("an agent is stopped and stays in the list as hibernated; resume brings it back in the same row", async () => {
     const { db, manager } = host();
-    const { id, pid } = await manager.create({ harness: "codex", location: "app" });
+    const { id, pid } = await linkedAgent(manager, db);
     db.query("UPDATE terminal_sessions SET rest_since = '2026-12-06T08:00:00Z' WHERE id = ?").run(
       id,
     );
@@ -69,8 +79,8 @@ describe("hibernation in the PTY host", () => {
   });
 
   test("input that arrived after the caller read the list keeps the agent awake", async () => {
-    const { manager } = host();
-    const { id } = await manager.create({ harness: "codex", location: "app" });
+    const { db, manager } = host();
+    const { id } = await linkedAgent(manager, db);
     expect(manager.write(id, "x")).toBe(true);
     expect(manager.hibernate(id, 60_000)).toBe(false);
     expect(manager.get(id)?.state).toBe("running");
@@ -85,9 +95,16 @@ describe("hibernation in the PTY host", () => {
     expect(manager.hibernate("nope")).toBe(false);
   });
 
+  test("an agent without a session id is not hibernated: a host restart would lose it", async () => {
+    const { manager } = host();
+    const { id } = await manager.create({ harness: "codex", location: "app" });
+    expect(manager.hibernate(id)).toBe(false);
+    expect(manager.get(id)?.state).toBe("running");
+  });
+
   test("a hibernated terminal is never evicted by new ones, and removing it forgets the hibernation", async () => {
     const { db, manager } = host();
-    const { id } = await manager.create({ harness: "codex", location: "app" });
+    const { id } = await linkedAgent(manager, db);
     manager.hibernate(id);
     await until(() => manager.get(id)?.state === "hibernated");
     for (let i = 0; i < MAX_KEPT + 2; i++) {
@@ -132,6 +149,8 @@ describe("hibernation in the PTY host", () => {
       ["resting", "hibernated"],
       ["asleep", "hibernated"],
     ]);
+    // No screen yet, but there: a send reads it to know it must wake it.
+    expect(await manager.read("asleep", 1)).toEqual({ text: "", seq: 0, state: "hibernated" });
     const woken = await manager.resume("resting");
     expect(woken).toMatchObject({ id: "resting", state: "running", harness: "claude" });
     expect(row(db, "resting")).toEqual({ state: "running", hibernated: null, rest: null });

@@ -102,6 +102,7 @@ describe("GET /api/observe/unused", () => {
     expect(await res.json()).toEqual(list);
     expect(seen).toEqual([
       {
+        kind: "unused",
         dataDir: "/data",
         until: Date.parse("2026-12-05T15:00:00.000Z"),
         spanMs: 7 * 86_400_000,

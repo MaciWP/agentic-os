@@ -12,6 +12,7 @@ import {
   type Terminals,
 } from "../terminals/contract.ts";
 import { decorated } from "../terminals/decorated.ts";
+import { claudeTranscript } from "../terminals/transcript.ts";
 import {
   AGENTS,
   agyLog,
@@ -27,7 +28,7 @@ import {
   type Rollout,
   START_SLACK_MS,
 } from "./discovery.ts";
-import { claudeDoing, claudeTranscript, codexDoing, type Doing } from "./doing.ts";
+import { claudeDoing, codexDoing, type Doing } from "./doing.ts";
 
 // Each agent terminal's session id and state, read from the files its harness keeps (ADR
 // 0008): Claude's `~/.claude/sessions/<pid>.json`, Grok's active sessions and the rollout
@@ -37,7 +38,7 @@ import { claudeDoing, claudeTranscript, codexDoing, type Doing } from "./doing.t
 // Codex writes no file the app can watch for its sessions, so its rollout is read this often
 // while a Codex terminal runs; Claude rewrites its session file only when its state changes,
 // so a working Claude's transcript is read as often, for the tool it runs now.
-export const POLL_EVERY_MS = 2000;
+const POLL_EVERY_MS = 2000;
 const DEBOUNCE_MS = 150;
 
 const same = (a: AgentInfo | undefined, b: AgentInfo) =>
@@ -267,14 +268,18 @@ export class AgentTracker {
         this.deps.onSession?.(t, next.sessionId);
       }
     }
+    // Every map is pruned against the list: a terminal dropped above (just woken, no state yet)
+    // is in none of `info`'s keys but may still hold the others.
     const ids = new Set(list.map((t) => t.id));
-    for (const id of [...this.info.keys()]) {
-      if (ids.has(id)) continue;
-      this.info.delete(id);
-      this.rollouts.delete(id);
-      this.doing.delete(id);
-      this.agyLogs.delete(id);
-    }
+    for (const kept of [
+      this.info,
+      this.asleep,
+      this.rollouts,
+      this.several,
+      this.doing,
+      this.agyLogs,
+    ])
+      for (const id of [...kept.keys()]) if (!ids.has(id)) kept.delete(id);
     if (changed) this.listeners.notify();
   }
 

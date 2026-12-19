@@ -3,8 +3,8 @@ import { z } from "zod";
 import { ContextUsage } from "../../../shared/context-usage.ts";
 import { jsonOrNull } from "../../json.ts";
 import type { TerminalInfo } from "../terminals/contract.ts";
+import { claudeTranscript } from "../terminals/transcript.ts";
 import { scanBackwards } from "./discovery.ts";
-import { claudeTranscript } from "./doing.ts";
 
 // The last `/context` a Claude session ran, read from its transcript: Claude Code writes the
 // report there as Markdown, in a record of its own (`isMeta`) that opens with this heading.

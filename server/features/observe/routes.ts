@@ -1,11 +1,10 @@
 import { Hono } from "hono";
-import { z } from "zod";
-import { Cut, type PainsReport } from "../../../shared/observe/pain.ts";
+import type { PainsReport } from "../../../shared/observe/pain.ts";
 import { QuotaView } from "../../../shared/observe/quota.ts";
 import { cachedBy } from "../../cache.ts";
 import { DATA_DIR } from "../../config-host.ts";
 import { runWorker } from "../../worker-job.ts";
-import { minuteCut } from "./report.ts";
+import { askedCut, WEEK_MS } from "./report.ts";
 import type { PainsJob, QuotaJob } from "./worker.ts";
 
 // `GET /api/observe/pains`: what `aos pains --json` prints, for the /observe page;
@@ -15,9 +14,6 @@ import type { PainsJob, QuotaJob } from "./worker.ts";
 export const PAINS_TTL_MS = 60_000;
 // A worker that has not answered by then has hung.
 const WORKER_TIMEOUT_MS = 60_000;
-const WEEK_MS = 7 * 86_400_000;
-
-const Query = z.object({ until: Cut.optional() });
 
 const WORKER = new URL("./worker.ts", import.meta.url);
 const inWorker = (job: PainsJob): Promise<PainsReport> =>
@@ -30,17 +26,6 @@ const quotaInWorker = (job: QuotaJob): Promise<QuotaView> =>
     timeoutMs: WORKER_TIMEOUT_MS,
     what: "the quota read",
   }).then((r) => QuotaView.parse(r.view));
-
-// The asked cut, to the minute so near-identical cuts share one read; a future one is refused.
-type Asked = { until: number | undefined } | { error: string };
-function askedCut(query: Record<string, string>, at: number): Asked {
-  const q = Query.safeParse(query);
-  if (!q.success) return { error: q.error.issues.map((i) => i.message).join("; ") };
-  const asked = q.data.until;
-  const until = asked === undefined ? undefined : minuteCut(Date.parse(asked));
-  if (until !== undefined && until > at) return { error: "the cut is in the future" };
-  return { until };
-}
 
 export const observeRoutes = ({
   dataDir = DATA_DIR,

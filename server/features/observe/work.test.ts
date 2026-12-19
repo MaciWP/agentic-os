@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { PainReading } from "../../../shared/observe/pain.ts";
+import { observeDbs } from "./dbs.ts";
 import {
   a5Reading,
   checkOutcomes,
@@ -125,12 +126,12 @@ describe("pains", () => {
     ev("s3", "tool", "Bash", 3.5 * H, "claude", "check:test");
     ev("s4", "tool", "Bash", 3 * H, "codex", "check-fail:test");
     const [r, d3, d1, d2] = await pains(
-      {
+      observeDbs({
         app,
         telemetry: null,
         projectOf: (cwd: string) => cwd.split("/").pop() ?? "",
         placeProject: new Map([[1, "one"]]),
-      },
+      }),
       { since: NOW - 7 * 24 * H, until: NOW, now: NOW },
     );
     expect(r?.value).toBe(3);
@@ -192,8 +193,9 @@ describe("D3 critic rounds per change", () => {
     expect(r.value).toBe(1);
     expect(r.previous).toBe(1);
     expect(r.series).toHaveLength(5);
+    // s0 worked in "one" only the week before: it counts there, not in this week's figure.
     expect(r.byProject).toEqual([
-      { project: "one", value: 2, previous: null },
+      { project: "one", value: 2, previous: 1 },
       { project: "two", value: 0, previous: null },
     ]);
   });

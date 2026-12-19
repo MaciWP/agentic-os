@@ -3,21 +3,11 @@ import { z } from "zod";
 import { LANGUAGES } from "../../../shared/language.ts";
 import { type OrphanError, StopOrphanBody, StopOrphansBody } from "../../../shared/orphans.ts";
 import { CONFIG_PATH, editConfig } from "../../config-file.ts";
-import { DATA_DIR } from "../../config-host.ts";
 import type { Services } from "../../deps.ts";
-import { isHostPid } from "../../host/files.ts";
-import { hostPidFrom } from "../../host/launch.ts";
 import type { ProcRow } from "../monitor/monitor.ts";
 import { logsText } from "./logs.ts";
 import { machineView } from "./machine-view.ts";
-import {
-  appContext,
-  listOrphans,
-  type OrphanEnv,
-  stopOrphan,
-  stopOrphans,
-  systemOrphanEnv,
-} from "./orphans.ts";
+import { listOrphans, type OrphanEnv, stopOrphan, stopOrphans } from "./orphans.ts";
 import { type Plans, readPlans, systemSnapshot } from "./system.ts";
 import { installPending, paired } from "./update.ts";
 
@@ -45,11 +35,6 @@ export const UpdateBody = z.object({
 
 const refuse = (c: Context, detail: string) => c.json({ error: "update_refused", detail }, 409);
 
-// The host file outlives a crashed host: its pid counts only while it is still a host.
-const livePtyHost = async () => {
-  const pid = hostPidFrom(DATA_DIR);
-  return pid !== null && (await isHostPid(pid)) ? pid : null;
-};
 const orphanRefusal = (
   c: Context,
   error: z.infer<typeof OrphanError>["error"],
@@ -62,9 +47,7 @@ export function systemRoutes(
   deps: Services,
   ps?: () => Promise<ProcRow[]>,
   plans?: () => Promise<Plans>,
-  orphans: OrphanEnv | null = process.platform === "win32"
-    ? null
-    : systemOrphanEnv(appContext(deps, livePtyHost)),
+  orphans: OrphanEnv | null = deps.orphanEnv ?? null,
 ) {
   const { terminals, hostInfo, keepAwake, memoryLevel, memoryGuard, restart, update } = deps;
   const logs = deps.logs ?? [];

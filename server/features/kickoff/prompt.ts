@@ -1,13 +1,12 @@
-import { join } from "node:path";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
-import { APP_ROOT } from "../../config.ts";
+import { AOS_BIN } from "../../config-host.ts";
 import { stripFrontmatter } from "../memory/sources.ts";
 import { MemoryError, type MemoryStore } from "../memory/store.ts";
 import { checkPrompt } from "../terminals/harness.ts";
 import { fitBytes, quoted } from "../terminals/ticket-prompt.ts";
 import type { KickoffMode } from "./context.ts";
 
-const AOS = join(APP_ROOT, "bin", "aos");
+const AOS = AOS_BIN;
 
 // The recipes are saved prompts the user edits in Notes → Prompts; these are the first
 // versions, written once when missing and never over the user's edits.

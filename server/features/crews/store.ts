@@ -36,11 +36,26 @@ export class CrewStore {
   }
 
   get(id: string): CrewRecord {
+    const crew = this.find(id);
+    if (!crew) throw new CoordinationError("crew_not_found", id, 404);
+    return crew;
+  }
+  find(id: string): CrewRecord | undefined {
     const r = this.db
       .query<{ body: string }, [string]>("SELECT body FROM crews WHERE id=?")
       .get(id);
-    if (!r) throw new CoordinationError("crew_not_found", id, 404);
-    return CrewRecord.parse(JSON.parse(r.body));
+    return r ? CrewRecord.parse(JSON.parse(r.body)) : undefined;
+  }
+  // The newest crew a terminal is a member of, found in SQL: no other crew is parsed.
+  byTerminal(terminalId: string): CrewRecord | undefined {
+    const r = this.db
+      .query<{ body: string }, [string]>(
+        `SELECT body FROM crews WHERE EXISTS (
+           SELECT 1 FROM json_each(body, '$.slots') WHERE json_extract(value, '$.terminalId') = ?)
+         ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(terminalId);
+    return r ? CrewRecord.parse(JSON.parse(r.body)) : undefined;
   }
   list(): CrewRecord[] {
     return this.db

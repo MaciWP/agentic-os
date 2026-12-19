@@ -115,7 +115,9 @@ test("the route answers the messages, 409 without a conversation, 404 for anothe
   const list = [terminal("claude", CLAUDE_ID), terminal("shell", null)];
   // Only the terminals are read on this route.
   const app = agentRoutes(
-    { terminals: { list: () => list } } as unknown as Parameters<typeof agentRoutes>[0],
+    {
+      terminals: { list: () => list, get: (id: string) => list.find((t) => t.id === id) },
+    } as unknown as Parameters<typeof agentRoutes>[0],
     {
       home,
       procs: async () => new Map(),
@@ -183,7 +185,7 @@ test("the reader's route gives a Codex terminal what its rollout says of the tur
     ]),
   );
   const app = agentRoutes(
-    { terminals: { list: () => [terminal("codex", id)] } } as unknown as Parameters<
+    { terminals: { get: () => terminal("codex", id) } } as unknown as Parameters<
       typeof agentRoutes
     >[0],
     { home, procs: async () => new Map() },

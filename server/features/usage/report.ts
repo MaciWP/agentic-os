@@ -145,18 +145,20 @@ const boundsOf = (from: string, to: string): Cut => ({
   to: new Date(new Date(`${to}T00:00:00`).getTime() + 86_400_000).toISOString(),
 });
 
-export function rowsBetween(db: Database, b: Cut): UsageRow[] {
+// `sessions`: only those session ids, picked in SQL so the other rows are never grouped.
+export function rowsBetween(db: Database, b: Cut, sessions?: string[]): UsageRow[] {
+  const only = sessions ? "AND session_id IN (SELECT value FROM json_each(?))" : "";
   return db
-    .query<UsageRow, [string, string]>(
+    .query<UsageRow, string[]>(
       `SELECT harness, session_id, place_id, agent, role, effort, skill, model, ${LONG} AS long,
          substr(at, 1, 13) AS hour, count(*) AS calls, sum(input) AS input,
          sum(cache_read) AS cache_read, sum(cache_write) AS cache_write,
          sum(cache_write_1h) AS cache_write_1h, sum(output) AS output, min(at) AS first,
          max(at) AS last
-       FROM agent_usage WHERE at >= ? AND at < ?
+       FROM agent_usage WHERE at >= ? AND at < ? ${only}
        GROUP BY harness, session_id, place_id, agent, role, effort, skill, model, long, hour`,
     )
-    .all(b.from, b.to);
+    .all(b.from, b.to, ...(sessions ? [JSON.stringify(sessions)] : []));
 }
 
 export function firstDayOf(db: Database): string | null {
@@ -203,12 +205,10 @@ export function sessionsUsage(
   from: string,
   to = new Date(Date.now() + 60_000).toISOString(),
 ): SessionsUsage {
-  const wanted = new Set(ids);
   const total = new Tally();
   const sessions = new Tally();
   const agents = new Map<string, Tally>();
-  for (const r of rowsBetween(db, { from, to })) {
-    if (!wanted.has(r.session_id)) continue;
+  for (const r of rowsBetween(db, { from, to }, ids)) {
     const price = priceOf(config.pricing, r.model, Boolean(r.long));
     total.add("total", r, price);
     sessions.add(r.session_id, r, price);

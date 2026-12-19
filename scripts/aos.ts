@@ -870,7 +870,7 @@ async function dispatch(
       if (id || extra.length) throw new Usage("resources takes no argument, only --json, --since");
       // Loaded here, as pains: the other commands never pay for the machine read.
       const { runResources, parseTerminals } = await import("./aos-resources.ts");
-      // A frozen server must not hold up the machine read, when C6 matters most.
+      // A frozen server must not hold up the machine read: it matters most when the Mac is short.
       const list = async () =>
         parseTerminals(
           (

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "../server/db.ts";
-import type { PainSource } from "../server/features/observe/dbs.ts";
+import { observeDbs, type PainSource } from "../server/features/observe/dbs.ts";
 import type { PainReading } from "../shared/observe/pain.ts";
 import {
   forProject,
@@ -22,13 +22,13 @@ function app(lastAt: string | null) {
   const db = new Database(":memory:");
   db.exec("CREATE TABLE agent_usage (at TEXT NOT NULL)");
   if (lastAt) db.query("INSERT INTO agent_usage VALUES (?)").run(lastAt);
-  return {
+  return observeDbs({
     app: db,
     telemetry: null,
     projectOf: (cwd: string) => `p:${cwd}`,
     placeProject: new Map(),
     backfill: null,
-  };
+  });
 }
 
 const reading = (over: Partial<PainReading>): PainReading => ({

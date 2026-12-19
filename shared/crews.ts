@@ -8,6 +8,15 @@ import { DeckName } from "./workspace.ts";
 // does not bound them; the lead decides how many the work needs, and the crews' pool of running
 // terminals (MAX_CREW_RUNNING) bounds all crews together.
 export const MAX_AGENTS = 20;
+// What a crew's texts hold, in UTF-8 bytes: a mission or a task, and the shorter ones (a purpose,
+// a reason, a question, an answer).
+export const MISSION_BYTES = 4 * 1024;
+export const TEXT_BYTES = 1024;
+
+// A crew's room as a Deck tile: a panel id (workspace.ts isPanelId) that shows the room.
+const ROOM = "room:";
+export const roomTile = (crew: string) => `${ROOM}${crew}`;
+export const roomCrew = (tile: string) => (tile.startsWith(ROOM) ? tile.slice(ROOM.length) : null);
 
 // A role is how the room names an agent: `@writer`. Lower case, so a mention is found as typed;
 // "all" and "user" are the room's own addresses.
@@ -22,7 +31,7 @@ export const Slot = z.object({
   harness: AgentHarness,
   model: ModelSchema.optional(),
   effort: EffortSchema.optional(),
-  mission: plainText(4 * 1024).optional(),
+  mission: plainText(MISSION_BYTES).optional(),
 });
 export type Slot = z.infer<typeof Slot>;
 const distinctRoles = (slots: { role: string }[]) =>
@@ -100,7 +109,7 @@ export function budgetText(use: BudgetUse): string {
 export const CrewInput = z.object({
   requestId: z.uuid(),
   name: DeckName,
-  purpose: plainText(1024),
+  purpose: plainText(TEXT_BYTES),
   location: z.string().min(1).max(200),
   slots: z.array(Slot).min(1).max(MAX_AGENTS).refine(distinctRoles, "two slots share a role"),
   budget: CrewBudget.optional(),
@@ -157,39 +166,39 @@ export const Proposal = z
     z.object({
       kind: z.literal("member"),
       role: Role,
-      mission: plainText(4 * 1024),
+      mission: plainText(MISSION_BYTES),
       model: ModelSchema.optional(),
       effort: EffortSchema.optional(),
-      why: plainText(1024),
+      why: plainText(TEXT_BYTES),
     }),
     z.object({
       kind: z.literal("task"),
       to: Role,
-      text: plainText(4 * 1024),
-      why: plainText(1024),
+      text: plainText(MISSION_BYTES),
+      why: plainText(TEXT_BYTES),
     }),
     // A member to take out of the crew, or to start again in a new terminal (with a new
     // mission, or its own); never the lead.
     z.object({
       kind: z.literal("remove"),
       role: Role,
-      why: plainText(1024),
+      why: plainText(TEXT_BYTES),
     }),
     z.object({
       kind: z.literal("replace"),
       role: Role,
-      mission: plainText(4 * 1024).optional(),
-      why: plainText(1024),
+      mission: plainText(MISSION_BYTES).optional(),
+      why: plainText(TEXT_BYTES),
     }),
     z.object({
       kind: z.literal("ask"),
-      question: plainText(1024),
+      question: plainText(TEXT_BYTES),
       options: z
         .array(plainText(200))
         .min(2)
         .max(6)
         .refine((o) => new Set(o).size === o.length, "two options are the same"),
-      why: plainText(1024).optional(),
+      why: plainText(TEXT_BYTES).optional(),
       // The option the lead recommends, by index.
       recommend: z.number().int().min(0).optional(),
     }),
@@ -209,10 +218,10 @@ export const DecideInput = z.object({
   harness: AgentHarness.optional(),
   model: Slot.shape.model,
   effort: Slot.shape.effort,
-  answer: plainText(1024).optional(),
+  answer: plainText(TEXT_BYTES).optional(),
   // The user's edit of a member's mission or a task's text, approved instead of the lead's.
-  mission: plainText(4 * 1024).optional(),
-  text: plainText(4 * 1024).optional(),
+  mission: plainText(MISSION_BYTES).optional(),
+  text: plainText(MISSION_BYTES).optional(),
 });
 export type DecideInput = z.infer<typeof DecideInput>;
 

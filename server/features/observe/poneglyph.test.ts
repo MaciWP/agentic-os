@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PainReading } from "../../../shared/observe/pain.ts";
+import { observeDbs } from "./dbs.ts";
 import { dbPains as pains, poneglyphPains } from "./poneglyph.ts";
 
 const DAY = 86_400_000;
@@ -50,15 +51,16 @@ const close = (d: Database) => add(d, until - 1000, { kind: "turn", detail: "" }
 const turn = (d: Database, at: number, rules: Record<string, 0 | 1>, agent = "") =>
   add(d, at, { kind: "turn", detail: JSON.stringify(rules), agent });
 
-const dbs = (d: Database) => ({
-  app: d,
-  telemetry: null,
-  projectOf: (cwd: string) => cwd,
-  placeProject: new Map([
-    [1, "alpha"],
-    [2, "beta"],
-  ]),
-});
+const dbs = (d: Database) =>
+  observeDbs({
+    app: d,
+    telemetry: null,
+    projectOf: (cwd: string) => cwd,
+    placeProject: new Map([
+      [1, "alpha"],
+      [2, "beta"],
+    ]),
+  });
 const byId = (d: Database) => new Map(pains(dbs(d), w).map((p) => [p.id, p]));
 
 describe("poneglyph pains", () => {

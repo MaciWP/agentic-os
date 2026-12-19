@@ -8,13 +8,13 @@ import { z } from "zod";
 // The tools that ask the user something of their own, a question or a plan; any other tool's
 // PermissionRequest is a permission to run it.
 export const ASK_TOOLS = ["AskUserQuestion", "ExitPlanMode"] as const;
-export const AskTool = z.enum(ASK_TOOLS);
+const AskTool = z.enum(ASK_TOOLS);
 
 const SessionId = z.string().min(1).max(200);
 // A subagent's ask names it; the main session's has none.
 const AgentKey = z.string().max(200).default("");
 
-export const AskOption = z.object({
+const AskOption = z.object({
   label: z.string().min(1).max(500),
   description: z.string().max(2000).default(""),
 });
@@ -63,7 +63,7 @@ export const AskDoneBody = z.object({ sessionId: SessionId, agentId: AgentKey, t
 
 // The modes the plan dialog itself offers: bypass (option 1) and manual (option 2). Never
 // more: an agent's permissions come from PERMISSIONS (shared/harness-capabilities.ts).
-export const PlanMode = z.enum(["bypassPermissions", "default"]);
+const PlanMode = z.enum(["bypassPermissions", "default"]);
 
 // What the server hands the hook, which prints it as Claude's decision; null: no decision, so
 // Claude keeps its own dialog.

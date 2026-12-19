@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { PainReading } from "../../../shared/observe/pain.ts";
 import { QuotaView } from "../../../shared/observe/quota.ts";
+import { observeDbs } from "./dbs.ts";
 import {
   backtest,
   bandOf,
@@ -182,7 +183,12 @@ describe("reading the database at a cut", () => {
       .query("INSERT INTO agent_usage VALUES ('claude', 's1', '', 1, ?, 1, 2, 3, 4, 5)")
       .run(new Date(until - 60_000).toISOString());
     const [a1] = await pains(
-      { app, telemetry: null, projectOf: (cwd) => cwd, placeProject: new Map([[1, "repo"]]) },
+      observeDbs({
+        app,
+        telemetry: null,
+        projectOf: (cwd) => cwd,
+        placeProject: new Map([[1, "repo"]]),
+      }),
       { since: until - 7 * 24 * H, until, now: until },
     );
     expect(PainReading.parse(a1)).toMatchObject({ id: "A1", kind: "historical", value: 5 });
@@ -346,7 +352,7 @@ describe("quotaView at a cut", () => {
     const cut = WEEK.end + 30 * H;
     expect(quotaView(quiet, cut).previous).toMatchObject({ atSamePoint: 0, readAt: null });
     const [a1] = await pains(
-      { app: quiet, telemetry: null, projectOf: (c) => c, placeProject: new Map() },
+      observeDbs({ app: quiet, telemetry: null, projectOf: (c) => c, placeProject: new Map() }),
       { since: cut - 7 * 24 * H, until: cut, now: cut },
     );
     expect(a1?.coverage).toContain("no reading yet that week: the 0 its reset left");
@@ -368,7 +374,7 @@ describe("quotaView at a cut", () => {
     expect(v.projection?.crossing.late).not.toBeNull();
     expect(verdictOf(v.projection)).toBe("watch");
     const [a1] = await pains(
-      { app, telemetry: null, projectOf: (cwd) => cwd, placeProject: new Map() },
+      observeDbs({ app, telemetry: null, projectOf: (cwd) => cwd, placeProject: new Map() }),
       { since: until - 7 * 24 * H, until, now: until },
     );
     expect(a1?.verdict).toBe("watch");

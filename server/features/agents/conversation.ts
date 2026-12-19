@@ -5,12 +5,13 @@ import {
   CONVERSATION,
   type ConversationMessage,
   type PasteImageType,
+  type ReaderConversation,
 } from "../../../shared/terminals.ts";
 import { jsonOrNull } from "../../json.ts";
 import type { TerminalInfo } from "../terminals/contract.ts";
+import { claudeTranscript } from "../terminals/transcript.ts";
 import { agyConversation, agyConversationPath } from "./agy-steps.ts";
 import { scanBackwards } from "./discovery.ts";
-import { claudeTranscript } from "./doing.ts";
 import {
   cachedTurns,
   claudeImage,
@@ -96,7 +97,7 @@ export function codexLine(line: string): ConversationMessage | null {
 
 // The last `limit` messages, oldest first, with one speaker's consecutive messages joined:
 // an answer split by tool calls reads as one.
-export async function readConversation(
+async function readConversation(
   path: string,
   line: (text: string) => ConversationMessage | null,
   limit = CONVERSATION.limit,
@@ -160,13 +161,8 @@ const CodexTokenCount = z.object({
 });
 // The turn's lines sit near the end: a rollout without them stops at 4 MB, not the whole file.
 const CODEX_RUNNING_BYTES = 4 << 20;
-// `contextPercent`: of the context window, for a harness whose screen gives no bar to read;
-// `approval` and `sandbox`: Codex's own words for when it asks and what it may touch.
-export type CodexRunning = Running & {
-  contextPercent?: number;
-  approval?: string;
-  sandbox?: string;
-};
+export type CodexRunning = Running &
+  Pick<ReaderConversation, "contextPercent" | "approval" | "sandbox">;
 const codexSaid = new Map<string, { stamp: string; said: CodexRunning }>();
 // Read from the end, the newest of each; kept while the file's size and time stay.
 export async function codexRunning(path: string): Promise<CodexRunning> {

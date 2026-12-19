@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { jsonOrNull } from "../../json.ts";
 import { scanBackwards } from "./discovery.ts";
-import { userText } from "./turns.ts";
+import { covered, userText } from "./turns.ts";
 
 // What an agent works on: the title its harness gave the session and the last prompt.
 // `lastMessage`: the start of the last thing it said; `question`: what an AskUserQuestion it
@@ -16,8 +16,8 @@ export type Doing = {
   decides?: true;
   tool?: string;
 };
-export const TOOL_CHARS = 120;
-export const TITLE_CHARS = 80;
+const TOOL_CHARS = 120;
+const TITLE_CHARS = 80;
 export const PROMPT_CHARS = 300;
 export const MESSAGE_CHARS = 300;
 // A transcript without either record is not read past this.
@@ -79,12 +79,12 @@ const ToolInput = z.looseObject({
   url: z.string().optional(),
   query: z.string().optional(),
 });
-export function toolText(name: string, input: unknown): string {
+function toolText(name: string, input: unknown): string {
   const i = ToolInput.safeParse(input);
   const d = i.success ? i.data : {};
   const file = d.file_path ?? d.notebook_path;
   const on = d.command ?? file?.split("/").pop() ?? d.pattern ?? d.description ?? d.url ?? d.query;
-  return oneLine(on ? `${name}: ${on}` : name, TOOL_CHARS);
+  return oneLine(covered(on ? `${name}: ${on}` : name), TOOL_CHARS);
 }
 
 const ClaudeTitle = z.looseObject({ type: z.literal("ai-title"), aiTitle: z.string().min(1) });
@@ -227,5 +227,3 @@ export async function codexDoing(path: string): Promise<Doing> {
   );
   return doing;
 }
-
-export { claudeTranscript } from "../terminals/transcript.ts";

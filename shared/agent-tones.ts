@@ -3,7 +3,7 @@
 export const AGENT_TONES = ["teal", "orchid", "fuchsia"] as const;
 export type AgentTone = (typeof AGENT_TONES)[number];
 
-// The hues the id hash picks from, frozen as R5 shipped them, for agents launched before the
+// The hues the id hash picks from, frozen as they first shipped, for agents launched before the
 // workspace kept hues (`tonesSince`): the hash is taken modulo this length, so it stays 2.
 export const HASH_TONES: readonly AgentTone[] = AGENT_TONES.slice(0, 2);
 

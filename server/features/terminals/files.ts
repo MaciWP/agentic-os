@@ -32,7 +32,7 @@ export async function boundedFileBody(req: Request) {
 }
 
 // A piece goes as raw bytes, its place in the query: base64 inside JSON cost the hub about three
-// copies of every piece, which its heap kept (data/evidence/ux/2026-12-17/equipo/load-C.md).
+// copies of every piece, which its heap kept.
 const Piece = z.strictObject({
   upload: z.uuidv4(),
   offset: z.coerce.number().pipe(z.int().min(0).max(MAX_FILE_BYTES)),

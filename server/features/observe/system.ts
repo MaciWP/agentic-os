@@ -4,14 +4,13 @@ import type { PainReading, PainVerdict } from "../../../shared/observe/pain.ts";
 import { HOST_GAUGES, MEMORY_GAUGES } from "../../telemetry/index.ts";
 import { BUDGET_BYTES, KEEP, liveBytes, ROLLUPS } from "../../telemetry/store.ts";
 import { EPISODES_FILE, readEpisodes } from "../machine/episodes.ts";
-import type { ObserveDbs, PainWindow } from "./dbs.ts";
+import { blocks, type Cut, minutes, type ObserveDbs, type PainWindow } from "./dbs.ts";
 
 // Pains C1-C3: what Agentic OS itself costs, from the server's telemetry file (data/telemetry.db).
 // C1 how often the event loop stalls, C2 whether the server's memory grows (C2b the PTY host's),
 // C3 the trace store against its budget. Only process gauges and page counts: no request content
 // is read.
 
-const WEEKS = 5;
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -27,25 +26,8 @@ export const STALL_MS = 1_000;
 // by hundreds of MB within minutes (211 → 733 → 312 MB on 2026-12-05).
 export const MIN_RUN_MS = 6 * HOUR;
 
-type Cut = { from: number; to: number };
-
-// ponytail: trailing blocks as long as the window, not the quota weeks; switch to
-// PainWindow.weeks when @lead adds it (quotaWeeks of server/features/observe/quota.ts).
-function blocks(w: PainWindow): Cut[] {
-  const span = w.until - w.since;
-  return Array.from({ length: WEEKS }, (_, i) => {
-    const to = w.until - (WEEKS - 1 - i) * span;
-    return { from: to - span, to };
-  });
-}
-
 const iso = (ms: number) => new Date(ms).toISOString();
 const round1 = (x: number) => Math.round(x * 10) / 10;
-// Minute rows of [from, to): a row's minute starts at or after `from` and ends by `to`.
-const minutes = (c: Cut): [number, number] => [
-  Math.ceil(c.from / MINUTE),
-  Math.floor(c.to / MINUTE),
-];
 
 // Margin trimmed off each end of a long gap before looking for agent calls inside it: a call
 // stamped just before the stall began or just after it ended proves nothing.
@@ -226,9 +208,9 @@ export function pains({ telemetry: db, app }: ObserveDbs, w: PainWindow): PainRe
     series: st.map((x, i) => ({ weekStart: iso((cuts[i] as Cut).from), value: x?.share ?? null })),
     verdict: lowerIsBetter(s?.share ?? null, 2, 5),
     action:
-      "`usage.ingest` off the main thread: built, live after restart (server/features/usage/ingest-worker.ts; a full run in 8.3 s held the main loop 5 ms at most). Compare this share before and after that restart: the slow ingests of the week to 2026-12-05 stalled 36 of their 43 minutes.",
+      "Find what held the loop in the stalled minutes (`bin/aos trace slow`, `bin/aos trace health`) and move that work to a worker, as the usage ingest is (server/features/usage/ingest-worker.ts).",
     coverage: s
-      ? `Server process only, every harness, no project split. ${s.stalled} of ${s.recorded - s.asleep} retained recorded minutes stalled ≥ ${STALL_MS / 1000} s, ${s.frozen} of them frozen a minute or more while agents worked; ${s.asleep} long gaps (≥ ${ASLEEP_MS / 1000} s late) without observed agent activity left out (a gap under ${(2 * EDGE_MS) / 1000 + ASLEEP_MS / 1000} s can never show a call). No sleep events are joined: in the week to 2026-12-05, 265 of 270 such minutes overlapped a sleep in \`pmset -g log\`, so most are the Mac asleep, but an idle freeze would also be left out; ${Math.round((now.to - now.from) / MINUTE) - s.recorded} minutes with no row (server down or no timer ran). Host load is stored nowhere, so stalls from a loaded Mac are not told apart. The 2026-12-05 15:52-16:01Z freeze may be an ingest run (none completed in the 24 min around it): unproven.`
+      ? `Server process only, every harness, no project split. ${s.stalled} of ${s.recorded - s.asleep} retained recorded minutes stalled ≥ ${STALL_MS / 1000} s, ${s.frozen} of them frozen a minute or more while agents worked; ${s.asleep} long gaps (≥ ${ASLEEP_MS / 1000} s late) without observed agent activity left out (a gap under ${(2 * EDGE_MS) / 1000 + ASLEEP_MS / 1000} s can never show a call). No sleep events are joined: such gaps are mostly the Mac asleep (\`pmset -g log\`), but an idle freeze would also be left out; ${Math.round((now.to - now.from) / MINUTE) - s.recorded} minutes with no row (server down or no timer ran). Host load is stored nowhere, so stalls from a loaded Mac are not told apart.`
       : NO_TELEMETRY,
   });
 
@@ -250,14 +232,14 @@ export function pains({ telemetry: db, app }: ObserveDbs, w: PainWindow): PainRe
     action:
       "A footprint that climbs while the heap stays flat is native memory; a climbing heap is a JavaScript leak: take a heap snapshot and fix what holds it.",
     coverage: g
-      ? `Server process footprint, sampled once a minute since the gauge shipped. Longest run in the window: ${g.hours} h (a slope needs ${MIN_RUN_MS / HOUR} h)${g.last === null ? "" : `, last ${g.last} MB`}${heap?.slope == null ? "" : `; heap ${heap.slope} MB/h`}. PTY host in C2b; terminals not sampled. The 1.25-1.59 GB read right after the 2026-12-05 16:01Z freeze is a one-off, not a trend. One server process for every project: no project split.`
+      ? `Server process footprint, sampled once a minute since the gauge shipped. Longest run in the window: ${g.hours} h (a slope needs ${MIN_RUN_MS / HOUR} h)${g.last === null ? "" : `, last ${g.last} MB`}${heap?.slope == null ? "" : `; heap ${heap.slope} MB/h`}. PTY host in C2b; terminals not sampled. One server process for every project: no project split.`
       : NO_TELEMETRY,
   });
 
   // C2b: the PTY host, sampled by pid from the server. A run ends at a server start too: the host
   // may restart with the server, and only its own restarts mark `host start` (the sampler forgets
   // the pid across a server restart). Safe but short: most server starts leave the host running.
-  // ponytail: split on a stored host pid instead, once the sampler writes one (L22).
+  // ponytail: split on a stored host pid instead, once the sampler writes one.
   const resets = ["start", HOST_GAUGES.start];
   const hp = db
     ? cuts.map((c) => (exact(c) ? growth(db, HOST_GAUGES.footprint, c, resets) : null))
@@ -314,9 +296,9 @@ function due(g: Growth | undefined): string | undefined {
     : `counting since ${iso(g.runFrom)}; first figure due ${iso(g.runFrom + MIN_RUN_MS)}`;
 }
 
-// C6: how often the Mac ran short of memory or CPU, from the sampler's episode file (L12), and
+// C6: how often the Mac ran short of memory or CPU, from the sampler's episode file, and
 // who held it the last time. The file sits beside agentic-os.db.
-// The sampler counts from its first stored minute (W1, telemetry.db); a block with no episode
+// The sampler counts from its first stored minute (telemetry.db); a block with no episode
 // reads 0 only once the sampler covered a full day of it, else no figure yet.
 export function machine(
   app: Database,

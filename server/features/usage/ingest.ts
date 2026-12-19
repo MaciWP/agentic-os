@@ -12,6 +12,14 @@ import { CodexState, codexLines, originatorOf } from "./codex.ts";
 import { GrokUsage, grokLines, grokUsage } from "./grok.ts";
 import { grokHookLines, hookRunLines } from "./hook-runs.ts";
 import type { Parsed } from "./parsed.ts";
+import {
+  claudeSources,
+  codexSources,
+  grokSources,
+  hookRunSources,
+  type Source,
+  withAgent,
+} from "./sources.ts";
 import { claudeSpanLines, type Span, SpanCtx } from "./spans.ts";
 
 const OPEN_TURN_MS = 86_400_000;
@@ -37,15 +45,6 @@ export const Backfill = z.object({
 });
 export type Backfill = z.infer<typeof Backfill>;
 const leftOf = (c: Backfill) => c.files.reduce((a, f) => a + f.end - f.pos, 0);
-
-import {
-  claudeSources,
-  codexSources,
-  grokSources,
-  hookRunSources,
-  type Source,
-  withAgent,
-} from "./sources.ts";
 
 // Reads the transcripts each harness keeps into agent_usage and agent_events (ADR 0008):
 // Claude's sessions and subagents, Codex's rollouts and Grok's `grok usage`, and the records

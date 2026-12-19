@@ -8,7 +8,7 @@ import type { PainReading, PainVerdict } from "../../../shared/observe/pain.ts";
 import { jsonOrNull } from "../../json.ts";
 import { ruleSource } from "../usage/compliance.ts";
 import { RUN_ID } from "../usage/hook-runs.ts";
-import { JudgeStore, judgedTurns as judgeTurns, levelFit } from "../usage/judge.ts";
+import { judgedTurns as judgeTurns, levelFit } from "../usage/judge.ts";
 import { readLogPose } from "../usage/logpose.ts";
 import { gitRoot } from "../usage/place-of.ts";
 import {
@@ -19,30 +19,23 @@ import {
   routerReport,
   routerSpan,
 } from "../usage/router.ts";
-import type { ObserveDbs, PainSource, PainWindow } from "./dbs.ts";
+import {
+  blocks,
+  type Cut,
+  inCut,
+  type ObserveDbs,
+  type PainSource,
+  type PainWindow,
+} from "./dbs.ts";
 
 // How the user's Poneglyph layer behaves. B1, B4 and B5 from what the usage ingest keeps (ADR
 // 0008: rule ids, hook names, outcomes and times, never text); B2 from the router's logs and B6
 // from Log Pose's, both read with the /usage readers and cut at the window's end; B9 from the
-// agents' memory notes, read now. B3 (commands, all in use as skills on 2026-12-05), B7 (tool
-// errors are not stored) and B8 (critic-trend.ts) stay in pains.md with their reason.
+// agents' memory notes, read now. B3, B7 and B8 have no reading here: commands all run as
+// skills now, tool errors are not stored, and the critic's trend is read outside this app.
 
 const WEEKS = 5;
 const MIN_APPLIED = 10;
-
-type Cut = { from: number; to: number };
-
-// The window, the one before it and the series' blocks: each as long as the window, ending at
-// the cut, oldest first.
-// ponytail: trailing blocks, not the usage chart's quota weeks; switch when PainWindow carries
-// the shared week edges.
-function blocks(w: PainWindow): Cut[] {
-  const span = w.until - w.since;
-  return Array.from({ length: WEEKS }, (_, i) => {
-    const to = w.until - (WEEKS - 1 - i) * span;
-    return { from: to - span, to };
-  });
-}
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const pct = (k: number, n: number) => (n > 0 ? Math.round((1000 * k) / n) / 10 : null);
@@ -58,7 +51,6 @@ type Judged = { at: number; place: number; kept: Record<string, 0 | 1> };
 // stops once it reads the session's next prompt. So a turn counts when its session's next turn
 // started at or before the cut; two runs at one cut then read the same judgements. The last
 // turn of each session before the cut waits for the next window's runs.
-const inCut = (at: number, c: Cut) => at > c.from && at <= c.to;
 
 // The hook timeouts come from transcript lines (ids not of the run log), so the same `at` scan
 // reads them with the turns: one pass over the span instead of two.
@@ -100,10 +92,11 @@ function byProject(
 ) {
   const group = (turns: Judged[]) => {
     const by = new Map<string, Record<string, 0 | 1>[]>();
-    for (const t of turns) {
-      const p = projectOf(t.place);
-      by.set(p, [...(by.get(p) ?? []), t.kept]);
-    }
+    for (const [p, mine] of Map.groupBy(turns, (t) => projectOf(t.place)))
+      by.set(
+        p,
+        mine.map((t) => t.kept),
+      );
     return by;
   };
   const prev = group(before);
@@ -141,12 +134,14 @@ const sumOf = (by: Tally) => {
   return pct(k, n);
 };
 
-// The style's three markers the owner reads first: the closing ROBIN line, es-ES and no tics.
-const STYLE = ["S-ROBIN", "S-ESES", "S-TICS"];
+// The output style's rules (source "style" in usage/compliance.ts): a turn graded on any of
+// them passes when it keeps every one it was graded on.
+const styleIds = (t: Record<string, 0 | 1>) =>
+  Object.keys(t).filter((id) => ruleSource(id) === "style");
 
 function styleShare(turns: Record<string, 0 | 1>[]): number | null {
-  const graded = turns.filter((t) => STYLE.some((id) => id in t));
-  return pct(graded.filter((t) => STYLE.every((id) => t[id] !== 0)).length, graded.length);
+  const graded = turns.filter((t) => styleIds(t).length > 0);
+  return pct(graded.filter((t) => styleIds(t).every((id) => t[id] !== 0)).length, graded.length);
 }
 
 // A hook the host kills writes no run line, so timeouts come from the transcripts' hook lines;
@@ -215,12 +210,8 @@ export function dbPains({ app, placeProject }: ObserveDbs, w: PainWindow): PainR
   // Each project's base for this window, so the shares' weighted mean can be checked against
   // the total: Σ(share × base) / Σ base = value.
   const bases = (base: (kept: Record<string, 0 | 1>[]) => number) => {
-    const by = new Map<string, Record<string, 0 | 1>[]>();
-    for (const t of judgedCuts.at(-1) ?? []) {
-      const p = placeProject.get(t.place) ?? "unknown";
-      by.set(p, [...(by.get(p) ?? []), t.kept]);
-    }
-    return [...by].map(([p, kept]) => `${p} ${base(kept)}`).join(", ");
+    const by = Map.groupBy(judgedCuts.at(-1) ?? [], (t) => placeProject.get(t.place) ?? "unknown");
+    return [...by].map(([p, ts]) => `${p} ${base(ts.map((t) => t.kept))}`).join(", ");
   };
   const series = (f: (i: number) => number | null) =>
     cuts.map((c, i) => ({ weekStart: iso(c.from), value: f(i) }));
@@ -273,8 +264,8 @@ export function dbPains({ app, placeProject }: ObserveDbs, w: PainWindow): PainR
       better: "higher",
       series: series((i) => style[i] ?? null),
       verdict: shareVerdict(b4, 95, 85),
-      action: "Correct the output style where answers miss ROBIN, es-ES or carry tics",
-      coverage: `Claude main agent, ${judged} closed judged typed turns; a turn passes when it keeps ${STYLE.join(", ")}; style-graded turns per project (the base of each share): ${bases((k) => k.filter((t) => STYLE.some((id) => id in t)).length)}`,
+      action: "Correct the output style where answers break its rules",
+      coverage: `Claude main agent, ${judged} closed judged typed turns; a turn passes when it keeps every style rule it was graded on; style-graded turns per project (the base of each share): ${bases((k) => k.filter((t) => styleIds(t).length > 0).length)}`,
       harnesses: ["claude"],
       byProject: projects(styleShare),
     },
@@ -288,7 +279,7 @@ export function dbPains({ app, placeProject }: ObserveDbs, w: PainWindow): PainR
       better: "lower",
       series: series((i) => hookCuts[i]?.faults ?? null),
       verdict: b5 === null ? "unknown" : b5 === 0 ? "ok" : b5 <= 10 ? "watch" : "bad",
-      // Under host load every hook times out at once (H1, 12-05 15-17h): no hook holds half of
+      // Under host load every hook times out at once: no hook holds half of
       // them, so the action points at the host before any one hook.
       action: !top
         ? "No hook timed out; keep watching"
@@ -306,7 +297,8 @@ export function dbPains({ app, placeProject }: ObserveDbs, w: PainWindow): PainR
 function sessionProjects(db: Database, cuts: Cut[], placeProject: Map<number, string>) {
   const rows = db
     .query<{ session_id: string; place: number }, [string, string]>(
-      `SELECT session_id, min(place_id) AS place FROM agent_usage
+      // With one min() in the query, SQLite takes the bare place_id from that row.
+      `SELECT session_id, place_id AS place, min(at) FROM agent_usage
        WHERE at > ? AND at <= ? AND agent = '' GROUP BY session_id`,
     )
     .all(iso((cuts[0] as Cut).from), iso((cuts.at(-1) as Cut).to));
@@ -323,9 +315,7 @@ function splitByProject<T>(
   measure: (items: T[]) => number | null,
 ) {
   const group = (items: T[]) => {
-    const by = new Map<string, T[]>();
-    for (const i of items) by.set(projectOf(i), [...(by.get(projectOf(i)) ?? []), i]);
-    return by;
+    return Map.groupBy(items, projectOf);
   };
   const prev = group(before);
   return [...group(now)]
@@ -423,8 +413,7 @@ async function logPosePain(
   const spans = judgedSpans(dbs.app, w.until);
   const last = spans.at(-1);
   const pose = await readLogPose(home, spans[0] ? Date.parse(spans[0].from) : w.until);
-  const store = new JudgeStore(dbs.app);
-  const graded = spans.map((s) => judgeTurns(store, pose, s, iso(w.until)));
+  const graded = spans.map((s) => judgeTurns(dbs.judges, pose, s, iso(w.until)));
   type Graded = (typeof graded)[number];
   const fit = (ts: Graded) => {
     const n = { under: 0, ok: 0, over: 0, judged: 0, turns: ts.length };

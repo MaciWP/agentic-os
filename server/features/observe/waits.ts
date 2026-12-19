@@ -1,9 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { z } from "zod";
-import { PainReading } from "../../../shared/observe/pain.ts";
-import { BACKFILL_DAYS } from "../usage/ingest.ts";
-import type { ObserveDbs, PainSource, PainWindow } from "./dbs.ts";
+import type { PainReading } from "../../../shared/observe/pain.ts";
+import { BACKFILL_DAYS, Backfill } from "../usage/ingest.ts";
+import {
+  blocks,
+  type Cut,
+  inCut,
+  type ObserveDbs,
+  type PainSource,
+  type PainWindow,
+} from "./dbs.ts";
 
 // A2: agents stopped waiting on the user. Two kinds of wait, both from agent_spans
 // (server/features/usage/spans.ts), main conversations only (subagents share the parent's
@@ -19,8 +24,7 @@ import type { ObserveDbs, PainSource, PainWindow } from "./dbs.ts";
 const MINUTE = 60_000;
 export const LONG_MS = 15 * MINUTE;
 export const NIGHT_MS = 4 * 60 * MINUTE;
-const WEEKS = 5;
-// Hours a 7-day window may hold before the verdict turns. Chosen on the R0 figures (DECISIONS.md).
+// Hours a 7-day window may hold before the verdict turns, chosen on the first weeks measured.
 const ANSWER_HOURS = { watch: 4, bad: 12 };
 const REVIEW_HOURS = { watch: 12, bad: 30 };
 
@@ -39,10 +43,8 @@ export type SpanRow = {
   project: string;
 };
 
-export type Cut = { from: number; to: number };
 type Wait = { ms: number; project: string };
 
-const inCut = (at: number, c: Cut) => at > c.from && at <= c.to;
 const ANSWERED = new Set(["answered", "declined"]);
 const ASKS = ["wait_question", "wait_plan"];
 
@@ -74,12 +76,10 @@ export function permitWaits(rows: SpanRow[], c: Cut): Wait[] {
 }
 
 export function reviewWaits(rows: SpanRow[], c: Cut): Wait[] {
-  const sessions = new Map<string, SpanRow[]>();
-  for (const r of rows) {
-    if (r.kind !== "turn" || r.agentId || r.endedAt === null) continue;
-    const key = `${r.harness}\0${r.sessionId}`;
-    sessions.set(key, [...(sessions.get(key) ?? []), r]);
-  }
+  const sessions = Map.groupBy(
+    rows.filter((r) => r.kind === "turn" && !r.agentId && r.endedAt !== null),
+    (r) => `${r.harness}\0${r.sessionId}`,
+  );
   const out: Wait[] = [];
   for (const turns of sessions.values()) {
     turns.sort((a, b) => a.startedAt - b.startedAt);
@@ -128,16 +128,6 @@ export function statsOf(waits: Wait[]): WaitStats {
   };
 }
 
-// Trailing blocks as long as the window, oldest first (the system.ts rule, until PainWindow
-// carries the quota weeks).
-export function blocks(w: PainWindow, n = WEEKS): Cut[] {
-  const span = w.until - w.since;
-  return Array.from({ length: n }, (_, i) => {
-    const to = w.until - (n - 1 - i) * span;
-    return { from: to - span, to };
-  });
-}
-
 const Row = z.object({
   harness: z.string(),
   id: z.string(),
@@ -153,50 +143,6 @@ const Row = z.object({
   cwd: z.string().nullable(),
   branch: z.string().nullable(),
 });
-
-// Before the server applies migration 020 the readings exist, with no figure and this reason.
-export const NO_SPANS =
-  "agent_spans does not exist yet: the server creates it (migration 020) on its next restart";
-export const withoutSpans = (r: PainReading): PainReading => ({
-  ...r,
-  series: [],
-  byProject: null,
-  coverage: NO_SPANS,
-});
-
-// Until migration 020 applies, the readings r0-datos.ts measured once from the transcripts at
-// its cut, beside the database (data/). Missing or unreadable: no figure, NO_SPANS says why.
-export const MEASURED_ONCE = "evidence/observability/datos-r0-readings.json";
-export function measuredOnce(dbs: ObserveDbs): PainReading[] {
-  const path = join(dirname(dbs.app.filename), MEASURED_ONCE);
-  if (!dbs.app.filename || dbs.app.filename === ":memory:" || !existsSync(path)) return [];
-  try {
-    return z.array(PainReading).parse(JSON.parse(readFileSync(path, "utf8")));
-  } catch {
-    return [];
-  }
-}
-export const orMeasuredOnce = (dbs: ObserveDbs, readings: PainReading[], until: number) => {
-  const once = measuredOnce(dbs);
-  return readings.map((r) => {
-    // A figure measured after the run's cut would read the future: none for that cut.
-    const o = once.find((x) => x.id === r.id && Date.parse(x.at) <= until);
-    // Another cut than the run's: the report lets it through only as not comparable.
-    return o
-      ? {
-          ...o,
-          notComparable: `measured once at ${o.at} from the transcripts; migration 020 not applied yet`,
-        }
-      : withoutSpans(r);
-  });
-};
-
-export const hasSpans = (dbs: ObserveDbs) =>
-  dbs.app
-    .query<{ n: number }, []>(
-      "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'agent_spans'",
-    )
-    .get()?.n === 1;
 
 // Spans that start by `to` and end after `from` (or are open), with their project. Rows stamped
 // after `to` are not read, so a cut gives the same figures on every run.
@@ -318,7 +264,8 @@ export function waitReadings(rows: SpanRow[], w: PainWindow): PainReading[] {
 
 // Until the backfill has reread the older transcripts, the weeks before hold only what the
 // ingest wrote since migration 020. The cursor file stays at left 0 once it is done.
-const Cursor = z.looseObject({ startedAt: z.string(), left: z.number() });
+// Only what the gap needs of the backfill's cursor.
+const Cursor = Backfill.pick({ startedAt: true, left: true });
 export function backfillGap(dbs: ObserveDbs, w: PainWindow): string | undefined {
   if (dbs.backfill === null || dbs.backfill === undefined)
     return "older transcripts not reread yet (the span backfill has not started)";
@@ -348,7 +295,6 @@ function permitGap(dbs: ObserveDbs, w: PainWindow): string | undefined {
 }
 
 export const pains: PainSource = (dbs, w) => {
-  if (!hasSpans(dbs)) return orMeasuredOnce(dbs, waitReadings([], w), w.until);
   const from = blocks(w)[0]?.from ?? w.since;
   const gap = backfillGap(dbs, w);
   return waitReadings(

@@ -13,8 +13,6 @@ import type { Terminals } from "../terminals/contract.ts";
 // the configured ones; the PTY host reads the file again on its next launch. Removing one only
 // takes it off the list, never touches the folder.
 
-export { CONFIG_PATH };
-
 // A repo id from a folder name: what the config's ids look like, unique among the repos.
 export function repoId(name: string, taken: string[]): string {
   const base =

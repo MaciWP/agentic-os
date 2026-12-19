@@ -116,6 +116,7 @@ function fakeTerminals(list: TerminalInfo[], screens: Record<string, string>) {
   const terminals = {
     subscribe: () => () => {},
     list: () => list,
+    get: (id: string) => list.find((t) => t.id === id),
     read: (id: string) => {
       reads.push(id);
       return { text: screens[id] ?? "", seq: 1, state: "running" as const };

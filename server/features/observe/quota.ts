@@ -381,7 +381,9 @@ export function burnOf(app: Database, until: number, limit = 10) {
       },
       [string, string]
     >(
-      `SELECT harness, session_id AS session, agent, max(place_id) AS place,
+      // The place of the session's last call: with one max() in the query, SQLite takes the
+      // bare place_id from that row.
+      `SELECT harness, session_id AS session, agent, place_id AS place, max(at),
          sum(input + cache_read + cache_write + cache_write_1h + output) AS tokens,
          sum(cache_read) AS cacheRead,
          sum(input * ${WEIGHT.input} + cache_read * ${WEIGHT.cache_read}

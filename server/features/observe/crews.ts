@@ -1,14 +1,14 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { CrewRecord, RoomPost } from "../../../shared/crews.ts";
+import type { CrewRecord, RoomPost } from "../../../shared/crews.ts";
 import type { PainReading } from "../../../shared/observe/pain.ts";
 import { readJson } from "../../json-file.ts";
-import type { ObserveDbs, PainSource, PainWindow } from "./dbs.ts";
-import { blocks, type Cut, hasSpans, spanRows } from "./waits.ts";
+import { blocks, type Cut, type ObserveDbs, type PainSource, type PainWindow } from "./dbs.ts";
+import { spanRows } from "./waits.ts";
 
 // Pains of crews (ADR 0017), the baseline for any change to how a crew shares work
-// (register rows D9 to D12; D4-D8 name plan 010 work items). All four are historical: rows
+// (register rows D9 to D12). All four are historical: rows
 // stamped after the cut are not read.
 //
 // D9, members idle while their crew works: from the Claude turns (agent_spans, kind `turn`) of
@@ -16,8 +16,7 @@ import { blocks, type Cut, hasSpans, spanRows } from "./waits.ts";
 // has a turn in it; minutes while a card waits on the user (a proposal with no decision yet)
 // are left out, since then the crew waits on the user, not on itself. The figure is idle member
 // minutes over member minutes, the lead excluded. A turn counts for TURN_CAP at most: the
-// longer ones run across nights and waits (Monitor, the Mac asleep, a quota stop), and on the
-// 12-07 crews the cap moves D10 from 77 % to 63 %, the lowest of the rules tried.
+// longer ones run across nights and waits (Monitor, the Mac asleep, a quota stop).
 //
 // D10, crew idle minutes the lead was busy: among the active minutes with at least half the
 // members idle, the share in which the lead had a turn. High means the members wait on the lead.
@@ -168,27 +167,15 @@ export function precisionOf(labels: Record<string, boolean> | undefined) {
 type CrewData = { crew: CrewRecord; posts: RoomPost[]; project: string };
 
 function crewsUpTo(dbs: ObserveDbs, until: number): CrewData[] {
-  const table = dbs.app
-    .query<{ n: number }, []>(
-      "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'crews'",
-    )
-    .get();
-  if (table?.n !== 1) return [];
+  const store = dbs.crews;
   const stamp = new Date(until).toISOString();
-  return dbs.app
-    .query<{ body: string }, []>("SELECT body FROM crews")
-    .all()
-    .map((r) => CrewRecord.parse(JSON.parse(r.body)))
+  return store
+    .list()
     .filter((crew) => crew.createdAt <= stamp)
     .map((crew) => ({
       crew,
       project: projectOfLocation(crew.location),
-      posts: dbs.app
-        .query<{ body: string }, [string, string]>(
-          "SELECT body FROM room_posts WHERE crew_id = ? AND created_at <= ? ORDER BY created_at, rowid",
-        )
-        .all(crew.id, stamp)
-        .map((p) => RoomPost.parse(JSON.parse(p.body))),
+      posts: store.posts(crew.id).filter((p) => p.createdAt <= stamp),
     }));
 }
 
@@ -257,7 +244,7 @@ const MEASURES: Measure[] = [
     value: (i) => share(i.idleMemberMinutes, i.memberMinutes),
     action: "Give every member a queue it can start alone; the lead should not hand out each task",
     coverage: (b) =>
-      `${b.idle.activeMinutes} active crew minutes over ${b.crews} crews; minutes with a card waiting on the user are left out. Claude sessions only.`,
+      `${b.idle.activeMinutes} active crew minutes over ${b.crews} crews; minutes with a card waiting on the user are left out. Members' turns from Claude and Codex transcripts.`,
   },
   {
     id: "D10",
@@ -265,7 +252,7 @@ const MEASURES: Measure[] = [
     value: (i) => share(i.halfIdleLeadBusy, i.halfIdleMinutes),
     action: "Members wait on the lead: let them take ready work themselves",
     coverage: (b) =>
-      `${b.idle.halfIdleMinutes} minutes with at least half the members idle, over ${b.crews} crews. Claude sessions only.`,
+      `${b.idle.halfIdleMinutes} minutes with at least half the members idle, over ${b.crews} crews. Members' turns from Claude and Codex transcripts.`,
   },
   {
     id: "D11",
@@ -315,7 +302,7 @@ export function crewReadings(
       verdict: "unknown",
       action: m.action,
       coverage: `${m.coverage(cur, gold)} Baseline only: no target yet.`,
-      harnesses: ["claude"],
+      harnesses: ["claude", "codex"],
       byProject: projects
         .map((project) => {
           const p = (b: Block) => {
@@ -333,12 +320,10 @@ export const pains: PainSource = (dbs, w) => {
   const data = crewsUpTo(dbs, w.until);
   const cuts = blocks(w);
   const from = (cuts[0] as Cut).from;
-  const turns: Turn[] = hasSpans(dbs)
-    ? spanRows(dbs, from, w.until, ["turn"]).map((r) => ({
-        sessionId: r.sessionId,
-        startedAt: r.startedAt,
-        endedAt: r.endedAt,
-      }))
-    : [];
+  const turns: Turn[] = spanRows(dbs, from, w.until, ["turn"]).map((r) => ({
+    sessionId: r.sessionId,
+    startedAt: r.startedAt,
+    endedAt: r.endedAt,
+  }));
   return crewReadings(data, turns, goldOf(dbs), w);
 };

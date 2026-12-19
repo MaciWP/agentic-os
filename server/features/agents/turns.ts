@@ -73,19 +73,19 @@ export function redact(text: string): string {
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1)}…` : text;
 const home = (text: string) => text.replace(/\/(?:Users|home)\/[^/\s"']+/g, "~");
+// What any agent's text goes out as, to every route: home shortened, secrets covered.
+export const covered = (text: string) => redact(home(text));
 // One line: the first non-empty one, home shortened, secrets covered.
 const oneLine = (text: string) =>
-  clip(redact(home(text.split("\n").find((l) => l.trim()) ?? "").trim()), SUMMARY_CHARS);
-const errorLines = (text: string) =>
+  clip(covered(text.split("\n").find((l) => l.trim()) ?? "").trim(), SUMMARY_CHARS);
+export const errorLines = (text: string) =>
   clip(
-    redact(
-      home(
-        text
-          .split("\n")
-          .filter((l) => l.trim())
-          .slice(0, ERROR_LINES)
-          .join("\n"),
-      ),
+    covered(
+      text
+        .split("\n")
+        .filter((l) => l.trim())
+        .slice(0, ERROR_LINES)
+        .join("\n"),
     ),
     ERROR_CHARS,
   );
@@ -93,7 +93,7 @@ const errorLines = (text: string) =>
 // Thinking goes out as the summaries do: home shortened, secrets covered, cut.
 // ponytail: no "Thinking · N s": a thinking record is stamped when it is written and carries no
 // start, so a time taken from its neighbours would be made up; add it when a transcript has one.
-const thought = (text: string) => clip(redact(home(text)), THINKING_CHARS);
+export const thought = (text: string) => clip(covered(text), THINKING_CHARS);
 
 // What a tool did, as a person would say it: a file by its name (the path is noise in a
 // reader), a command by the description the agent gave it, else the field that says the most.

@@ -50,8 +50,6 @@ export const ImageBody = z.strictObject({
   }),
 });
 
-export { sniff };
-
 // Only files this module wrote are ever listed as pasted or pruned; a write in progress has
 // the dot name and becomes an image only by its rename.
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";

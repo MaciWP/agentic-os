@@ -25,16 +25,23 @@ export const MIN_WINDOW_MS = 5_000;
 // Past this since the last sample the CPU is unknown: an average over minutes is not "now".
 export const MAX_WINDOW_MS = 120_000;
 
-// Every core's times summed at once (Bun builds the array lazily, so `.times` is read in the
-// same step).
+// Each core's idle and total time since boot, in ms (Bun builds the array lazily, so `.times`
+// is read in the same step).
+export type CpuTimes = { idle: number; total: number }[];
+export const cpuTimes = (): CpuTimes =>
+  os
+    .cpus()
+    .map(({ times: t }) => ({ idle: t.idle, total: t.user + t.nice + t.sys + t.idle + t.irq }));
+
+// Every core's times summed at once.
 export const readHost: HostRead = () => {
-  let busy = 0;
   let idle = 0;
-  for (const { times } of os.cpus()) {
-    busy += times.user + times.nice + times.sys + times.irq;
-    idle += times.idle;
+  let all = 0;
+  for (const c of cpuTimes()) {
+    idle += c.idle;
+    all += c.total;
   }
-  return { times: { busy, all: busy + idle }, total: os.totalmem(), free: os.freemem() };
+  return { times: { busy: all - idle, all }, total: os.totalmem(), free: os.freemem() };
 };
 
 // No timer: a sample is taken when the health is read, so a machine nobody asks does no work.

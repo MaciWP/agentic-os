@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PasteImageType as Mime } from "../../../shared/terminals.ts";
-import { ImageBody, sniff } from "../images/store.ts";
+import { sniffImage as sniff } from "../../../shared/terminals.ts";
+import { ImageBody } from "../images/store.ts";
 import type { Client } from "./contract.ts";
 
 // The images in a Claude draft, as the hud mod inside that terminal reports them, so the

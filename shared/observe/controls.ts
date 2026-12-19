@@ -35,7 +35,7 @@ export type UiUses = z.infer<typeof UiUses>;
 // The histogram key of one control's uses.
 export const uiOp = (id: ControlId) => `ui ${id}`;
 
-// `GET /api/observe/unused` (plan W3): every route and control in its inventory at the cut,
+// `GET /api/observe/unused`: every route and control in its inventory at the cut,
 // least used first, the ones too young to judge last. Same age rule and cut as pain C5.
 export const UnusedRow = z.object({
   kind: z.enum(["route", "control"]),

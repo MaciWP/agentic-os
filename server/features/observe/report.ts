@@ -1,4 +1,6 @@
-import { byWorst, PainReading, type PainsReport } from "../../../shared/observe/pain.ts";
+import { z } from "zod";
+import { byWorst, Cut, PainReading, type PainsReport } from "../../../shared/observe/pain.ts";
+import { lastCall } from "./context.ts";
 import type { ObserveDbs, PainSource } from "./dbs.ts";
 import { withWeekBefore, writeDaily } from "./snapshots.ts";
 import { PAIN_SOURCES } from "./sources.ts";
@@ -6,16 +8,6 @@ import { PAIN_SOURCES } from "./sources.ts";
 // One cut of the register: what `aos pains` prints and the /observe worker serves.
 
 const MINUTE_MS = 60_000;
-
-// The newest call the ingest stored.
-export function lastIngest(dbs: ObserveDbs): string | null {
-  const row = dbs.app
-    .query<{ at: string | null }, []>("SELECT max(at) AS at FROM agent_usage")
-    .get();
-  if (!row?.at) return null;
-  if (Number.isNaN(Date.parse(row.at))) throw new Error(`agent_usage holds a bad time: ${row.at}`);
-  return new Date(row.at).toISOString();
-}
 
 // What the cut can see, in both databases: rows at or before it. Stamps compare as text: every
 // Claude and Codex `at` is `…sss Z`; Grok's 51 `…ssssss+00:00` rows sort right except within
@@ -40,13 +32,29 @@ export function cursorAt(dbs: ObserveDbs, until: number): PainsReport["cursor"] 
 // The cut a reading takes when none is asked: now, or the last ingest when it lags, so a
 // window still filling is never read.
 export function defaultCut(dbs: ObserveDbs, now: number): number {
-  const last = lastIngest(dbs);
-  return Math.min(now, last ? Date.parse(last) : now);
+  return Math.min(now, lastCall(dbs) ?? now);
 }
 
 // An asked cut, to the minute: the page and `aos pains` then stamp the same cut, and
 // near-identical cuts share one read.
 export const minuteCut = (ms: number) => Math.floor(ms / 60_000) * 60_000;
+
+// The window the /observe routes read: a week up to the cut.
+export const WEEK_MS = 7 * 86_400_000;
+
+// A route's asked cut (`?until=`), to the minute; none is the default cut, a future one is
+// refused.
+const Query = z.object({ until: Cut.optional() });
+export function askedCut(
+  query: Record<string, string>,
+  at: number,
+): { until: number | undefined } | { error: string } {
+  const q = Query.safeParse(query);
+  if (!q.success) return { error: q.error.issues.map((i) => i.message).join("; ") };
+  const until = q.data.until === undefined ? undefined : minuteCut(Date.parse(q.data.until));
+  if (until !== undefined && until > at) return { error: "the cut is in the future" };
+  return { until };
+}
 
 // `until` (epoch ms) defaults to the last completed ingest, never later than `now`: a later cut
 // would read a window still filling. `spanMs` is how far back the window reaches.
@@ -56,7 +64,8 @@ export async function painsReport(
   now: number,
   sources: PainSource[] = PAIN_SOURCES,
 ): Promise<PainsReport> {
-  const last = lastIngest(dbs);
+  const lastAt = lastCall(dbs);
+  const last = lastAt === null ? null : new Date(lastAt).toISOString();
   // A later cut would read a window still filling.
   if (asked !== undefined && asked > now) throw new Error("the cut is in the future");
   const until = asked ?? defaultCut(dbs, now);

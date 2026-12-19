@@ -6,7 +6,7 @@ import { runWorker } from "../../worker-job.ts";
 import { grokUsageCli } from "./grok.ts";
 import { type IngestRun, UsageIngest } from "./ingest.ts";
 
-// The usage ingest in a worker of its own (plan 010, D3): its file reads and SQLite writes held
+// The usage ingest in a worker of its own: its file reads and SQLite writes held
 // the server's thread for minutes (C1: slow ingests stalled 36 of their 43 minutes in the week to
 // 2026-12-05). The worker opens its own connection to the same file; the server keeps the
 // `usage.ingest` span and gets the worker's phase spans back as its children.

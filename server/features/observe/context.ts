@@ -1,15 +1,7 @@
 import { z } from "zod";
 import type { PainReading } from "../../../shared/observe/pain.ts";
-import type { ObserveDbs, PainSource, PainWindow } from "./dbs.ts";
-import {
-  backfillGap,
-  blocks,
-  type Cut,
-  hasSpans,
-  orMeasuredOnce,
-  type SpanRow,
-  spanRows,
-} from "./waits.ts";
+import { blocks, type Cut, type ObserveDbs, type PainSource, type PainWindow } from "./dbs.ts";
+import { backfillGap, type SpanRow, spanRows } from "./waits.ts";
 
 // A3: compactions. Historical: automatic compactions of a main conversation that ran while the
 // agent worked, so it stopped for their duration; those Claude Code ran while idle (its "compacted
@@ -19,7 +11,7 @@ import {
 // time, since agent_usage is only as fresh as the last ingest.
 
 const LIVE_MS = 10 * 60_000;
-// Claude Code compacts near 265k tokens here (memory: chatty-polling-compaction-facts).
+// Claude Code compacts near 265k tokens; past 200k a session is close to it.
 export const NEAR_TOKENS = 200_000;
 const STALLS = { watch: 15, bad: 40 };
 
@@ -112,12 +104,20 @@ const Live = z.object({
 
 export type LiveContext = { sessionId: string; tokens: number; project: string };
 
-// The newest call the ingest stored, at or before `now`; null for none.
-export function lastCall(dbs: ObserveDbs, now: number): number | null {
-  const row = dbs.app
-    .query<{ at: string | null }, [string]>("SELECT max(at) AS at FROM agent_usage WHERE at <= ?")
-    .get(new Date(now).toISOString());
-  return row?.at ? Date.parse(row.at) : null;
+// The newest call the ingest stored, at or before `upTo` when given; null for none.
+export function lastCall(dbs: ObserveDbs, upTo?: number): number | null {
+  const row =
+    upTo === undefined
+      ? dbs.app.query<{ at: string | null }, []>("SELECT max(at) AS at FROM agent_usage").get()
+      : dbs.app
+          .query<{ at: string | null }, [string]>(
+            "SELECT max(at) AS at FROM agent_usage WHERE at <= ?",
+          )
+          .get(new Date(upTo).toISOString());
+  if (!row?.at) return null;
+  const at = Date.parse(row.at);
+  if (Number.isNaN(at)) throw new Error(`agent_usage holds a bad time: ${row.at}`);
+  return at;
 }
 
 // The prompt size of each session's latest main call in the LIVE_MS up to `now`.
@@ -170,7 +170,6 @@ export function liveReading(live: LiveContext[], now: number): PainReading {
 export const pains: PainSource = (dbs, w) => {
   const at = lastCall(dbs, w.now) ?? w.now;
   const live = liveReading(liveContexts(dbs, at), at);
-  if (!hasSpans(dbs)) return [...orMeasuredOnce(dbs, [compactionReading([], w)], w.until), live];
   const from = blocks(w)[0]?.from ?? w.since;
   const stalls = compactionReading(spanRows(dbs, from, w.until, ["compaction"]), w);
   const gap = backfillGap(dbs, w);

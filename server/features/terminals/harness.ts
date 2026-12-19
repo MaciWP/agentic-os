@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { z } from "zod";
 import { ASK_TOOLS } from "../../../shared/agent-asks.ts";
 import {
@@ -12,7 +11,7 @@ import {
   PERMISSIONS,
   SUBAGENT_CAP,
 } from "../../../shared/harness-capabilities.ts";
-import { APP_ROOT, type HostConfig } from "../../config-host.ts";
+import { AOS_BIN, type HostConfig } from "../../config-host.ts";
 import { LaunchError } from "../../launching.ts";
 import { sandboxSupported } from "./sandbox.ts";
 
@@ -63,7 +62,8 @@ const effortArgs: Record<Agent, (e: Effort) => string[]> = {
   agy: (e) => ["--effort", e],
   freehand: (e) => ["--effort", e],
 };
-const modelArgs: Record<Agent, (m: string) => string[]> = {
+// `resumed` matters to FreeHand only (freehandModel).
+const modelArgs: Record<Agent, (m: string, resumed: boolean) => string[]> = {
   claude: (m) => ["--model", m],
   codex: (m) => ["-m", m],
   grok: (m) => ["-m", m],
@@ -76,7 +76,7 @@ const modelArgs: Record<Agent, (m: string) => string[]> = {
 // Claude model (0.1.3), as model names change too often to hard-code.
 // `resumed`: FreeHand keeps a resumed session's provider (its transcript is in that format) and
 // says so on stderr; model and effort still apply.
-function freehandModel(m: string, resumed = false): string[] {
+function freehandModel(m: string, resumed: boolean): string[] {
   const anthropic = !resumed && (m === "claude" || m.startsWith("claude-"));
   return [
     ...(anthropic ? ["--provider", "anthropic"] : []),
@@ -206,12 +206,7 @@ export function argvFor(harness: Harness, config: HostConfig, opts: LaunchOption
   if (resume !== undefined && harness !== "codex")
     argv.push(harness === "agy" ? "--conversation" : "--resume", resume);
   checkModelEffort(harness, model, effort, unsandboxed);
-  if (model !== undefined)
-    argv.push(
-      ...(harness === "freehand"
-        ? freehandModel(model, resume !== undefined)
-        : modelArgs[harness](model)),
-    );
+  if (model !== undefined) argv.push(...modelArgs[harness](model, resume !== undefined));
   if (effort !== undefined) argv.push(...effortArgs[harness](effort));
   if (harness === "claude") argv.push(...claudeSettings(config, codeMode === true));
   if (harness === "agy") argv.push(...agySettings(cwd));
@@ -235,7 +230,7 @@ export function argvFor(harness: Harness, config: HostConfig, opts: LaunchOption
 // consultation never has it: its argv is built in coordination/adapters.ts.
 // ponytail: none on Windows (its hook shell untested); upgrade when a worker's agent asks.
 export function askHookCommand(): string | null {
-  const aos = join(APP_ROOT, "bin", "aos");
+  const aos = AOS_BIN;
   if (process.platform === "win32" || aos.includes("'")) return null;
   return `'${aos}' ask-hook`;
 }

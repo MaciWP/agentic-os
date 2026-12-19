@@ -1,8 +1,7 @@
-import { join } from "node:path";
 import { type Context, Hono } from "hono";
 import type { z } from "zod";
 import { AskAnswerBody, AskDoneBody, AskOpenBody } from "../../../shared/agent-asks.ts";
-import { APP_ROOT } from "../../config-host.ts";
+import { AOS_BIN } from "../../config-host.ts";
 import { holdOpen } from "../../deadline.ts";
 import type { Services } from "../../deps.ts";
 
@@ -12,14 +11,14 @@ import type { Services } from "../../deps.ts";
 
 // How long the answer to a refused permission waits for Claude to leave its dialog: 0.1 s
 // measured (Claude Code 2.1.327).
-export const LEFT_MS = 5_000;
+const LEFT_MS = 5_000;
 
 // A crew's agent never waits on the user in its terminal: the room is where the user decides
 // (ADR 0017), and its permissions are already skipped. Its question comes back refused with the
 // way to ask, so the agent goes on instead of blocking its crew: the lead with a card, a member
 // through its lead (only the lead proposes).
-const AOS = join(APP_ROOT, "bin", "aos");
-export const crewAsk = (lead: string | null) =>
+const AOS = AOS_BIN;
+const crewAsk = (lead: string | null) =>
   `You are in a crew: the user does not watch your terminal. Do not use AskUserQuestion. ${
     lead === null
       ? `Ask with a card in the room: ${AOS} crew propose --ask "<question>" --option "<a>" --option "<b>" --recommend <n> --why "<context>"`

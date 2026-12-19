@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Hono } from "hono";
-import { type CrewInput, MAX_AGENTS, type ProposalInput } from "../../../shared/crews.ts";
+import { type CrewInput, MAX_AGENTS, type ProposalInput, roomTile } from "../../../shared/crews.ts";
 import type { LaunchSpec, LaunchStatus } from "../../../shared/host-contract.ts";
 import { MAX_BLOCKS } from "../../../shared/workspace.ts";
 import { SERVER_ERRORS } from "../../app-errors.ts";
@@ -12,7 +12,7 @@ import type { TerminalInfo } from "../terminals/contract.ts";
 import { WorkspaceStore } from "../workspace/store.ts";
 import { leadPrompt, memberPrompt } from "./prompts.ts";
 import { crewRoutes } from "./routes.ts";
-import { BLOCK, type CrewDeps, Crews, roomTile } from "./service.ts";
+import { BLOCK, type CrewDeps, Crews } from "./service.ts";
 import { CrewStore } from "./store.ts";
 
 type Fake = Pick<TerminalInfo, "id" | "harness" | "state" | "endedAt" | "parent"> & {
@@ -1562,4 +1562,18 @@ test("a budget whose models have no price counts its minutes and says the dollar
   const sent = await crews.post(view.id, "user", { requestId: "p1", text: "@writer go" });
   const m = coordination.getMessage(sent.messageIds[0] as string);
   expect(crews.roomPrefix(m)?.budget).not.toContain("Yours so far");
+});
+
+test("a terminal's crew is the newest one it is a member of, and an unknown id has none", async () => {
+  const { crews, db } = setup();
+  const first = await launch(crews, input(three));
+  const lead = first.members[0]?.terminalId as string;
+  const store = new CrewStore(db);
+  expect(store.byTerminal(lead)?.id).toBe(first.id);
+  // A later crew that took the same terminal (as a resumed lead does) is the one it is in.
+  const later = { ...store.get(first.id), id: "later-crew" };
+  store.create({ again: true }, later);
+  expect(store.byTerminal(lead)?.id).toBe("later-crew");
+  expect(store.byTerminal("nobody")).toBeUndefined();
+  expect(store.find("nope")).toBeUndefined();
 });

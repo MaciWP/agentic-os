@@ -14,6 +14,7 @@ import {
   projectOfLocation,
   type Seat,
 } from "./crews.ts";
+import { observeDbs } from "./dbs.ts";
 
 const M = 60_000;
 const T0 = Date.parse("2026-12-05T10:00:00.000Z");
@@ -227,7 +228,13 @@ describe("pains", () => {
       ]);
     span("s-lead", 0, 4);
     span("s-a", 0, 2);
-    return { app, telemetry: null, projectOf: (c: string) => c, placeProject: new Map(), dataDir };
+    return observeDbs({
+      app,
+      telemetry: null,
+      projectOf: (c: string) => c,
+      placeProject: new Map(),
+      dataDir,
+    });
   }
 
   test("reads D9 to D12 from the crews, their rooms and their turns", async () => {

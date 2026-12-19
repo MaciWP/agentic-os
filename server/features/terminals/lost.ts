@@ -111,3 +111,14 @@ export const RelaunchRow = z.object({
 export const ResumeRow = RelaunchRow.refine(
   (r) => r.sessionId !== null || r.harness === "codex" || r.harness === "freehand",
 );
+
+// Every terminal row and whether it is open: running, or lost (a lost agent can be resumed by
+// hand, hibernated or not). Read only: the host owns these rows.
+export function terminalsOpen(db: Database): { id: string; open: boolean }[] {
+  return db
+    .query<{ id: string; open: number }, []>(
+      "SELECT id, state IN ('running','lost') AS open FROM terminal_sessions",
+    )
+    .all()
+    .map((r) => ({ id: r.id, open: r.open === 1 }));
+}

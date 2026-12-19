@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { MessageRecord, Reservation } from "../../../shared/coordination.ts";
 import type { PainReading } from "../../../shared/observe/pain.ts";
-import type { ObserveDbs, PainSource, PainWindow } from "./dbs.ts";
-import { blocks, type Cut } from "./waits.ts";
+import { blocks, type Cut, type ObserveDbs, type PainSource, type PainWindow } from "./dbs.ts";
 
 // Pains of the user's work between agents (register rows A4 and A5).
 //
@@ -24,12 +23,9 @@ import { blocks, type Cut } from "./waits.ts";
 // them on Claude's Bash tool rows (`check:<kind>`, `check-fail:<kind>`, claude.ts toolDetail;
 // a denied or declined run never ran and is skipped). D1 is the share of runs that failed; D2
 // the median tool calls in the session from the first failed run of a kind to its next passing
-// run (the transcript probe's rule, data/evidence/observability/d-probe.ts). Tags exist only
-// from the first tagged row on, so a cut before it has no data and one across it is partial.
+// run. Tags exist only from the first tagged row on, so a cut before it has no data and one
+// across it is partial.
 // A subagent's rows share its parent's session id: each (session, agent) is its own sequence.
-// Rows ingested before the 2026-12-06T12:31Z restart used the old check rules (an unanchored
-// pattern, piped failures read as passed): until 2026-12-13T12:31Z, D1 is a floor and D2 may
-// close a failure too early. Drop the coverage note then.
 //
 // A4 ("what is left?") has no measure here: the objectives record covers too few sessions to
 // show what is open, and the share of typed asks needs the prompt text, which is never stored.
@@ -162,25 +158,38 @@ export function criticRounds(events: (Event & { project?: string })[], c: Cut): 
   return { critics, edited, perChange: edited ? round1(critics / edited) : null };
 }
 
+// A session belongs to the project of its first counted row in the cut; each cut has its own map,
+// so last week's figure per project counts last week's sessions. Rows come ordered by time.
+function sessionProjects<R extends { session_id: string; at: string; project: string }>(
+  rows: R[],
+  c: Cut,
+  counts: (r: R) => boolean,
+): Map<string, string> {
+  const of = new Map<string, string>();
+  for (const r of rows) {
+    const at = Date.parse(r.at);
+    if (at > c.from && at <= c.to && counts(r) && !of.has(r.session_id))
+      of.set(r.session_id, r.project);
+  }
+  return of;
+}
+
 export function d3Reading(events: (Event & { project: string })[], w: PainWindow): PainReading {
   const cuts = blocks(w);
   const per = cuts.map((c) => criticRounds(events, c));
   const cur = per[per.length - 1] as CriticRounds;
   const prev = per[per.length - 2] as CriticRounds;
   const last = cuts[cuts.length - 1] as Cut;
-  // A session belongs to the project of its first edit in the cut.
-  const sessionProject = new Map<string, string>();
-  for (const e of events)
-    if (EDITS.has(e.name) && !sessionProject.has(e.session_id) && Date.parse(e.at) > last.from)
-      sessionProject.set(e.session_id, e.project);
-  const projects = [...new Set(sessionProject.values())];
-  const ofProject = (p: string, c: Cut | undefined) =>
-    c
-      ? criticRounds(
-          events.filter((e) => sessionProject.get(e.session_id) === p),
-          c,
-        ).perChange
-      : null;
+  const edits = (e: Event) => EDITS.has(e.name);
+  const projects = [...new Set(sessionProjects(events, last, edits).values())];
+  const ofProject = (p: string, c: Cut | undefined) => {
+    if (!c) return null;
+    const of = sessionProjects(events, c, edits);
+    return criticRounds(
+      events.filter((e) => of.get(e.session_id) === p),
+      c,
+    ).perChange;
+  };
   return {
     id: "D3",
     title: "Critic rounds per change",
@@ -215,7 +224,8 @@ function criticEvents(dbs: ObserveDbs, from: number, until: number) {
       `SELECT session_id, place_id, name, at FROM agent_events
         WHERE harness = 'claude' AND at > ? AND at <= ?
           AND ((kind = 'subagent' AND name = 'critic')
-            OR (kind = 'tool' AND name IN ('Edit', 'Write', 'MultiEdit')))`,
+            OR (kind = 'tool' AND name IN ('Edit', 'Write', 'MultiEdit')))
+        ORDER BY at`,
     )
     .all(new Date(from).toISOString(), new Date(until).toISOString())
     .map((r) => {
@@ -308,7 +318,7 @@ export function checkReadings(
   const prevCut = cuts[cuts.length - 2] as Cut;
   const cur = per[per.length - 1] ?? null;
   const since = tagsFrom === null ? null : new Date(tagsFrom).toISOString().slice(0, 16);
-  // No figure (plan G6): before any tag, or at a cut that ends before the first one.
+  // No figure: before any tag, or at a cut that ends before the first one.
   const notComparable =
     tagsFrom === null
       ? "no tagged check yet; first figure due at the first tagged run"
@@ -317,17 +327,21 @@ export function checkReadings(
         : prevCut.from < tagsFrom
           ? `check tags start ${since}Z: the window before ${last.from < tagsFrom ? "and this week are" : "are"} not fully covered`
           : undefined;
-  // A session belongs to the project of its first check in the last cut, as in D3.
-  const sessionProject = new Map<string, string>();
-  for (const t of tools)
-    if (RUN.test(t.detail) && Date.parse(t.at) > last.from && !sessionProject.has(t.session_id))
-      sessionProject.set(t.session_id, t.project);
-  const projects = [...new Set(sessionProject.values())];
+  const runs = (t: Tool & { project: string }) => RUN.test(t.detail);
+  const projects = [...new Set(sessionProjects(tools, last, runs).values())];
   const byProject = (pick: (k: Checks) => number | null) =>
     projects
       .map((project) => {
-        const mine = tools.filter((t) => sessionProject.get(t.session_id) === project);
-        const at = (c: Cut, k: Checks | null) => (k === null ? null : pick(checkOutcomes(mine, c)));
+        const at = (c: Cut, k: Checks | null) => {
+          if (k === null) return null;
+          const of = sessionProjects(tools, c, runs);
+          return pick(
+            checkOutcomes(
+              tools.filter((t) => of.get(t.session_id) === project),
+              c,
+            ),
+          );
+        };
         return {
           project,
           value: at(last, cur),
@@ -356,7 +370,7 @@ export function checkReadings(
       ? "No tagged check yet."
       : cur === null
         ? `No tagged check in the window (tags since ${since}Z).`
-        : `${cur.failed} of ${cur.runs} test/type/lint/e2e runs failed; ${cur.rerun} re-run, ${cur.neverGreen} never green in the window. Tags since ${since}Z; correct rules (anchored, piped failures) since the 2026-12-06T12:31Z restart; a floor until 2026-12-13T12:31Z.`;
+        : `${cur.failed} of ${cur.runs} test/type/lint/e2e runs failed; ${cur.rerun} re-run, ${cur.neverGreen} never green in the window. Tags since ${since}Z.`;
   return [
     {
       id: "D1",

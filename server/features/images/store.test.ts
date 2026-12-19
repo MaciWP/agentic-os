@@ -14,7 +14,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ImageBody, ImageError, type ImageSource, ImageStore, saveImage, sniff } from "./store.ts";
+import { sniffImage as sniff } from "../../../shared/terminals.ts";
+import { ImageBody, ImageError, type ImageSource, ImageStore, saveImage } from "./store.ts";
 
 const bytes = (...xs: (number | string)[]) =>
   Buffer.concat(xs.map((x) => (typeof x === "string" ? Buffer.from(x, "latin1") : Buffer.of(x))));
