@@ -1,4 +1,6 @@
+import type { ButtonHTMLAttributes } from "react";
 import { z } from "zod";
+import { roomCrew } from "../../../shared/crews.ts";
 import { storageFamily } from "../../storage.ts";
 import { createStore, useStore } from "../../store.ts";
 
@@ -19,7 +21,7 @@ export const crewOf = (
 ) => crews?.find((c) => c.terminals?.includes(terminal))?.id ?? null;
 
 // What the room's feed shows: "you" (posts to the user, the lead's, cards and notices) or "all".
-export type FeedView = "you" | "all";
+type FeedView = "you" | "all";
 const views = createStore<Readonly<Record<string, FeedView>>>({});
 export const useFeedView = (crew: string): FeedView => useStore(views)[crew] ?? "you";
 export const setFeedView = (crew: string, v: FeedView) =>
@@ -31,7 +33,7 @@ export const lastSeen = (crew: string) => seenPosts.get()[crew] ?? null;
 export const markSeen = (crew: string, post: string) =>
   seenPosts.update((all) => (all[crew] === post ? all : { ...all, [crew]: post }));
 
-// Which crew each agent terminal belongs to, from the last crews read (Attention keeps it), so
+// Which crew each agent terminal belongs to, from the last crews read (useCrews sets it), so
 // opening a member anywhere (a link, the palette, Home) goes to its crew's room, never a tile.
 const memberOf = createStore<ReadonlyMap<string, string>>(new Map());
 export function setCrewMembers(crews: readonly { id: string; terminals?: string[] }[]) {
@@ -40,8 +42,7 @@ export function setCrewMembers(crews: readonly { id: string; terminals?: string[
 // Whether a Deck is a crew's own (same id): it always shows the crew's room.
 export const useIsCrewDeck = (deck: string) => [...useStore(memberOf).values()].includes(deck);
 // The crew whose room shows this tile: a member's, or the room's own.
-export const roomCrewOf = (tile: string) =>
-  tile.startsWith("room:") ? tile.slice(5) : (memberOf.get().get(tile) ?? null);
+export const roomCrewOf = (tile: string) => roomCrew(tile) ?? memberOf.get().get(tile) ?? null;
 // Opening a member picks it in its room.
 export function pickIfMember(tile: string) {
   const crew = memberOf.get().get(tile);
@@ -81,3 +82,29 @@ export const arm = (crew: string, what: Armed | null) =>
   armed.update((all) => (all[crew] === what ? all : { ...all, [crew]: what }));
 // The armed buttons' ids, so the command can move the focus to them.
 export const armedButton = (crew: string, what: Armed) => `crew-${what}-${crew}`;
+
+// A button that asks on its first press, so focus stays on it, and acts on the second; leaving
+// it or Esc puts the question away. Safari does not focus a clicked button, and without focus
+// blur never puts the question away. `hold`: keep the question while the action runs.
+export function twoPress(
+  sure: boolean,
+  setSure: (on: boolean) => void,
+  act: () => void,
+  hold = false,
+): Pick<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "onBlur" | "onKeyDown"> {
+  return {
+    onClick: (e) => {
+      if (sure) return act();
+      e.currentTarget.focus();
+      setSure(true);
+    },
+    onBlur: () => {
+      if (!hold) setSure(false);
+    },
+    onKeyDown: (e) => {
+      if (e.key !== "Escape" || !sure) return;
+      e.stopPropagation();
+      setSure(false);
+    },
+  };
+}

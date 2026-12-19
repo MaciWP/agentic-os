@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { ScreenAnsi } from "../../../shared/host-contract.ts";
 import { ApiError, unwrap } from "../../api.ts";
 import { t as tr } from "../../i18n.ts";
+import { machineUrl } from "../../machine.ts";
 import { backoff } from "../../poll.ts";
 import { InlineError } from "../../ui.tsx";
-import { terminalTheme } from "./terminal-socket.ts";
+import { TERMINAL_FONT, terminalTheme } from "./terminal-socket.ts";
 
 // How soon the first look is asked for, and how often it is asked again while shown.
 const FIRST_MS = 100;
@@ -49,7 +50,7 @@ export function Peek({ id }: { id: string }) {
         term = new Terminal({
           cols: shot.cols,
           rows: shot.rows,
-          fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+          fontFamily: TERMINAL_FONT,
           fontSize: 12,
           scrollback: 0,
           disableStdin: true,
@@ -73,7 +74,8 @@ export function Peek({ id }: { id: string }) {
       let failed = false;
       if (document.visibilityState === "visible") {
         try {
-          const res = await fetch(`/api/terminals/${encodeURIComponent(id)}/text?format=ansi`, {
+          const path = `/api/terminals/${encodeURIComponent(id)}/text?format=ansi`;
+          const res = await fetch(machineUrl(path), {
             signal: stop.signal,
           });
           const got = ScreenAnsi.safeParse(await unwrap(res));

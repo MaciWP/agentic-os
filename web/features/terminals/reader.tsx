@@ -8,16 +8,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { z } from "zod";
+import type { z } from "zod";
 import type { TerminalKind } from "../../../server/features/terminals/contract.ts";
-import { ContextUsage } from "../../../shared/context-usage.ts";
 import {
-  Conversation,
   type ConversationImage,
   type ConversationMessage,
   type ConversationStep,
   FROM_INTERRUPT,
   type FromKind,
+  ReaderConversation,
 } from "../../../shared/terminals.ts";
 import { ApiError, api, unwrap } from "../../api.ts";
 import { clockTime, minSec } from "../../format.ts";
@@ -27,7 +26,6 @@ import { spinRef } from "../../motion.ts";
 import { pollEvery } from "../../poll.ts";
 import { errorText, KpiStat } from "../../ui.tsx";
 import { AskPanel, answerOne } from "./ask-panel.tsx";
-import { useDraft } from "./composer.tsx";
 import {
   FromRow,
   ImagesOf,
@@ -37,6 +35,7 @@ import {
   Steps,
   UserPost,
 } from "./conversation-parts.tsx";
+import { useDraft } from "./drafts.ts";
 import { type Instead, PermissionCard, PermitCard, SETTLED } from "./permission-card.tsx";
 import { kindLabel, type TerminalInfo } from "./queries.ts";
 
@@ -44,22 +43,14 @@ export const READ_POLL_MS = 3000;
 // How long the screen's permission card stays away after a hook card is answered.
 const ANSWERED_MS = 1000;
 
-// Claude and Codex keep a transcript the server can read; the others are read in the terminal.
+// Claude, Codex and agy keep a transcript the server can read; the others are read in the
+// terminal.
 // The key of a terminal's conversation as the reader reads it: read again at once when the
 // agent's state changes. The reader's composer watches the same read (reader-controls.tsx).
 const conversationKey = (t: TerminalInfo) =>
   ["conversation", t.id, t.agent?.state ?? null, t.agent?.asks ?? null] as const;
 // The read itself, for every observer of the key: the query keeps the options of the last
 // observer that mounted, so one without the read leaves a refetch with no queryFn.
-// The reader's read also brings the last `/context` the session ran (shared/context-usage.ts).
-// `contextPercent`, `approval` and `sandbox`: a Codex terminal's, from its rollout (server
-// codexRunning).
-const ReaderConversation = Conversation.extend({
-  context: ContextUsage.optional(),
-  contextPercent: z.number().min(0).max(100).optional(),
-  approval: z.string().max(40).optional(),
-  sandbox: z.string().max(40).optional(),
-});
 export const conversationQuery = (t: TerminalInfo) =>
   queryOptions({
     queryKey: conversationKey(t),
@@ -69,9 +60,7 @@ export const conversationQuery = (t: TerminalInfo) =>
           await api.api.agents[":id"].conversation.$get({
             param: { id: t.id },
             query: { steps: "1" },
-            // The route reads `steps` from the query without a validator, so its RPC type
-            // knows only the param.
-          } as { param: { id: string } }),
+          }),
         ),
       ),
   });
@@ -127,7 +116,7 @@ export function ConversationReader({
   });
   const scroller = useRef<HTMLDivElement>(null);
   // Follows new messages while the reader is at the bottom; a scroll up to read stays put, and
-  // a button takes it back (round 12): "Go to the end", "New activity" once more came in.
+  // a button takes it back: "Go to the end", "New activity" once more came in.
   const atBottom = useRef(true);
   const [behind, setBehind] = useState<"no" | "read" | "new">("no");
   const messages = q.data?.messages;
@@ -372,7 +361,7 @@ export function ConversationReader({
             plan
               ? "tone-plan border border-[var(--tone)]"
               : // While the tile has the focus, the question's frame is the agent's colour.
-                // A question glows (round 9, his pick "C · Halo"): a neutral frame, a warm light
+                // A question glows: a neutral frame, a warm light
                 // along its top edge and around it, no amber border.
                 "tone-warn border border-[rgb(255_255_255/0.1)] shadow-[inset_0_1px_0_color-mix(in_oklab,var(--warn)_35%,transparent),0_0_28px_color-mix(in_oklab,var(--warn)_10%,transparent)] group-focus-within/tile:[border-color:var(--agent,color-mix(in_oklab,var(--warn)_45%,transparent))]"
           }`}
@@ -421,7 +410,7 @@ type ReaderEntry =
   | { kind: "bg-group"; key: string; items: { key: string; from: string; text: string }[] };
 
 // Consecutive background-task notices (`fromKind === "task"`) collapse into one expandable row
-// (`thread=limpio`, 12-18) so monitor-event bursts never flood the conversation log.
+// so monitor-event bursts never flood the conversation log.
 function groupMessages(messages: ConversationMessage[], keys: string[]): ReaderEntry[] {
   const out: ReaderEntry[] = [];
   let i = 0;
@@ -538,7 +527,7 @@ function SessionKpiStrip({
 
 // While the agent works, the conversation's last line says so: the header's spinner, small, how
 // long the turn has taken, then the tool it runs now. The time is the user's reference for how
-// long the agent has been thinking (12-07), so it never truncates; the tool does. The spinner
+// long the agent has been thinking, so it never truncates; the tool does. The spinner
 // takes the agent's hue (`--agent`, set by its tile), else the block's colour. The count is not
 // announced: it changes every second.
 function WorkingLine({
@@ -644,7 +633,7 @@ const Message = memo(function Message({
   if (user)
     return (
       <article aria-label={tx("You")} className="flex min-w-0 flex-col items-end">
-        {/* Named over the bubble, as each answer is (direction A, 12-13). */}
+        {/* Named over the bubble, as each answer is. */}
         <div className="mb-1 flex items-baseline gap-1.5 text-[0.8em] text-white/45">
           <span aria-hidden className="font-medium text-white/70">
             {tx("You")}

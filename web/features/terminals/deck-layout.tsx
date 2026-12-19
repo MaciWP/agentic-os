@@ -23,12 +23,10 @@ import { TERM_ICON } from "./panel.tsx";
 // Below 30rem the Deck stacks its tiles (tile.tsx NARROW_FLOW); these parts then hide.
 export const NARROW_HIDDEN = "@max-[30rem]:hidden";
 
-// From md the tiles are cards with 12px of air around and between them (direction A, 12-13);
-// on a phone they sit edge to edge with a 1px gap that shows the grid's fill as the line between
-// them (grid.tsx passes PHONE_GAP). A border's hit area is wider than its line (Border).
+// From md the tiles are cards with 12px of air around and between them; a phone shows one tile
+// at a time. A border's hit area is wider than its line (Border).
 export const PAD = 12;
 export const GAP = 12;
-export const PHONE_GAP = 1;
 const STEP = 0.05;
 
 // A draggable border between two kids of one split. While dragged only its line moves; the

@@ -6,8 +6,11 @@ import type { TerminalInfo, TerminalKind } from "../../../server/features/termin
 import type { Harness } from "../../../server/features/terminals/harness.ts";
 import type { EnvAction } from "../../../shared/envs.ts";
 import { AGENT_HARNESSES, type Effort, LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
-import { ApiError, api, mutate, unwrap } from "../../api.ts";
+import type { TerminalKey } from "../../../shared/terminals.ts";
+import { ApiError, api, hubApi, mutate, unwrap } from "../../api.ts";
 import { t as tr } from "../../i18n.ts";
+import { currentMachine } from "../../machine.ts";
+import { pollEvery } from "../../poll.ts";
 import { storageFamily } from "../../storage.ts";
 import { createStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
@@ -15,6 +18,19 @@ import { deckSearch, readDecks } from "./decks.ts";
 import { useDeck } from "./place.ts";
 
 export type { EnvAction, Harness, TerminalInfo };
+
+// What a terminal is sent (`POST /api/terminals/:id/send`, SendBody in server/.../bodies.ts):
+// text, named keys, Enter or an interrupt; with `expectedStartedAt`, only to the run that
+// started then.
+export type SendInput = {
+  text?: string;
+  keys?: TerminalKey[];
+  enter?: boolean;
+  interrupt?: boolean;
+  expectedStartedAt?: string;
+};
+export const sendTo = (id: string, body: SendInput) =>
+  mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", body);
 
 export const HARNESSES: Harness[] = ["shell", ...AGENT_HARNESSES];
 
@@ -54,7 +70,7 @@ export const kindLabel = (t: TerminalInfo) =>
         : LOCAL_LABEL
       : HARNESS_LABEL[t.harness];
 
-// Whether the harness's mark alone says what runs (the tile header's pill, round 12): the agents
+// Whether the harness's mark alone says what runs (the tile header's pill): the agents
 // and a shell, not a local Claude (Claude's mark too) nor an env command (one folder for seven).
 export const markSays = (t: TerminalInfo) =>
   t.harness !== "env" && kindLabel(t) === HARNESS_LABEL[t.harness];
@@ -66,14 +82,27 @@ export const terminalLabel = (t: TerminalInfo) => t.name ?? kindLabel(t);
 export const shortPath = (path: string) =>
   path.split("/").filter(Boolean).slice(-2).join("/") || path;
 
+const terminalsOptions = {
+  queryKey: ["terminals"],
+  queryFn: async () => unwrap(await api.api.terminals.$get()),
+  // Read again when the server says the list changed (web/events.ts), never polled.
+  staleTime: Number.POSITIVE_INFINITY,
+};
+
 export function useTerminals() {
-  return useQuery({
-    queryKey: ["terminals"],
-    queryFn: async () => unwrap(await api.api.terminals.$get()),
-    // Read again when the server says the list changed (web/events.ts), never polled.
-    staleTime: Number.POSITIVE_INFINITY,
-  });
+  return useQuery(terminalsOptions);
 }
+
+// The hub's own terminals whatever machine the tab works on, for the fleet's Mac card. A tab on
+// a worker hears that worker's events, not the hub's, so this one is polled.
+export const hubTerminalsOptions =
+  currentMachine === ""
+    ? terminalsOptions
+    : {
+        queryKey: ["terminals", "hub"],
+        queryFn: async () => unwrap(await hubApi.api.terminals.$get()),
+        refetchInterval: pollEvery(15_000),
+      };
 
 // What the agent starts on: the server builds the prompt from these ids, never from text.
 export type LaunchFor = {

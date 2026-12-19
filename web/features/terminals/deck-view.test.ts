@@ -9,6 +9,8 @@ test("a crew's waiting decisions make its Deck wait like a question, with its li
     line: "done",
     hover: "Docs",
     lead: null,
+    count: 0,
+    rank: 5,
   } as unknown as DeckSummary;
   expect(withCrewWaits(quiet, { waiting: 0 })).toBe(quiet);
   expect(withCrewWaits(quiet, { waiting: 3, mentions: 1 }).line).toBe(
@@ -19,6 +21,9 @@ test("a crew's waiting decisions make its Deck wait like a question, with its li
     loud: "asks",
     line: "2 decisions wait for you",
     hover: "Docs\n2 decisions wait for you",
+    // Filed with the questions, not among the Decks that run.
+    count: 2,
+    rank: 1,
   });
 });
 

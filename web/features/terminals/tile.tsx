@@ -13,11 +13,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { roomCrew } from "../../../shared/crews.ts";
 import { CrashBoundary } from "../../crash.tsx";
 import { t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { useRise } from "../../motion.ts";
-import { errorText, SkeletonRows } from "../../ui.tsx";
+import { ConfirmDialog, errorText, SkeletonRows } from "../../ui.tsx";
 import { ObjectiveChip } from "../objectives/chip.tsx";
 import { JobView } from "../projects/job-tile.tsx";
 import { findNode, type Projects, useProjects } from "../projects/queries.ts";
@@ -36,7 +37,6 @@ import {
   jobEnv,
   MAX_TILES,
   recId,
-  roomCrew,
   type Side,
   TILE_MIME,
   type TileKind,
@@ -264,6 +264,18 @@ export function Tile({
   // is ⌘K's (tile-commands.ts). A failure keeps the tile and says why.
   const close = useCloseTerminal();
   const [closeError, setCloseError] = useState<string | null>(null);
+  const [askClose, setAskClose] = useState<{ ask: string; running: boolean } | null>(null);
+  const runClose = (running: boolean) => {
+    if (!onRemove) return;
+    setCloseError(null);
+    close.mutate(
+      { id, running },
+      {
+        onSuccess: onRemove,
+        onError: (err) => setCloseError(tr("Could not close: {error}", { error: errorText(err) })),
+      },
+    );
+  };
   const closeTerminal = () => {
     if (!info || !onRemove) return;
     const running = info.state === "running";
@@ -275,15 +287,7 @@ export function Tile({
         : running
           ? tr("Close {name}? It stops and the terminal is removed.", { name })
           : tr("Close {name}? The terminal is removed.", { name });
-    if (!window.confirm(ask)) return;
-    setCloseError(null);
-    close.mutate(
-      { id, running },
-      {
-        onSuccess: onRemove,
-        onError: (err) => setCloseError(tr("Could not close: {error}", { error: errorText(err) })),
-      },
-    );
+    setAskClose({ ask, running });
   };
   const removeButton =
     onRemove &&
@@ -568,7 +572,7 @@ export function Tile({
       )}
       {/* Waiting for the user (attention.tsx): a halo in its phase's colour (a question amber, a
           finished turn green, a failure red), blinking three times, until the tile is clicked or
-          focused. It follows the tile's corners (round 9: a square ring vanished in them); the
+          focused. It follows the tile's corners (a square ring vanished in them); the
           light outside is the tile's own (tokens.css `.tile:has(> [data-part=attention])`). */}
       {needsYou && (
         <div
@@ -583,7 +587,7 @@ export function Tile({
           aria-hidden
           className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-black/30"
         >
-          <span className="rounded-md bg-panel px-3 py-1.5 font-medium text-ui text-ink shadow-lg">
+          <span className="float-glass rounded-md px-3 py-1.5 font-medium text-ui text-ink">
             {refused
               ? tr("Cannot: {reason}", { reason: String(blocked) })
               : over === "prompt"
@@ -597,12 +601,22 @@ export function Tile({
             <div
               className={`absolute ${DROP_AREA[over]} grid place-items-center bg-primary/25 ring-2 ring-primary ring-inset`}
             >
-              <span className="rounded-md bg-panel px-3 py-1.5 font-medium text-ui text-ink shadow-lg">
+              <span className="float-glass rounded-md px-3 py-1.5 font-medium text-ui text-ink">
                 {DROP_TEXT[over]}
               </span>
             </div>
           </div>
         )
+      )}
+      {askClose && (
+        <ConfirmDialog
+          title={tr("Close terminal")}
+          body={askClose.ask}
+          confirmLabel={tr("Close terminal")}
+          danger
+          onConfirm={() => runClose(askClose.running)}
+          onClose={() => setAskClose(null)}
+        />
       )}
     </section>
   );

@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { utf8Bytes } from "../../../shared/coordination.ts";
-import { CrewBudget, MAX_AGENTS, type Slot } from "../../../shared/crews.ts";
+import {
+  CrewBudget,
+  MAX_AGENTS,
+  MISSION_BYTES,
+  Role,
+  type Slot,
+  TEXT_BYTES,
+} from "../../../shared/crews.ts";
 import { plural, t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, InlineError, Modal, SkeletonRows } from "../../ui.tsx";
@@ -14,7 +21,6 @@ import { type CrewView, useLaunchCrew } from "./queries.ts";
 // An optional budget, in dollars, minutes or both, is a challenge: it never stops the crew.
 
 type Row = { role: string; agent: string; mission: string };
-const ROLE = /^[a-z][a-z0-9-]{0,23}$/;
 // The other terminals in the checkout named in the warning; the rest are counted.
 const NAMED = 3;
 
@@ -30,15 +36,17 @@ export function NewCrewDialog({
   return (
     <Modal title={tx("New crew")} onClose={onClose}>
       <div className="p-4">
-        {envs.isPending ? (
+        {envs.isPending || terminals.isPending ? (
           <SkeletonRows count={3} />
         ) : envs.isError ? (
           <ErrorState error={envs.error} onRetry={() => envs.refetch()} />
+        ) : terminals.isError ? (
+          <ErrorState error={terminals.error} onRetry={() => terminals.refetch()} />
         ) : (
           <CrewForm
             envs={envs.data}
-            others={terminals.data?.locations ?? []}
-            running={terminals.data?.terminals ?? []}
+            others={terminals.data.locations}
+            running={terminals.data.terminals}
             onLaunched={(crew) => {
               onLaunched(crew);
               onClose();
@@ -91,15 +99,15 @@ function CrewForm({
     ? tx("Name the crew.")
     : !purpose.trim()
       ? tx("Say what the crew is for.")
-      : utf8Bytes(purpose.trim()) > 1024
+      : utf8Bytes(purpose.trim()) > TEXT_BYTES
         ? tx("The purpose is too long (1 KB at most).")
         : !location
           ? tx("Pick where it works.")
-          : roles.some((r) => !ROLE.test(r) || r === "all" || r === "user")
+          : roles.some((r) => !Role.safeParse(r).success)
             ? tx("A role is lower case letters, digits and dashes, and not all or user.")
             : new Set(roles).size !== roles.length
               ? tx("Two agents share a role.")
-              : rows.some((r) => utf8Bytes(r.mission.trim()) > 4096)
+              : rows.some((r) => utf8Bytes(r.mission.trim()) > MISSION_BYTES)
                 ? tx("A mission is too long (4 KB at most).")
                 : budget && !budget.success
                   ? tx("A budget is a number above zero, and its minutes are whole.")

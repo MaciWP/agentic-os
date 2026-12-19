@@ -8,8 +8,8 @@ import { focusOn } from "./canvas-camera.ts";
 import { focusCard } from "./canvas-card.tsx";
 import type { PanelPlace, Side } from "./canvas-layout.ts";
 import { Peek } from "./canvas-peek.tsx";
-import { setDraft, useDraft } from "./composer.tsx";
 import { decides } from "./decisions.ts";
+import { setDraft, useDraft } from "./drafts.ts";
 import { sendPrompt } from "./group-send.ts";
 import { useKeyPress } from "./mobile.tsx";
 import { rowText } from "./panel.tsx";
@@ -23,8 +23,7 @@ export const FOCUSABLE =
 // The card's panel: what a card on the Canvas can be told without opening its Deck, beside the
 // card: what it asks as options to click (or, unread, its screen and keys), the decision it
 // ended on with a line to answer it, or a look at its screen, its last replies and a line for
-// a prompt. One at
-// a time, over the camera in the viewport's pixels (canvas-layout.ts panelAt), so it reads the
+// a prompt. One at a time, over the camera in the viewport's pixels (canvas-layout.ts panelAt), so it reads the
 // same at any zoom; kept out of the camera's drag (data-no-pan). Esc goes back to the card.
 export function CardControls({
   t,

@@ -61,6 +61,30 @@ describe("layers", () => {
   test("shared/ imports nothing else from the repo", () => {
     expect(crossing("shared", (to) => to.startsWith("shared/"))).toEqual([]);
   });
+
+  // Features may lean on each other both ways (the Deck shows crews, a crew is made of
+  // terminals), but no module may come back to itself through its runtime imports: a cycle
+  // loads a module before the ones it needs are ready.
+  test("no web module imports itself back", () => {
+    const graph = new Map(
+      files("web")
+        .filter((f) => !/\.test\.tsx?$/.test(f))
+        .map((f) => [f, runtimeImports(f).filter((to) => TREE.has(to))]),
+    );
+    const cycles: string[] = [];
+    const state = new Map<string, "open" | "done">();
+    const walk = (f: string, path: string[]) => {
+      state.set(f, "open");
+      for (const to of graph.get(f) ?? []) {
+        if (state.get(to) === "open")
+          cycles.push([...path.slice(path.indexOf(to)), to].join(" -> "));
+        else if (!state.has(to)) walk(to, [...path, to]);
+      }
+      state.set(f, "done");
+    };
+    for (const f of graph.keys()) if (!state.has(f)) walk(f, [f]);
+    expect(cycles).toEqual([]);
+  });
 });
 
 // web/storage.ts is the only door to browser storage (its own test stubs the browser's).

@@ -20,8 +20,8 @@ export const focusOn = (id: string) => cameraTarget.set(id);
 export const following = createStore<string | null>(null);
 export const follow = (id: string | null) => following.set(id);
 
-// The user's own move of the camera: it ends a follow. null goes back to the 1:1 opening (fitReadable).
-export const moveCamera = (next: Camera | null) => {
+// The user's own move of the camera: it ends a follow.
+export const moveCamera = (next: Camera) => {
   follow(null);
   camera.set(next);
 };

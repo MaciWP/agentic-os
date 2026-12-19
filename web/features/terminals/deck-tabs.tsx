@@ -31,14 +31,21 @@ import { useDeckCommands } from "../palette/palette.tsx";
 import { agentTone, useAgentTones, useGiveAgentTones } from "./agent-tone.ts";
 import { type BlockEditing, BlockEditor, OrganizeBlocks } from "./block-bar.tsx";
 import {
+  CARD_OPEN,
+  CARD_REST,
+  CARD_WAITS,
+  CARD_WAITS_BAR,
+  CARD_WORKS,
+  PlanBar,
+  planText,
+} from "./card-parts.tsx";
+import {
   assignDeck,
   blocksOf,
-  byBlock,
   type DeckStand,
-  deckStand,
   groupByState,
   type Proposal,
-  railView,
+  railGroups,
   seedBlocks,
   suggestBlock,
 } from "./deck-blocks.ts";
@@ -48,8 +55,7 @@ import {
   DeckStatus,
   type DeckSummary,
   deckAge,
-  PlanBar,
-  planText,
+  deckStandOf,
   useDeckSummaries,
 } from "./deck-view.tsx";
 import {
@@ -75,7 +81,6 @@ import {
   rowText,
   standingLabel,
   standingOf,
-  standingRank,
   waitColor,
   waitWords,
 } from "./panel.tsx";
@@ -90,28 +95,6 @@ const LOOSE_MIME = "application/x-aos-loose";
 const PANEL_REFUSED = tr(
   "Only terminals can be moved: Git and an environment's output open in each deck.",
 );
-// A card's frame: quiet at rest, the accent when open, its wait's colour (`--kc`) while it
-// waits on the user. The dark variants repeat the light ones over the Tabs defaults.
-// Cards with a hairline frame on glass (direction A, 12-13, replacing the flat Factory rows).
-export const CARD_REST = "border-white/[0.06] bg-[rgb(255_255_255/0.02)]";
-// While its lead works: a light tint and a hairline of the block's colour all round (round 9,
-// 12-14: a bar at its start thinned out at the rounded corners and read as cut).
-const CARD_WORKS =
-  "data-[working]:border-[color-mix(in_oklab,var(--blk,var(--accent))_35%,transparent)] data-[working]:bg-[color-mix(in_oklab,var(--blk,var(--accent))_7%,transparent)]";
-// The open card takes its block's colour on smoked glass with a subtle top specular rim (M1,
-// 12-18: same compact height as rail=hoy, harmonised with `atmo=textura`).
-export const CARD_OPEN =
-  "data-active:border-[color-mix(in_oklab,var(--blk,var(--accent))_52%,transparent)] data-active:bg-[color-mix(in_oklab,var(--blk,var(--accent))_16%,rgb(16_20_28/0.78))] data-active:shadow-[inset_0_1px_0_rgb(255_255_255/0.09)] dark:data-active:border-[color-mix(in_oklab,var(--blk,var(--accent))_52%,transparent)] dark:data-active:bg-[color-mix(in_oklab,var(--blk,var(--accent))_16%,rgb(16_20_28/0.78))] dark:data-active:shadow-[inset_0_1px_0_rgb(255_255_255/0.09)]";
-// A card that waits glows (round 9, 12-14, his pick "C · Halo" from the canvas): the resting
-// card's fill, a hairline of its wait's colour all round and a soft light of it outside, no bar
-// and no fill that shouts. A finished turn glows less than a question. The frame is said again
-// after CARD_OPEN, whose block colour would take it on the open or focused card.
-export const CARD_WAITS =
-  "border-[color-mix(in_oklab,var(--kc)_30%,transparent)] bg-[rgb(255_255_255/0.03)] shadow-[0_0_22px_color-mix(in_oklab,var(--kc)_12%,transparent)] data-[wait=turn]:shadow-[0_0_16px_color-mix(in_oklab,var(--kc)_7%,transparent)]";
-// Two attributes, so it outranks CARD_OPEN's border whatever order Tailwind writes them in.
-export const CARD_WAITS_BAR =
-  "data-[wait]:data-active:border-[color-mix(in_oklab,var(--kc)_45%,transparent)] dark:data-[wait]:data-active:border-[color-mix(in_oklab,var(--kc)_45%,transparent)] data-[wait]:focus-visible:border-[color-mix(in_oklab,var(--kc)_45%,transparent)]";
-
 type Notice = { ok: boolean; text: string };
 // The rail's open "N done" rows. DeckTabs remounts on every Deck switch (grid.tsx keys the Deck
 // page), so GridPage holds them; nothing keeps them across a reload.
@@ -183,10 +166,11 @@ export function DeckTabs({
   children: ReactNode;
 }) {
   const narrow = useNarrow();
-  const { views, terminals, waiting, projects } = useDeckSummaries(workspace);
+  const { views, terminals, byId, waiting, projects } = useDeckSummaries(workspace);
   // A new agent of a Deck takes its hue here, the first time a browser shows it (agent-tone.ts).
   const tones = useAgentTones();
-  useGiveAgentTones(useCrews().data, terminals);
+  const crews = useCrews();
+  useGiveAgentTones(crews.data, terminals);
   const m = activeDeck(workspace, selected);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -260,35 +244,19 @@ export function DeckTabs({
   const closingView = views.find((v) => v.deck.id === closing);
   const blocks = blocksOf(workspace);
   const blockOf = (deck: DeckState) => blocks.find((b) => b.id === deck.block) ?? null;
-  // Where each Deck stands (`deckStand`), from every terminal of it, for the fold. A
-  // loud wait shows at once, even under the pointer: such a card never folds.
-  const liveStand = (v: DeckSummary) =>
-    deckStand(
-      !!v.loud,
-      v.ids.flatMap((id) => {
-        const t = terminals.find((x) => x.id === id);
-        return t ? [standingRank(standingOf(t, waiting))] : [];
-      }),
-      !!v.lead && !v.unknown,
-    );
-  const live = new Map(views.map((v) => [v.deck.id, liveStand(v)]));
+  // Where each Deck stands, for the fold. A loud wait shows at once, even under the pointer:
+  // such a card never folds.
+  const live = new Map(views.map((v) => [v.deck.id, deckStandOf(v, byId, waiting)]));
   const standOf = (v: DeckSummary) => {
     const now = live.get(v.deck.id) ?? null;
     const held = hold?.get(v.deck.id);
     return now === "asks" || !held ? now : held.stand;
   };
-  // The cards go by block (`byBlock`, as Mosaic), and inside a block the most pressing first, in
-  // the state groups' order: the block names what a Deck is, its card's pill and fill what it needs.
-  // Done cards then fold (`railView`); the open Deck always shows.
-  const states = groupByState(views, (v) => hold?.get(v.deck.id)?.rank ?? v.rank);
-  const groups = railView(
-    byBlock(
-      states.flatMap((g) => g.items),
-      workspace,
-    ).map((b) => ({ key: b.key || "none", name: b.name, color: b.color, items: b.items })),
-    standOf,
-    m.id,
-  );
+  // The block names what a Deck is, its card's pill and fill what it needs (`railGroups`); the
+  // open Deck always shows.
+  const rankOf = (v: DeckSummary) => hold?.get(v.deck.id)?.rank ?? v.rank;
+  const states = groupByState(views, rankOf);
+  const groups = railGroups(views, workspace, rankOf, standOf, m.id);
   // Each list of cards in sight, the unfolded done cards apart: ↑↓ skip what is hidden.
   const lists = groups.flatMap((g) => [
     { key: g.key, items: g.shown },
@@ -302,14 +270,15 @@ export function DeckTabs({
     items
       .flatMap((v) => v.ids)
       .flatMap((id) => {
-        const t = terminals.find((x) => x.id === id);
+        const t = byId.get(id);
         const s = t && standingOf(t, waiting);
         return s?.group === "waits" && !s.seen ? [s.kind] : [];
       });
   const loudDecks = views.filter((v) => v.loud).length;
   const inDecks = new Set(views.flatMap((v) => v.ids));
-  // Terminals no Deck shows: never out of sight. The ended ones wait here to be closed.
-  const loose = terminals.filter((t) => !inDecks.has(t.id));
+  // Terminals no Deck shows: never out of sight. The ended ones wait here to be closed. Until
+  // the crews are read their members would look loose, so none is listed or offered to close.
+  const loose = crews.data ? terminals.filter((t) => !inDecks.has(t.id)) : [];
   const ended = loose.filter((t) => !isOpen(t.state));
   const action = useTerminalAction();
   const closeEnded = (ids: string[]) => {
@@ -414,7 +383,7 @@ export function DeckTabs({
       label: tr("Close the deck"),
       hint: openLabel,
       icon: "close",
-      run: () => close(m.id),
+      run: () => askClose(m),
     },
   ]);
 
@@ -629,9 +598,7 @@ export function DeckTabs({
     // The Deck's first terminal in reading order lends the card its agent's dot (agent-tone.ts):
     // only the dot, never the frame or the fill, which stay the state's. A shell first: no dot.
     // The layout gives that order; `ids` only the order the terminals came in, kept as fallback.
-    const first = [...tiles(v.deck.layout), ...v.ids]
-      .map((id) => terminals.find((t) => t.id === id))
-      .find(Boolean);
+    const first = [...tiles(v.deck.layout), ...v.ids].map((id) => byId.get(id)).find(Boolean);
     const block = blockOf(v.deck);
     // A turn looked at waits quietly; a finished Deck keeps its name in plain ink and a check.
     const seen = v.rank === 3;
@@ -690,7 +657,7 @@ export function DeckTabs({
             >
               {v.line && <span className="truncate font-mono text-ink/80">❯ {v.line}</span>}
               <span className="flex min-w-0 items-center gap-1.5">
-                <DeckMeta v={v} age={age} lean />
+                <DeckMeta v={v} age={age} />
               </span>
             </span>
           )}
@@ -771,7 +738,11 @@ export function DeckTabs({
         ref={list}
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-2"
         onPointerEnter={() =>
-          setHold(new Map(views.map((v) => [v.deck.id, { rank: v.rank, stand: liveStand(v) }])))
+          setHold(
+            new Map(
+              views.map((v) => [v.deck.id, { rank: v.rank, stand: live.get(v.deck.id) ?? null }]),
+            ),
+          )
         }
         onPointerLeave={() => setHold(null)}
       >
@@ -860,6 +831,11 @@ export function DeckTabs({
             {tr("New deck")}
           </span>
         </div>
+        {crews.isError && !crews.data && (
+          <InlineError>
+            {tr("Could not read the crews: {error}", { error: errorText(crews.error) })}
+          </InlineError>
+        )}
         {loose.length > 0 && (
           <section aria-label={tr("Outside the decks")}>
             <div className="flex items-center px-1 pb-0.5">

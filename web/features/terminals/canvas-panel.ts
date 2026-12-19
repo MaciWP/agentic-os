@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // The pointer opens a card's panel once it rests on the card this long, so passing over cards
 // opens nothing, and keeps it this long after it leaves, so it can cross to the panel.
-export const HOVER_OPEN_MS = 300;
-export const HOVER_GRACE_MS = 150;
+const HOVER_OPEN_MS = 300;
+const HOVER_GRACE_MS = 150;
 
-export type OpenPanel = { id: string; by: "hover" | "focus" };
+type OpenPanel = { id: string; by: "hover" | "focus" };
 
 // Whether a node lies in a card's panel (canvas-controls.tsx), which keeps it open.
-export const inPanel = (node: EventTarget | null) =>
+const inPanel = (node: EventTarget | null) =>
   node instanceof Element && node.closest("[data-controls]") !== null;
 
 // The one card panel open on the Canvas: the latest of a rest of the pointer on a card and the

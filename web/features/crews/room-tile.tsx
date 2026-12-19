@@ -1,10 +1,10 @@
-import { cn } from "cn";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { budgetUse, rolesOf, waitingItems } from "../../../shared/crews.ts";
 import { ApiError } from "../../api.ts";
 import { t as tx } from "../../i18n.ts";
+import { SizeEdge, useKeptSize } from "../../kept-size.tsx";
+import { cn } from "../../lib/utils.ts";
 import { ErrorState, InlineError, SkeletonRows } from "../../ui.tsx";
-import { SizeEdge, useKeptSize } from "../terminals/deck-rail.tsx";
 import { phaseOf } from "../terminals/panel.tsx";
 import { useTerminals } from "../terminals/queries.ts";
 import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
@@ -20,7 +20,15 @@ import {
   useCrewActions,
   useCrewUsage,
 } from "./queries.ts";
-import { arm, armedButton, pickMember, roomSizes, useArmed, useMember } from "./selection.ts";
+import {
+  arm,
+  armedButton,
+  pickMember,
+  roomSizes,
+  twoPress,
+  useArmed,
+  useMember,
+} from "./selection.ts";
 
 // A crew's shared room as a Deck tile (docs/adr/0017-crews.md): who is in it and what each is
 // doing, what was said with a mark per recipient, the lead's proposals for the user to decide,
@@ -113,8 +121,8 @@ function Room({
       {crew?.budget && (
         <BudgetSpent
           crew={crew}
-          // No call yet spent nothing; a failed read is unknown, never zero.
-          cost={usage.isError ? null : total?.calls ? total.cost : 0}
+          // No call yet spent nothing; a failed or pending read is unknown, never zero.
+          cost={usage.isError || !usage.data ? null : total?.calls ? total.cost : 0}
         />
       )}
       {live && running.length > 0 && (
@@ -128,25 +136,12 @@ function Room({
         </button>
       )}
       {live && (
-        // One button that asks on the first press, so focus stays on it; leaving it or Esc
-        // puts the question away.
         <button
           id={armedButton(id, "stop")}
           type="button"
           className={cn("btn-ghost text-xs", confirmStop ? "text-bad" : "text-term-ink")}
           disabled={act.stop.isPending}
-          onClick={(e) => {
-            if (confirmStop) return act.stop.mutate();
-            // Safari does not focus a clicked button; without focus, blur never disarms it.
-            e.currentTarget.focus();
-            setConfirmStop(true);
-          }}
-          onBlur={() => setConfirmStop(false)}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape" || !confirmStop) return;
-            e.stopPropagation();
-            setConfirmStop(false);
-          }}
+          {...twoPress(confirmStop, setConfirmStop, () => act.stop.mutate())}
         >
           {confirmStop ? tx("Stop every agent?") : tx("Stop crew")}
         </button>
@@ -211,7 +206,8 @@ function Columns({ crew, waits }: { crew: CrewView; waits: RoomPostView[] }) {
   const member = crew.members.find((m) => m.terminalId && m.terminalId === picked);
   const box = useRef<HTMLDivElement>(null);
   const wide = useWide(box);
-  const terminals = useTerminals().data?.terminals ?? [];
+  const read = useTerminals();
+  const terminals = read.data?.terminals ?? [];
   const leadT = terminals.find((t) => t.id === crew.members[0]?.terminalId);
   // A member held on a question or a permission: its work stops until the user answers it in
   // its pane. Rare, as a crew's agents run without prompts and their questions are refused.
@@ -256,6 +252,7 @@ function Columns({ crew, waits }: { crew: CrewView; waits: RoomPostView[] }) {
             place="inset-y-0 -right-1.5"
             size={() => aside.current?.getBoundingClientRect().width ?? 240}
             clamp={(w) => Math.round(Math.max(180, Math.min(w, room() * 0.3)))}
+            value={membersW}
             onMove={setMembersW}
             onKeep={keepMembersW}
           />
@@ -265,6 +262,11 @@ function Columns({ crew, waits }: { crew: CrewView; waits: RoomPostView[] }) {
       <div className="relative flex min-h-0 min-w-0 flex-1">
         {/* The room's chat: the box's ⌃⌘ listens here, never over the member's pane. */}
         <div data-room-chat className="relative flex min-w-0 flex-1 flex-col">
+          {read.isError && (
+            <InlineError className="px-3 py-1 text-xs">
+              {tx("Could not read the terminals, so a blocked member would not show here.")}
+            </InlineError>
+          )}
           {blocked.length > 0 && (
             <ul
               aria-label={tx("Blocked members")}
@@ -325,6 +327,7 @@ function Columns({ crew, waits }: { crew: CrewView; waits: RoomPostView[] }) {
                 place="inset-y-0 -left-1.5"
                 size={() => pane.current?.getBoundingClientRect().width ?? 576}
                 clamp={(w) => Math.round(Math.max(280, Math.min(w, room() * 0.4)))}
+                value={paneW}
                 onMove={setPaneW}
                 onKeep={keepPaneW}
               />

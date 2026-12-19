@@ -109,7 +109,7 @@ export function DeckOverview({
             <aside
               id="canvas-sources"
               aria-label={tr("Sources")}
-              className="flex w-[300px] shrink-0 flex-col border-line border-r"
+              className="flex w-[min(300px,82vw)] shrink-0 flex-col border-r border-glass-line bg-glass backdrop-blur-md"
             >
               <RailSources />
             </aside>

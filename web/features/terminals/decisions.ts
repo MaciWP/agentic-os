@@ -16,7 +16,7 @@ export const decides = (t: TerminalInfo) =>
 // When it last wrote: a dialog that waits writes nothing, so this is about when it asked.
 const lastAt = (t: TerminalInfo) => Date.parse(t.lastOutputAt ?? t.startedAt) || 0;
 
-// The newest first, as "Next" goes (his call 2026-10-27), by when each one last wrote: the same
+// The newest first, as "Next" goes, by when each one last wrote: the same
 // order in every tab and after a reload, which the alerts' order is not. Ties keep the list's.
 export const decisionList = (terminals: readonly TerminalInfo[]) =>
   terminals.filter(decides).sort((a, b) => lastAt(b) - lastAt(a));

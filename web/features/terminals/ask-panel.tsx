@@ -1,9 +1,10 @@
-import { type FormEvent, type KeyboardEvent, memo, useEffect, useRef, useState } from "react";
+import { type FormEvent, memo, useEffect, useRef, useState } from "react";
 import {
   type AgentAskData,
   type AskAnswer,
   type AskQuestion,
   joinLabels,
+  type PermitAnswer,
 } from "../../../shared/agent-asks.ts";
 import { ApiError, mutate } from "../../api.ts";
 import { t as tx } from "../../i18n.ts";
@@ -11,6 +12,7 @@ import { createStore, useStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
 import { Prose } from "../memory/prose.tsx";
 import { joinDictated, useDictationField } from "../voice/field-target.ts";
+import { digitKeys, OPTION } from "./options.ts";
 
 type Ask = Exclude<AgentAskData, { kind: "decision" }>;
 // `gone`: answered in the terminal first (409), so nothing is left to answer here.
@@ -18,9 +20,14 @@ type Outcome = { ok: boolean; text: string; gone?: boolean } | null;
 
 // The page's answer to what the agent asks through its hook (server/features/agents/asks.ts):
 // Claude takes it as its own dialog's answer. Its dialog shows meanwhile in the terminal, and
-// whichever answers first wins: a page answer that comes second is told so (409).
-export const answerAsk = (id: string, answer: AskAnswer) =>
-  mutate<{ ok: true }>(`/api/agent-asks/${encodeURIComponent(id)}/answer`, "POST", answer);
+// whichever answers first wins: a page answer that comes second is told so (409). A permission
+// is answered the same way; its reply says whether the agent goes on (`left`).
+export const answerAsk = (id: string, answer: AskAnswer | PermitAnswer) =>
+  mutate<{ ok: true; left?: boolean }>(
+    `/api/agent-asks/${encodeURIComponent(id)}/answer`,
+    "POST",
+    answer,
+  );
 
 const outcomeOf = (err: unknown): Outcome =>
   err instanceof ApiError && err.status === 409
@@ -193,25 +200,6 @@ export const answerOne = (id: string) => async (a: AskAnswer) => {
     return outcomeOf(err);
   }
 };
-
-// Digits pick an option while the focus is in the panel and not in a field; the Canvas's own
-// digits (groups) never see them. `n`: the options a digit can pick; 0 lets every digit by.
-export const digitKeys =
-  (n: number, pick: (i: number) => void) => (e: KeyboardEvent<HTMLElement>) => {
-    const t = e.target as HTMLElement;
-    if (n === 0) return;
-    if (e.altKey || e.metaKey || e.ctrlKey || t.closest("input, textarea")) return;
-    const i = Number(e.key) - 1;
-    if (!/^[1-9]$/.test(e.key) || i >= n) return;
-    e.preventDefault();
-    e.stopPropagation();
-    pick(i);
-  };
-
-// Off while an answer goes, but never `disabled`: that would drop the focus, and the panel with
-// it. The handlers refuse meanwhile.
-export const OPTION =
-  "flex w-full items-start gap-2 rounded px-1.5 py-1 text-left hover:bg-[var(--hover)] aria-pressed:bg-[var(--selected)] aria-disabled:opacity-60";
 
 // The questions, one step each, as Claude's dialog asks them: a pick answers a single-choice
 // question and goes on; a multiple choice takes its picks with "Next"; "Other…" takes the user's

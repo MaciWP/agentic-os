@@ -8,8 +8,9 @@ import { storageFamily, storageKey } from "../../storage.ts";
 import { errorText } from "../../ui.tsx";
 import { STATE } from "../coordination/queries.ts";
 import { bringErrorText } from "./bring.ts";
+import { sendTo } from "./queries.ts";
 
-function useMedia(query: string) {
+export function useMedia(query: string) {
   const [matches, set] = useState(
     () => typeof matchMedia !== "undefined" && matchMedia(query).matches,
   );
@@ -86,7 +87,7 @@ export function useKeyPress(id: string, live: boolean, send: (data: string) => v
     if (live) return send(TERMINAL_KEYS[key]);
     setKeyNotice("");
     keys.current = keys.current
-      .then(() => mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", { keys: [key] }))
+      .then(() => sendTo(id, { keys: [key] }))
       .then(
         () => {},
         (error) => setKeyNotice(t("Could not send the key: {error}.", { error: errorText(error) })),
@@ -221,11 +222,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
     setPending(true);
     setNotice("");
     try {
-      await mutate(
-        `/api/terminals/${encodeURIComponent(id)}/send`,
-        "POST",
-        text ? { text, enter: true } : { enter: true },
-      );
+      await sendTo(id, text ? { text, enter: true } : { enter: true });
       setText("");
     } catch (error) {
       setNotice(t("Could not send: {error}.", { error: bringErrorText(error) }));

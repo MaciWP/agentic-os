@@ -36,7 +36,7 @@ const DraggedPlace = z.strictObject({
 export const encodePlace = (place: z.infer<typeof DraggedPlace>) => JSON.stringify(place);
 
 // Whether a drag may launch something here: only its types are readable before the drop.
-// A prompt dragged from the work bar is not a launch.
+// A ritual dragged from its menu is not a launch.
 export const launches = (types: readonly string[]) =>
   types.includes(LOCATION_MIME) || (types.includes(BRING_MIME) && !types.includes(PROMPT_MIME));
 

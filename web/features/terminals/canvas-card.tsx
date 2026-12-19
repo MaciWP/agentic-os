@@ -5,7 +5,8 @@ import { Icon } from "../../icons.tsx";
 import { ProjectTag } from "../projects/project-tag.tsx";
 import { ARROWS } from "./canvas-drag.ts";
 import { type CanvasLayout, DECISION_HEAD, type Detail } from "./canvas-layout.ts";
-import { DeckStatus, type DeckSummary, PlanBar, planText } from "./deck-view.tsx";
+import { PlanBar, planText } from "./card-parts.tsx";
+import { DeckStatus, type DeckSummary } from "./deck-view.tsx";
 import { isPanel } from "./grid-state.ts";
 import { HarnessLogo } from "./logos.tsx";
 import {
@@ -20,13 +21,15 @@ import {
 import { kindLabel, type TerminalInfo } from "./queries.ts";
 
 const FRAME_REST =
-  "border-[color-mix(in_oklab,var(--line)_80%,transparent)] bg-[color-mix(in_oklab,var(--panel)_70%,transparent)]";
+  "border-[var(--border-hairline)] bg-[var(--glass-surface-subtle)] shadow-[var(--border-specular)]";
 const FRAME_WAITS =
-  "border-[color-mix(in_oklab,var(--kc)_55%,transparent)] bg-[color-mix(in_oklab,var(--kc)_9%,var(--panel))] data-[wait=turn]:border-[color-mix(in_oklab,var(--kc)_35%,transparent)] data-[wait=turn]:bg-[color-mix(in_oklab,var(--kc)_4%,var(--panel))]";
-const CARD_REST = "border-line bg-[var(--panel)]";
-const CARD_DECIDES = "border-[color-mix(in_oklab,var(--warn)_65%,transparent)] bg-[var(--panel)]";
+  "border-[color-mix(in_oklab,var(--kc)_55%,transparent)] bg-[color-mix(in_oklab,var(--kc)_9%,var(--surface-card))] shadow-[var(--border-specular)] data-[wait=turn]:border-[color-mix(in_oklab,var(--kc)_35%,transparent)] data-[wait=turn]:bg-[color-mix(in_oklab,var(--kc)_4%,var(--surface-card))]";
+const CARD_REST =
+  "border-[var(--border-hairline)] bg-[var(--surface-card)] shadow-[var(--border-specular)]";
+const CARD_DECIDES =
+  "border-[color-mix(in_oklab,var(--warn)_65%,transparent)] bg-[var(--surface-card)] shadow-[var(--border-specular)]";
 const CARD_WAITS =
-  "border-[color-mix(in_oklab,var(--kc)_65%,transparent)] bg-[color-mix(in_oklab,var(--kc)_10%,var(--panel))]";
+  "border-[color-mix(in_oklab,var(--kc)_65%,transparent)] bg-[color-mix(in_oklab,var(--kc)_10%,var(--surface-card))] shadow-[var(--border-specular)]";
 
 // A Deck's frame around its cards; a click on its title focuses it, a double click or Enter
 // opens the Deck, a drag moves it. A Deck of one terminal draws no box: its card already says
@@ -112,13 +115,13 @@ export function Frame({
   );
 }
 
-// The keys that move a focused card or frame, as aria-keyshortcuts names them.
 // A click from the keys (Enter, or a screen reader's): no pointer counted it. Firefox counts
 // a screen reader's as one, and marks its source unknown instead.
 const byKeys = (e: MouseEvent<HTMLElement>) =>
   e.detail === 0 ||
   ((e.nativeEvent as { mozInputSource?: number }).mozInputSource === 0 && e.isTrusted);
 
+// The keys that move a focused card or frame, as aria-keyshortcuts names them.
 const MOVE_KEYS = Object.keys(ARROWS)
   .map((k) => `Shift+${k}`)
   .join(" ");

@@ -13,6 +13,7 @@ import { tileBoundary } from "./tile.tsx";
 const render = (search: GridSearch, terminals: TerminalInfo[] = []) =>
   renderWith(<GridPage search={search} />, [
     [["projects"], projects()],
+    [["coordination", "crews"], []],
     [
       ["terminals"],
       {
@@ -104,6 +105,25 @@ describe("GridPage", () => {
     expect(loose).toContain('data-loose="y"');
     expect(loose.match(/title="Close the terminal: it is no longer running"/g)).toHaveLength(2);
     expect(loose).toContain("Close finished (2)");
+  });
+
+  test("until the crews are read no terminal is called loose, and a failed read says so", async () => {
+    const terminals = [terminal({ id: "z", location: "repo:alpha", state: "exited" })];
+    const html = await renderWith(<GridPage search={{ ids: "" }} />, [
+      [["projects"], projects()],
+      [["terminals"], { terminals, locations: [] }],
+    ]);
+    expect(html).not.toContain('aria-label="Outside the decks"');
+    const failed = await renderWith(
+      <GridPage search={{ ids: "" }} />,
+      [
+        [["projects"], projects()],
+        [["terminals"], { terminals, locations: [] }],
+      ],
+      failQuery(["coordination", "crews"]),
+    );
+    expect(failed).toContain("Could not read the crews: read failed");
+    expect(failed).not.toContain('aria-label="Outside the decks"');
   });
 
   test("a grid with tiles keeps the rail open, with no layout buttons and no right rail", async () => {

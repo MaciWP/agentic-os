@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CrewInput, CrewView, DecideInput } from "../../../shared/crews.ts";
+import { type CrewInput, CrewSummary, CrewView, type DecideInput } from "../../../shared/crews.ts";
 import { api, mutate, unwrap } from "../../api.ts";
 import { t } from "../../i18n.ts";
 import { pollEvery } from "../../poll.ts";
 import { whenDeck } from "../terminals/decks.ts";
+import { setCrewMembers } from "./selection.ts";
 
 export type { CrewView };
 export type RoomPostView = CrewView["posts"][number];
@@ -11,12 +12,13 @@ export type MemberView = CrewView["members"][number];
 
 // Under "coordination": the crew store publishes that topic, so a post, a delivery mark or a
 // launch reads the room again (ADR 0013, events by topic root).
-export const crewKey = (id: string) => ["coordination", "crew", id] as const;
+const crewKey = (id: string) => ["coordination", "crew", id] as const;
 
 export function useCrew(id: string) {
   return useQuery({
     queryKey: crewKey(id),
-    queryFn: async () => unwrap(await api.api.crews[":id"].$get({ param: { id } })),
+    queryFn: async (): Promise<CrewView> =>
+      CrewView.parse(await unwrap(await api.api.crews[":id"].$get({ param: { id } }))),
   });
 }
 
@@ -24,7 +26,12 @@ export function useCrew(id: string) {
 export function useCrews() {
   return useQuery({
     queryKey: ["coordination", "crews"],
-    queryFn: async () => unwrap(await api.api.crews.$get()),
+    // Who belongs to which crew changes with the same read, before any page sees the list.
+    queryFn: async (): Promise<CrewSummary[]> => {
+      const crews = CrewSummary.array().parse(await unwrap(await api.api.crews.$get()));
+      setCrewMembers(crews);
+      return crews;
+    },
   });
 }
 
@@ -100,7 +107,8 @@ export function useCrewActions(id: string) {
 export function useLaunchCrew() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: CrewInput) => mutate<CrewView>("/api/crews", "POST", input),
+    mutationFn: async (input: CrewInput) =>
+      CrewView.parse(await mutate<unknown>("/api/crews", "POST", input)),
     // The server made the crew's Deck: it opens once this browser has it, or the grid falls
     // back to the open Deck. Ten seconds without it is an error the dialog shows.
     onSuccess: async (crew) => {

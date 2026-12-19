@@ -8,7 +8,8 @@ export const CARD = { w: 248, h: 140 };
 // past it, so a summary placed below one may touch that line. The point it is dropped at is its
 // top-left corner's.
 export const NOTE = { w: 200, h: 168 };
-const GAP = 12;
+// The room between two cards on the Canvas.
+export const GAP = 12;
 // Inside a Deck's frame: its edge, and its title over the cards.
 const PAD = 12;
 const HEAD = 36;
@@ -183,7 +184,7 @@ export function canvasLayout(bands: CanvasBand[], row = ROW): CanvasLayout {
   return out;
 }
 
-// Where the Canvas opens (D13): at 1:1, so its cards read at their size, in the middle of the
+// Where the Canvas opens: at 1:1, so its cards read at their size, in the middle of the
 // view on each side it fits, else from its top or left; the rest is reached by scrolling.
 export function fitReadable(box: Size, view: Size, margin = 32): Camera {
   return {
@@ -370,7 +371,7 @@ export function panelAt(
   return (below >= above ? sides[0] : sides[1])?.place as PanelPlace;
 }
 
-// D17: when cards grow or shrink, the card the user is on (or the one nearest the middle of
+// When cards grow or shrink, the card the user is on (or the one nearest the middle of
 // the view) stays where it was on screen: the camera moves by as much as the card did.
 export function keepPlace(c: Camera, before: Rect, after: Rect): Camera {
   const dx = (after.x - before.x) * c.z;

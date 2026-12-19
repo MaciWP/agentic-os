@@ -22,7 +22,6 @@ import { machineUrl } from "../../machine.ts";
 import { errorText } from "../../ui.tsx";
 import { DictationKeys } from "../voice/hotkey.ts";
 import type { Dictation } from "../voice/use-dictation.ts";
-import { imagesIn } from "./bring.ts";
 import { clipboardKey, osc52Text } from "./clipboard-keys.ts";
 import { CLOSED, type Picker } from "./images.tsx";
 import { PHONE } from "./mobile.tsx";
@@ -31,6 +30,9 @@ import { attachToken, openTerminalPath, type TerminalInfo } from "./queries.ts";
 import { drawOnGpu } from "./renderer.ts";
 import { dropBrokenMouseReports, placeTouchGestures } from "./touch.ts";
 import { reportsThisFrame, wheelReport, wheelRows } from "./wheel.ts";
+
+// A terminal's typeface, the same in a tile and in a Canvas peek.
+export const TERMINAL_FONT = '"JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace';
 
 // Why a path the output points at did not open, in words.
 const PATH_ERROR: Record<string, string> = {
@@ -68,7 +70,7 @@ export type Exit = {
 // The terminal's colours are the app's tokens (web/tokens.css), read when an xterm is made.
 const token = (name: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-// The 16 ANSI colours in the Obsidiana key (round 12, brightBlack lifted in round 13) in place of
+// The 16 ANSI colours in the Obsidiana key in place of
 // xterm's VGA ones: softer, and readable over both --term-bg and --term-glass (brightBlack #83838c
 // holds 4.75:1 on flat #12181f peak sample; chromatic ANSI 6.2:1 and up). ANSI black stays #2a2a2e.
 // Hex, as xterm reads them itself; a program's own 256 and true colours are left alone.
@@ -141,10 +143,9 @@ type Options = {
   dictate: RefObject<Dictation>;
   canDictate: RefObject<boolean>;
   setPicker: Dispatch<SetStateAction<Picker>>;
-  pasteImages?: RefObject<(images: File[]) => void>;
-  // Round 13 Slice C contract: ordered snapshot of pasted files; text-only pastes stay with xterm.
+  // The pasted files, in order; a paste of text alone stays with xterm.
   // `notice`: what the paste left out, said along with what it takes.
-  pasteFiles?: RefObject<(files: File[], notice?: string | null) => void>;
+  pasteFiles: RefObject<(files: File[], notice?: string | null) => void>;
   // The capture key's: a selection typed into this terminal.
   captureImage: RefObject<() => void>;
   // The find key's: the search over the screen opens.
@@ -183,7 +184,6 @@ export function useTerminal(
     dictate,
     canDictate,
     setPicker,
-    pasteImages,
     pasteFiles,
     captureImage,
     openFind,
@@ -216,9 +216,9 @@ export function useTerminal(
     const links = { notice: onNotice, openPath };
     const transparent = !reducedTransparency();
     const term = new Terminal({
-      fontFamily: '"JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace',
+      fontFamily: TERMINAL_FONT,
       fontSize: font.current,
-      // A little air between lines (round 12): 1.0 packed box drawing and prose alike.
+      // A little air between lines: 1.0 packed box drawing and prose alike.
       lineHeight: 1.15,
       scrollback: 5000,
       // Scrollback moves 2x xterm's default per wheel or trackpad step.
@@ -447,51 +447,42 @@ export function useTerminal(
     const observer = new ResizeObserver(fitToWindow);
     observer.observe(el);
     // xterm drops pasted files; caught before its textarea sees the paste, real files are
-    // snapshotted synchronously in order (Slice C contract). Text-only pastes go on to xterm.
+    // snapshotted synchronously in order. Text-only pastes go on to xterm.
     const onPaste = (event: ClipboardEvent) => {
-      if (pasteFiles?.current) {
-        const data = event.clipboardData;
-        const files: File[] = [];
-        let hasDir = false;
-        let hasUnreadable = false;
-        const items = data?.items ? [...data.items] : [];
-        const fileItems = items.filter((item) => item.kind === "file");
-        if (fileItems.length > 0) {
-          for (const item of fileItems) {
-            const entry = (
-              item as DataTransferItem & {
-                webkitGetAsEntry?: () => { isDirectory?: boolean } | null;
-              }
-            ).webkitGetAsEntry?.();
-            if (entry?.isDirectory) {
-              hasDir = true;
-              continue;
+      const data = event.clipboardData;
+      const files: File[] = [];
+      let hasDir = false;
+      let hasUnreadable = false;
+      const items = data?.items ? [...data.items] : [];
+      const fileItems = items.filter((item) => item.kind === "file");
+      if (fileItems.length > 0) {
+        for (const item of fileItems) {
+          const entry = (
+            item as DataTransferItem & {
+              webkitGetAsEntry?: () => { isDirectory?: boolean } | null;
             }
-            const file = item.getAsFile();
-            if (file) files.push(file);
-            else hasUnreadable = true;
+          ).webkitGetAsEntry?.();
+          if (entry?.isDirectory) {
+            hasDir = true;
+            continue;
           }
-        } else if (data?.files?.length) {
-          files.push(...data.files);
+          const file = item.getAsFile();
+          if (file) files.push(file);
+          else hasUnreadable = true;
         }
-        if (files.length === 0 && !hasDir && !hasUnreadable) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const left = hasDir
-          ? tr("Folders cannot be attached.")
-          : hasUnreadable
-            ? tr("Could not read one of the pasted files.")
-            : null;
-        if (files.length > 0) pasteFiles.current(files, left);
-        else if (left) onNotice(left);
-        return;
+      } else if (data?.files?.length) {
+        files.push(...data.files);
       }
-      if (!pasteImages?.current) return;
-      const { images } = imagesIn(event.clipboardData);
-      if (images.length === 0) return;
+      if (files.length === 0 && !hasDir && !hasUnreadable) return;
       event.preventDefault();
       event.stopPropagation();
-      pasteImages.current(images);
+      const left = hasDir
+        ? tr("Folders cannot be attached.")
+        : hasUnreadable
+          ? tr("Could not read one of the pasted files.")
+          : null;
+      if (files.length > 0) pasteFiles.current(files, left);
+      else if (left) onNotice(left);
     };
     el.addEventListener("paste", onPaste, true);
 

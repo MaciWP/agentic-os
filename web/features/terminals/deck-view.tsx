@@ -9,7 +9,7 @@ import { ProjectTag } from "../projects/project-tag.tsx";
 import { branchAt, type Projects, places, useProjects } from "../projects/queries.ts";
 import { useTickets } from "../tickets/queries.ts";
 import { useWaiting } from "./attention.tsx";
-import { projectOf } from "./deck-blocks.ts";
+import { deckStand, projectOf } from "./deck-blocks.ts";
 import {
   type DeckState,
   deckTerminals,
@@ -30,6 +30,8 @@ import {
   rowText,
   shortPath,
   standingLabel,
+  standingOf,
+  standingRank,
   WAIT_KINDS,
   type WaitCount,
   type WaitKind,
@@ -150,7 +152,8 @@ export function summarize(
 }
 
 // A crew's Deck (same id as the crew) with cards or @user posts waiting: they wait like a
-// question, and its line says how many unless its lead asks something itself.
+// question (its rank and count too, so the rail files it under "Waiting on you"), and its line
+// says how many unless its lead asks something itself.
 export function withCrewWaits(
   v: DeckSummary,
   crew: { waiting: number; mentions?: number } | undefined,
@@ -162,13 +165,30 @@ export function withCrewWaits(
   return {
     ...v,
     waits,
+    count: v.count + decisions,
+    rank: Math.min(v.rank, standingRank({ group: "waits", kind: "asks", seen: false })),
     loud: WAIT_KINDS.find((k) => waits[k] > 0) ?? null,
     line: v.lead?.agent?.question ?? said,
     hover: `${v.hover}\n${said}`,
   };
 }
 
-// Every Deck's summary, with what they were read from.
+// Where a Deck stands (`deckStand`), from every terminal of it, for the rail's fold.
+export const deckStandOf = (
+  v: DeckSummary,
+  byId: ReadonlyMap<string, TerminalInfo>,
+  waiting: ReadonlySet<string>,
+) =>
+  deckStand(
+    !!v.loud,
+    v.ids.flatMap((id) => {
+      const t = byId.get(id);
+      return t ? [standingRank(standingOf(t, waiting))] : [];
+    }),
+    !!v.lead && !v.unknown,
+  );
+
+// Every Deck's summary, with what they were read from (`byId`: the terminals by id).
 export function useDeckSummaries(workspace: Workspace) {
   const waiting = useWaiting();
   const read = useTerminals();
@@ -202,62 +222,24 @@ export function useDeckSummaries(workspace: Workspace) {
       crews.get(deck.id),
     ),
   );
-  return { views, read, terminals, waiting, projects, placeOf };
+  const byId = new Map(terminals.map((t) => [t.id, t]));
+  return { views, read, terminals, byId, waiting, projects, placeOf };
 }
 
-// The plan in words, for a tooltip or a screen reader.
-export const planText = (plan: PlanProgress | null | undefined) =>
-  plan ? `Plan ${plan.done} of ${plan.total}` : "";
-
-// A workboard plan as a 2 px bar: done over total, in its harness's colour (`--h`), so it says
-// whose plan it is and does not change with the open Deck. Nothing without a plan. Its words go
-// to the caller's tooltip or description. `className` sets its width and place.
-export function PlanBar({
-  plan,
-  harness,
-  className = "w-full",
-}: {
-  plan: PlanProgress | null | undefined;
-  harness: TerminalInfo["harness"] | null;
-  className?: string;
-}) {
-  if (!plan) return null;
-  return (
-    <span
-      aria-hidden
-      data-plan={`${plan.done}/${plan.total}`}
-      data-harness={harness ?? undefined}
-      className={`block h-0.5 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--line)_90%,transparent)] ${className}`}
-    >
-      <span
-        className="block h-full rounded-full bg-[var(--h,var(--accent))]"
-        style={{ width: `${(plan.done / plan.total) * 100}%` }}
-      />
-    </span>
-  );
-}
-
-// A Deck's second line: its project, how many terminals when more than one, and the lead's age.
-// `lean`: the rail's form, without the terminal count (the count sits by the state).
-export function DeckMeta({
-  v,
-  age,
-  lean = false,
-}: {
-  v: DeckSummary;
-  age: string;
-  lean?: boolean;
-}) {
+// A Deck's second line on the rail: its project and the lead's age (the terminal count sits by
+// the state).
+export function DeckMeta({ v, age }: { v: DeckSummary; age: string }) {
   return (
     <>
       {v.project && <ProjectTag name={v.project} className="min-w-0 shrink" />}
-      {!lean && v.size > 1 && (
-        <span className="shrink-0">{tr("{n} terminals", { n: v.size })}</span>
-      )}
       {age && <span className="shrink-0">{age}</span>}
     </>
   );
 }
+
+// Whether the Deck's loud wait is its lead asking for a permission, not a question.
+export const asksPermissionNow = (v: DeckSummary) =>
+  v.loud === "asks" && !!v.lead && asksPermission(v.lead);
 
 // When the lead last did something, for a card's second line.
 export const deckAge = (v: DeckSummary) => {
@@ -282,7 +264,7 @@ export function DeckStatus({
   const done = v.rank === 6 && !!v.lead;
   const extra = v.loud ? Object.values(v.waits).reduce((n, c) => n + c, 0) - 1 : 0;
   // What its lead asks is leave to run a tool: the chip says so.
-  const permission = v.loud === "asks" && !!v.lead && asksPermission(v.lead);
+  const permission = asksPermissionNow(v);
   const ended = done && v.lead ? phaseOf(v.lead) : null;
   return (
     <>

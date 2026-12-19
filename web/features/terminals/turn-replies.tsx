@@ -11,11 +11,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { type BarButton, PROMPT_REFUSAL_TEXT, promptRefusal } from "../../../shared/work-bar.ts";
+import type { BarButton } from "../../../shared/work-bar.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { useWorkBar } from "../memory/queries.ts";
-import { bringErrorText, bringTo } from "./bring.ts";
+import { bringBlocked, bringErrorText, bringTo } from "./bring.ts";
 import type { TerminalInfo } from "./queries.ts";
 import { RitualEditor } from "./work-bar.tsx";
 
@@ -23,13 +23,6 @@ import { RitualEditor } from "./work-bar.tsx";
 const REPLIES = 4;
 
 const PILL = "pill float-glass h-6 text-xs text-ink hover:bg-white/12 focus-visible:outline-2";
-
-// Why this terminal cannot take a ritual now, or null when its turn is free.
-const notNow = (t: TerminalInfo) => {
-  if (t.state !== "running") return tx("the terminal is not running");
-  const refusal = promptRefusal(t);
-  return refusal ? PROMPT_REFUSAL_TEXT[refusal] : null;
-};
 
 // The rituals (saved prompts marked "On the bar") where the turn ends, as round pills at the top
 // right of the tile: what the user types again and again ("what is missing?", "100% sure?"),
@@ -53,7 +46,8 @@ export function TurnReplies({
   const [editing, setEditing] = useState<BarButton | null>(null);
   // A reply belongs to one turn: the next one starts clean.
   const turn = t.lastOutputAt ?? t.startedAt;
-  const why = notNow(t);
+  // Why this terminal cannot take a ritual now, or null when its turn is free.
+  const why = bringBlocked(t, true);
   const send = async (b: BarButton) => {
     const label = b.label ?? b.title;
     try {

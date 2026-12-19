@@ -85,7 +85,7 @@ const PICK = t("Choose the screen or window you want to capture");
 // Cmd+V or a drop of images on a terminal: kept in the history and typed at once, as Claude
 // Code's own paste does. A capture goes the same way once the selection is made. One at a
 // time and in order: a second Cmd+V waits for the first instead of being lost. What went wrong
-// goes to `report`, the view's notice, with the files of a drop that were no image (`others`).
+// goes to `report`, the view's notice.
 export function useImagePaste(
   id: string,
   report: (problem: string | null) => void,
@@ -99,9 +99,9 @@ export function useImagePaste(
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const typed = useCallback(
-    (result: Pasted, skipped: string | null = null) => {
+    (result: Pasted) => {
       void client.invalidateQueries({ queryKey: ["images"] });
-      report([skipped, pasteProblem(result)].filter(Boolean).join(" ") || null);
+      report(pasteProblem(result) || null);
       if (result.typed === 0) return setPasting(null);
       setPasting({ done: result.typed, marks: result.kept.slice(0, MAX_BRING_IMAGES) });
       timer.current = setTimeout(() => setPasting(null), DONE_MS);
@@ -174,7 +174,10 @@ export function useImagePaste(
           setPasting({ message: t("Paths inserted") });
           timer.current = setTimeout(() => setPasting(null), DONE_MS);
         } catch (err) {
-          if (err instanceof ApiError && err.status === 409) return hold(bringErrorText(err));
+          // A press on the held notice may come after the tile left (another Deck): its failure
+          // stays in the notice, which outlives the tile, with the same two ways on.
+          if (manual || (err instanceof ApiError && err.status === 409))
+            return hold(bringErrorText(err));
           showTransfer(id, null);
           report(bringErrorText(err));
         }

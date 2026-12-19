@@ -84,6 +84,7 @@ export function ImageThumb({
           type="button"
           tabIndex={-1}
           className={MINI}
+          aria-label={t("Enlarge (P)")}
           title={t("Enlarge (P)")}
           onClick={onPreview}
         >
@@ -94,6 +95,7 @@ export function ImageThumb({
             type="button"
             tabIndex={-1}
             className={`${MINI} hover:bg-bad`}
+            aria-label={t("Delete from the history (Delete)")}
             title={t("Delete from the history (Delete)")}
             onClick={onErase}
           >

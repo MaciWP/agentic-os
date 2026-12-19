@@ -28,7 +28,7 @@ export function ContextDialog({ item, onClose }: { item: ContextItem; onClose: (
   const [copied, setCopied] = useState<{ ok: boolean; text: string } | null>(null);
   const copy = (text: string) =>
     copyText(text).then(
-      () => setCopied({ ok: true, text: "Copied. Paste it anywhere." }),
+      () => setCopied({ ok: true, text: tr("Copied. Paste it anywhere.") }),
       (err) =>
         setCopied({ ok: false, text: tr("Could not copy: {error}.", { error: errorText(err) }) }),
     );

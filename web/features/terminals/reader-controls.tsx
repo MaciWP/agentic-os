@@ -26,22 +26,14 @@ import {
 } from "../../../shared/harness-capabilities.ts";
 import { ScreenText } from "../../../shared/host-contract.ts";
 import { keysFor, stopRefusal } from "../../../shared/interrupt.ts";
-import type { TerminalKey } from "../../../shared/terminals.ts";
 import { api, mutate, unwrap } from "../../api.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { useActiveOption } from "../../listbox.ts";
-import { errorText } from "../../ui.tsx";
+import { ConfirmDialog, errorText } from "../../ui.tsx";
 import { useScreenText } from "./ask-card.tsx";
-import {
-  Composer,
-  type ComposerAssist,
-  type ComposerProps,
-  draftOf,
-  sentHistory,
-  setDraft,
-  useDraft,
-} from "./composer.tsx";
+import { Composer, type ComposerAssist, type ComposerProps, sentHistory } from "./composer.tsx";
+import { draftOf, setDraft, useDraft } from "./drafts.ts";
 import { type Drive, drive, useDriving } from "./driving.ts";
 import {
   type Figure,
@@ -53,7 +45,7 @@ import {
 } from "./hud-strip.tsx";
 import { keepFocus } from "./mobile.tsx";
 import { boxText, MODES, type Mode, modeLabel, modeOf, type WalkEnd, walk } from "./mode.ts";
-import { kindLabel, type TerminalInfo } from "./queries.ts";
+import { kindLabel, sendTo, type TerminalInfo } from "./queries.ts";
 import { conversationQuery } from "./reader.tsx";
 import {
   aliasOf,
@@ -78,8 +70,6 @@ async function freshTerminal(client: QueryClient, id: string) {
     .getQueryData<{ terminals: TerminalInfo[] }>(["terminals"])
     ?.terminals.find((x) => x.id === id);
 }
-const sendTo = (id: string, body: { keys: TerminalKey[] } | { text: string; enter: true }) =>
-  mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", body);
 
 // After an interrupt went out, how long another is refused: the agent's state takes a moment
 // to say it stopped, and a second Esc meanwhile opens Claude Code's rewind menu.
@@ -94,18 +84,19 @@ const GIVEN_BACK_MS = 600;
 const GIVEN_BACK_READ_MS = 250;
 const GIVEN_BACK_READS = 12;
 const squeezed = (text: string) => text.replace(/\s+/g, " ").trim();
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// What the terminal's screen holds now, as the server reads it.
+const screenNow = async (id: string) =>
+  ScreenText.parse(await unwrap(await api.api.terminals[":id"].text.$get({ param: { id } }))).text;
 async function takeBack(client: QueryClient, id: string, sent: string): Promise<string> {
-  await new Promise((resolve) => setTimeout(resolve, GIVEN_BACK_MS));
-  const screen = ScreenText.parse(
-    await unwrap(await api.api.terminals[":id"].text.$get({ param: { id } })),
-  );
-  const held = boxText(screen.text);
+  await wait(GIVEN_BACK_MS);
+  const held = boxText(await screenNow(id));
   if (!held) return "";
   // Its state says the turn stopped a moment after the screen does (a watched file, a poll as
   // fallback): wait for it, and never leave the words there unsaid.
   let now = await freshTerminal(client, id);
   for (let i = 0; i < GIVEN_BACK_READS && now?.agent?.state === "working"; i++) {
-    await new Promise((resolve) => setTimeout(resolve, GIVEN_BACK_READ_MS));
+    await wait(GIVEN_BACK_READ_MS);
     now = await freshTerminal(client, id);
   }
   if (now?.state !== "running") return "";
@@ -290,7 +281,7 @@ export function useMode(t: TerminalInfo, watch: boolean) {
           refused = !!target && presses === 0 && atWork(now);
           return now?.state === "running" && !asksSomething(now) && !refused;
         },
-        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        wait,
       });
       const at: Mode | null = last;
       if (end === "there") {
@@ -349,8 +340,6 @@ function useCommands(id: string, on: boolean) {
   return { all, error: q.error };
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // A terminal restarted with another model is back when it runs again and waits for a message.
 // Claude takes some seconds to draw; past this the reader stops waiting and says so.
 const BACK_READ_MS = 500;
@@ -365,7 +354,7 @@ const CONTEXT_READS = 12;
 const CHIP =
   "inline-flex h-7 min-w-0 shrink-0 items-center gap-1 rounded border border-white/15 px-2 text-2xs hover:bg-[var(--hover)] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 // A command of the box's last row: words only, as quiet as the row.
-// In the row's group (round 10: the top bar's .bar-seg).
+// In the row's group (the top bar's .bar-seg).
 const FOOT = "bar-item min-w-0 text-xs aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 
 // Plan colours the frame: the agent changes nothing. Bypass stays neutral (word and icon only),
@@ -380,9 +369,6 @@ const TAB_TONE: Partial<Record<Mode, string>> = {
 // Where Shift+Tab is the way back to the control before: never taken for the mode there.
 const LEAVES_BACK = "a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex='-1'])";
 
-// The reader's composer for a Claude terminal: one framed box whose first row holds the mode,
-// the model and the hud's figures, and whose last row holds Claude's own commands beside Send.
-// Another harness gets the plain box: its keys and commands are not measured.
 // A Codex terminal's box: the frame a Claude one has, with what its rollout says (when it asks,
 // what it may touch, model and effort, context) and the Codex plan's windows. Read only: Codex
 // has no Shift+Tab modes, and its model is chosen at launch.
@@ -391,12 +377,13 @@ function CodexComposer({ info, ...box }: ComposerProps & { info: TerminalInfo })
   const said = useQuery({ ...conversationQuery(info), enabled: false }).data;
   const hudBox = useRef<HTMLDivElement>(null);
   const all = useCodexFigures(said?.contextPercent);
-  // Claude's bypass only when it neither asks nor has a sandbox; otherwise Codex's own words.
+  // The bypass a Claude terminal names, only when Codex neither asks nor has a sandbox;
+  // otherwise Codex's own words.
   const bypass = said?.approval === "never" && said.sandbox === "danger-full-access";
   const policy = [said?.approval, said?.sandbox].filter(Boolean).join(" · ");
   const model = said?.model && `${said.model}${said.effort ? ` · ${said.effort}` : ""}`;
   // The policy under the box, where a Claude terminal has its mode; the model and the figures
-  // in the strip over the box (round 13).
+  // in the strip over the box.
   const strip = (
     <HudBar
       box={hudBox}
@@ -419,8 +406,6 @@ function CodexComposer({ info, ...box }: ComposerProps & { info: TerminalInfo })
     <Composer
       {...box}
       assist={{
-        onKeyDown: () => false,
-        onFocus: () => {},
         frame: {
           className: "border-white/18",
           top: strip,
@@ -470,6 +455,9 @@ export function ReaderComposer({
   );
 }
 
+// The reader's composer for a Claude terminal: one framed box whose first row holds the mode,
+// the model and the hud's figures, and whose last row holds Claude's own commands beside Send.
+// Another harness gets the plain box: its keys and commands are not measured.
 function ClaudeComposer({
   info,
   onTerminal,
@@ -534,7 +522,8 @@ function ClaudeComposer({
       : tx("Another change is under way here: nothing was sent.");
 
   // A command, as the "/" list, the box's last row and the context figure ask for it.
-  async function run(c: SlashCommand) {
+  const [confirmClear, setConfirmClear] = useState<SlashCommand | null>(null);
+  async function run(c: SlashCommand, confirmed = false) {
     setNotice("");
     if (!canSend) return setNotice(tx("Nothing was sent: answer what it asks first."));
     if (c.builtin && !free)
@@ -547,14 +536,10 @@ function ClaudeComposer({
     if (c.builtin && c.name === "clear" && member)
       return setNotice(tx("A crew member's conversation is not cleared from here."));
     // Asked always, from the list too: the conversation leaves its context for good.
-    if (
-      c.builtin &&
-      c.name === "clear" &&
-      !window.confirm(
-        tx("Clear the conversation? {who} starts a new one and forgets this one.", { who }),
-      )
-    )
+    if (c.builtin && c.name === "clear" && !confirmed) {
+      setConfirmClear(c);
       return;
+    }
     if (c.native === "model") {
       setDraft(id, "");
       if (!local) setModelOpen(true);
@@ -690,7 +675,7 @@ function ClaudeComposer({
   const changing = driving === "model";
   // Not `disabled` on any of them: a press then says why nothing was sent, by keyboard too.
   const off = !canSend || !free || Boolean(driving);
-  // Why, said before a press too (round 12): on hover, and read with the button.
+  // Why, said before a press too: on hover, and read with the button.
   const offWhy = !off
     ? ""
     : info.state === "hibernated"
@@ -707,8 +692,8 @@ function ClaudeComposer({
   useEffect(() => {
     if (off) setModelOpen(false);
   }, [off]);
-  // The model and the figures in the strip over the box (round 13); the mode under the box,
-  // beside the commands it goes with (direction A, 12-13).
+  // The model and the figures in the strip over the box; the mode under the box,
+  // beside the commands it goes with.
   const modePill = (
     <ModePill
       mode={mode.mode}
@@ -814,6 +799,18 @@ function ClaudeComposer({
     },
     above: (
       <>
+        {confirmClear && (
+          <ConfirmDialog
+            title={tx("New conversation…")}
+            body={tx("Clear the conversation? {who} starts a new one and forgets this one.", {
+              who,
+            })}
+            confirmLabel={tx("New conversation…")}
+            danger
+            onConfirm={() => void run(confirmClear, true)}
+            onClose={() => setConfirmClear(null)}
+          />
+        )}
         {usage && (
           <ContextCard
             usage={usage}
@@ -947,10 +944,7 @@ function hintOf(c: SlashCommand): string {
 
 // Whether Claude's own prompt box is empty, as its screen draws it now.
 async function ownBoxEmpty(id: string) {
-  const screen = ScreenText.parse(
-    await unwrap(await api.api.terminals[":id"].text.$get({ param: { id } })),
-  );
-  return boxText(screen.text) === "";
+  return boxText(await screenNow(id)) === "";
 }
 
 // The mode as the terminal says it, in its glyph and colour, as the tab that opens the box's
@@ -1138,7 +1132,7 @@ function ModelPicks({ now, onApply }: { now: Running; onApply: (pick: Pick) => v
         disabled={samePick(pick, current)}
         // The words above are out of the menu's arrow path: they describe Apply.
         aria-describedby={noteId}
-        // A real button at the foot, the composer's Send colour (round 10).
+        // A real button at the foot, the composer's Send colour.
         className="mt-1 justify-center bg-term-accent font-medium text-[var(--on-accent)] focus:bg-term-accent focus:text-[var(--on-accent)] focus:brightness-110"
         onSelect={() => onApply(pick)}
       >
@@ -1159,7 +1153,7 @@ function MoreMenu({
 }: {
   figures: Figure[];
   off: boolean;
-  // Why the commands are off, said on them before a press (round 12).
+  // Why the commands are off, said on them before a press.
   why: string;
   onCompact: () => void;
   onClear?: () => void;
@@ -1173,7 +1167,7 @@ function MoreMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="min-w-56">
         {/* Items, so the arrows and a screen reader reach them; choosing one does nothing. One
-            grid for all, so labels, gauges and values line up (round 10). */}
+            grid for all, so labels, gauges and values line up. */}
         <DropdownMenuGroup className="grid grid-cols-[auto_2.5rem_auto_minmax(0,1fr)] gap-x-2">
           {figures.map((f) => (
             <DropdownMenuItem

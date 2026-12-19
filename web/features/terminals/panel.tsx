@@ -236,7 +236,7 @@ export function PhasePill({ t, needsYou }: { t: TerminalInfo; needsYou: boolean 
     <span
       aria-hidden
       data-phase={phase.key}
-      // Framed in its colour (direction A, 12-13): a chip that reads as a state, not a tag.
+      // Framed in its colour: a chip that reads as a state, not a tag.
       style={{
         background: `color-mix(in oklab, ${phase.color} 16%, transparent)`,
         borderColor: `color-mix(in oklab, ${phase.color} 45%, transparent)`,

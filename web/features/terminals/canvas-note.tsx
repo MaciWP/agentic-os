@@ -133,7 +133,7 @@ export function NoteCard({
         <Tip label={tr("Drag it, or use the arrows; let go on a card to send it there")}>
           <button
             type="button"
-            className="btn-ghost cursor-grab px-0.5 text-ink-2 active:cursor-grabbing"
+            className="btn-ghost touch-none cursor-grab px-0.5 text-ink-2 active:cursor-grabbing"
             aria-label={tr("Move note")}
             aria-keyshortcuts={MOVE_KEYS}
             aria-describedby={`note-keys-${note.id}`}
@@ -141,6 +141,10 @@ export function NoteCard({
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={() => {
+              grab.current = null;
+              setBy({ x: 0, y: 0 });
+            }}
+            onLostPointerCapture={() => {
               grab.current = null;
               setBy({ x: 0, y: 0 });
             }}
@@ -442,7 +446,7 @@ export function NoteEditor({
       try {
         const { item } = await uploadImage(file, "note");
         const alt = file.name && file.name !== "image.png" ? file.name.replace(/[[\]]/g, "") : "";
-        insert(`![${alt || "Pasted image"}](/api/images/${item.id})`);
+        insert(`![${alt || tr("Pasted image")}](/api/images/${item.id})`);
       } catch (err) {
         left.push(file);
         why = bringErrorText(err);

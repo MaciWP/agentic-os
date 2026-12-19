@@ -39,7 +39,7 @@ export const commandMatches = (word: string) =>
 // starts with a path ("/tmp/out.log has the trace") is still posted.
 export const isCommand = (text: string) => /^\/[a-z][a-z-]*(?:\s|$)/.test(text);
 
-export type Planned =
+type Planned =
   | { kind: "interrupt"; terminals: string[] }
   | { kind: "send"; terminal: string; text: string; opens?: "terminal" }
   | { kind: "open"; terminal: string }

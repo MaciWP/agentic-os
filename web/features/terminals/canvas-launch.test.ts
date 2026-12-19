@@ -35,7 +35,7 @@ describe("seedOf", () => {
     expect(launches([LOCATION_MIME])).toBe(true);
     expect(launches([BRING_MIME, "text/plain"])).toBe(true);
     expect(launches(["Files"])).toBe(false);
-    // A prompt from the work bar is brought to a card, never launched.
+    // A ritual is brought to a card, never launched.
     expect(launches([BRING_MIME, PROMPT_MIME])).toBe(false);
   });
 });

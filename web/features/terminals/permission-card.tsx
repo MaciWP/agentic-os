@@ -1,14 +1,16 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentPermit } from "../../../shared/agent-asks.ts";
-import { ApiError, mutate } from "../../api.ts";
+import { ApiError } from "../../api.ts";
 import { t } from "../../i18n.ts";
 import { createStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
 import { joinDictated, useDictationField } from "../voice/field-target.ts";
 import { AskCard, noSocket, useScreenText } from "./ask-card.tsx";
-import { appendDraft } from "./composer.tsx";
+import { answerAsk } from "./ask-panel.tsx";
+import { appendDraft } from "./drafts.ts";
 import { useKeyPress } from "./mobile.tsx";
 import { keysFor, type Permission, parsePermission, sameAsk, writtenFor } from "./permission.ts";
+import { sendTo } from "./queries.ts";
 
 // A permission the agent asks, drawn in the conversation where it happens. Two sources, one
 // look: what its hook brought (PermitCard: the exact command, answered through the hook), or,
@@ -70,7 +72,6 @@ function Asked({ lead, tool, code }: { lead: string; tool: string; code: string 
 // Every option weighs the same: the card must not lean towards "Yes".
 const OPTION = "btn min-h-8 max-w-full text-left whitespace-normal disabled:opacity-50";
 
-type PermitReply = { ok: true; left?: boolean };
 // What became of the words that went with a "No": waiting for Claude to leave its dialog, left
 // in the composer because it did not, or settled (sent, or still in the card).
 // "lost": not sent, and the browser could not keep them either, so the reader shows them.
@@ -149,19 +150,12 @@ export function PermitCard({
     const keep = () => onInstead({ state: appendDraft(id, text) ? "kept" : "lost", text });
     if (words) onInstead({ state: "waiting", text });
     try {
-      const reply = await mutate<PermitReply>(
-        `/api/agent-asks/${encodeURIComponent(permit.id)}/answer`,
-        "POST",
-        { permit: allow },
-      );
+      const reply = await answerAsk(permit.id, { permit: allow });
       setDone(true);
       unwrite(kept);
       if (!words) return;
       if (!reply.left) return keep();
-      await mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", {
-        text,
-        enter: true,
-      }).then(() => onInstead(SETTLED), keep);
+      await sendTo(id, { text, enter: true }).then(() => onInstead(SETTLED), keep);
     } catch (error) {
       // Answered first in the terminal: the card goes with the next list; his words stay.
       if (error instanceof ApiError && error.status === 409) {
@@ -289,8 +283,7 @@ export function PermissionCard({
       }
       // One key at a time, stopping at the first that fails: an arrow lost before a delivered
       // Enter would pick the option marked, which is not the one asked for.
-      for (const key of keysFor(now, index))
-        await mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", { keys: [key] });
+      for (const key of keysFor(now, index)) await sendTo(id, { keys: [key] });
       setSent(now);
     } catch (error) {
       setNotice(

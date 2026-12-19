@@ -5,7 +5,7 @@ import {
   type WorkspaceIntent,
 } from "../../../shared/workspace.ts";
 import { createStore } from "../../store.ts";
-import { type CanvasLayout, FRAME, type Rect } from "./canvas-layout.ts";
+import { type CanvasLayout, FRAME, GAP, type Rect } from "./canvas-layout.ts";
 import {
   moveTerminal,
   placeDeck,
@@ -29,7 +29,6 @@ export const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
-const GAP = 12;
 
 // What is being moved, by how much in canvas units.
 export type Drag = { kind: "card" | "frame"; id: string; dx: number; dy: number };

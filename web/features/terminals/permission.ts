@@ -18,7 +18,7 @@
 // on is cut. A screen that does not read as this shape gives null, and the reader shows the
 // screen as it is.
 
-export type PermissionOption = { n: number; label: string };
+type PermissionOption = { n: number; label: string };
 export type Permission = {
   title: string;
   lead: string;

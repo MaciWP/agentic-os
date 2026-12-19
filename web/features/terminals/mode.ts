@@ -72,7 +72,7 @@ export function boxText(text: string | undefined): string | null {
 // session launched without bypass has none), so it is back where it started.
 export type WalkEnd = "there" | "unread" | "absent" | "stuck" | "blocked";
 
-export type WalkIo = {
+type WalkIo = {
   // The mode on the screen now.
   read: () => Promise<Mode | null>;
   // One Shift+Tab.

@@ -4,7 +4,7 @@ import { storageKey } from "../../storage.ts";
 import { createStore, useStore } from "../../store.ts";
 import { dismissTerminals, raise, restore, terminalAlert } from "../alerts/alerts.ts";
 import { useCrews } from "../crews/queries.ts";
-import { crewOf, setCrewMembers } from "../crews/selection.ts";
+import { crewOf } from "../crews/selection.ts";
 import { phaseOf } from "./panel.tsx";
 import { type TerminalInfo, useTerminals } from "./queries.ts";
 
@@ -122,9 +122,6 @@ export function Attention() {
   const crewsRead = useCrews();
   const crews = crewsRead.data;
   const before = useRef<Before | null>(null);
-  useEffect(() => {
-    if (crews) setCrewMembers(crews);
-  }, [crews]);
   // What waited before the page loaded, brought back silently (settled).
   const restoring = useRef<Set<string> | null>(null);
 

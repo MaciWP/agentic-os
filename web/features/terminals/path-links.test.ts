@@ -6,10 +6,8 @@ const targets = (text: string) => findPaths(text).map((p) => p.target);
 describe("findPaths", () => {
   test("finds the paths in agy's own lines", () => {
     expect(
-      targets(
-        "• Artefacto interactivo: data/evidence/ux/2026-12-18/evolucion-dan/index.html (puedes",
-      ),
-    ).toEqual(["data/evidence/ux/2026-12-18/evolucion-dan/index.html"]);
+      targets("• Interactive page: docs/reports/2026-01-05/summary/index.html (you can"),
+    ).toEqual(["docs/reports/2026-01-05/summary/index.html"]);
     expect(
       targets("  ~/.gemini/antigravity-cli/brain/b24b95ef-8c8a/implementation_plan.md (revisable"),
     ).toEqual(["~/.gemini/antigravity-cli/brain/b24b95ef-8c8a/implementation_plan.md"]);

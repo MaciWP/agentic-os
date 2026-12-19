@@ -191,3 +191,23 @@ export function railView<T extends { deck: { id: string } }, G extends { items: 
     })
     .filter((g) => g.shown.length > 0 || g.folded.length > 0);
 }
+
+// The rail's cards: by block (`byBlock`), inside a block the most pressing first in the state
+// groups' order, then each block's done cards folded (`railView`). The switcher's 1-9 follow the
+// same order, its done cards after the rest of their block.
+export function railGroups<T extends { deck: DeckState }>(
+  items: T[],
+  s: Workspace,
+  rank: (item: T) => number,
+  stand: (item: T) => DeckStand | null,
+  open: string,
+) {
+  return railView(
+    byBlock(
+      groupByState(items, rank).flatMap((g) => g.items),
+      s,
+    ).map((b) => ({ key: b.key || "none", name: b.name, color: b.color, items: b.items })),
+    stand,
+    open,
+  );
+}

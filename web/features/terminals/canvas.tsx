@@ -151,7 +151,7 @@ export function Canvas({
   const crewsRead = useCrews();
   // A new agent takes its hue the first time a browser shows it, here as on the rail.
   useGiveAgentTones(crewsRead.data, terminals);
-  // The agents that wait on the user's decision. Each card grows to answer there (D14) once
+  // The agents that wait on the user's decision. Each card grows to answer there once
   // the wait has lasted the Canvas's margin, or at once when its hook brought what it asks;
   // it shrinks as soon as the agent carries on.
   const decidingKey = terminals
@@ -186,7 +186,7 @@ export function Canvas({
   // its rect and is not drawn again (Card is memoised).
   const shape = JSON.stringify(input);
   // The bands wrap at the room the Canvas had when it first opened in this tab, or when it was
-  // last arranged (D13): never on a resize, which would move every card under the pointer.
+  // last arranged, never on a resize, which would move every card under the pointer.
   // ponytail: kept per tab, not with the arrangement; save it in the workspace if another device
   // or a reload should keep a wider row.
   const row = useStore(canvasRow);
@@ -721,7 +721,7 @@ export function Canvas({
       moveCamera(reveal(c, r, s));
       // The keyboard lands on it too, so Enter opens it and Tab reaches its controls.
       focusCard(target, viewport.current);
-    } else setMoveNotice(`${nameOf(target)} is not on the Canvas.`);
+    } else setMoveNotice(tr("{name} is not on the Canvas.", { name: nameOf(target) }));
     cameraTarget.set(null);
   }, [target, size.w, size.h]);
   // Following a card: the camera keeps it and the cards it launched in sight, zooming out
@@ -740,7 +740,7 @@ export function Canvas({
     camera.set(keepInView(c, box, s));
   }, [followed, placed, links.edges, size.w, size.h]);
 
-  // D17: a card that grows or shrinks never moves what the user looks at. The card the focus
+  // A card that grows or shrinks never moves what the user looks at. The card the focus
   // is on (else the one nearest the middle) keeps its place on screen; a fitted camera stays
   // at the fit it had, and keeps it until ⇧1. Not while a card is dragged or followed.
   const lastIn = useRef<string | null>(null);
@@ -954,14 +954,14 @@ export function Canvas({
     {
       key: "canvas:launch",
       label: tr("Launch an agent here"),
-      hint: "Canvas: in the Deck in the middle of the view, or a new one",
+      hint: tr("Canvas: in the Deck in the middle of the view, or a new one"),
       icon: "agents",
       run: () => launchAt({}, toCanvas({ x: size.w / 2, y: size.h / 2 })),
     },
     {
       key: "canvas:note",
       label: tr("Add a note here"),
-      hint: "Canvas: in the middle of the view",
+      hint: tr("Canvas: in the middle of the view"),
       icon: "plus",
       run: () => setNoting(toCanvas({ x: size.w / 2, y: size.h / 2 })),
     },

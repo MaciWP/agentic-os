@@ -19,7 +19,7 @@ function isPath(text: string): boolean {
   return last === "" ? /^[^/]{2,}\/$/.test(text) : EXT.test(last);
 }
 
-export type FoundPath = { index: number; target: string };
+type FoundPath = { index: number; target: string };
 
 export function findPaths(text: string): FoundPath[] {
   const found: FoundPath[] = [];

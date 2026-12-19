@@ -1,6 +1,6 @@
-// What Poneglyph's hud mod draws at the foot of a Claude terminal, read from the screen's text:
-// the figures that exist nowhere else per terminal (context, cache, cost, and
-// when the 5-hour window fills at this pace). The 5-hour and week figures themselves come from
+// What the owner's hud (a Claude Code status bar, in Spanish) draws at the foot of a Claude
+// terminal, read from the screen's text: the figures that exist nowhere else per terminal
+// (context, cache, cost, and when the 5-hour window fills at this pace). The 5-hour and week figures themselves come from
 // the system read (server/features/system/plan-usage.ts), which is fresher than a screen.
 // Every field is optional: a bar that changes its words loses a figure here, never the strip.
 // ponytail: tied to the hud's wording; upgrade when the hud posts its figures to the app.
@@ -27,7 +27,7 @@ const FULL = /lleno\s+(\d{1,2}:\d{2})/;
 // The bar sits in the last rows; a number of rows above it is the conversation's own text.
 const ROWS = 12;
 
-// The hud as a frame of three rows (poneglyph plugins/hud core.ts `framed`): section titles on
+// The hud as a frame of three rows: section titles on
 // the top edge between `┬`, one cell each on the row below between `│`. A section with nothing
 // to say is left out (no TRABAJO without work), so cells go by title, never by place.
 const TITLED = /─ (?:SESIÓN|TRABAJO|CONTEXTO|LÍMITES) ─/;
@@ -106,7 +106,7 @@ function figures(line: string): Hud {
   return hud;
 }
 
-// The hud's thresholds (poneglyph plugins/hud/hooks/core.ts contextTone, windowTone), with one
+// The hud's own thresholds, with one
 // change: amber is kept for a wait, so the hud's orange band (50 to 85) is grey here, said in bold
 // from 70 by the strip, and a cache about to expire is grey too.
 export const HUD_LIMITS = { contextOk: 50, contextWarn: 70, high: 85, cacheSoonMin: 5 } as const;

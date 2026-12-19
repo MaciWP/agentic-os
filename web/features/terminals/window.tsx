@@ -1,4 +1,5 @@
 import { isAgentHarness } from "../../../shared/harness-capabilities.ts";
+import { draftTranscriptions } from "./drafts.ts";
 import "@xterm/xterm/css/xterm.css";
 import "./scrollbar.css";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import { useAccess } from "../../access.ts";
 import { t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { spinRef, workBarRef } from "../../motion.ts";
-import { errorText } from "../../ui.tsx";
+import { ConfirmDialog, errorText } from "../../ui.tsx";
 import { useDeckCommands } from "../palette/palette.tsx";
 import { DictationButton, DictationOverlay } from "../voice/dictation-button.tsx";
 import { useDictation, useVoice } from "../voice/use-dictation.ts";
@@ -25,7 +26,6 @@ import {
   reportTarget,
   terminalFiles,
 } from "./bring.ts";
-import { draftTranscriptions } from "./composer.tsx";
 import { publishDrafts } from "./draft-strip.tsx";
 import { AgentDot } from "./harness.tsx";
 import { CLOSED, ImagePicker, PasteStatus, type Picker, useImagePaste } from "./images.tsx";
@@ -108,7 +108,7 @@ type ViewProps = {
   // No header: the host shows the name, the state and its own actions (the Canvas's open card).
   compact?: boolean;
   // Shown full-width (maximized tile or standalone window): Read mode enables the KPI
-  // strip and centered 78ch focus sheet (`telem=hibrida`, `thread=limpio`).
+  // strip and centered 78ch focus sheet.
   maximized?: boolean;
   onOpen: (terminal: TerminalInfo) => void;
   // Stop and close removed the terminal: the host takes its tile off the Deck (tile.tsx).
@@ -174,7 +174,7 @@ function View({
   const pasteFiles = useRef(images.paste);
   const captureImage = useRef(images.capture);
   captureImage.current = images.capture;
-  // ⌘F's search over the screen (round 12); the key handler opens it, set once per connection.
+  // ⌘F's search over the screen; the key handler opens it, set once per connection.
   const [finding, setFinding] = useState(false);
   const openFind = useRef(() => setFinding(true));
   const client = useQueryClient();
@@ -239,7 +239,7 @@ function View({
   }, [focusSeq]);
   // A view switched from the header focuses where the new view types once it has drawn: a frame
   // asked for in the click reads the view before the switch, so "Read" focused the xterm, which
-  // reading makes inert (round 12).
+  // reading makes inert.
   const viewFocus = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the switch it asked for focuses.
   useEffect(() => {
@@ -380,16 +380,8 @@ function View({
   // "Restart" asks first only when it would cut a turn in progress; "Stop" always asks (below).
   const confirmRestart = () => goesAhead(working, tr("Cut the turn and restart?")) && restart();
   // Always asks: Code Mode cannot resume this session, so its conversation stays behind.
-  const confirmCodeMode = () =>
-    window.confirm(
-      working
-        ? tr(
-            "Cut the turn and restart in Code Mode? A new Claude session starts here, without this conversation and with the mods in terminals.codeModeOff off (no workboard plan, dock or Log Pose).",
-          )
-        : tr(
-            "Restart in Code Mode? A new Claude session starts here, without this conversation and with the mods in terminals.codeModeOff off (no workboard plan, dock or Log Pose).",
-          ),
-    ) && restart("code-mode");
+  const [askCodeMode, setAskCodeMode] = useState(false);
+  const confirmCodeMode = () => setAskCodeMode(true);
   // ⌘K "Restart N · name in Code Mode", while this is the Deck's last touched tile and a running
   // Claude; one owner per terminal, so another tile never takes it away.
   const deck = useDeck();
@@ -453,7 +445,7 @@ function View({
     hibernateCommand({ id, tile: lastTile, running, harness: info?.harness, run: hibernate }),
   );
   // Stop asks once, then closes for good: the same the tile's × runs, its tile off the Deck too.
-  // A stopped tile left behind was one more thing to close (2026-12-15).
+  // A stopped tile left behind was one more thing to close.
   // A hibernated one has nothing to stop: the same ■ only closes it.
   const close = useCloseTerminal();
   const confirmStop = () => setStopAsking(true);
@@ -540,8 +532,8 @@ function View({
             />
           ) : info ? (
             // An agent's dot in its own colour (agent-tone.ts), what runs as a solid pill of its
-            // harness's colour (direction A, 12-13), then the name in bold. The pill shows the
-            // harness's mark (round 12), so the name keeps the room; it keeps its words when the
+            // harness's colour, then the name in bold. The pill shows the
+            // harness's mark, so the name keeps the room; it keeps its words when the
             // mark cannot say what runs (a local Claude, an env command). The sr-only line below
             // names it.
             <>
@@ -610,7 +602,7 @@ function View({
           {/* V1: a question shows only the tile's frame and its card, so no pill; a turn that ended or
             failed keeps its pill. A working agent shows the spinner alone, in both views, in the
             agent's hue (agentTone), as the working line's spinner, in a tile and in a separate
-            window: the user asked for motion, not a word (12-07). Its name is the `sr-only` state
+            window: motion, not a word. Its name is the `sr-only` state
             above and the title. */}
           {info && !atWork && !(needsYou && waitKindOf(info) === "asks") && (
             <PhasePill t={info} needsYou={needsYou} />
@@ -799,12 +791,15 @@ function View({
         </div>
       )}
       {banner && (
-        <div role="alert" className="flex items-center gap-3 bg-term-you px-3 py-2 text-xs">
+        <div
+          role="alert"
+          className="flex items-center gap-3 border-b border-glass-line bg-white/[0.06] px-3 py-2 text-xs"
+        >
           <span>{banner.text}</span>
           {banner.action && (
             <button
               type="button"
-              className="rounded bg-term-accent px-2 py-0.5 font-medium text-[var(--on-accent)] disabled:opacity-60"
+              className="rounded-md bg-term-accent px-2 py-0.5 font-medium text-[var(--on-accent)] disabled:opacity-60"
               disabled={resume.isPending}
               onClick={() => {
                 if (hibernated || status.kind === "lost") comeBack(banner.take);
@@ -937,6 +932,24 @@ function View({
           asleep={hibernated}
           onChoose={stopClose}
           onClose={() => setStopAsking(false)}
+        />
+      )}
+      {askCodeMode && (
+        <ConfirmDialog
+          title={tr("Restart in Code Mode")}
+          body={
+            working
+              ? tr(
+                  "Cut the turn and restart in Code Mode? A new Claude session starts here, without this conversation and with the mods in terminals.codeModeOff off (no workboard plan, dock or Log Pose).",
+                )
+              : tr(
+                  "Restart in Code Mode? A new Claude session starts here, without this conversation and with the mods in terminals.codeModeOff off (no workboard plan, dock or Log Pose).",
+                )
+          }
+          confirmLabel={tr("Restart in Code Mode")}
+          danger
+          onConfirm={() => restart("code-mode")}
+          onClose={() => setAskCodeMode(false)}
         />
       )}
     </div>

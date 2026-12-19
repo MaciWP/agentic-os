@@ -1,16 +1,21 @@
-import { cn } from "cn";
 import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { projectColor } from "../../../shared/project-colors.ts";
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
-import { InlineError } from "../../ui.tsx";
+import { cn } from "../../lib/utils.ts";
+import { errorText, InlineError } from "../../ui.tsx";
 import { attachPicked } from "../terminals/attachments.tsx";
 import { useWaiting } from "../terminals/attention.tsx";
 import { bringBlocked } from "../terminals/bring.ts";
-import { draftTranscriptions } from "../terminals/composer.tsx";
-import { CARD_OPEN, CARD_REST, CARD_WAITS, CARD_WAITS_BAR } from "../terminals/deck-tabs.tsx";
-import { PlanBar } from "../terminals/deck-view.tsx";
+import {
+  CARD_OPEN,
+  CARD_REST,
+  CARD_WAITS,
+  CARD_WAITS_BAR,
+  PlanBar,
+} from "../terminals/card-parts.tsx";
+import { draftTranscriptions } from "../terminals/drafts.ts";
 import {
   CLOSED,
   ImagePicker,
@@ -34,6 +39,7 @@ import { money, tokenText, totalTokens, type UsageLine } from "../usage/queries.
 import { DictationOverlay } from "../voice/dictation-button.tsx";
 import { useDictation, useVoice } from "../voice/use-dictation.ts";
 import { type CrewView, type MemberView, useCrewActions, useCrewUsage } from "./queries.ts";
+import { twoPress } from "./selection.ts";
 
 // The crew's members beside the room, as the Deck rail's cards: what each does and whether it
 // waits on the user. A member has no tile (ADR 0017): picking its card opens its agent pane,
@@ -94,8 +100,10 @@ export function Members({
   compact?: boolean;
 }) {
   const act = useCrewActions(crew.id);
-  const list = useTerminals().data;
-  const terminals = list?.terminals ?? [];
+  const read = useTerminals();
+  // Unread or failed, a member's terminal is unknown: it shows its slot's state, never "closed".
+  const known = read.data !== undefined;
+  const terminals = read.data?.terminals ?? [];
   const waiting = useWaiting();
   const spends = useSpends(crew);
   const withSubagents = crew.members.filter((m) => spends.get(m.role)?.agents);
@@ -109,6 +117,11 @@ export function Members({
         compact ? "shrink-0 border-line border-b" : "overflow-y-auto",
       )}
     >
+      {read.isError && (
+        <InlineError className="px-1 text-xs">
+          {tx("Could not read the terminals: {error}.", { error: errorText(read.error) })}
+        </InlineError>
+      )}
       <ul
         aria-label={tx("Members")}
         className={cn("flex gap-0.5", compact ? "gap-1 overflow-x-auto" : "flex-col")}
@@ -132,7 +145,7 @@ export function Members({
             ? tx("blocked")
             : leadWaits
               ? tx("waits for you")
-              : (phase?.label ?? (m.terminalId ? tx("closed") : SLOT_LABEL[m.state]));
+              : (phase?.label ?? (m.terminalId && known ? tx("closed") : SLOT_LABEL[m.state]));
           const line = t?.agent?.question ?? t?.agent?.lastMessage ?? null;
           const spent = spends.get(m.role)?.total;
           const open = !!m.terminalId && picked === m.terminalId;
@@ -237,7 +250,7 @@ export function Members({
               {/* Closed, lost or gone: the way back, or out, without opening it. A slot that
                   may have started keeps its own check below. */}
               {live &&
-                list &&
+                known &&
                 m.state !== "pending" &&
                 m.state !== "uncertain" &&
                 t?.state !== "running" && (
@@ -318,7 +331,7 @@ export function AgentPane({
   }, [terminal]);
   const m = crew.members.find((x) => x.terminalId === terminal);
   const t: TerminalInfo | undefined = useTerminals().data?.terminals.find((x) => x.id === terminal);
-  // The direct box (D11): what is typed here reaches this agent's terminal alone, never the
+  // The direct box: what is typed here reaches this agent's terminal alone, never the
   // room. Dictated text lands in its draft and images wait in its box until Send, as in the
   // reader's window; both are the terminal's own, so what is left here is in the reader's box too.
   const [notice, setNotice] = useState<string | null>(null);
@@ -503,7 +516,7 @@ const ACTION_LABEL: Record<MemberAction, string> = {
 // The user's controls on one member. A running member: Stop, Restart, Remove; one that does not
 // run: Start again (its session when it can, else a new terminal with its mission) and Remove.
 // What stops work asks first; the lead is never removed (the crew is its).
-export function MemberControls({
+function MemberControls({
   crew,
   role,
   running,
@@ -608,17 +621,7 @@ function StartAgain({ role, act }: { role: string; act: ReturnType<typeof useCre
       type="button"
       className={cn("btn-ghost text-ui", sure && "text-bad")}
       disabled={act.restart.isPending}
-      onClick={(e) => {
-        if (sure) return act.restart.mutate(role);
-        e.currentTarget.focus();
-        setSure(true);
-      }}
-      onBlur={() => setSure(false)}
-      onKeyDown={(e) => {
-        if (e.key !== "Escape" || !sure) return;
-        e.stopPropagation();
-        setSure(false);
-      }}
+      {...twoPress(sure, setSure, () => act.restart.mutate(role))}
     >
       {sure ? tx("Not in the terminals? Start @{role} again", { role }) : tx("Start again…")}
     </button>

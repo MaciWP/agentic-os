@@ -320,6 +320,7 @@ export function ImageGrid({
   }, [preview, previewed, images.data, onPreview]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLFieldSetElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const thumbs = [...(grid.current?.querySelectorAll<HTMLElement>("[data-thumb]") ?? [])];
     const at = thumbs.indexOf(document.activeElement as HTMLElement);
     const focused = at >= 0 ? shown[at] : undefined;

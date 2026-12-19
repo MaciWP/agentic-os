@@ -1,9 +1,10 @@
-import { cn } from "cn";
 import { memo, useEffect, useRef, useState } from "react";
 import { MessageRecord } from "../../../shared/coordination.ts";
 import { addressedOfPost, firstLine } from "../../../shared/crews.ts";
 import { relativeTime } from "../../format.ts";
 import { plural, t } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
+import { LOCALE } from "../../locale.ts";
 import { StatusMark } from "../coordination/messages.tsx";
 import { FromRow, Said, UserPost } from "../terminals/conversation-parts.tsx";
 import { HarnessLogo } from "../terminals/logos.tsx";
@@ -250,7 +251,7 @@ export function Post({
             </span>
           ) : null;
         })}
-        <time dateTime={post.createdAt} title={new Date(post.createdAt).toLocaleString()}>
+        <time dateTime={post.createdAt} title={new Date(post.createdAt).toLocaleString(LOCALE)}>
           {relativeTime(post.createdAt)}
         </time>
         {reply && (

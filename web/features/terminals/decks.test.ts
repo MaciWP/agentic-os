@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { membership } from "../../../shared/workspace.ts";
 import { memoryStorage } from "../../test-storage.ts";
+import { setCrewMembers } from "../crews/selection.ts";
 import {
   activeDeck,
   autoName,
@@ -22,6 +23,7 @@ import {
   updateDeck,
   whenDeck,
 } from "./decks.ts";
+import { MAX_TILES } from "./grid-state.ts";
 import { leadOf, phaseOf } from "./panel.tsx";
 import { terminal } from "./test-fixtures.ts";
 import { mergeWorkspace } from "./workspace-sync.tsx";
@@ -76,6 +78,19 @@ describe("Decks", () => {
     for (const id of ["b", "c", "d", "e", "f", "g"]) full = openInDeck(full, id);
     expect(moveTerminal(full, "a", "second")).toEqual(full);
     expect(openInDeck(full, "a").activeId).toBe(activeDeck(start, "deck-1").id);
+  });
+  test("a member opens its crew's full Deck with the room put back, never past the cap", () => {
+    storage();
+    const ids = ["m1", "b", "c", "d", "e", "f"];
+    const start = updateDeck(createDeck(two(), "crew-1"), "crew-1", { ids });
+    setCrewMembers([{ id: "crew-1", terminals: ["m9"] }]);
+    const opened = openInDeck(start, "m9");
+    expect(opened.activeId).toBe("crew-1");
+    expect(activeDeck(opened, "crew-1").ids).toEqual([
+      "room:crew-1",
+      ...ids.slice(0, MAX_TILES - 1),
+    ]);
+    setCrewMembers([]);
   });
   test("closing releases terminals and closing the last Deck leaves an empty one", () => {
     const start = two();

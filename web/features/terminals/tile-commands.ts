@@ -123,7 +123,7 @@ export function hibernateCommand(o: {
   ];
 }
 
-export const PRESETS: { id: Preset; label: string; icon: IconName }[] = [
+const PRESETS: { id: Preset; label: string; icon: IconName }[] = [
   { id: "columns", label: tr("Columns"), icon: "columns" },
   { id: "grid", label: tr("Grid"), icon: "grid" },
   { id: "main", label: tr("Main"), icon: "main" },

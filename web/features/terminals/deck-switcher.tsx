@@ -2,11 +2,17 @@ import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } f
 import { plural, t as tr } from "../../i18n.ts";
 import { isSwitchKey, switchKeyLabel } from "../../keys.ts";
 import { reduced } from "../../motion.ts";
-import { blocksOf, byBlock, groupByState } from "./deck-blocks.ts";
-import { DeckStatus, type DeckSummary, useDeckSummaries } from "./deck-view.tsx";
+import { blocksOf, railGroups } from "./deck-blocks.ts";
+import {
+  asksPermissionNow,
+  DeckStatus,
+  type DeckSummary,
+  deckStandOf,
+  useDeckSummaries,
+} from "./deck-view.tsx";
 import type { Workspace } from "./decks.ts";
 import { isPanel } from "./grid-state.ts";
-import { asksPermission, phaseOf, rowText, waitColor, waitPillText } from "./panel.tsx";
+import { phaseOf, rowText, waitColor, waitPillText } from "./panel.tsx";
 
 // How many of a Deck's terminals its card lists; the rest are counted.
 const ROWS = 4;
@@ -20,14 +26,7 @@ const KEYS = [
   [switchKeyLabel(), tr("to switch Deck")],
 ] as const;
 
-// The rail's order (deck-tabs.tsx): by block, and inside a block the most pressing first.
-const railOrder = (views: DeckSummary[], workspace: Workspace) =>
-  byBlock(
-    groupByState(views, (v) => v.rank).flatMap((g) => g.items),
-    workspace,
-  ).flatMap((g) => g.items);
-
-// Where a card sits from the one in hand (direction A, 12-13, the user's pick "Sí, al final"):
+// Where a card sits from the one in hand:
 // the next ones fan up and back to the right, the ones before slide away to the left, clear of the
 // one in hand so its state is never cut. Faces stay
 // opaque, so a card never shows the text of the one behind it; past two steps a card is gone.
@@ -40,7 +39,7 @@ function stackStyle(offset: number): CSSProperties {
   const far = Math.abs(offset);
   const side = Math.sign(offset);
   const shift = far === 0 ? 0 : 56 + (far - 1) * 20;
-  // Gentle diagonal lift (`stack=dan`, 12-18) with opaque faces and a 28 deg turn (sin 28° ≈ 0.47
+  // Gentle diagonal lift with opaque faces and a 28 deg turn (sin 28° ≈ 0.47
   // > 0.3 for DOMMatrix.m13) so every neighbour fits on screen with its title readable.
   const lift = -offset * 10 + far * 4;
   return {
@@ -55,9 +54,7 @@ function stackStyle(offset: number): CSSProperties {
 
 // What a card says to a screen reader beside its name: its block, its state and its size.
 function described(v: DeckSummary, block: string | null) {
-  const state = v.loud
-    ? waitPillText(v.loud, v.loud === "asks" && !!v.lead && asksPermission(v.lead))
-    : (v.unknown ?? v.phase?.label);
+  const state = v.loud ? waitPillText(v.loud, asksPermissionNow(v)) : (v.unknown ?? v.phase?.label);
   return [
     block && tr("Block {name}", { name: block }),
     state,
@@ -87,8 +84,14 @@ export function DeckSwitcher({
   hold?: 1 | -1;
 }) {
   const summaries = useDeckSummaries(workspace);
-  const terminals = summaries.terminals;
-  const ranked = railOrder(summaries.views, workspace);
+  // The rail's order (`railGroups`), its folded cards in their place after the rest.
+  const ranked = railGroups(
+    summaries.views,
+    workspace,
+    (v) => v.rank,
+    (v) => deckStandOf(v, summaries.byId, summaries.waiting),
+    current,
+  ).flatMap((g) => [...g.shown, ...g.folded]);
   const [order] = useState(() => ranked.map((v) => v.deck.id));
   const views = [
     ...order.flatMap((id) => ranked.find((v) => v.deck.id === id) ?? []),
@@ -239,9 +242,7 @@ export function DeckSwitcher({
       >
         {views.map((v, i) => {
           const block = blocks.find((b) => b.id === v.deck.block) ?? null;
-          const own = v.ids.flatMap((id) =>
-            isPanel(id) ? [] : (terminals.find((t) => t.id === id) ?? []),
-          );
+          const own = v.ids.flatMap((id) => (isPanel(id) ? [] : (summaries.byId.get(id) ?? [])));
           // The terminal the card speaks for comes first, so a wait is never cut off below.
           const shown = v.lead ? [v.lead, ...own.filter((t) => t.id !== v.lead?.id)] : own;
           const offset = i - at;

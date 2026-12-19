@@ -1,11 +1,12 @@
 import { useIsMutating } from "@tanstack/react-query";
-import { cn } from "cn";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { firstLine, mentions, routeOf } from "../../../shared/crews.ts";
+import { firstLine, mentions, roomTile, routeOf } from "../../../shared/crews.ts";
 import { MAX_BRING_IMAGES } from "../../../shared/terminals.ts";
 import { minSec } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { isMacClient, shortcut } from "../../keys.ts";
+import { cn } from "../../lib/utils.ts";
 import { useActiveOption } from "../../listbox.ts";
 import { InlineError } from "../../ui.tsx";
 import {
@@ -135,7 +136,7 @@ export function Composer({
   const terminals = useTerminals().data?.terminals;
   const [running, setRunning] = useState(false);
   // The images waiting for the post, kept like the text; the history picks into them.
-  const imageKey = `room:${crew.id}`;
+  const imageKey = roomTile(crew.id);
   const attached = useAttached(imageKey);
   const [picker, setPicker] = useState<Picker>(CLOSED);
   // ↑ and ↓ on an empty box: the index in `past`, while the box still shows that post.
@@ -416,7 +417,7 @@ export function Composer({
       showPost("");
       return;
     }
-    // A command line runs with Enter, as one line; a post goes with ⌘ Enter.
+    // A command line runs with Enter, as one line; a post goes with ⌘ Enter (Ctrl+Enter).
     if (e.key === "Enter" && !e.shiftKey && (command || e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       void send();
@@ -538,7 +539,7 @@ export function Composer({
             ref={box}
             aria-label={tx("Post in the room")}
             aria-autocomplete="list"
-            aria-keyshortcuts={command ? "Enter" : "Meta+Enter"}
+            aria-keyshortcuts={command ? "Enter" : isMacClient() ? "Meta+Enter" : "Control+Enter"}
             {...(listLength > 0 && {
               "aria-controls": listId,
               "aria-activedescendant": list.activeId,
@@ -621,7 +622,7 @@ export function Composer({
               attached.uploading > 0 ||
               (!text.trim() && !attached.ids.length)
             }
-            title={command ? "Enter" : "⌘ Enter"}
+            title={command ? "Enter" : shortcut("Enter")}
           >
             {command ? tx("Run") : posting || checkingShown ? tx("Posting…") : tx("Post")}
           </button>

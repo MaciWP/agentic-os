@@ -1,3 +1,4 @@
+import { roomCrew } from "../../../shared/crews.ts";
 // The grid's state, apart from its page so links elsewhere can point into it without loading
 // it.
 
@@ -27,7 +28,6 @@ const GIT = "git:";
 const JOB = "job:";
 const CODE = "code:";
 const REC = "rec:";
-const ROOM = "room:";
 const decoded = (id: string, prefix: string) => {
   if (!id.startsWith(prefix)) return null;
   try {
@@ -49,8 +49,7 @@ export const codeLocation = (id: string) => decoded(id, CODE);
 export const isRec = (id: string) => id.startsWith(REC);
 export const recId = (id: string) => decoded(id, REC);
 // A crew's shared room, by the crew's id: the server places `room:<id>` when the crew launches.
-export const isRoom = (id: string) => id.startsWith(ROOM);
-export const roomCrew = (id: string) => decoded(id, ROOM);
+export const isRoom = (id: string) => roomCrew(id) !== null;
 // A tile that is not a terminal: it takes no ticket and never needs the user.
 export const isPanel = (id: string) =>
   isGit(id) || isJob(id) || isCode(id) || isRec(id) || isRoom(id);

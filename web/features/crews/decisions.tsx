@@ -1,17 +1,33 @@
-import { cn } from "cn";
 import { type KeyboardEventHandler, type ReactNode, useEffect, useRef, useState } from "react";
 import { utf8Bytes } from "../../../shared/coordination.ts";
-import { approveAgain, MAX_AGENTS, rolesOf } from "../../../shared/crews.ts";
+import {
+  approveAgain,
+  firstLine,
+  MAX_AGENTS,
+  MISSION_BYTES,
+  rolesOf,
+  TEXT_BYTES,
+} from "../../../shared/crews.ts";
 import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
+import { SizeEdge, useKeptSize } from "../../kept-size.tsx";
+import { cn } from "../../lib/utils.ts";
+import { LOCALE } from "../../locale.ts";
 import { InlineError } from "../../ui.tsx";
-import { digitKeys, OPTION } from "../terminals/ask-panel.tsx";
-import { SizeEdge, useKeptSize } from "../terminals/deck-rail.tsx";
+import { digitKeys, OPTION } from "../terminals/options.ts";
 import { AGENTS, agentOf, LEAD_CHOICE, suggestedAgent } from "./agents.ts";
 import { Body, focusOn, postId, rowId, TARGET } from "./feed.tsx";
 import { profile, RoleChip } from "./members.tsx";
 import { type CrewView, type RoomPostView, useCrewActions } from "./queries.ts";
-import { arm, armedButton, roomSizes, setCardDraft, useArmed, useCardDrafts } from "./selection.ts";
+import {
+  arm,
+  armedButton,
+  roomSizes,
+  setCardDraft,
+  twoPress,
+  useArmed,
+  useCardDrafts,
+} from "./selection.ts";
 
 // What waits on the user, above the chat: cards to approve, questions to answer and posts to
 // reply to, one row each.
@@ -141,17 +157,7 @@ function ApproveAll({
             ? tx("An edited card is over 4 KB: shorten it or approve the others one by one")
             : undefined
         }
-        onClick={(e) => {
-          if (sure) return void run();
-          e.currentTarget.focus();
-          setSure(true);
-        }}
-        onBlur={() => !busy && setSure(false)}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || !sure) return;
-          e.stopPropagation();
-          setSure(false);
-        }}
+        {...twoPress(sure, setSure, () => void run(), busy)}
       >
         {busy
           ? tx("Starting…")
@@ -293,6 +299,7 @@ export function Waiting({
         place="inset-x-0 -bottom-1.5"
         size={() => box.current?.getBoundingClientRect().height ?? 200}
         clamp={(h) => Math.round(Math.max(80, Math.min(h, room() * 0.85)))}
+        value={height}
         onMove={setHeight}
         onKeep={keepHeight}
       />
@@ -312,20 +319,10 @@ function ClearAll({ crew, posts, onAct }: { crew: CrewView; posts: string[]; onA
         className={cn("h-auto min-h-6 py-0.5 text-xs", sure ? "btn btn-primary" : "btn-ghost")}
         disabled={act.done.isPending}
         title={tx("They stop waiting; the room says nothing")}
-        onClick={(e) => {
-          if (!sure) {
-            e.currentTarget.focus();
-            return setSure(true);
-          }
+        {...twoPress(sure, setSure, () => {
           onAct();
           act.done.mutate(posts, { onSettled: () => setSure(false) });
-        }}
-        onBlur={() => setSure(false)}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || !sure) return;
-          e.stopPropagation();
-          setSure(false);
-        }}
+        })}
       >
         {sure
           ? tx("Mark {n} messages done?", { n: posts.length })
@@ -346,7 +343,7 @@ function ToUser({
 }: { post: RoomPostView; crew: CrewView; onReply: (post: RoomPostView) => void } & ActProps) {
   const act = useCrewActions(crew.id);
   // Plain words: the row is one truncated line, where Markdown marks would show raw.
-  const first = (post.text.split("\n").find((l) => l.trim()) ?? "").replace(/\*\*|__|`/g, "");
+  const first = firstLine(post.text).replace(/\*\*|__|`/g, "");
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 py-1.5">
       <h4
@@ -426,7 +423,7 @@ function Frame({
         <time
           className="ms-auto text-2xs"
           dateTime={post.createdAt}
-          title={new Date(post.createdAt).toLocaleString()}
+          title={new Date(post.createdAt).toLocaleString(LOCALE)}
         >
           {relativeTime(post.createdAt)}
         </time>
@@ -437,7 +434,7 @@ function Frame({
 }
 
 // The server takes 4 KB of edited mission or task.
-const editTooLong = (text: string) => utf8Bytes(text.trim()) > 4 * 1024;
+const editTooLong = (text: string) => utf8Bytes(text.trim()) > MISSION_BYTES;
 
 // A member or task card: who, why, on what, and the decision. The mission or the task can be
 // edited first, and the edit is what starts. The prompt stays folded.
@@ -736,7 +733,7 @@ function RejectOrDismiss({
 }
 
 // The server counts bytes: an accented answer can fit the box and still be refused.
-export const answerTooLong = (text: string) => utf8Bytes(text.trim()) > 1024;
+export const answerTooLong = (text: string) => utf8Bytes(text.trim()) > TEXT_BYTES;
 
 // A choice only the user makes, as the agent ask panel shows one: the lead's pick first and
 // marked, numbered in the order shown (a digit picks while the focus is in the card), the user's

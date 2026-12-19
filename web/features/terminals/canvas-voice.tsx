@@ -3,7 +3,7 @@ import { t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { DictationKeys } from "../voice/hotkey.ts";
 import { type Dictation, useDictation, useVoice } from "../voice/use-dictation.ts";
-import { draftTranscriptions } from "./composer.tsx";
+import { draftTranscriptions } from "./drafts.ts";
 
 // Dictation on the Canvas: hold ⌃⌘ with the pointer on an agent's card (or the focus in it),
 // or press Dictate on an open card. The card is pinned when the recording starts, so the text
@@ -23,7 +23,7 @@ export function useCanvasVoice(target: () => string | null) {
     () => {},
     setNotice,
     draftTranscriptions,
-    () => setNotice(tr("the field had closed when the text came back: it is in the card's draft")),
+    () => setNotice(tr("The field had closed when the text came back: it is in the card's draft.")),
   );
   // What the key listener, added once, reads: the latest of each.
   const latest = useRef({ dictation, configured, target });

@@ -1,12 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { roomTile } from "../../../shared/crews.ts";
 import { plural, t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { isSwitchKey, switchKeyLabel } from "../../keys.ts";
 import { reduced } from "../../motion.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { useOpen } from "../../ui.tsx";
+import { useCrews } from "../crews/queries.ts";
 import { pickIfMember, roomCrewOf, useIsCrewDeck } from "../crews/selection.ts";
 import { useDeckBridge, useDeckCommands, usePalette } from "../palette/palette.tsx";
 import { useProjects } from "../projects/queries.ts";
@@ -21,7 +23,7 @@ import {
   type Target,
 } from "./bring.ts";
 import { blocksOf } from "./deck-blocks.ts";
-import { Border, Dock, GAP, PAD, PHONE_GAP, Slot } from "./deck-layout.tsx";
+import { Border, Dock, GAP, PAD, Slot } from "./deck-layout.tsx";
 import { Rail } from "./deck-rail.tsx";
 import { DeckSwitcher } from "./deck-switcher.tsx";
 import { DeckTabs, type RailFolds, useEmptiedDeck, useRailFolds } from "./deck-tabs.tsx";
@@ -94,6 +96,10 @@ export function GridPage({ search }: { search: GridSearch }) {
   const navigate = useNavigate();
   const { workspace, saved } = useDecks();
   const ready = useContext(WorkspaceReady);
+  // A link to a crew's member opens its room, so it waits for the crews (a failed read opens it
+  // as a tile).
+  const crewsRead = useCrews();
+  const crewsKnown = crewsRead.data !== undefined || crewsRead.isError;
   const [importNotice, setImportNotice] = useState("");
   const [emptied, setEmptied] = useEmptiedDeck(workspace, ready);
   // The rail's open folds outlive the Deck page, which remounts on each switch.
@@ -114,7 +120,7 @@ export function GridPage({ search }: { search: GridSearch }) {
   // Resolve URL intent against current ownership once per navigation. Tile/layout changes
   // write the store directly and never replay an old URL snapshot.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || (search.t && !crewsKnown)) return;
     const before = readDecks();
     if (search.t) pickIfMember(search.t);
     const result = resolveDeckSearch(before, search);
@@ -127,7 +133,9 @@ export function GridPage({ search }: { search: GridSearch }) {
     for (const next of more) sendIntent(next, (s) => s);
     if (result.omitted.length)
       setImportNotice(
-        `Some terminals remain in ${result.omitted.join(", ")}. Open them from the list.`,
+        tr("Some terminals remain in {decks}. Open them from the list.", {
+          decks: result.omitted.join(", "),
+        }),
       );
     const stored = deckView.get();
     const view = narrow
@@ -145,7 +153,7 @@ export function GridPage({ search }: { search: GridSearch }) {
         search: { deck: result.workspace.activeId, ...(view && { view }) },
         replace: true,
       });
-  }, [search, navigate, ready, narrow, bare, intent, linkedView]);
+  }, [search, navigate, ready, crewsKnown, narrow, bare, intent, linkedView]);
   // The view in the URL is the one to return to; a plain visit leaves it as it was.
   useEffect(() => {
     if (ready && !narrow && !bare) deckView.set(shown ?? "terminals");
@@ -300,7 +308,7 @@ function DeckPage({
   // Deck that lost it (an older build, another device) gets it back once per visit, if it fits.
   // ponytail: stopped crews are not in the crews list, so only the ✕ rule covers them; list
   // their ids too if a stopped crew's Deck is ever found without its room.
-  const ownRoom = `room:${current.id}`;
+  const ownRoom = roomTile(current.id);
   const crewDeck = useIsCrewDeck(current.id);
   const restored = useRef<string | null>(null);
   useEffect(() => {
@@ -371,7 +379,9 @@ function DeckPage({
     if (!activeDeck(next).ids.includes(id) && !roomCrewOf(id))
       setNotice({
         ok: true,
-        text: `The deck is full (${MAX_TILES} panels): it shows alone, outside the grid.`,
+        text: tr("The deck is full ({n} panels): it shows alone, outside the grid.", {
+          n: MAX_TILES,
+        }),
       });
   };
   const open = (t: TerminalInfo) => openTile(t.id);
@@ -404,29 +414,35 @@ function DeckPage({
     const prompt = "prompt" in item;
     const blocked = prompt ? bringBlocked(shownAlone, true) : target.blocked;
     if (blocked)
-      return setNotice({ ok: false, text: `Could not bring ${what} to ${to}: ${blocked}.` });
+      return setNotice({
+        ok: false,
+        text: tr("Could not bring {what} to {to}: {error}.", { what, to, error: blocked }),
+      });
     try {
       await bringTo(id, item);
       setNotice({
         ok: true,
         text: prompt
-          ? `${what} → ${to}. Sent.`
-          : `${what} → ${to}. Check the text and press Enter in the terminal.`,
+          ? tr("{what} → {to}. Sent.", { what, to })
+          : tr("{what} → {to}. Check the text and press Enter in the terminal.", { what, to }),
       });
       setFocus((f) => ({ id, seq: f.seq + 1 }));
     } catch (err) {
-      setNotice({ ok: false, text: `Could not bring ${what} to ${to}: ${bringErrorText(err)}.` });
+      setNotice({
+        ok: false,
+        text: tr("Could not bring {what} to {to}: {error}.", {
+          what,
+          to,
+          error: bringErrorText(err),
+        }),
+      });
     }
   };
 
   const mobileSelected = max ?? (mobileTile && order.includes(mobileTile) ? mobileTile : order[0]);
   const shown = narrow ? (mobileSelected ? [mobileSelected] : []) : max ? [max] : order;
   // A tile shown alone fills the grid; a narrow grid stacks the tiles (NARROW_FLOW).
-  const placed = layoutRects(
-    max || narrow ? null : tree,
-    inset(narrow ? 0 : PAD),
-    narrow ? PHONE_GAP : GAP,
-  );
+  const placed = layoutRects(max || narrow ? null : tree, inset(PAD), GAP);
   const commit = (next: Layout | null) => {
     changeDecks((s) => updateDeck(s, current.id, { layout: next, max }));
   };
@@ -506,8 +522,8 @@ function DeckPage({
           bar={
             <PageBar>
               <PageTitle>Deck</PageTitle>
-              {/* The Deck and its stack as one 32px glass control (round 13). Below 1440 px the
-                  main menu leaves it no room (round 11): the stack is still ⌥Tab, ⌘K and the rail. */}
+              {/* The Deck and its stack as one 32px glass control. Below 1440 px the
+                  main menu leaves it no room: the stack is still ⌥Tab, ⌘K and the rail. */}
               <DeckPill
                 block={blocksOf(workspace).find((b) => b.id === current.block) ?? null}
                 name={deckTitle(current, all)}
@@ -705,7 +721,7 @@ function DeckPage({
   );
 }
 
-// The open Deck and its stack trigger as one 32px glass button (round 13): a quiet block dot and
+// The open Deck and its stack trigger as one 32px glass button: a quiet block dot and
 // label, hairline divider, the Deck title brightest, agent dots in tile reading order (collapsing
 // to a compact count before the title truncates on tight widths or long names), and the stack cue.
 const DOTS = 4;

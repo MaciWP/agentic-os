@@ -1,7 +1,7 @@
 import { mutate } from "../../api.ts";
 import { t as tr } from "../../i18n.ts";
-import { bringBlocked, bringErrorText } from "./bring.ts";
-import type { TerminalInfo } from "./queries.ts";
+import { bringBlocked, bringErrorText, bringTo } from "./bring.ts";
+import { type TerminalInfo, terminalAction } from "./queries.ts";
 
 // What a send to several terminals did: who took it, and why each of the others did not.
 export type Skipped = { id: string; reason: string };
@@ -47,7 +47,7 @@ export function sendPrompt(ts: readonly TerminalInfo[], text: string): Promise<G
   return each(
     ready.map((t) => ({
       id: t.id,
-      run: () => mutate(`/api/terminals/${encodeURIComponent(t.id)}/bring`, "POST", { text }),
+      run: () => bringTo(t.id, { text }),
     })),
     skipped,
   );
@@ -75,7 +75,7 @@ export function stopGroup(ts: readonly TerminalInfo[]): Promise<GroupResult> {
   return each(
     running.map((t) => ({
       id: t.id,
-      run: () => mutate(`/api/terminals/${encodeURIComponent(t.id)}/stop`, "POST"),
+      run: () => terminalAction(t.id, "stop"),
     })),
     ts
       .filter((t) => t.state !== "running")

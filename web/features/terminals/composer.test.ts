@@ -1,13 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { memoryStorage } from "../../test-storage.ts";
-import {
-  appendDraft,
-  draftOf,
-  draftTranscriptions,
-  recall,
-  sentHistory,
-  setDraft,
-} from "./composer.tsx";
+import { recall, sentHistory } from "./composer.tsx";
+import { appendDraft, draftOf, draftTranscriptions, setDraft } from "./drafts.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

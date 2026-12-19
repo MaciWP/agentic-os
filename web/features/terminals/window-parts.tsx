@@ -42,6 +42,7 @@ export function NameField({
   };
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     e.stopPropagation();
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter") finish(value);
     else if (e.key === "Escape") finish();
   }

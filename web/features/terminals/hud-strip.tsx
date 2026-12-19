@@ -18,7 +18,7 @@ import {
 import { useOnScreen } from "./reader.tsx";
 
 // The hud's figures move by the minute: one screen read every 10 s while the strip is on screen.
-export const HUD_POLL_MS = 10_000;
+const HUD_POLL_MS = 10_000;
 
 // The hud's sections, in the terminal's order. A figure belongs to one.
 type Section = "session" | "work" | "context" | "limits";
@@ -56,7 +56,7 @@ export type Figure = {
 };
 
 // The subscription's windows are the account's, the same in every tile and in the status bar:
-// they read in "More", and in the bar only when one is about to fill (round 12). A reading
+// they read in "More", and in the bar only when one is about to fill. A reading
 // taken before its window renewed says nothing of the new one, as in the status bar.
 export function figures(
   hud: Hud | null,
@@ -166,7 +166,7 @@ export function FigureItem({
 }: {
   f: Figure;
   bar?: boolean;
-  // In the strip over the box (round 13): one row, the label small in capitals, a thin gauge,
+  // In the strip over the box: one row, the label small in capitals, a thin gauge,
   // the value in tabular figures. Same words in the same order, so the text reads as the row's.
   compact?: boolean;
 }) {
@@ -176,9 +176,7 @@ export function FigureItem({
         className={`tone-${f.tone} inline-flex min-w-0 items-center gap-1.5 ${bar && f.leaves ? LEAVES[f.leaves] : ""}`}
         title={f.title}
       >
-        <span className="shrink-0 text-[10px] text-ink-2 uppercase tracking-[0.07em]">
-          {f.label}
-        </span>
+        <span className="shrink-0 text-caps text-ink-2 uppercase tracking-[0.07em]">{f.label}</span>
         {f.gauge !== undefined && (
           <span
             aria-hidden
@@ -191,7 +189,7 @@ export function FigureItem({
           </span>
         )}
         <span
-          // Sans with tabular figures: mono spread "88 %" apart (round 10).
+          // Sans with tabular figures: mono spread "88 %" apart.
           className={`tone-ink shrink-0 text-[13px] tabular-nums ${f.loud ? "font-semibold" : "font-medium"}`}
         >
           {f.value}
@@ -289,7 +287,7 @@ export function useCodexFigures(context: number | undefined): Figure[] {
 }
 
 // The session's strip, the first row inside the composer's frame, right over what is typed
-// (round 13): the model (`model`), the work in hand, and at the right what is only read:
+//: the model (`model`), the work in hand, and at the right what is only read:
 // context and plan limits. Figures leave as the frame narrows (LEAVES, read from the frame's
 // container); the box's "More" lists them all.
 // `context`: wraps the context figure in the control that opens its breakdown.

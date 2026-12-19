@@ -1,6 +1,7 @@
 import { type DragEvent, useState } from "react";
 import { z } from "zod";
 import type { ImageItem } from "../../../server/features/images/store.ts";
+import type { BringBody } from "../../../server/features/terminals/bodies.ts";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
 import {
   FILE_CHUNK,
@@ -23,6 +24,7 @@ import { storageKey } from "../../storage.ts";
 import { createStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
 import type { TerminalInfo } from "./queries.ts";
+import { sendTo } from "./queries.ts";
 
 // "Move to terminal": a ticket, a PR or images of the history typed into a running terminal,
 // never followed by Enter. The server builds the text: a shell gets the key or the PR ref with
@@ -131,15 +133,16 @@ export function decodeBring(raw: string): BringItem | null {
 // Why a terminal cannot take it, or null when it can. The server refuses the same cases. A
 // bar prompt also needs an agent waiting for its next message.
 export function bringBlocked(t: TerminalInfo | undefined, prompt = false): string | null {
-  if (!t) return "the terminal no longer exists";
-  if (t.harness === "env") return "an environment command takes no text";
-  if (t.state !== "running") return "the terminal is not running";
+  if (!t) return tr("the terminal no longer exists");
+  if (t.harness === "env") return tr("an environment command takes no text");
+  if (t.state !== "running") return tr("the terminal is not running");
   const refusal = prompt ? promptRefusal(t) : null;
   return refusal && PROMPT_REFUSAL_TEXT[refusal];
 }
 
-export const bringTo = (id: string, item: BringItem) =>
-  mutate<{ sent: boolean }>(`/api/terminals/${encodeURIComponent(id)}/bring`, "POST", item);
+// Anything the server's /bring takes: a card's item, files, notes or a prompt.
+export const bringTo = (id: string, body: z.input<typeof BringBody>) =>
+  mutate<{ sent: boolean }>(`/api/terminals/${encodeURIComponent(id)}/bring`, "POST", body);
 
 // The images a paste or a drop carries, in order, and how many other files came with them. A
 // screenshot tool puts text beside its image; the image wins, and text alone is no image.
@@ -414,7 +417,7 @@ async function confirmed(request: Promise<unknown>) {
 }
 export async function insertFiles(t: Destination, attachments: string[]) {
   await confirmed(
-    mutate(`/api/terminals/${encodeURIComponent(t.id)}/bring`, "POST", {
+    bringTo(t.id, {
       attachments,
       startedAt: t.startedAt,
       lastInputAt: t.lastInputAt ?? null,
@@ -464,7 +467,7 @@ export async function sendWithImages(
   }
   const send = (body: { text?: string; enter?: boolean }) =>
     confirmed(
-      mutate(`/api/terminals/${encodeURIComponent(id)}/send`, "POST", {
+      sendTo(id, {
         ...body,
         expectedStartedAt: target?.startedAt,
       }),

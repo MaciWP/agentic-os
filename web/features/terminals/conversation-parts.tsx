@@ -15,19 +15,18 @@ import { clockTime, msText } from "../../format.ts";
 import { plural, t as tx } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
 import { machineUrl } from "../../machine.ts";
-import { errorText, Modal } from "../../ui.tsx";
+import { errorText, ImageModal } from "../../ui.tsx";
 import { Prose } from "../memory/prose.tsx";
 import { RICH_CODE } from "../memory/rich-code.tsx";
 import { HarnessLogo } from "./logos.tsx";
 
 // The parts of a conversation as the reader draws them, shared with the crew room (Crews v3):
 // flat posts (no card), a header of logo, harness chip and time, the body indented under it,
-// and each tool call as a small box with a sentence, grouped under "Thinking" (as in
-// IndyDevDan's agent panel).
+// and each tool call as a small box with a sentence, grouped under "Thinking".
 
 // What an agent wrote, at reading size: the post's body, not a panel's (AgentText). Running
 // text keeps a reading measure; code, tables and diagrams take the column's whole width.
-export const ReadingText = ({ text }: { text: string }) => (
+const ReadingText = ({ text }: { text: string }) => (
   <Prose
     text={text}
     frontMatter={false}
@@ -44,7 +43,7 @@ const imageKey = (i: ConversationImage) => `${i.line}/${i.n}`;
 // Images in a conversation: those the user attached, or a tool gave back. Small, and loaded
 // only when they scroll near; a click shows one large. One that does not load (a transcript
 // cut, an older server) leaves a line, never an empty frame.
-export function ConversationImages({ images }: { images: readonly ConversationImage[] }) {
+function ConversationImages({ images }: { images: readonly ConversationImage[] }) {
   const terminal = useContext(ImagesOf);
   const [open, setOpen] = useState<string | null>(null);
   const [failed, setFailed] = useState<readonly string[]>([]);
@@ -90,15 +89,12 @@ export function ConversationImages({ images }: { images: readonly ConversationIm
         </p>
       )}
       {large && (
-        <Modal title={tx("Image")} onClose={() => setOpen(null)}>
-          <div className="grid place-items-center bg-bg p-2">
-            <img
-              src={src(large)}
-              alt={tx("From the conversation")}
-              className="max-h-[70vh] max-w-full object-contain"
-            />
-          </div>
-        </Modal>
+        <ImageModal
+          title={tx("Image")}
+          src={src(large)}
+          alt={tx("From the conversation")}
+          onClose={() => setOpen(null)}
+        />
       )}
     </div>
   );
@@ -213,20 +209,26 @@ export function toolSentence(tools: Tool[]): string {
 }
 
 const PLAIN_BOX = "border border-white/10 bg-white/[0.035]";
+// Literal classes, so Tailwind sees them; one hue per kind of tool (tokens.css --tool-*).
+const TONE_SHELL = "text-tool-shell border-tool-shell/30 bg-tool-shell/10";
+const TONE_EDIT = "text-tool-edit border-tool-edit/30 bg-tool-edit/10";
+const TONE_READ = "text-tool-read border-tool-read/30 bg-tool-read/10";
+const TONE_WEB = "text-tool-web border-tool-web/30 bg-tool-web/10";
+const TONE_AGENT = "text-tool-agent border-tool-agent/30 bg-tool-agent/10";
 const TOOL_TONE: Record<string, string> = {
-  Bash: "text-[#38bdf8] border-[#38bdf8]/30 bg-[#38bdf8]/10",
-  Edit: "text-[#f59e0b] border-[#f59e0b]/30 bg-[#f59e0b]/10",
-  MultiEdit: "text-[#f59e0b] border-[#f59e0b]/30 bg-[#f59e0b]/10",
-  Write: "text-[#f59e0b] border-[#f59e0b]/30 bg-[#f59e0b]/10",
-  NotebookEdit: "text-[#f59e0b] border-[#f59e0b]/30 bg-[#f59e0b]/10",
-  Read: "text-[#a78bfa] border-[#a78bfa]/30 bg-[#a78bfa]/10",
-  Grep: "text-[#a78bfa] border-[#a78bfa]/30 bg-[#a78bfa]/10",
-  Glob: "text-[#a78bfa] border-[#a78bfa]/30 bg-[#a78bfa]/10",
-  WebFetch: "text-[#60a5fa] border-[#60a5fa]/30 bg-[#60a5fa]/10",
-  WebSearch: "text-[#60a5fa] border-[#60a5fa]/30 bg-[#60a5fa]/10",
-  Agent: "text-[#34d399] border-[#34d399]/30 bg-[#34d399]/10",
-  Task: "text-[#34d399] border-[#34d399]/30 bg-[#34d399]/10",
-  Skill: "text-[#fb7185] border-[#fb7185]/30 bg-[#fb7185]/10",
+  Bash: TONE_SHELL,
+  Edit: TONE_EDIT,
+  MultiEdit: TONE_EDIT,
+  Write: TONE_EDIT,
+  NotebookEdit: TONE_EDIT,
+  Read: TONE_READ,
+  Grep: TONE_READ,
+  Glob: TONE_READ,
+  WebFetch: TONE_WEB,
+  WebSearch: TONE_WEB,
+  Agent: TONE_AGENT,
+  Task: TONE_AGENT,
+  Skill: "text-tool-skill border-tool-skill/30 bg-tool-skill/10",
 };
 const DEFAULT_TOOL_TONE = "text-ink-2 border-white/12 bg-white/[0.04]";
 const STATE: Record<
@@ -344,19 +346,19 @@ const SHOWN = 4;
 function Run({ row }: { row: Extract<Row, { kind: "run" }> }) {
   const [all, setAll] = useState(false);
   const hidden = all ? 0 : Math.max(0, row.boxes.length - SHOWN);
-  // A failure among the folded boxes is said on their button (round 12): a later call that went
+  // A failure among the folded boxes is said on their button: a later call that went
   // well must not hide that an earlier one did not.
   const failures = row.boxes
     .slice(0, hidden)
     .flatMap((b) => b.tools.filter((t) => t.state === "error"));
   const failed = failures.length;
   return (
-    // What it did after thinking hangs from a subtle hairline rule (`thread=limpio`, 12-18).
+    // What it did after thinking hangs from a subtle hairline rule.
     // Only print the "Thinking" header when the agent is actively thinking with no tool boxes yet;
     // redacted empty thinking steps above finished tool calls add noise without information.
     <div className={`space-y-1 ${row.thought ? "border-white/12 border-l pl-3" : ""}`}>
       {row.thought && row.boxes.length === 0 && (
-        <p className="flex items-center gap-1.5 text-[10px] text-ink-2 uppercase tracking-[0.07em]">
+        <p className="flex items-center gap-1.5 text-caps text-ink-2 uppercase tracking-[0.07em]">
           <Icon name="compass" size={11} />
           {tx("Thinking")}
         </p>
@@ -384,7 +386,7 @@ function Run({ row }: { row: Extract<Row, { kind: "run" }> }) {
 }
 
 // An answer's steps in order: its words as Markdown between the groups of what it did,
-// plus a quiet mono turn summary when multiple tools ran (M3, 12-18).
+// plus a quiet mono turn summary when multiple tools ran.
 export const Steps = memo(function Steps({
   steps,
   earlier,
@@ -439,7 +441,7 @@ const isLong = (text: string) => text.split("\n").length > CLAMP || text.length 
 const USER_BUBBLE =
   "max-w-[85%] min-w-0 rounded-xl rounded-br-sm border border-[color-mix(in_oklab,var(--agent,var(--blk-blue))_46%,transparent)] bg-[color-mix(in_oklab,var(--agent,var(--blk-blue))_18%,rgb(10_18_28/0.78))] px-3.5 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.1)]";
 const PROMPT_LABEL =
-  "mb-1 block text-[10px] font-semibold uppercase tracking-[0.08em] text-[color:color-mix(in_oklab,var(--agent,var(--blk-blue))_68%,white)]";
+  "mb-1 block text-caps font-semibold uppercase tracking-[0.08em] text-[color:color-mix(in_oklab,var(--agent,var(--blk-blue))_68%,white)]";
 // `markdown`: for a post written as Markdown (a crew room's); what he types in a terminal is
 // plain text and stays as typed.
 export function UserPost({
@@ -611,8 +613,8 @@ function PeerChip({ label, at }: { label: string; at?: string | null }) {
     </header>
   );
 }
-// The server names an unnamed sender "another session" (turns.ts), in English.
-// The server names two senders in English words of its own (turns.ts): said in the UI's.
+// The server names two senders in English words of its own (turns.ts), an unnamed one
+// "another session": said in the UI's.
 const fromLabel = (from: string) =>
   from === "another session"
     ? tx("From another session")
@@ -634,23 +636,23 @@ export function PeerPost({ from, text, at }: { from: string; text: string; at?: 
 // screen reader alike, and goes after a moment. Never disabled: copying again is harmless.
 const COPY_NOTE_MS = 2500;
 function CopyButton({ text, what }: { text: string; what: string }) {
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () =>
     copyText(text)
       .then(
-        () => setNote(tx("Copied")),
-        (err) => setNote(tx("Not copied: {error}", { error: errorText(err) })),
+        () => setNote({ ok: true, text: tx("Copied") }),
+        (err) => setNote({ ok: false, text: tx("Not copied: {error}", { error: errorText(err) }) }),
       )
       .then(() => {
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => setNote(""), COPY_NOTE_MS);
+        timer.current = setTimeout(() => setNote(null), COPY_NOTE_MS);
       });
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
       <span role="status" className="min-w-0 break-words text-[0.9em] text-white/65">
-        {note}
+        {note?.text}
       </span>
       <button
         type="button"
@@ -658,7 +660,7 @@ function CopyButton({ text, what }: { text: string; what: string }) {
         aria-label={tx("Copy {what}", { what })}
         onClick={() => void copy()}
       >
-        <Icon name={note === tx("Copied") ? "check" : "copy"} size={11} />
+        <Icon name={note?.ok ? "check" : "copy"} size={11} />
         {tx("Copy")}
       </button>
     </span>

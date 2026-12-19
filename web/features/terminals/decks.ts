@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
+import { roomTile } from "../../../shared/crews.ts";
 import {
   CanvasPoint,
   legacyDecks,
@@ -294,8 +295,12 @@ export function openInDeck(s: Workspace, tile: string, origin = s.activeId): Wor
   // member tiles). One in none: the crew's Deck, its room put back first if it was closed, since
   // the room is the only way to the members.
   if (own && !ownerOf(s, tile)) {
-    const room = `room:${crew}`;
-    const back = own.ids.includes(room) ? s : updateDeck(s, own.id, { ids: [room, ...own.ids] });
+    // A crew's Deck has the crew's id.
+    const room = roomTile(own.id);
+    // Its room goes back first; a full Deck gives up its last tile for it (deckSchema caps it).
+    const back = own.ids.includes(room)
+      ? s
+      : updateDeck(s, own.id, { ids: [room, ...own.ids].slice(0, MAX_TILES) });
     return { ...back, activeId: own.id };
   }
   const m = ownerOf(s, tile) ?? activeDeck(s, origin);

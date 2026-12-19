@@ -16,7 +16,7 @@ const OPTIONS: ISearchOptions = {
   },
 };
 
-// Find in a terminal's scrollback (round 12): ⌘F, or Ctrl+Shift+F off a Mac (keys.ts), over the
+// Find in a terminal's scrollback: ⌘F, or Ctrl+Shift+F off a Mac (keys.ts), over the
 // screen's top right. Typing and Enter go to the next match, Shift+Enter to the one before, as
 // VS Code's terminal has it (`incremental` only works forwards); Esc closes it and hands the keys back to the terminal. The addon is fetched on first use, as
 // the GPU one is (renderer.ts), and leaves with the box.
@@ -104,6 +104,7 @@ export function TerminalSearch({
           find(e.target.value);
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();

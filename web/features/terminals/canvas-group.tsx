@@ -276,26 +276,23 @@ function Confirm({
 // a decision card on the Canvas. One answer reaches several agents, so it asks first, naming each,
 // as every group action does, and no digit answers here. `onDone`: after the answer went.
 export function SameQuestions({
-  groups,
+  group: g,
   nameOf,
   onDone,
 }: {
-  groups: SameAsk[];
+  group: SameAsk;
   nameOf: (id: string) => string;
-  onDone?: () => void;
+  onDone: () => void;
 }) {
-  const [asked, setAsked] = useState<(Asked & { group: string }) | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [pending, setPending] = useState(false);
   const [report, setReport] = useState("");
   const root = useRef<HTMLElement>(null);
   useFocusBack(root, asked?.opener ?? null);
-  if (!groups.length && !report) return null;
-  // Each wait gets the answer; an agent answered in its terminal meanwhile is named. The report
-  // outlives the group, which goes once its agents carry on.
-  const answerAll = (g: SameAsk) => async (a: AskAnswer) => {
+  // Each wait gets the answer; an agent answered in its terminal meanwhile is named.
+  const answerAll = async (a: AskAnswer) => {
     setReport("");
     setAsked({
-      group: g.key,
       opener: g.key,
       title: tr("{action} {agents}?", {
         action: answerTitle(a),
@@ -334,36 +331,34 @@ export function SameQuestions({
     setReport(groupReport(r, nameOf, asked.done));
     // On only when nothing failed: a failure stays here, named, to be sent again.
     // Every agent answered, here or in its terminal first.
-    if (r.skipped.every((s) => s.reason === GONE)) onDone?.();
+    if (r.skipped.every((s) => s.reason === GONE)) onDone();
   };
   return (
     <section ref={root} aria-label={tr("Same questions")} className="flex flex-col gap-2">
-      {groups.map((g) => (
-        <div key={g.key} className="flex flex-col gap-1">
-          <p className="m-0 font-medium">
-            {g.ask.kind === "plan"
-              ? tr("{n} agents ask to approve the same plan:", { n: g.members.length })
-              : tr("{n} agents ask the same:", { n: g.members.length })}{" "}
-            <span className="font-normal text-ink-2">
-              {names(g.members.map((m) => nameOf(m.id)))}
-            </span>
-          </p>
-          {asked?.group === g.key && (
-            <Confirm
-              asked={asked}
-              nameOf={nameOf}
-              pending={pending}
-              onYes={confirm}
-              onNo={() => setAsked(null)}
-            />
-          )}
-          {/* Hidden, not gone, while it asks: a "no" finds the answer as it was left. Keyed by
-              the ask, so an agent answered in its terminal keeps a half-done answer here. */}
-          <div hidden={asked?.group === g.key} data-opens={g.key} tabIndex={-1}>
-            <AskPanel key={g.key} ask={g.ask} answer={answerAll(g)} digits={false} />
-          </div>
+      <div className="flex flex-col gap-1">
+        <p className="m-0 font-medium">
+          {g.ask.kind === "plan"
+            ? tr("{n} agents ask to approve the same plan:", { n: g.members.length })
+            : tr("{n} agents ask the same:", { n: g.members.length })}{" "}
+          <span className="font-normal text-ink-2">
+            {names(g.members.map((m) => nameOf(m.id)))}
+          </span>
+        </p>
+        {asked && (
+          <Confirm
+            asked={asked}
+            nameOf={nameOf}
+            pending={pending}
+            onYes={confirm}
+            onNo={() => setAsked(null)}
+          />
+        )}
+        {/* Hidden, not gone, while it asks: a "no" finds the answer as it was left. Keyed by
+            the ask, so an agent answered in its terminal keeps a half-done answer here. */}
+        <div hidden={!!asked} data-opens={g.key} tabIndex={-1}>
+          <AskPanel key={g.key} ask={g.ask} answer={answerAll} digits={false} />
         </div>
-      ))}
+      </div>
       {report && (
         <p role="status" className="flex items-center gap-2">
           <span className="min-w-0 flex-1">{report}</span>

@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import {
@@ -10,10 +9,11 @@ import {
 import { byteSize } from "../../format.ts";
 import { plural, t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { machineUrl } from "../../machine.ts";
 import { storageFamily } from "../../storage.ts";
 import { createStore, useStore } from "../../store.ts";
-import { Modal } from "../../ui.tsx";
+import { ImageModal } from "../../ui.tsx";
 import {
   bringErrorText,
   checkSelection,
@@ -148,7 +148,7 @@ export function attachIds(
 
 // A room's images live with its posts (server/app.ts keeps them while a post shows them), so
 // they are kept as note images; an image picked from the history is copied there.
-export type AttachSource = "note" | undefined;
+type AttachSource = "note" | undefined;
 
 async function keepAs(id: string, source: AttachSource) {
   if (source !== "note" || id.startsWith("note:")) return id;
@@ -486,15 +486,12 @@ export function AttachStrip({
         </p>
       )}
       {large && (
-        <Modal title={t("Attached image")} onClose={() => setOpen(null)}>
-          <div className="grid place-items-center bg-bg p-2">
-            <img
-              src={src(large)}
-              alt={t("Attached")}
-              className="max-h-[70vh] max-w-full object-contain"
-            />
-          </div>
-        </Modal>
+        <ImageModal
+          title={t("Attached image")}
+          src={src(large)}
+          alt={t("Attached")}
+          onClose={() => setOpen(null)}
+        />
       )}
     </div>
   );

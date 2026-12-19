@@ -7,17 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { z } from "zod";
 import type { ConversationMessage } from "../../../shared/terminals.ts";
 import { minSec } from "../../format.ts";
 import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
-import { storageFamily } from "../../storage.ts";
-import { createStore, useStore } from "../../store.ts";
-import { joinDictated } from "../voice/field-target.ts";
 import { DictationKeys } from "../voice/hotkey.ts";
-import { createPendingStore } from "../voice/pending.ts";
-import { type Dictation, transcribe, voiceErrorText } from "../voice/use-dictation.ts";
+import type { Dictation } from "../voice/use-dictation.ts";
 import {
   AttachButton,
   AttachStrip,
@@ -28,27 +23,9 @@ import {
   useAttached,
 } from "./attachments.tsx";
 import { bringErrorText, sendWithImages } from "./bring.ts";
+import { draftOf, setDraft, useDraft } from "./drafts.ts";
 import { useDriving } from "./driving.ts";
 import { keepFocus } from "./mobile.tsx";
-
-// What the phone's composer holds per terminal, kept across reloads. Its own key: the agent's
-// coordination draft (`aos.message.draft:`) is another text, sent another way. The store only
-// tells the open composer that a draft changed (a dictation landing while it shows).
-const saved = storageFamily("aos.terminal.draft:", { schema: z.string(), fallback: "" });
-const changed = createStore(0);
-
-export const draftOf = (id: string) => saved.get(id);
-export function setDraft(id: string, text: string) {
-  const kept = text ? saved.set(id, text) : saved.remove(id);
-  changed.update((n) => n + 1);
-  return kept;
-}
-export const appendDraft = (id: string, text: string) =>
-  setDraft(id, joinDictated(draftOf(id), text));
-export function useDraft(id: string) {
-  useStore(changed);
-  return draftOf(id);
-}
 
 // What the user wrote to this agent, oldest first, for ↑ to bring back: their own messages
 // only (not a plugin's, a task's or another session's), the words only. An image marker
@@ -71,22 +48,12 @@ export function recall(length: number, at: number | null, dir: "back" | "forward
   return at === null || at + 1 >= length ? null : at + 1;
 }
 
-// Phone dictations: the text lands in the draft, for the user to read and send, never straight
-// in the terminal. Like the terminal's, it outlives the view that dictated.
-export const draftTranscriptions = createPendingStore({
-  transcribe,
-  send: async (terminal, text) => {
-    if (!appendDraft(terminal, text)) throw new Error("the browser cannot keep the text");
-  },
-  message: voiceErrorText,
-});
-
 // What a caller adds to the box (reader-controls.tsx): a list its text points into, above it;
 // the agent's controls, below it; and the first say on the box's keys.
 export type ComposerAssist = {
   // A key of the box, before the composer takes it; true when it was taken.
-  onKeyDown: (e: BoxKeyEvent<HTMLTextAreaElement>) => boolean;
-  onFocus: (focused: boolean) => void;
+  onKeyDown?: (e: BoxKeyEvent<HTMLTextAreaElement>) => boolean;
+  onFocus?: (focused: boolean) => void;
   // What the box says of the list above it: it stays a text box, and points there while open.
   box?: {
     "aria-autocomplete": "list";
@@ -294,10 +261,10 @@ export function Composer({
       rows={1}
       value={draft}
       onChange={(e) => edit(e.target.value)}
-      onFocus={() => assist?.onFocus(true)}
-      onBlur={() => assist?.onFocus(false)}
+      onFocus={() => assist?.onFocus?.(true)}
+      onBlur={() => assist?.onFocus?.(false)}
       onKeyDown={(e) => {
-        if (assist?.onKeyDown(e)) return;
+        if (assist?.onKeyDown?.(e)) return;
         if (step(e)) return;
         if (!dense || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
         e.preventDefault();
@@ -401,7 +368,7 @@ export function Composer({
       {assist?.above}
       {frame ? (
         // One unified box: HUD strip, attachments, textarea and action row live inside one rounded
-        // container with a soft 1px agent focus halo (`comp=unico`, 12-18). The HUD remains the
+        // container with a soft 1px agent focus halo. The HUD remains the
         // first child of `data-composer-frame` right above the attachments and textarea.
         <div className="@container min-w-0">
           <div

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderWith } from "../../test-render.tsx";
-import { reachOf, splitImages, withImages } from "./composer.tsx";
+import { reachOf } from "./composer.tsx";
 import { RoomView } from "./room-tile.tsx";
 
 const slot = (role: string, terminalId: string | null, state = "launched") => ({
@@ -312,24 +312,5 @@ describe("RoomView", () => {
       "@tester is not a member yet: approve its card above",
       "No member is @ghost",
     ]);
-  });
-
-  test("a post carries its images as lines after the text, and ↑ reads them back out", () => {
-    const ids = ["note:a.png", "note:b.png"];
-    expect(withImages("@lead look", ids)).toBe(
-      "@lead look\n![Attached image](/api/images/note:a.png)\n![Attached image](/api/images/note:b.png)",
-    );
-    expect(withImages("", ["note:a.png"])).toBe("![Attached image](/api/images/note:a.png)");
-    expect(splitImages(withImages("@lead look\nsecond line", ids))).toEqual({
-      text: "@lead look\nsecond line",
-      ids,
-    });
-    // What the box wrote before the strip: the line inside the text, under another name.
-    expect(splitImages("@lead look \n![Pasted image](/api/images/note:a.png)\n")).toEqual({
-      text: "@lead look",
-      ids: ["note:a.png"],
-    });
-    // An image named inside a sentence is the text's, not an attachment.
-    expect(splitImages("see ![x](/api/images/note:a.png) here").ids).toEqual([]);
   });
 });

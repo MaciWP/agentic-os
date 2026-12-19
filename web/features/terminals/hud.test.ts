@@ -69,7 +69,7 @@ test("tones follow the hud's own limits", () => {
   expect(cacheTone({ text: "55 min", cold: false, soon: false })).toBe("plan");
 });
 
-// The frame of three rows the hud draws since 2026-11 (poneglyph plugins/hud core.ts `framed`),
+// The frame of three rows the hud draws since 2026-11,
 // as real terminals and the hud's README drew it.
 const frame = (top: string, row: string, bottom = "╰────────╯") =>
   `    ╭──────────╮\n    │ ROBIN ✓  │\n    ╰──────────╯\n✻ Cogitated for 9m 33s\n${top}\n${row}\n${bottom}\n\n───\n❯\n───\n  ⏵⏵ bypass permissions on (shift+tab to cycle)`;
