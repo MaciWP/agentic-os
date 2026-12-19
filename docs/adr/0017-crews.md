@@ -1,7 +1,6 @@
 # ADR 0017 — Crews: a lead, its members and a shared room
 
-Status: implemented and unit tested (2026-11-17); the live run with real agents is pending the
-server restart that applies migration 019. Amends ADR 0010 (coordination): adds the room, the
+Status: implemented (migrations 019 to 023) and used with real agents. Amends ADR 0010 (coordination): adds the room, the
 lead's proposals and a cooperative cap.
 
 ## Decision
@@ -32,7 +31,7 @@ members it needs and the user approves each.
 - **The room.** A post (`room_posts`) never reaches its author. An agent's post reaches the roles
   it names (`@role`, `@all`) and the lead. The user's post reaches the roles it names, or every
   agent when it names nobody, so a question to one member wakes that member alone; the box says
-  whom a draft reaches before it is sent (`recipientsOf` in `shared/crews.ts`, used by both). A
+  whom a draft reaches before it is sent (`routeOf` in `shared/crews.ts`, used by both). A
   call without `x-aos-agent-id` counts as the user (ADR 0010), so it now wakes every agent when it
   names nobody. The room shows each post as a card with a chip per role (colour from its name),
   the roles it reached and its Markdown. Each copy is a coordination message with `room` set
@@ -89,8 +88,8 @@ members it needs and the user approves each.
   names @user, so it waits on the user until Stop crew; no other post does unless it asks
   something. The room rules: no acknowledgements, a report of ten lines at most with
   `path:line` instead of pasted text, one line pointing to a post instead of posting it again,
-  and `aos room post` prints whom a post reached (or "reached nobody", and each `@role` that is
-  no member; nothing when the server is older than the CLI). Every field at its maximum stays under the 16 KiB launch prompt.
+  and `aos room post` prints whom a post wakes (or "wakes nobody"), who reads it on their next
+  wake, and each `@role` that is no member; nothing when the server is older than the CLI). Every field at its maximum stays under the 16 KiB launch prompt.
 - **Lifecycle.** Stop crew marks the crew stopped, then stops every running terminal and removes a
   hibernated or lost one as it is, so no message or Resume brings it back; a launch still
   running starts no one else, and a terminal it adopts afterwards is stopped. The room stays to
@@ -206,7 +205,7 @@ bullets on the room, what waits and the Deck cap.
   one launch of a pool at a time). The PTY host holds the total (50, `MAX_TOTAL`). Resume and
   restart skip the pools. The status bar shows `N/20 terminals` and `M/30 in crews`.
 - **Crew size.** A crew holds 20 agents (`MAX_AGENTS`), no longer the Deck's panel cap minus
-  one: members have had no tile since round 4. The lead sizes the crew through its cards; the
+  one: members have had no tile since contract 2. The lead sizes the crew through its cards; the
   crews' pool still bounds the running terminals of all crews together.
 - **Long posts.** A post holds 60 KB (`MAX_POST_BYTES`, as long as a paste to a terminal).
   Each agent's copy is a message (12 KB, `MAX_MESSAGE_BYTES`): a longer post reaches it cut,
@@ -215,7 +214,7 @@ bullets on the room, what waits and the Deck cap.
 
 ## Amendment (2026-12-14): the queue
 
-Measured on 7 crews (11-27 → 12-07): members sat idle while the lead was busy, and every item
+Measured on 7 crews (2026-11-27 to 2026-12-07): members sat idle while the lead was busy, and every item
 went through the lead. Claude Code agent teams, beads and CooperBench (arXiv 2601.13295: a first
 plan message halves conflicts; success falls from 68.6 % with 2 agents to 30.0 % with 4) pointed
 to self-claimed work, checkable commitments and small crews. A pilot, judged on 3 crews against

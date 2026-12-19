@@ -145,15 +145,23 @@ The flags stay those of `PERMISSIONS`; the boundary is the OS one:
 
 - Reads: home is denied apart from the launch folder, its git data, the session's own Claude
   folder, the linked Poneglyph configuration, `~/.gitconfig*` and the toolchains. No keys, no
-  keychain, no other repo; so no push credentials either.
+  keychain, no other repo; so no push credentials either. `~/.local` is read for the tools it
+  holds, minus the logins kept there (`share/gh`, `share/uv/credentials`, `share/keyrings`).
+- Environment: only a short list of the login's variables (paths, terminal, language, time
+  zone; `sandboxEnv`) plus the terminal's own. A token the login shell exports stays outside.
 - Writes: the launch folder (a folder or a worktree), never a `.git` in it at any depth (a
   gitfile or `commondir` there would make the next unsandboxed `git status`, the app's git panel
   or a shell prompt, read config it wrote), nor the files agent sessions outside load and act on
-  (`.claude`, `.codex`, `.agents`, `.gemini`, `.husky`, `.githooks`, `CLAUDE.md`, `AGENTS.md`,
-  `GEMINI.md`). Git: a plain repo is read-only; a worktree commits on its own branch only (its
-  folder, new objects, that one ref), and the branch and git folders are pinned at its first
-  launch in a file only the host writes, so a HEAD the model moves stops the next launch. Also
-  its own Claude folder (`CLAUDE_CONFIG_DIR` under `~/.cache/agentic-os/sandboxes/`, with
+  (`.claude`, `.codex`, `.agents`, `.gemini`, `.husky`, `.githooks`, the lefthook and pre-commit
+  configs, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`). Git: a plain repo is read-only; a worktree
+  commits on its own branch only (its folder, new objects, that one ref), and the branch and git
+  folders are pinned at its first launch in a file only the host writes, so a HEAD the model
+  moves stops the next launch. The object store is shared: its packs and `objects/info`
+  (alternates) stay read-only, but a loose object another branch uses could still be removed,
+  since a commit needs to write there. An object store of its own was rejected: the branch's
+  commits would live only in the sandbox, broken for the main checkout and lost with the
+  worktree. A path with `* ? [ ] { }` is refused, as srt reads it as a pattern. Also its own
+  Claude folder (`CLAUDE_CONFIG_DIR` under `~/.cache/agentic-os/sandboxes/`, with
   Poneglyph's entries linked read-only) and its transcripts in `~/.claude/projects`, never their
   `memory`.
 - Launch folder: refused when it is, holds or lies inside code that runs outside the sandbox

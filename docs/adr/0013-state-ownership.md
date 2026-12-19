@@ -81,6 +81,9 @@ writes the live tables otherwise.
 | `data/consultations/<id>/` | Consultation snapshot, patch and output | `server/features/coordination/snapshot.ts` (server) and `server/features/coordination/adapters.ts` (`executor`, host) |
 | Voice model folder (`config.voice.model`, an absolute path) | Speech model files | The user, by hand; the server only reads it (`server/config.ts` (`voice`)) |
 | `dist/` (+ `dist.next`, `dist.prev`, `dist.lock`) | Built web app | `scripts/refresh.ts` |
+| `data/observe-snapshots/<day>.json` | The first pains report of each UTC day, so a later report compares against it | `server/features/observe/snapshots.ts`, from the server's observe worker and from `bin/aos pains` |
+| `data/observe-inventory.json` | The day each route and control entered the inventory, written once per entry (0600) | `server/features/observe/usage-left.ts`, from the server's observe worker and from `bin/aos pains`; unique temporary names keep two writers apart |
+| `data/observe/crew-gold.json` | The user's labels of room posts, for the precision of D11 and D12 | The user, by hand; observe only reads it (`server/features/observe/crews.ts`) |
 
 ## Keychain
 
@@ -156,7 +159,7 @@ per-browser cache of the user's choices: losing it loses a preference, never dat
 | `aos.rail-width:<rail>` | local | Rail width (was `rail-width:<rail>`) | `web/features/terminals/deck-rail.tsx` |
 | `aos.crew-size:<part>` | local | Crew room sizes dragged by the user: `members`, `pane`, `waiting` (px) | `web/features/crews/selection.ts` |
 | `aos.launch:<key>` | session | Request id of a launch in flight, so a retry joins it | `web/features/terminals/queries.ts` (removed by it; listed by `launch-recovery.tsx`) |
-| `aos.terminal.draft:<id>` | local | Text in the phone composer of a terminal, kept across reloads | `web/features/terminals/composer.tsx` |
+| `aos.terminal.draft:<id>` | local | Text in the phone composer of a terminal, kept across reloads | `web/features/terminals/drafts.ts` |
 | `aos.attach-meta:<terminal>` | local | Draft file labels, sizes and interrupted selection flag. Removed when detached or sent. | `web/features/terminals/attachments.tsx` |
 | `aos.attach:<box>` | local | Image history ids and terminal file UUIDs waiting in a box until it sends: a terminal's reader box (`<terminal>`) or a crew room's (`room:<crew>`). Like the draft, a box left with images when its terminal or crew goes keeps its key (at most 5 ids) | `web/features/terminals/attachments.tsx` |
 | `aos.message.draft:<id>`, `aos.message.request:<id>` | local | Unsent message to a terminal and its request id (was `…draft:<id>:request`) | `web/features/terminals/mobile.tsx` |
@@ -198,10 +201,10 @@ view reads (`MODULE_CACHES`).
 | Unsaved drafts by key and the reload guard; each editor creates its own and is its only writer | `web/drafts.ts` (`createDrafts`) |
 | Unsaved note text while its editor is closed | `web/features/memory/editor.tsx` (`drafts.keep`) |
 | Launch ids not yet confirmed, in memory beside `aos.launch:` | `web/features/terminals/queries.ts` (`createTerminal`, `forgetLaunch`) |
-| A change to a phone composer draft, for the open composer | `web/features/terminals/composer.tsx` (`setDraft`) |
+| A change to a phone composer draft, for the open composer | `web/features/terminals/drafts.ts` (`setDraft`) |
 | A box's attached files changing, why some were left out, and how many are uploading | `web/features/terminals/attachments.tsx` (`attachIds`, `attachFiles`, `attachPicked`, `detach`, `clearAttached`) |
 | Terminal uploads, progress and held insertions across remounts | `web/features/terminals/images.tsx` (`useImagePaste`) |
-| Terminals whose prompt holds attachment paths a Send typed before its words failed | `web/features/terminals/bring.ts` (`sendWithImages`) |
+| Terminals whose prompt holds attachment paths: a Send whose words failed after them, or paths inserted while the tile reads | `web/features/terminals/bring.ts` (`sendWithImages`, `pathsTyped`) |
 | Notes on each checkout's diff, mirrored to `aos.diff-notes:` | `web/features/git/notes.ts` (`addNote`, `removeNote`, `clearSent`, `sendNotes`) |
 | Images in each terminal's Claude draft, as its socket last said | `web/features/terminals/draft-strip.tsx` (`publishDrafts`) |
 | The hud's last figures per terminal, kept while an ask stops the screen reads | `web/features/terminals/hud-strip.tsx` (`keepHud`) |
