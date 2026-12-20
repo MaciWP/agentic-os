@@ -90,4 +90,5 @@ export const SHELL: Dictionary = {
   "Git: next/previous file, hunk, stage": "Git: fichero o hunk siguiente/anterior, pasar al stage",
   "{status} · {detail}": "{status} · {detail}",
   "This page": "esta página",
+  "{name}{lines}": "{name}{lines}",
 };

@@ -767,9 +767,10 @@ export function DeckTabs({
           return (
             // A block is its heading (its dot and name in its colour, `--blk`) and its cards; the
             // groups are apart by space and one hairline. Its done cards fold into "N done".
+            // Named by its heading: a block's name is the owner's, marked there for the qps check.
             <section
               key={g.key}
-              aria-label={g.name}
+              aria-labelledby={`deck-group-${i}`}
               data-block={g.color ?? undefined}
               className={`flex flex-col gap-0.5 ${i > 0 ? "border-t border-glass-line pt-3" : ""}`}
             >
@@ -782,6 +783,7 @@ export function DeckTabs({
                 />
                 {/* A long block name gives way to its count, which is what says there is a wait. */}
                 <span
+                  id={`deck-group-${i}`}
                   className="min-w-0 truncate"
                   title={g.name}
                   data-i18n={g.key ? "server" : undefined}
@@ -795,7 +797,10 @@ export function DeckTabs({
                 </span>
               </h3>
               {g.shown.length > 0 && (
-                <TabsList aria-label={g.name} className="w-full gap-2 bg-transparent p-0">
+                <TabsList
+                  aria-labelledby={`deck-group-${i}`}
+                  className="w-full gap-2 bg-transparent p-0"
+                >
                   {g.shown.map(card)}
                 </TabsList>
               )}

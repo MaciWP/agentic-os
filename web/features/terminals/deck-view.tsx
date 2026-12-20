@@ -144,9 +144,13 @@ export function summarize(
     size: own.length,
     ids,
     where: [...new Set(own.map((t) => placeOf.get(t.id)?.label ?? shortPath(t.cwd)))].join(" · "),
-    hover: unknown
-      ? `${label}\n${unknown}`
-      : [label, ...own.map((t) => `· ${rowText(t)}: ${standingLabel(t, waiting)}`)].join("\n"),
+    // The name is the owner's, so one template carries it: the qps check reads it as wrapped.
+    hover: tr("{name}{lines}", {
+      name: label,
+      lines: (unknown ? [unknown] : own.map((t) => `· ${rowText(t)}: ${standingLabel(t, waiting)}`))
+        .map((l) => `\n${l}`)
+        .join(""),
+    }),
     unknown,
   };
 }

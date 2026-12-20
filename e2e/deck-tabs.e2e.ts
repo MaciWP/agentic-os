@@ -686,8 +686,8 @@ test("the rail folds the done Decks per group, keeps the open one, and never fol
   });
   await page.goto("/terminals?deck=deck-1");
   const card = (deck: string) => page.locator(`[data-deck="${deck}"]`);
-  const later = page.locator('section[aria-label="Later"]');
-  const loose = page.locator('section[aria-label="No block"]');
+  const later = page.getByRole("region", { name: "Later", exact: true });
+  const loose = page.getByRole("region", { name: "No block", exact: true });
 
   // No filters: the rail has none.
   await expect(page.getByRole("group", { name: "Filter decks" })).toHaveCount(0);

@@ -822,7 +822,11 @@ function MeetingItem({
       <span className="flex h-6 shrink-0 items-center text-xs whitespace-nowrap text-ink-2 tabular-nums">
         {timeOf(r, day)}
       </span>
-      <span className="flex h-6 min-w-0 flex-1 items-center" title={title}>
+      <span
+        data-i18n={r.title ? "server" : undefined}
+        className="flex h-6 min-w-0 flex-1 items-center"
+        title={title}
+      >
         <span className={cn("truncate text-sm", closed && "line-through")}>{title}</span>
       </span>
       {live && (
