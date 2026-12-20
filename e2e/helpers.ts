@@ -329,6 +329,15 @@ export async function unfoldRepo(page: Page, id: string) {
 
 // The app's own node, in sight: its row and its name in the tree's labels. Once Agentic OS
 // is listed as a repo it is that repo's main row; otherwise its own folder.
+// A configured repo's main row, its heading unfolded.
+export async function repoNode(page: Page, location: string) {
+  const p = await projectsOf(page);
+  const repo = p.repos.find((r) => r.location === location);
+  if (!repo) throw new Error(`no repo at ${location} in the config`);
+  await unfoldRepo(page, repo.id);
+  return { repo, location, name: mainName(repo), row: treeRow(page, location) };
+}
+
 export async function appNode(page: Page) {
   const p = await projectsOf(page);
   const own = p.repos.find((r) => r.location === p.app.location);

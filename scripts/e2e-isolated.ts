@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
-import { E2E_REPOS } from "../e2e/repos.ts";
+import { E2E_REPOS, NAME_GIT } from "../e2e/repos.ts";
 import { hostPaths, isHostPid, readHostFile } from "../server/host/files.ts";
 import { errorGroups, openTelemetry, telemetryPath } from "../server/telemetry/store.ts";
 import { BUSY, heldByGuard, pausedByGuard } from "./busy.ts";
@@ -87,6 +87,19 @@ function throwawayRepo(id: string) {
   };
   git("init", "-q");
   git("commit", "-q", "--allow-empty", "-m", "Start");
+  if (id === NAME_GIT) {
+    // A changed line inside a committed file (a hunk with context lines), a staged file and an
+    // untracked one.
+    const lines = Array.from({ length: 24 }, (_, i) => `Line ${i + 1} of the story.`);
+    writeFileSync(join(dir, "story.md"), `${lines.join("\n")}\n`);
+    git("add", "story.md");
+    git("commit", "-q", "-m", "Story");
+    lines[11] = "Line 12, rewritten.";
+    writeFileSync(join(dir, "story.md"), `${lines.join("\n")}\n`);
+    writeFileSync(join(dir, "staged.md"), "Staged.\n");
+    git("add", "staged.md");
+    writeFileSync(join(dir, "fresh.md"), "Untracked.\n");
+  }
   return { id, localPath: dir };
 }
 

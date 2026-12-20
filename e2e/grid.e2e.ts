@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { hashTone } from "../shared/agent-tones.ts";
 import {
-  appNode,
   currentDeck,
   getWorkspace,
   keepOffGrid,
@@ -9,6 +8,7 @@ import {
   openTree,
   origin,
   removeTerminals,
+  repoNode,
   resetWorkspace,
   rowPlus,
   shoot,
@@ -16,7 +16,7 @@ import {
   waitReady,
   workspaceIntent,
 } from "./helpers.ts";
-import { NAME_TWO, REPO_ONE, REPO_TWO } from "./repos.ts";
+import { NAME_TWO, REPO_GIT, REPO_ONE, REPO_TWO } from "./repos.ts";
 
 // The grid: three shells from two projects side by side, each taking its own keys. Only shells
 // are launched, at the two throwaway repos, where no other suite counts terminals; they
@@ -710,7 +710,7 @@ test.describe("terminal grid", () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/terminals?node=app");
-    const { name: appName, location } = await appNode(page);
+    const { name: appName, location } = await repoNode(page, REPO_GIT);
     await (await rowPlus(page, location, appName, "Git")).click();
     const tile = page.getByRole("region", { name: `Git of ${appName}` });
     await expect(tile).toBeVisible();
