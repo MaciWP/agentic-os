@@ -34,7 +34,7 @@
   "routes": ["/agents"],
   "roots": ["main", "body header > nav + div"],
   "ready": "main details[aria-label]",
-  "done": false,
+  "done": true,
   "allow": {
     "web/features/coordination/consultations.tsx: Claude": "proper name",
     "web/features/coordination/consultations.tsx: Codex": "proper name",

@@ -574,7 +574,7 @@ export function DeckTabs({
           {tr("Organize by project…")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => close(deck.id)}>
+        <DropdownMenuItem variant="destructive" onSelect={() => askClose(deck)}>
           <Icon name="close" />
           {tr("Close deck")}
           <DropdownMenuShortcut>Del</DropdownMenuShortcut>
@@ -629,7 +629,7 @@ export function DeckTabs({
           data-working={!v.loud && v.phase?.key === "working" ? "" : undefined}
           style={v.loud ? ({ "--kc": waitColor(v.loud) } as CSSProperties) : undefined}
           aria-describedby={`deck-where-${v.deck.id}`}
-          className={`h-auto min-w-0 flex-col items-stretch justify-start gap-1 whitespace-normal rounded-xl border px-2.5 pt-2 pb-2.5 text-left font-normal text-ui text-ink after:hidden hover:bg-[var(--hover)] focus-visible:border-transparent focus-visible:ring-0 data-active:text-ink data-active:shadow-none data-[drop]:ring-1 data-[drop]:ring-primary data-[place=after]:shadow-[inset_0_-2px_0_var(--accent)] data-[place=before]:shadow-[inset_0_2px_0_var(--accent)] ${v.loud ? CARD_WAITS : CARD_REST} ${CARD_OPEN} ${v.loud ? CARD_WAITS_BAR : CARD_WORKS}`}
+          className={`h-auto min-w-0 flex-col items-stretch justify-start gap-1 whitespace-normal rounded-xl border px-2.5 pt-2 pb-2.5 text-left font-normal text-ui text-ink after:hidden hover:bg-[var(--glass-hover)] focus-visible:border-transparent focus-visible:ring-0 data-active:text-ink data-active:shadow-none data-[drop]:ring-1 data-[drop]:ring-primary data-[place=after]:shadow-[inset_0_-2px_0_var(--accent)] data-[place=before]:shadow-[inset_0_2px_0_var(--accent)] ${v.loud ? CARD_WAITS : CARD_REST} ${CARD_OPEN} ${v.loud ? CARD_WAITS_BAR : CARD_WORKS}`}
         >
           <span className="flex min-h-5 w-full min-w-0 items-center gap-1.5">
             <span
@@ -641,10 +641,15 @@ export function DeckTabs({
             </span>
             {v.icon && <span aria-hidden>{v.icon}</span>}
             {v.badge && (
-              <span className="pill h-4 shrink-0 px-1 font-mono text-2xs">{v.badge}</span>
+              <span data-i18n="server" className="pill h-4 shrink-0 px-1 font-mono text-2xs">
+                {v.badge}
+              </span>
             )}
             {v.text && (
-              <span className={`min-w-0 truncate text-sm ${seen ? "text-ink-2" : "font-medium"}`}>
+              <span
+                data-i18n="server"
+                className={`min-w-0 truncate text-sm ${seen ? "text-ink-2" : "font-medium"}`}
+              >
                 {v.text}
               </span>
             )}
@@ -655,7 +660,11 @@ export function DeckTabs({
               aria-hidden
               className="flex w-full min-w-0 flex-col gap-0.5 pl-[18px] text-xs text-ink-2 leading-snug"
             >
-              {v.line && <span className="truncate font-mono text-ink/80">❯ {v.line}</span>}
+              {v.line && (
+                <span data-i18n="server" className="truncate font-mono text-ink/80">
+                  ❯ {v.line}
+                </span>
+              )}
               <span className="flex min-w-0 items-center gap-1.5">
                 <DeckMeta v={v} age={age} />
               </span>
@@ -762,7 +771,7 @@ export function DeckTabs({
               key={g.key}
               aria-label={g.name}
               data-block={g.color ?? undefined}
-              className={`flex flex-col gap-0.5 ${i > 0 ? "border-line border-t pt-3" : ""}`}
+              className={`flex flex-col gap-0.5 ${i > 0 ? "border-t border-glass-line pt-3" : ""}`}
             >
               <h3
                 className={`flex items-center gap-1.5 px-1 font-semibold text-xs ${g.color ? "text-[color-mix(in_oklab,var(--blk)_70%,var(--ink))]" : "text-ink-2"}`}
@@ -772,7 +781,11 @@ export function DeckTabs({
                   className={`size-1.5 shrink-0 rounded-full ${g.color ? "bg-[var(--blk)]" : "bg-[color-mix(in_oklab,var(--ink-2)_50%,transparent)]"}`}
                 />
                 {/* A long block name gives way to its count, which is what says there is a wait. */}
-                <span className="min-w-0 truncate" title={g.name}>
+                <span
+                  className="min-w-0 truncate"
+                  title={g.name}
+                  data-i18n={g.key ? "server" : undefined}
+                >
                   {g.name}
                 </span>
                 <span className="shrink-0 font-normal tabular-nums">
@@ -792,7 +805,7 @@ export function DeckTabs({
                   type="button"
                   aria-expanded={open}
                   aria-controls={open ? `deck-done-${g.key}` : undefined}
-                  className="flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 text-left text-xs text-ink-2 hover:bg-[var(--hover)] hover:text-ink"
+                  className="flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 text-left text-xs text-ink-2 hover:bg-[var(--glass-hover)] hover:text-ink"
                   onClick={() => toggleFold(g.key)}
                 >
                   <Icon
@@ -824,7 +837,7 @@ export function DeckTabs({
           data-new-deck
           {...toNewDeck}
           data-drop={overNew || undefined}
-          className="group/new flex min-h-8 shrink-0 items-center justify-center rounded text-ui text-ink-2 data-[drop]:bg-[var(--selected)] data-[drop]:ring-1 data-[drop]:ring-primary"
+          className="group/new flex min-h-8 shrink-0 items-center justify-center rounded-md text-ui text-ink-2 data-[drop]:bg-[var(--glass-selected)] data-[drop]:ring-1 data-[drop]:ring-primary"
         >
           <span className="pointer-events-none hidden items-center gap-1 group-data-[drop]/new:flex">
             <Icon name="plus" size={12} />
@@ -914,12 +927,12 @@ export function DeckTabs({
         {!narrow && rail({ body, count: views.length, waits: loudDecks, add })}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {(narrow || !listShown) && (
-            <div className="flex min-h-11 shrink-0 items-center gap-1 border-line border-b bg-panel px-2 md:min-h-9">
+            <div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-glass-line bg-[var(--glass-subnav)] px-2 md:min-h-9">
               <select
                 aria-label={tr("Active deck")}
                 value={m.id}
                 onChange={(e) => select(e.target.value)}
-                className="min-h-11 min-w-0 flex-1 bg-panel px-2 text-ui md:min-h-8"
+                className="min-h-11 min-w-0 flex-1 bg-transparent px-2 text-ui md:min-h-8"
               >
                 {groups.map((g) => (
                   <optgroup key={g.key} label={g.name}>

@@ -97,7 +97,7 @@ export function Lanes({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[1360px] flex-col gap-6 px-6 pt-6 pb-28">
         <header>
-          <h1 className="text-[20px] font-semibold tracking-[-0.01em]">{tx("Ticket by ticket")}</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.01em]">{tx("Ticket by ticket")}</h1>
           <p className="mt-1 text-ink-2">
             {known(
               data.coverage.running.complete,
@@ -172,8 +172,10 @@ export function Lanes({
                     key={l.id}
                     className="grid h-10 grid-cols-[96px_minmax(0,1fr)_minmax(0,220px)_96px_auto] items-center gap-4 border-b border-line px-4 last:border-b-0"
                   >
-                    <span className="font-mono text-xs text-ink-2">{l.ticket.key}</span>
-                    <span className="truncate" title={l.ticket.summary}>
+                    <span data-i18n="server" className="font-mono text-xs text-ink-2">
+                      {l.ticket.key}
+                    </span>
+                    <span data-i18n="server" className="truncate" title={l.ticket.summary}>
                       {l.ticket.summary}
                     </span>
                     <JiraStatus status={l.ticket.status} className={STATUS} />
@@ -233,12 +235,19 @@ function LaneRow({
         {ticket ? (
           <>
             <div className="flex items-center justify-between gap-3">
-              <span className="shrink-0 font-mono text-xs whitespace-nowrap text-ink-2">
+              <span
+                data-i18n="server"
+                className="shrink-0 font-mono text-xs whitespace-nowrap text-ink-2"
+              >
                 {ticket.key}
               </span>
               <JiraStatus status={ticket.status} className={STATUS} />
             </div>
-            <p className="line-clamp-2 text-ui leading-snug font-medium" title={ticket.summary}>
+            <p
+              data-i18n="server"
+              className="line-clamp-2 text-ui leading-snug font-medium"
+              title={ticket.summary}
+            >
               {ticket.summary}
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">
@@ -256,7 +265,11 @@ function LaneRow({
         ) : goal ? (
           <>
             <span className="text-xs text-ink-2">{tx("Goal")}</span>
-            <p className="line-clamp-2 text-ui leading-snug font-medium" title={goal.title}>
+            <p
+              data-i18n="server"
+              className="line-clamp-2 text-ui leading-snug font-medium"
+              title={goal.title}
+            >
               {goal.title}
             </p>
             <div className="mt-auto flex items-center justify-between gap-3 pt-1">

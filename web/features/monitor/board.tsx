@@ -46,7 +46,8 @@ const STATE_TEXT: Partial<Record<Row["state"]["bucket"], string>> = {
 const TH = "px-2 py-1.5 text-left text-2xs font-medium whitespace-nowrap text-ink-2";
 const TD = "px-2 py-2 align-top";
 // The actions stay in sight while a narrow screen scrolls the row sideways under them.
-const STICK = "sticky right-0 bg-[var(--glass-sticky)] group-hover/row:bg-[var(--glass-hover)]";
+const STICK =
+  "sticky right-0 bg-[var(--glass-sticky)] group-hover/row:bg-[var(--glass-sticky-hover)]";
 
 // The columns' names, for a screen reader: the rows say what each cell is by its look.
 function Head() {
@@ -100,7 +101,11 @@ function AgentRow({ r, v }: { r: Row; v: AgentsView }) {
           {r.state.label}
         </span>
         {r.t.error && (
-          <span className="mt-1 block max-w-[220px] truncate text-xs text-bad" title={r.t.error}>
+          <span
+            data-i18n="server"
+            className="mt-1 block max-w-[220px] truncate text-xs text-bad"
+            title={r.t.error}
+          >
             {r.t.error}
           </span>
         )}
@@ -108,11 +113,19 @@ function AgentRow({ r, v }: { r: Row; v: AgentsView }) {
       <td className={TD}>
         <span className="flex items-center gap-1.5">
           <HarnessChip t={r.t} />
-          {r.t.ticket && <span className="pill shrink-0 font-mono">{r.t.ticket}</span>}
+          {r.t.ticket && (
+            <span data-i18n="server" className="pill shrink-0 font-mono">
+              {r.t.ticket}
+            </span>
+          )}
         </span>
       </td>
       <td className={TD}>
-        <span className="block max-w-[260px] truncate font-mono text-xs" title={r.t.cwd}>
+        <span
+          data-i18n="server"
+          className="block max-w-[260px] truncate font-mono text-xs"
+          title={r.t.cwd}
+        >
           {placeText(r)}
         </span>
       </td>
@@ -135,6 +148,7 @@ function AgentRow({ r, v }: { r: Row; v: AgentsView }) {
         </span>
         {r.a?.lastLine && (
           <span
+            data-i18n="server"
             className="mt-0.5 block max-w-[260px] truncate font-mono text-2xs text-ink-2"
             title={r.a.lastLine}
           >
@@ -240,9 +254,13 @@ function PerformanceCard({
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <HarnessChip t={r.t} />
-          {r.t.ticket && <span className="pill shrink-0 font-mono">{r.t.ticket}</span>}
+          {r.t.ticket && (
+            <span data-i18n="server" className="pill shrink-0 font-mono">
+              {r.t.ticket}
+            </span>
+          )}
         </div>
-        <span className="truncate font-mono text-xs text-ink-2" title={r.t.cwd}>
+        <span data-i18n="server" className="truncate font-mono text-xs text-ink-2" title={r.t.cwd}>
           {placeText(r)}
         </span>
         <span
@@ -255,7 +273,7 @@ function PerformanceCard({
           {r.state.label}
         </span>
         {r.t.error && (
-          <span className="truncate text-xs text-bad" title={r.t.error}>
+          <span data-i18n="server" className="truncate text-xs text-bad" title={r.t.error}>
             {r.t.error}
           </span>
         )}
@@ -272,7 +290,11 @@ function PerformanceCard({
           state={r.state.bucket}
         />
         {preview && (
-          <p className="line-clamp-2 font-mono text-2xs text-ink-2" title={preview}>
+          <p
+            data-i18n="server"
+            className="line-clamp-2 font-mono text-2xs text-ink-2"
+            title={preview}
+          >
             {preview}
           </p>
         )}
@@ -492,6 +514,7 @@ export function Board({ v }: { v: AgentsView }) {
                           )}
                         </span>
                         <span
+                          data-i18n="server"
                           className="truncate pl-3.5 font-mono text-2xs text-ink-2"
                           title={s.name ? `${s.name} · ${s.cwd}` : s.cwd}
                         >

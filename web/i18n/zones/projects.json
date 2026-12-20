@@ -17,8 +17,8 @@
   ],
   "routes": ["/projects", "/health"],
   "roots": ["main", "body header > nav + div"],
-  "ready": "main:not(:has([aria-busy=\"true\"]))",
-  "done": false,
+  "ready": ":is(main [data-node], main #health-errors)",
+  "done": true,
   "allow": {
     "web/features/projects/env-remove-steps.tsx: Cancelar": "already Spanish in the English UI; the English text must not change",
     "web/features/projects/places.tsx: git": "trade term, the tool name (glossary)",

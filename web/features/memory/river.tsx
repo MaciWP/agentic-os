@@ -25,7 +25,7 @@ const LABEL: Record<SourceId, string> = {
   memory: t("App memory"),
   prompts: t("Prompts"),
   "claude-memory": t("Claude memory"),
-  "claude-md": "CLAUDE.md",
+  "claude-md": t("CLAUDE.md"),
   codex: "Codex",
   grok: "Grok",
 };
@@ -168,7 +168,7 @@ export function River({
             );
           })}
         </ul>
-        <div className="relative min-w-0 flex-1 rounded outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-[var(--accent)]">
+        <div className="relative min-w-0 flex-1 rounded-sm outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-[var(--accent)]">
           <svg
             role="img"
             aria-label={t("Notes by last change over {weeks} weeks: {summary}", {

@@ -125,6 +125,7 @@ export function TaskItem({
           />
         </span>
         <span
+          data-i18n="server"
           className={cn("min-w-0 flex-1 truncate", done && "text-ink-2 line-through")}
           title={t.title}
         >
@@ -173,12 +174,12 @@ function Chip({
 }) {
   return (
     <span
-      title={squeeze ? children : undefined}
+      title={children}
       className={cn(
         "h-5 rounded-full px-1.5 text-2xs whitespace-nowrap",
         squeeze
           ? "mt-0.5 block min-w-0 truncate leading-5 @max-[13rem]:sr-only"
-          : "flex shrink-0 items-center",
+          : "block min-w-0 truncate leading-5",
         tone === "bad" ? "bg-bad/12 text-bad" : "bg-[var(--hover)] text-ink-2",
       )}
     >
@@ -196,11 +197,12 @@ function Origin({ task: t, mail }: { task: Task; mail: MailLink }) {
         <Link
           to="/tickets/$key"
           params={{ key: t.about }}
+          data-i18n="server"
           title={t.about}
-          className="btn-ghost h-6 min-w-0 max-w-[16ch] gap-1 px-1.5 font-mono text-2xs"
+          className="btn-ghost h-6 max-w-[16ch] shrink-0 gap-1 px-1.5 font-mono text-2xs"
         >
           <Icon name="ticket" size={14} className="shrink-0" />
-          <span className="truncate">{t.about}</span>
+          <span className="min-w-0 truncate">{t.about}</span>
         </Link>
       )}
       {mail === "moved" ? (

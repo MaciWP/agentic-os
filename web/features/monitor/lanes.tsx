@@ -90,9 +90,17 @@ export function Lanes({ v }: { v: AgentsView }) {
                 <div className="flex min-w-0 flex-col justify-center gap-0.5 py-2 pr-3">
                   <span className="flex min-w-0 items-center gap-2 text-ui">
                     <HarnessChip t={r.t} />
-                    {r.t.ticket && <span className="pill shrink-0 font-mono">{r.t.ticket}</span>}
+                    {r.t.ticket && (
+                      <span data-i18n="server" className="pill shrink-0 font-mono">
+                        {r.t.ticket}
+                      </span>
+                    )}
                   </span>
-                  <span className="truncate font-mono text-2xs text-ink-2" title={r.t.cwd}>
+                  <span
+                    data-i18n="server"
+                    className="truncate font-mono text-2xs text-ink-2"
+                    title={r.t.cwd}
+                  >
                     {placeText(r)}
                   </span>
                 </div>
@@ -148,8 +156,8 @@ export function Lanes({ v }: { v: AgentsView }) {
         <OutsideState v={v}>
           {(list) => (
             <ul aria-label={tx("Sessions outside the app")} className={COLS}>
-              {[...list]
-                .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
+              {list
+                .toSorted((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
                 .slice(0, OUTSIDE_FIRST)
                 .map((s) => {
                   const st = sessionLabel(s);
@@ -160,6 +168,7 @@ export function Lanes({ v }: { v: AgentsView }) {
                       <div className="flex min-w-0 items-center gap-2 py-1.5 pr-3 text-xs">
                         <span className="font-medium">{HARNESS_LABEL[s.harness]}</span>
                         <span
+                          data-i18n="server"
                           className="truncate font-mono text-2xs text-ink-2"
                           title={s.name ? `${s.name} · ${s.cwd}` : s.cwd}
                         >

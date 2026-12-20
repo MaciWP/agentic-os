@@ -749,6 +749,10 @@ export const PROJECTS: Dictionary = {
   "by total time in this window": "por tiempo total en esta ventana",
   "No calls in this window.": "No hay llamadas en esta ventana.",
   "Slowest calls": "Llamadas más lentas",
+  p50: "p50",
+  p95: "p95",
+  "{action} {name}": "{action} {name}",
+  "{state}\n{detail}": "{state}\n{detail}",
   "the long polls are left out, as in the traffic p95":
     "los long polls se dejan fuera, como en el p95 del tráfico",
   "by p95 in this window": "por p95 en esta ventana",
@@ -997,6 +1001,7 @@ export const PROJECTS: Dictionary = {
   "The server alone, or everything": "Solo el servidor, o todo",
   "Could not read the system": "No se ha podido leer el sistema",
   "{name}: no reading": "{name}: sin lectura",
+  "{name}: {windows}": "{name}: {windows}",
   "old reading": "lectura antigua",
   "{n} paused": "{n} en pausa",
   "short of memory": "falta memoria",

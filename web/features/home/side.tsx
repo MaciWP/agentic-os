@@ -152,7 +152,7 @@ const Hint = ({ children }: { children: ReactNode }) => (
 // A big figure and its word, the one number a card is about.
 const Figure = ({ n, word }: { n: number; word: string }) => (
   <p className="flex items-baseline gap-1.5">
-    <span className="text-[22px] leading-tight font-medium tracking-[-0.015em] tabular-nums">
+    <span className="text-[1.375rem] leading-tight font-medium tracking-[-0.015em] tabular-nums">
       {n}
     </span>
     <span className="text-xs text-ink-2">{word}</span>
@@ -332,6 +332,7 @@ function NotesCard({ edge }: { edge: Edge }) {
                 <Link
                   to="/docs"
                   search={{ id: d.id }}
+                  data-i18n="server"
                   className="block truncate text-xs text-ink-2 hover:text-ink hover:underline"
                   title={d.title}
                 >
@@ -393,14 +394,17 @@ export function MyTickets({ data, onLanes }: { data: InboxData; onLanes: () => v
             return (
               <li
                 key={t.key}
-                className="flex h-7 items-center gap-2 rounded-md px-1 text-ui hover:bg-[var(--hover)]"
+                className="flex h-7 items-center gap-2 rounded-md px-1 text-ui hover:bg-[var(--glass-hover)]"
               >
-                <span className="shrink-0 font-mono text-xs text-ink-2">{t.key}</span>
-                <span className="min-w-0 flex-1 truncate" title={t.summary}>
+                <span data-i18n="server" className="shrink-0 font-mono text-xs text-ink-2">
+                  {t.key}
+                </span>
+                <span data-i18n="server" className="min-w-0 flex-1 truncate" title={t.summary}>
                   {t.summary}
                 </span>
                 {/* A long status gives way before the row's action, whole in its title. */}
                 <span
+                  data-i18n="server"
                   className="max-w-[40%] min-w-0 truncate text-2xs text-ink-2"
                   title={t.status.name}
                 >
@@ -422,7 +426,7 @@ export function MyTickets({ data, onLanes }: { data: InboxData; onLanes: () => v
                         key={a.id}
                         to="/terminals"
                         search={deckSearch({ node: nodeKey(a), t: a.id })}
-                        className="grid size-6 place-items-center rounded-[5px] hover:bg-[var(--selected)]"
+                        className="grid size-6 place-items-center rounded-[5px] hover:bg-[var(--glass-selected)]"
                         aria-label={tx("{harness} on {key}: open in the Deck", {
                           harness: HARNESS_LABEL[a.harness],
                           key: t.key,
@@ -454,10 +458,10 @@ export function Reviews({ data }: { data: InboxData }) {
         {cases.map((c) => (
           <li
             key={c.id}
-            className="flex h-7 items-center gap-2 rounded-md px-1 text-ui hover:bg-[var(--hover)]"
+            className="flex h-7 items-center gap-2 rounded-md px-1 text-ui hover:bg-[var(--glass-hover)]"
           >
             <Who s={c.s} />
-            <span className="min-w-0 flex-1 truncate" title={c.s.title}>
+            <span data-i18n="server" className="min-w-0 flex-1 truncate" title={c.s.title}>
               {c.s.title}
             </span>
             <Action c={c} className="btn-ghost text-xs text-ink" />

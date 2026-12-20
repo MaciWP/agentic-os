@@ -51,6 +51,9 @@ export type ProviderRow = {
   // What the state is in words: colour is never the only signal.
   word: string;
   detail: string;
+  // The name and the detail come from the server (an account, a machine, an error), not from
+  // the interface: shown as they are, never translated.
+  data: boolean;
 };
 
 const CONNECTION_NAME: Record<Connection["provider"], string> = {
@@ -82,6 +85,7 @@ export function providerRows(input: {
       state,
       word,
       detail: c.detail ?? c.account ?? "",
+      data: true,
     });
   }
   for (const m of input.machines ?? [])
@@ -91,6 +95,7 @@ export function providerRows(input: {
       state: m.online ? "ok" : "bad",
       word: m.online ? tx("Online") : tx("Offline"),
       detail: m.online ? (m.ms === null ? "" : `${m.ms} ms`) : (m.error ?? ""),
+      data: true,
     });
   if (input.hostStale !== undefined)
     rows.push({
@@ -99,6 +104,7 @@ export function providerRows(input: {
       state: input.hostStale ? "warn" : "ok",
       word: input.hostStale ? tx("Old code") : tx("Current"),
       detail: input.hostStale ? tx("Restart everything to load the new code") : "",
+      data: false,
     });
   return rows;
 }

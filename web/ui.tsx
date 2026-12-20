@@ -53,7 +53,10 @@ export function ErrorState({
   return (
     <div role="alert" className="m-4 rounded-md border border-bad/40 bg-bad/5 px-4 py-3">
       <p className="font-medium text-bad">{title}</p>
-      <p className="mt-1 break-words font-mono text-xs text-ink-2">{detail}</p>
+      {/* The message as the server or the provider wrote it. */}
+      <p data-i18n="server" className="mt-1 break-words font-mono text-xs text-ink-2">
+        {detail}
+      </p>
       {error instanceof ApiError && error.requestId && (
         <p className="mt-1 select-all font-mono text-2xs text-ink-2">
           {t("Request ID: {id}", { id: error.requestId })}
@@ -133,7 +136,7 @@ export function StaleNotice({
       role="alert"
       className={`rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-xs text-ink ${className}`}
     >
-      {children}: {errorText(error)}
+      {children}: <span data-i18n="server">{errorText(error)}</span>
       {onRetry && (
         <>
           {" "}
@@ -163,7 +166,7 @@ export function SkeletonRows({ count = 6 }: { count?: number }) {
     <div role="status" aria-busy="true" aria-label={t("Loading")} className="space-y-px p-2">
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-        <div key={i} className="h-9 rounded bg-line/60" />
+        <div key={i} className="h-9 rounded-sm bg-line/60" />
       ))}
     </div>
   );
@@ -271,7 +274,9 @@ export function Fold({
       aria-label={open ? t("Collapse {label}", { label }) : t("Expand {label}", { label })}
       onClick={onToggle}
     >
-      <span className={`grid transition-transform ${open ? "rotate-90" : ""}`}>
+      <span
+        className={`grid transition-transform duration-150 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+      >
         <Icon name="chevron" size={14} />
       </span>
     </button>
@@ -288,6 +293,7 @@ export function Block({
   nested = false,
   plain = false,
   mark,
+  data = false,
   children,
 }: {
   title: string;
@@ -305,14 +311,17 @@ export function Block({
   plain?: boolean;
   // Before the title, such as a project's colour dot.
   mark?: ReactNode;
+  // The title is data (a project's name), never translated.
+  data?: boolean;
   children: ReactNode;
 }) {
   const body = useId();
+  const head = useId();
   const [open, toggle] = useOpen(`block:${title}`, true, reveal);
   const Title = nested ? "h4" : "h3";
   return (
     <section
-      aria-label={title}
+      aria-labelledby={head}
       className={nested ? "" : plain ? "mt-3" : "border-b border-line last:border-b-0"}
     >
       <div
@@ -321,6 +330,8 @@ export function Block({
         {collapsible && <Fold open={open} onToggle={toggle} label={title} controls={body} />}
         {mark}
         <Title
+          id={head}
+          data-i18n={data ? "server" : undefined}
           className={
             plain
               ? `font-semibold text-ink-2 ${nested ? "text-2xs" : "text-xs"}`
@@ -579,7 +590,12 @@ export function Segmented<T extends string>({
     return () => ro.disconnect();
   }, [value, options.length]);
   return (
-    <fieldset ref={root} aria-label={label} className={`bar-seg relative ${className}`}>
+    <fieldset
+      ref={root}
+      aria-label={label}
+      data-pill={pill ? "" : undefined}
+      className={`bar-seg relative ${className}`}
+    >
       {pill && (
         <span
           aria-hidden
@@ -591,7 +607,7 @@ export function Segmented<T extends string>({
         <button
           key={opt.value}
           type="button"
-          className={`bar-item relative z-[1] gap-1.5 text-xs font-medium ${pill ? "!bg-transparent" : ""}`}
+          className="bar-item relative z-[1] gap-1.5 text-xs font-medium"
           aria-pressed={value === opt.value}
           onClick={() => onChange(opt.value)}
         >

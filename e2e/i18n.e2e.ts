@@ -32,19 +32,23 @@ test("the rewrite sets the language and keeps the server's headers", async ({ pa
 // skeleton (SkeletonRows: aria-busy="true") is left under the roots, so data-only text is seen.
 // Text that arrives later with no skeleton (an error note after a slow fetch) can escape the
 // scan: the static scan in web/i18n.test.ts is the guard for it.
+// AOS_I18N_ZONE (comma-separated zone names) checks only those zones, so work on one zone is
+// judged without another zone's half-done edits in the same tree.
 type Zone = { done: boolean; routes: string[]; roots: string[]; ready: string };
+const only = process.env.AOS_I18N_ZONE?.split(",").map((zone) => zone.trim());
 const doneZones = readdirSync("web/i18n/zones")
   .filter((file) => file.endsWith(".json"))
+  .filter((file) => !only || only.includes(file.replace(/\.json$/, "")))
   .map((file) => JSON.parse(readFileSync(`web/i18n/zones/${file}`, "utf8")) as Zone)
   .filter((zone) => zone.done);
 
 // Latin words a translated screen may still show: names that stay English (web/i18n/GLOSSARY.md),
 // units the code writes, and the fixture's own data.
 const KEPT = new Set(
-  `Agentic OS Deck Canvas Mesa Crew Poneglyph Log Pose Claude Codex Grok Opus Sonnet Haiku Fable
-  Jira GitHub Gmail Outlook Google Tailscale PR PRs commit commits branch hook hooks worktree diff
-  prompt prompts token tokens skill skills ms s m h d KiB MiB GiB KB MB GB CPU GPU RAM API URL ID Esc
-  Enter Shift UTC`.split(/\s+/),
+  `Agentic OS Deck Decks Canvas Mesa Crew Poneglyph Log Pose Claude Codex Grok Antigravity FreeHand
+  Gemini GPT Opus Sonnet Haiku Fable Shell Git Mac Jira GitHub Gmail Outlook Google Tailscale PR PRs
+  commit commits branch hook hooks worktree diff prompt prompts token tokens skill skills ms s m min h
+  d KiB MiB GiB KB MB GB CPU GPU RAM API URL ID Esc Enter Shift UTC`.split(/\s+/),
 );
 
 // Text shown under the zone's roots, and its aria-label, title and placeholder, with every

@@ -10,7 +10,7 @@ import { useObjectiveActions, useObjectives } from "./queries.ts";
 
 const TICKETS_SHOWN = 8;
 const ROW =
-  "flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-[var(--hover)]";
+  "flex w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-left hover:bg-[var(--hover)]";
 
 // What a terminal works on, in its tile header: its name, giving way like the terminal's, or
 // only an icon while there is none, so the header keeps its room for the terminal's name. The list sets it: an open goal, a ticket
@@ -61,10 +61,16 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
           aria-label={tx("Goal: {goal}", { goal: label })}
           title={tx("Goal: {goal}. Change it", { goal: label })}
         >
-          {current ? <span className="truncate">{label}</span> : <Icon name="goal" size={14} />}
+          {current ? (
+            <span data-i18n="server" className="truncate">
+              {label}
+            </span>
+          ) : (
+            <Icon name="goal" size={14} />
+          )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-1 text-[12px]">
+      <PopoverContent align="end" className="w-72 p-1 text-xs">
         <form
           className="p-1"
           onKeyDown={(e) => e.stopPropagation()}
@@ -84,7 +90,7 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
             placeholder={tx("New goal…")}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full rounded border border-line bg-panel px-2 py-1"
+            className="w-full rounded-sm border border-line bg-panel px-2 py-1"
           />
         </form>
         {error && (
@@ -110,11 +116,13 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
                   aria-hidden
                   className="size-2.5 shrink-0 rounded-full border-2 border-primary/60"
                 />
-                <span className="truncate">{g.title}</span>
+                <span data-i18n="server" className="truncate">
+                  {g.title}
+                </span>
               </button>
               <button
                 type="button"
-                className="shrink-0 rounded px-2 py-1.5 text-ink-2 hover:bg-[var(--hover)] hover:text-ink"
+                className="shrink-0 rounded-sm px-2 py-1.5 text-ink-2 hover:bg-[var(--hover)] hover:text-ink"
                 aria-label={tx("Close goal {goal}", { goal: g.title })}
                 title={tx("Close the goal: it leaves the list, its usage stays")}
                 onClick={() => run(() => act.close(g.id))}
@@ -127,6 +135,7 @@ export function ObjectiveChip({ t }: { t: TerminalInfo }) {
             <li key={k}>
               <button
                 type="button"
+                data-i18n="server"
                 className={`${ROW} font-mono`}
                 aria-current={
                   current?.kind === "ticket" && current.ticket === k ? "true" : undefined

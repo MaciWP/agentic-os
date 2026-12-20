@@ -81,4 +81,13 @@ export const SHELL: Dictionary = {
   "Capture screen into active terminal": "Capturar pantalla en el terminal activo",
   "Find in terminal": "Buscar en el terminal",
   "Notes: search, next/previous note, edit": "Notas: buscar, nota siguiente/anterior, editar",
+  Global: "Global",
+  "Deck & terminals": "Deck y terminales",
+  "Notes, Git & Code": "Notas, Git y Código",
+  "Focus tile by number in the active deck": "Enfocar el panel por número en el deck activo",
+  "Image history picker": "Selector de historial de imágenes",
+  "Hold to dictate into active agent": "Mantener pulsado para dictar al agente activo",
+  "Code: quick open file, go back": "Código: abrir fichero rápido, volver atrás",
+  "Git: next/previous file, hunk, stage": "Git: fichero o bloque siguiente/anterior, preparar",
+  "{status} · {detail}": "{status} · {detail}",
 };

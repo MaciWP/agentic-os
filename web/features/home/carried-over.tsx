@@ -162,9 +162,15 @@ function MeetingRow({
       <Icon name="today" size={14} className="shrink-0 text-ink-2" />
       <span
         className="min-w-0 flex-1 truncate"
-        title={`${title} · ${shortDay(m.start)} · ${SOURCE_NAME[m.source]}`}
+        title={t("{title} · {day} · {source}", {
+          title,
+          day: shortDay(m.start),
+          source: SOURCE_NAME[m.source],
+        })}
       >
-        <span className="font-medium">{title}</span>
+        <span data-i18n={m.title ? "server" : undefined} className="font-medium">
+          {title}
+        </span>
         <span className="text-xs text-ink-2">
           {" "}
           · {shortDay(m.start)} · {SOURCE_NAME[m.source]}
@@ -262,7 +268,7 @@ function NoteLines({ meeting, noteId, run }: { meeting: Meeting; noteId: string;
         {pending.map((line) => (
           <li
             key={line}
-            className="flex items-center gap-2 rounded border border-line px-2 py-1 text-ui"
+            className="flex items-center gap-2 rounded-sm border border-line px-2 py-1 text-ui"
           >
             <span className="min-w-0 flex-1">{line}</span>
             <button

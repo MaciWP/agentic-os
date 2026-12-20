@@ -56,7 +56,6 @@
     "web/features/terminals/terminal-search.tsx",
     "web/features/terminals/terminal-socket.ts",
     "web/features/terminals/tile-commands.ts",
-    "web/features/terminals/tile-header.tsx",
     "web/features/terminals/tile.tsx",
     "web/features/terminals/wheel.ts",
     "web/features/terminals/window-parts.tsx",
@@ -67,7 +66,7 @@
   "routes": ["/terminals"],
   "roots": ["main", "body header > nav + div"],
   "ready": "[aria-describedby^=\"deck-where-\"]",
-  "done": false,
+  "done": true,
   "allow": {
     "web/features/terminals/deck-tabs.tsx: F2": "key name on a menu shortcut",
     "web/features/terminals/deck-tabs.tsx: Del": "key name on a menu shortcut",

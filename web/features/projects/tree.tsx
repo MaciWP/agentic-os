@@ -102,10 +102,10 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
     terminals.isError ||
     git.isError) && (
     <div className="space-y-1 px-4 pt-3">
-      {jobs.error && <InlineError className="text-[12px]">{jobs.error}</InlineError>}
-      {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
+      {jobs.error && <InlineError className="text-xs">{jobs.error}</InlineError>}
+      {run.error && <InlineError className="text-xs">{run.error}</InlineError>}
       {envJobs.isError && (
-        <InlineError className="text-[12px]">
+        <InlineError className="text-xs">
           {tx("Could not read the environment actions: {error}", { error: envJobs.error.message })}
         </InlineError>
       )}
@@ -115,7 +115,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
             {tx("The terminal list may be out of date")}
           </StaleNotice>
         ) : (
-          <InlineError className="text-[12px]">
+          <InlineError className="text-xs">
             {tx("Could not list the terminals: {error}", { error: terminals.error.message })}
           </InlineError>
         ))}
@@ -126,7 +126,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
             {tx("No fresh git status; the counters may be out of date")}
           </StaleNotice>
         ) : (
-          <InlineError className="text-[12px]">
+          <InlineError className="text-xs">
             {tx("No git status, the change counters are not shown: {error}", {
               error: git.error.message,
             })}{" "}
@@ -240,7 +240,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
           onRetry={() => projects.refresh()}
         />
       ) : p.envs.items.length === 0 ? (
-        <p className="px-4 pb-3 text-[12px] text-ink-2">
+        <p className="px-4 pb-3 text-xs text-ink-2">
           {tx("No environments yet; create them with “New” or from a ticket.")}
         </p>
       ) : (
@@ -273,6 +273,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
           <Block
             key={g}
             title={g}
+            data
             plain
             mark={<ProjectDot name={g} />}
             collapsible
@@ -295,6 +296,7 @@ export function ProjectsTree({ selected = {} }: { selected?: Selection }) {
           <Block
             key={g}
             title={g}
+            data
             plain
             mark={<ProjectDot name={g} />}
             collapsible

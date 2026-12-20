@@ -180,8 +180,8 @@ function MailRow({
         e.dataTransfer.setData("text/plain", subject);
       }}
       className={cn(
-        "group flex items-start gap-1 rounded-md hover:bg-[var(--selected)]",
-        open && "bg-[var(--selected)]",
+        "group flex items-start gap-1 rounded-md hover:bg-[var(--glass-hover)]",
+        open && "bg-[var(--glass-selected)]",
       )}
     >
       <button
@@ -193,7 +193,10 @@ function MailRow({
       >
         <span className="flex w-full items-center gap-2 text-sm">
           {m.unread && <span className="size-1.5 shrink-0 rounded-full bg-primary" />}
-          <span className={cn("min-w-0 flex-1 truncate", m.unread && "font-semibold")}>
+          <span
+            data-i18n={m.from ? "server" : undefined}
+            className={cn("min-w-0 flex-1 truncate", m.unread && "font-semibold")}
+          >
             {m.from || t("(no sender)")}
           </span>
           {m.flagged && (
@@ -206,7 +209,11 @@ function MailRow({
             {relativeTime(m.at, now)}
           </span>
         </span>
-        <span className="w-full truncate text-xs" title={subject}>
+        <span
+          data-i18n={m.subject ? "server" : undefined}
+          className="w-full truncate text-xs"
+          title={subject}
+        >
           {subject}
         </span>
       </button>

@@ -30,7 +30,7 @@ export const running = (ts: TerminalInfo[]) => ts.filter((t) => t.state === "run
 export const RunningCount = ({ n }: { n: number }) =>
   n > 0 ? (
     <span
-      className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-ink-2 tabular-nums"
+      className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-ink-2 tabular-nums"
       title={tx("{n} running inside", { n })}
     >
       <Icon name="terminal" size={11} />
@@ -194,6 +194,13 @@ export function ToolBar({
     >
       <span className="bar-seg h-auto">{TOOLS.filter((t) => !PLACE_TOOLS.has(t)).map(button)}</span>
       <span className="bar-seg h-auto">{TOOLS.filter((t) => PLACE_TOOLS.has(t)).map(button)}</span>
+      <span
+        data-i18n={picked ? "server" : undefined}
+        className="basis-full truncate px-0.5 text-2xs text-ink-2"
+        title={picked ? picked.label : tx("Mark an environment or a repository below")}
+      >
+        {picked ? picked.label : tx("Mark an environment or a repository below")}
+      </span>
     </fieldset>
   );
 }
@@ -282,7 +289,7 @@ export function Node({
   const hasBody = Boolean(info) || nested.length > 0;
   const shown = hasBody && open;
   // The name keeps its room first; the branch, the state and the counts beside it give way.
-  const nameClass = `min-w-0 shrink truncate font-medium text-[12px] text-ink ${mono ? "font-mono" : ""}`;
+  const nameClass = `min-w-0 shrink truncate font-medium text-xs text-ink ${mono ? "font-mono" : ""}`;
   const target = canLaunch ? id : picks?.id;
   const pick = () => {
     if (!target) return;
@@ -340,11 +347,14 @@ export function Node({
               }
               onClick={pick}
             >
-              <span className="block truncate">{name}</span>
+              <span data-i18n="server" className="block truncate">
+                {name}
+              </span>
             </button>
           ) : hasBody ? (
             <button
               type="button"
+              data-i18n="server"
               className={`${nameClass} text-left hover:underline`}
               aria-expanded={shown}
               aria-controls={body}
@@ -354,7 +364,7 @@ export function Node({
               <span className="block truncate">{name}</span>
             </button>
           ) : (
-            <span className={nameClass} title={title}>
+            <span data-i18n="server" className={nameClass} title={title}>
               {name}
             </span>
           )}
@@ -393,7 +403,7 @@ export function Node({
           </div>
         )}
       </div>
-      {under && <div className="truncate pr-2 pb-1 pl-8 text-[11px] text-ink-2">{under}</div>}
+      {under && <div className="truncate pr-2 pb-1 pl-8 text-2xs text-ink-2">{under}</div>}
       {moreOpen && more && (
         // biome-ignore lint/a11y/useSemanticElements: a strip of actions, not a form's fields
         <div

@@ -24,7 +24,10 @@ function ListHead({
   count: number;
 }) {
   return (
-    <div title={text} className="sticky top-0 z-[1] bg-[var(--bg)] px-2">
+    <div
+      title={text}
+      className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--border-subtle)] bg-[var(--glass-sticky)] px-2"
+    >
       <GroupHead as="h2" title={title} mark={mark} count={count} />
     </div>
   );
@@ -53,17 +56,26 @@ export function TicketHead({ k, tk, count }: { k: string; tk: Tk; count: number 
       count={count}
       text={
         t
-          ? `${k} · ${t.status.name} · ${t.summary}`
+          ? tx("{key} · {status} · {summary}", {
+              key: k,
+              status: t.status.name,
+              summary: t.summary,
+            })
           : k === NONE
             ? undefined
-            : `${k} · ${tk.absent}`
+            : tx("{key} · {absent}", { key: k, absent: tk.absent })
       }
       mark={<TicketMark k={k} t={t} />}
       title={
         <>
-          <span className={k === NONE ? undefined : "font-mono text-ink"}>{k}</span>
+          <span
+            data-i18n={k === NONE ? undefined : "server"}
+            className={k === NONE ? undefined : "font-mono text-ink"}
+          >
+            {k}
+          </span>
           {t && (
-            <span className="font-normal">
+            <span data-i18n="server" className="font-normal">
               {" "}
               {t.status.name} · {t.summary}
             </span>
@@ -143,9 +155,11 @@ export function Related({
             <button
               type="button"
               onClick={() => onOpen(x.id)}
-              className="flex w-full min-w-0 items-baseline gap-3 rounded-md px-2 py-1.5 text-left text-ui hover:bg-[var(--hover)]"
+              className="flex w-full min-w-0 items-baseline gap-3 rounded-md px-2 py-1.5 text-left text-ui hover:bg-[var(--glass-hover)]"
             >
-              <span className="truncate">{x.title}</span>
+              <span data-i18n="server" className="truncate">
+                {x.title}
+              </span>
               <span className="ml-auto shrink-0 text-2xs text-ink-2">{ago(x, now)}</span>
             </button>
           </li>
@@ -192,5 +206,5 @@ export function Related({
       </div>
     );
   }
-  return <footer className="mt-10 border-t border-line pt-5">{content}</footer>;
+  return <footer className="mt-10 border-t border-glass-line pt-5">{content}</footer>;
 }

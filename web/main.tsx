@@ -25,7 +25,8 @@ window.addEventListener("vite:preloadError", (event) => {
 });
 
 watchErrors(window);
-document.documentElement.lang = UI_LANGUAGE === "es" ? "es" : "en";
+// What a screen reader announces; `qps`, the e2e test language, stays as the server wrote it.
+if (UI_LANGUAGE !== "qps") document.documentElement.lang = UI_LANGUAGE;
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },

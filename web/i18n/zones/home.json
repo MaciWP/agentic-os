@@ -9,8 +9,8 @@
   ],
   "routes": ["/", "/tickets", "/docs"],
   "roots": ["main", "body header > nav + div"],
-  "ready": "main:not(:has([aria-busy=\"true\"]))",
-  "done": false,
+  "ready": "main:has(> *):not(:has([aria-busy=\"true\"]))",
+  "done": true,
   "allow": {
     "web/features/today/thread.tsx: Esc": "key name",
     "web/features/today/cleanup.tsx: Esc": "key name",

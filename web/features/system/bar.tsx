@@ -44,7 +44,7 @@ export function subFigure(
   const { plan } = sub;
   if ("error" in plan)
     return { windows: [], text: "—", tone: quietPlan(sub.agent, plan) ? "quiet" : "warn" };
-  const ws = [...plan.windows].sort((a, b) => a.minutes - b.minutes);
+  const ws = plan.windows.toSorted((a, b) => a.minutes - b.minutes);
   if (ws.some((w) => levelOf(w, now) === "full"))
     return { windows: [], text: tx("used up"), tone: "bad" };
   const windows = ws.slice(0, 2).map((w) => {
@@ -82,7 +82,9 @@ function subLabel(sub: Sub, now: number): string {
   if ("error" in plan) return tx("{name}: no reading", { name });
   const parts = plan.windows.map((w) => `${windowName(w.minutes)} ${levelText(w, now)}`);
   if (planStale(plan, now)) parts.push(tx("old reading"));
-  return `${name}: ${parts.join(", ")}`;
+  // The pool's name comes from the harness (agy's "Claude and GPT models"): only the sentence
+  // around it is the app's.
+  return tx("{name}: {windows}", { name, windows: parts.join(", ") });
 }
 
 const FIGURE_TONE = { ok: "", warn: "text-warn", bad: "text-bad", quiet: "" } as const;
@@ -106,7 +108,7 @@ function Subscriptions({ s, now }: { s: SystemSnapshot; now: number }) {
               {/* Antigravity's two pools share its mark: their names show where there is room,
                   the hover names them below it. */}
               {sub.group && (
-                <span className="hidden text-ink-2 min-[1700px]:inline">
+                <span data-i18n="server" className="hidden text-ink-2 min-[1700px]:inline">
                   {sub.name.split(" ")[0]}
                 </span>
               )}

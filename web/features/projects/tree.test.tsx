@@ -435,11 +435,8 @@ describe("ProjectsTree", () => {
 
   test("repos show under the section their config names; the rest under “Other projects”", async () => {
     const html = await render(projects());
-    const work = html.slice(
-      html.indexOf('aria-label="Work"'),
-      html.indexOf('aria-label="Other projects"'),
-    );
-    const others = html.slice(html.indexOf('aria-label="Other projects"'));
+    const work = html.slice(html.indexOf(">Work</h"), html.indexOf(">Other projects</h"));
+    const others = html.slice(html.indexOf(">Other projects</h"));
     expect(work).toContain('data-node="repo-group:alpha"');
     expect(work).toContain(">Update repos<");
     expect(work).toContain('title="acme/alpha\n/src/alpha\nMark it');
@@ -452,17 +449,15 @@ describe("ProjectsTree", () => {
       ...projects(),
       repos: projects().repos.map((r) => ({ ...r, group: null })),
     });
-    expect(loose).not.toContain('aria-label="Work"');
-    expect(loose.slice(loose.indexOf('aria-label="Other projects"'))).toContain(">Update repos<");
+    expect(loose).not.toContain(">Work</h");
+    expect(loose.slice(loose.indexOf(">Other projects</h"))).toContain(">Update repos<");
   });
 
   test("holds the places to work only: tickets and PRs have their own tabs in the rail", async () => {
     const html = await render(projects());
-    expect(html.indexOf('aria-label="Other projects"')).toBeGreaterThan(
-      html.indexOf('aria-label="Work"'),
-    );
-    expect(html).not.toContain('aria-label="Tickets"');
-    expect(html).not.toContain('aria-label="Pull requests"');
+    expect(html.indexOf(">Other projects</h")).toBeGreaterThan(html.indexOf(">Work</h"));
+    expect(html).not.toContain(">Tickets</h");
+    expect(html).not.toContain(">Pull requests</h");
   });
 
   test("is a flat list: no cards, heads in sentence case, a section's dot and a repo's icon in its project's colour", async () => {
@@ -470,38 +465,31 @@ describe("ProjectsTree", () => {
     expect(html).not.toContain("border-l-2");
     expect(html).not.toContain("section-title");
     expect(html).toMatch(
-      /<span aria-hidden="true" data-project-color="orange" class="size-2 [^"]*"><\/span><h3 class="font-semibold text-ink-2 text-xs">Work<\/h3>/,
+      /<span aria-hidden="true" data-project-color="orange" class="size-2 [^"]*"><\/span><h3 id="[^"]+" data-i18n="server" class="font-semibold text-ink-2 text-xs">Work<\/h3>/,
     );
     // A repo of the section takes its colour; one of no section, its own.
     expect(html).toMatch(/data-node="repo-group:alpha".*?data-project-color="orange"/s);
     expect(html).toMatch(/data-node="repo-group:beta".*?data-project-color="teal"/s);
-    expect(html).toMatch(/<h3 class="font-semibold text-ink-2 text-xs">Other projects<\/h3>/);
+    expect(html).toMatch(
+      /<h3 id="[^"]+" class="font-semibold text-ink-2 text-xs">Other projects<\/h3>/,
+    );
   });
 
   test("envs whose repos share a section nest in it, over its repos; elsewhere they stand apart", async () => {
     const pack = projects({ repos: ["alpha"] });
     const html = await render(pack);
-    const work = html.slice(
-      html.indexOf('aria-label="Work"'),
-      html.indexOf('aria-label="Other projects"'),
-    );
-    expect(html.indexOf('aria-label="Environments"')).toBeGreaterThan(
-      html.indexOf('aria-label="Work"'),
-    );
-    expect(work).toMatch(
-      /aria-label="Environments".*data-node="env:env-a".*aria-label="Repositories"/s,
-    );
-    expect(work).toMatch(
-      /aria-label="Repositories".*>Update repos<.*data-node="repo-group:alpha"/s,
-    );
+    const work = html.slice(html.indexOf(">Work</h"), html.indexOf(">Other projects</h"));
+    expect(html.indexOf(">Environments</h")).toBeGreaterThan(html.indexOf(">Work</h"));
+    expect(work).toMatch(/>Environments<\/h.*data-node="env:env-a".*>Repositories<\/h/s);
+    expect(work).toMatch(/>Repositories<\/h.*>Update repos<.*data-node="repo-group:alpha"/s);
     expect(work).toContain('aria-label="New environment"');
-    expect(work).toMatch(/<h4 class="font-semibold text-ink-2 text-2xs">Environments<\/h4>/);
+    expect(work).toMatch(
+      /<h4 id="[^"]+" class="font-semibold text-ink-2 text-2xs">Environments<\/h4>/,
+    );
     // The fixture's envs check out repos of no section: Environments is a section of its own.
     const apart = await render(projects());
-    expect(apart.indexOf('aria-label="Environments"')).toBeLessThan(
-      apart.indexOf('aria-label="Work"'),
-    );
-    expect(apart).not.toContain('aria-label="Repositories"');
+    expect(apart.indexOf(">Environments</h")).toBeLessThan(apart.indexOf(">Work</h"));
+    expect(apart).not.toContain(">Repositories</h");
     // A link into an env unfolds the section that holds it, folded by hand.
     keep({ "block:Work": false, "block:Environments": false });
     const linked = await render(pack, [], { node: "env:env-a/p-backend" });
@@ -562,7 +550,9 @@ describe("ProjectsTree", () => {
       failQuery(["terminals"], { terminals: [], locations: [] }, "pty host busy"),
     );
     expect(html).not.toContain("Could not list the terminals");
-    expect(html).toContain("The terminal list may be out of date: pty host busy");
+    expect(html).toContain(
+      'The terminal list may be out of date: <span data-i18n="server">pty host busy</span>',
+    );
   });
 });
 

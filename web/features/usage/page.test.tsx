@@ -265,7 +265,9 @@ describe("usage page", () => {
       [[["usage-jira", ["ABC-1033"]], BRIEFS]],
       failQuery(KEY, report(), "db locked"),
     );
-    expect(kept).toContain("what you see may be out of date: db locked");
+    expect(kept).toContain(
+      'what you see may be out of date: <span data-i18n="server">db locked</span>',
+    );
     expect(kept).toContain("Broken login");
     const blank = await renderWith(<UsagePage search={WEEK} />, [], failQuery(KEY));
     expect(blank).toContain("Could not load the data");

@@ -493,7 +493,7 @@ function Timeline({
                   crosses a block filled with the same accent. */}
               <span
                 className={cn(
-                  "absolute left-0 -translate-y-1/2 bg-bg pr-2 text-right text-2xs font-medium whitespace-nowrap text-primary tabular-nums",
+                  "absolute left-0 -translate-y-1/2 rounded-sm bg-[var(--glass-sticky)] px-1 pr-2 text-right text-2xs font-medium whitespace-nowrap text-primary tabular-nums",
                   LABEL_W,
                 )}
               >
@@ -641,7 +641,7 @@ function AddTask({
   const parsed = text.trim() ? parseTask(text, new Date(), drop, LANGUAGE) : null;
   return (
     <form
-      className="flex shrink-0 flex-col gap-1 bg-bg lg:sticky lg:bottom-0 lg:z-10 lg:py-1"
+      className="flex shrink-0 flex-col gap-1 border-t border-glass-line bg-[var(--glass-sticky)] pt-1.5 lg:sticky lg:bottom-0 lg:z-[var(--z-sticky)] lg:py-1.5"
       onSubmit={(e) => {
         e.preventDefault();
         if (!parsed) return;
@@ -667,7 +667,7 @@ function AddTask({
         placeholder={tx("Add… (tomorrow 4pm, friday, urgent, ABC-12)")}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        className="h-8 w-full rounded-md border border-line bg-panel px-2 text-ui placeholder:text-ink-2"
+        className="glass-input h-8 w-full px-2.5 text-ui placeholder:text-ink-2"
       />
       {parsed && parsed.chips.length > 0 && (
         <ul aria-label={tx("Read from the task")} className="flex flex-wrap gap-1 px-1">
@@ -675,7 +675,7 @@ function AddTask({
             <li key={c.kind}>
               <button
                 type="button"
-                className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-2xs text-ink-2 hover:text-ink"
+                className="inline-flex items-center gap-1 rounded-full border border-glass-line px-2 py-0.5 text-2xs text-ink-2 hover:text-ink"
                 aria-label={tx("Remove {chip}", { chip: c.label })}
                 onClick={() => setDrop((d) => new Set([...d, c.kind]))}
               >
@@ -744,15 +744,20 @@ function MeetingBlock({
     .filter(Boolean)
     .join(", ");
   const look = cn(
-    "flex size-full min-w-0 overflow-hidden rounded px-2 text-left text-xs leading-4",
+    "flex size-full min-w-0 overflow-hidden rounded-md px-2 text-left text-xs leading-4",
     px >= STACKED_PX ? "flex-col py-1" : "items-start gap-1.5 py-px",
-    "border border-line",
-    closed ? "bg-panel text-ink-2" : "bg-[var(--selected)] text-ink",
+    "border border-[var(--border-hairline)]",
+    closed ? "bg-white/[0.03] text-ink-2" : "bg-[var(--glass-selected)] text-ink",
     live && "ring-2 ring-ink/70",
   );
   const body = (
     <>
-      <span className={cn("truncate font-semibold", closed && "line-through")}>{title}</span>
+      <span
+        data-i18n={r.title ? "server" : undefined}
+        className={cn("truncate font-semibold", closed && "line-through")}
+      >
+        {title}
+      </span>
       <span className={cn("shrink-0 whitespace-nowrap tabular-nums", !closed && "opacity-80")}>
         {time}
       </span>
@@ -761,8 +766,10 @@ function MeetingBlock({
   return (
     <li style={style}>
       {onOpen ? (
+        // Its name is the event's own title, read as the calendar gives it.
         <button
           type="button"
+          data-i18n={r.title ? "server" : undefined}
           aria-label={name}
           title={name}
           onClick={onOpen}

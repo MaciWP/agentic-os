@@ -10,8 +10,8 @@ export const PRE =
   "overflow-x-auto rounded-md border border-line bg-panel px-4 py-3 font-mono text-xs leading-[1.6] [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[1em]";
 
 const PROSE: Components = {
-  h1: ({ node: _, ...p }) => <h2 className="text-[18px] font-semibold tracking-[-0.01em]" {...p} />,
-  h2: ({ node: _, ...p }) => <h2 className="text-[15px] font-semibold" {...p} />,
+  h1: ({ node: _, ...p }) => <h2 className="text-lg font-semibold tracking-[-0.01em]" {...p} />,
+  h2: ({ node: _, ...p }) => <h2 className="text-[0.9375rem] font-semibold" {...p} />,
   h3: ({ node: _, ...p }) => <h3 className="text-ui font-semibold text-ink-2" {...p} />,
   a: ({ node: _, ...p }) => (
     <a
@@ -80,10 +80,12 @@ export function Prose({
   components?: Components;
 }) {
   const meta = frontMatter ? text.match(FRONT_MATTER) : null;
+  // The document as its author wrote it; "Metadata" is the one interface word inside.
   return (
     <div
+      data-i18n="server"
       className={cn(
-        "max-w-[68ch] text-[15px] leading-[1.65] text-ink [&>*+*]:mt-4 [&>h2]:mt-8 [&>h3]:mt-6",
+        "max-w-[68ch] text-[0.9375rem] leading-[1.65] text-ink [&>*+*]:mt-4 [&>h2]:mt-8 [&>h3]:mt-6",
         className,
       )}
     >

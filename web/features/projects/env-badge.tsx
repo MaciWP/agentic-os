@@ -18,8 +18,8 @@ export function EnvBadge({ state, detail }: { state: EnvState; detail: string })
   const s = ENV_STATE[state];
   return (
     <span
-      className={`inline-flex h-[18px] min-w-[18px] flex-wrap content-start items-center gap-x-1 overflow-hidden rounded-full px-1.5 font-medium text-[11px] leading-[18px] ${s.chip}`}
-      title={detail ? `${s.label}\n${detail}` : s.label}
+      className={`inline-flex h-[18px] min-w-[18px] flex-wrap content-start items-center gap-x-1 overflow-hidden rounded-full px-1.5 font-medium text-2xs leading-[18px] ${s.chip}`}
+      title={detail ? t("{state}\n{detail}", { state: s.label, detail }) : s.label}
     >
       <span aria-hidden className="my-1.5 size-1.5 shrink-0 rounded-full bg-current" />
       {s.label}
@@ -35,7 +35,7 @@ export function EnvDot({ state, detail }: { state: EnvState; detail: string }) {
   return (
     <span
       className={`grid size-4 shrink-0 place-items-center rounded-full ${s.chip}`}
-      title={detail ? `${s.label}\n${detail}` : s.label}
+      title={detail ? t("{state}\n{detail}", { state: s.label, detail }) : s.label}
     >
       <span aria-hidden className="size-1.5 rounded-full bg-current" />
       <span className="sr-only">{s.label}</span>

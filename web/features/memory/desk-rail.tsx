@@ -164,6 +164,7 @@ function RailTickets({
           <RailItem key={k} active={is("ticket", k)} onClick={() => toggle("ticket", k)} count={n}>
             <TicketMark k={k} t={t} />
             <span
+              data-i18n="server"
               className="truncate font-mono text-xs whitespace-nowrap"
               title={t ? `${k} · ${t.summary} · ${t.status.name}` : `${k} · ${tk.absent}`}
             >

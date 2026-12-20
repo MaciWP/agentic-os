@@ -12,7 +12,7 @@
   ],
   "roots": ["main", "body header > nav + div"],
   "ready": "main section :is(h2, h3)",
-  "done": false,
+  "done": true,
   "allow": {
     "web/features/usage/kit.tsx: Log Pose": "proper name",
     "web/features/usage/kit.tsx: Poneglyph": "proper name",

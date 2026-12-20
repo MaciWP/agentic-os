@@ -608,7 +608,7 @@ function DeckPage({
                   changeDecks((s) => updateDeck(s, current.id, { mobileId: e.target.value }));
                   if (max) maximise(undefined);
                 }}
-                className="min-h-11 min-w-0 flex-1 rounded border border-line bg-panel px-2"
+                className="min-h-11 min-w-0 flex-1 rounded-sm border border-line bg-panel px-2"
               >
                 {order.map((id) => (
                   <option key={id} value={id}>
@@ -764,13 +764,18 @@ function DeckPill({
             aria-hidden
             className="size-1.5 shrink-0 rounded-full bg-[var(--blk)]"
           />
-          <span className="max-w-[9rem] shrink-0 truncate font-medium text-ink-2 text-xs">
+          <span
+            data-i18n="server"
+            className="max-w-[9rem] shrink-0 truncate font-medium text-ink-2 text-xs"
+          >
             {block.name}
           </span>
           <span aria-hidden className="h-3 w-px shrink-0 bg-white/12" />
         </>
       )}
-      <span className="min-w-0 truncate font-semibold text-ink text-sm">{name}</span>
+      <span data-i18n="server" className="min-w-0 truncate font-semibold text-ink text-sm">
+        {name}
+      </span>
       {agents.length > 0 && (
         <span aria-hidden className="ml-0.5 flex shrink-0 items-center gap-1">
           {!compactCountOnly && (

@@ -9,7 +9,11 @@ import { Node, RunningCount, running } from "./tree-node.tsx";
 import type { Env, Tree } from "./tree-types.ts";
 
 const Branch = ({ name }: { name: string | null }) =>
-  name ? <span className="min-w-0 truncate font-mono text-[11px] text-ink-2">{name}</span> : null;
+  name ? (
+    <span data-i18n="server" className="min-w-0 truncate font-mono text-2xs text-ink-2">
+      {name}
+    </span>
+  ) : null;
 
 // The branch most checkouts of the env are on; none on a tie. Only a checkout off it shows its own.
 export const usualBranch = (env: Pick<Env, "checkouts">) => {
@@ -46,9 +50,9 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
       <Tip label={tip}>
         <button
           type="button"
-          className={`btn-ghost ${word ? "gap-1 text-[11px]" : "px-1"}`}
+          className={`btn-ghost ${word ? "gap-1 text-2xs" : "px-1"}`}
           disabled={disabled}
-          aria-label={`${label} ${env.name}`}
+          aria-label={t("{action} {name}", { action: label, name: env.name })}
           // A disabled button shows no tooltip, so it says why in its title.
           title={disabled ? t("Wait for the current action to finish") : undefined}
           onClick={() => tree.envCommand(action, env.name)}
@@ -75,7 +79,9 @@ export function EnvNode({ env, tree }: { env: Env; tree: Tree }) {
       icon={!env.problem && <EnvDot state={state} detail={detail} />}
       detail={
         env.problem ? (
-          <span className="truncate text-[11px] text-warn">{env.problem}</span>
+          <span data-i18n="server" className="truncate text-2xs text-warn">
+            {env.problem}
+          </span>
         ) : undefined
       }
       folded={<RunningCount n={running(places.flatMap((n) => tree.byNode.get(n) ?? []))} />}

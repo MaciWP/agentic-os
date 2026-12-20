@@ -6,7 +6,14 @@ import type { UsageLine, UsageReport } from "./queries.ts";
 
 type Count = { name: string; detail: string; count: number };
 export const countCols = (head: string): Col<Count>[] => [
-  { head, cell: (c) => <span className="font-mono">{c.name}</span> },
+  {
+    head,
+    cell: (c) => (
+      <span data-i18n="server" className="font-mono">
+        {c.name}
+      </span>
+    ),
+  },
   { head: t("Times"), num: true, cell: (c) => c.count },
 ];
 

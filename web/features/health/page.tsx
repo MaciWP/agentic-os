@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { HealthSince, TelemetryHealthOn } from "../../../shared/telemetry-health.ts";
 import { copyText } from "../../clipboard.ts";
@@ -7,13 +8,21 @@ import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { pollEvery } from "../../poll.ts";
+import {
+  Box,
+  Label,
+  Loading,
+  Note,
+  Section,
+  ReportStat as Stat,
+  StatStrip,
+  Table,
+} from "../../ui/report-kit.tsx";
 import { ErrorState, errorText, StaleNotice } from "../../ui.tsx";
 import { useMachines } from "../machines/queries.ts";
 import { useSystem } from "../system/queries.ts";
 import { useConnections } from "../tickets/queries.ts";
 import { Spark } from "../usage/charts.tsx";
-import { Box, Label, Note, Section, Stat, StatStrip, Table } from "../usage/kit.tsx";
-import { Loading } from "../usage/loading.tsx";
 import { Choice } from "../usage/period.tsx";
 import { HEALTH_POLL_MS, useHealth } from "./queries.ts";
 import {
@@ -55,10 +64,18 @@ const STATE_TEXT: Record<ProviderRow["state"], string> = {
 // How the server and the providers it talks to are doing: what `bin/aos trace health` prints,
 // plus the calls the app depends on. Read from the telemetry store (ADR 0012), a minute old at
 // most.
-export function HealthPage() {
-  // ponytail: the window lives in this page, so a reload goes back to 24 hours; move it to the
-  // URL when a link to one window is wanted.
-  const [since, setSince] = useState<HealthSince>("24h");
+export function HealthPage({ search }: { search?: { w?: HealthSince } } = {}) {
+  const navigate = useNavigate();
+  const [local, setLocal] = useState<HealthSince>("24h");
+  const since: HealthSince = search ? (search.w ?? "24h") : local;
+  const setSince = (next: HealthSince) => {
+    if (!search) return setLocal(next);
+    void navigate({
+      to: "/health",
+      replace: true,
+      search: next === "24h" ? {} : { w: next },
+    });
+  };
   const q = useHealth(since);
   const connections = useConnections({ refetchInterval: pollEvery(HEALTH_POLL_MS) });
   const machines = useMachines();
@@ -300,11 +317,14 @@ function Server({
             empty={tx("No new errors in this window.")}
             cols={[
               { head: tx("Trace"), cell: (g) => <CopyTrace id={g.trace} /> },
-              { head: tx("Call"), cell: (g) => g.name },
+              { head: tx("Call"), cell: (g) => <span data-i18n="server">{g.name}</span> },
               {
                 head: tx("Cause"),
-                cell: (g) => g.cause,
-                title: (g) => g.error,
+                cell: (g) => (
+                  <span data-i18n="server" title={g.error}>
+                    {g.cause}
+                  </span>
+                ),
                 className: "max-w-[28rem] truncate",
               },
               { head: tx("Count"), cell: (g) => g.count.toLocaleString(LOCALE), num: true },
@@ -331,7 +351,7 @@ function Server({
               rowKey={(r) => `${r.metric}\n${r.key}`}
               empty={tx("No call got slower.")}
               cols={[
-                { head: tx("Call"), cell: (r) => r.key },
+                { head: tx("Call"), cell: (r) => <span data-i18n="server">{r.key}</span> },
                 { head: tx("Before"), cell: (r) => msText(r.base), num: true },
                 { head: tx("Now"), cell: (r) => msText(r.now), num: true },
                 {
@@ -369,7 +389,7 @@ function Server({
             rowKey={(r) => `${r.metric}\n${r.key}`}
             empty={tx("No calls in this window.")}
             cols={[
-              { head: tx("Call"), cell: (r) => r.key, title: (r) => r.metric },
+              { head: tx("Call"), cell: (r) => <CallKey k={r.key} metric={r.metric} /> },
               { head: tx("Calls"), cell: (r) => r.n.toLocaleString(LOCALE), num: true },
               { head: tx("Total"), cell: (r) => msText(r.total), num: true },
             ]}
@@ -391,10 +411,10 @@ function Server({
             empty={tx("No calls in this window.")}
             cols={[
               { head: tx("Trace"), cell: (r) => (r.trace ? <CopyTrace id={r.trace} /> : "") },
-              { head: tx("Call"), cell: (r) => r.key, title: (r) => r.metric },
+              { head: tx("Call"), cell: (r) => <CallKey k={r.key} metric={r.metric} /> },
               { head: tx("Calls"), cell: (r) => r.n.toLocaleString(LOCALE), num: true },
-              { head: "p50", cell: (r) => msText(r.p50), num: true },
-              { head: "p95", cell: (r) => msText(r.p95), num: true },
+              { head: tx("p50"), cell: (r) => msText(r.p50), num: true },
+              { head: tx("p95"), cell: (r) => msText(r.p95), num: true },
               { head: tx("Total"), cell: (r) => msText(r.total), num: true },
               {
                 head: tx("Errors"),
@@ -422,7 +442,7 @@ function Server({
             empty={tx("No trace waits on something unrecorded.")}
             cols={[
               { head: tx("Trace"), cell: (b) => <CopyTrace id={b.trace} /> },
-              { head: tx("Call"), cell: (b) => b.name },
+              { head: tx("Call"), cell: (b) => <span data-i18n="server">{b.name}</span> },
               { head: tx("Blind"), cell: (b) => msText(b.blind), num: true },
               { head: tx("Trace took"), cell: (b) => msText(b.dur), num: true },
             ]}
@@ -492,20 +512,30 @@ function CopyTrace({ id }: { id: string }) {
       type="button"
       className="btn gap-1.5 px-2 font-mono text-2xs"
       aria-label={tx("Copy the command for trace {id}", { id })}
-      title={
-        state.kind === "failed"
-          ? tx("Not copied: {why}", { why: state.why })
-          : `bin/aos trace ${id}`
-      }
+      title={state.kind === "failed" ? tx("Not copied: {why}", { why: state.why }) : undefined}
       onClick={() => void copy()}
     >
       <Icon name={state.kind === "copied" ? "check" : "copy"} size={12} />
-      {state.kind === "copied"
-        ? tx("Copied")
-        : state.kind === "failed"
-          ? tx("Not copied")
-          : id.slice(0, 8)}
+      {state.kind === "copied" ? (
+        tx("Copied")
+      ) : state.kind === "failed" ? (
+        tx("Not copied")
+      ) : (
+        // The trace id and the command are data, the same in every language.
+        <span data-i18n="server" title={`bin/aos trace ${id}`}>
+          {id.slice(0, 8)}
+        </span>
+      )}
     </button>
+  );
+}
+
+// A call's key with its metric on hover: both come from the telemetry as they are.
+function CallKey({ k, metric }: { k: string; metric: string }) {
+  return (
+    <span data-i18n="server" title={metric}>
+      {k}
+    </span>
   );
 }
 
@@ -522,7 +552,10 @@ function Providers({
         <Note tone="bad" title={tx("Some sources could not be read")}>
           <ul>
             {failed.map(([name, error]) => (
-              <li key={name}>{`${name}: ${errorText(error)}`}</li>
+              <li key={name}>
+                {`${name}: `}
+                <span data-i18n="server">{errorText(error)}</span>
+              </li>
             ))}
           </ul>
         </Note>
@@ -534,12 +567,19 @@ function Providers({
           rowKey={(r) => r.id}
           empty={tx("Nothing read yet.")}
           cols={[
-            { head: tx("Provider"), cell: (r) => r.name },
+            {
+              head: tx("Provider"),
+              cell: (r) => <span data-i18n={r.data ? "server" : undefined}>{r.name}</span>,
+            },
             {
               head: tx("State"),
               cell: (r) => <span className={STATE_TEXT[r.state]}>{r.word}</span>,
             },
-            { head: tx("Detail"), cell: (r) => r.detail, className: "text-ink-2" },
+            {
+              head: tx("Detail"),
+              cell: (r) => <span data-i18n={r.data ? "server" : undefined}>{r.detail}</span>,
+              className: "text-ink-2",
+            },
           ]}
         />
       </Box>

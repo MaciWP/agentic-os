@@ -11,8 +11,11 @@ import { UpdateCheckout } from "./update-checkout.tsx";
 import { WorktreeActions } from "./worktree.tsx";
 
 // What a row of a repo is: its main checkout or a worktree. The pill the tree already uses.
+// "main" is the branch's name and "worktree" git's word: neither is translated.
 const Tag = ({ children }: { children: string }) => (
-  <span className="pill h-4 shrink-0 px-1 text-2xs">{children}</span>
+  <span data-i18n="server" className="pill h-4 shrink-0 px-1 text-2xs">
+    {children}
+  </span>
 );
 
 // A repo is a heading over its checkouts: the main one and each worktree, siblings with the
@@ -71,7 +74,7 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
           )
         }
         // A detached worktree has no branch to name it by, so it takes no launch.
-        detail={!w.location && <span className="text-[11px] text-ink-2">{t("no branch")}</span>}
+        detail={!w.location && <span className="text-2xs text-ink-2">{t("no branch")}</span>}
       />
     );
   });
@@ -115,8 +118,8 @@ export function RepoNode({ repo, tree }: { repo: Repo; tree: Tree }) {
       }
       info={
         repo.error && (
-          <InlineError className="break-words px-2 pb-1 pl-6 font-mono text-[11px]">
-            {repo.error}
+          <InlineError className="break-words px-2 pb-1 pl-6 font-mono text-2xs">
+            <span data-i18n="server">{repo.error}</span>
           </InlineError>
         )
       }

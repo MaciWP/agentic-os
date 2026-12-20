@@ -36,11 +36,12 @@ function Connections() {
     <ul aria-label={tx("Connections")} className="flex items-center gap-3">
       {q.data?.connections.map((c) => {
         const status = STATUS[c.status] ?? c.status;
+        const more = c.detail ?? c.account;
         return (
           <li
             key={c.provider}
             className="flex items-center gap-1.5"
-            title={[status, c.detail ?? c.account].filter(Boolean).join(" · ")}
+            title={more ? tx("{status} · {detail}", { status, detail: more }) : status}
           >
             <span className={`size-1.5 rounded-full ${DOT[c.status] ?? "bg-ink-2"}`} />
             <span className="text-ink">{LABEL[c.provider] ?? c.provider}</span>

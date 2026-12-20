@@ -42,6 +42,6 @@ export function foldersOf(d: DeskDocs): Folder[] {
     { id: "prompts", label: t("Prompts"), count: count("prompts") },
     ...d.sources
       .filter((s) => HARNESS_SOURCES.includes(s.id))
-      .map((s) => ({ id: s.id, label: s.label, count: s.count, note: sourceState(s) })),
+      .map((s) => ({ id: s.id, label: SOURCE_LABEL[s.id], count: s.count, note: sourceState(s) })),
   ];
 }

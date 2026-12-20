@@ -47,12 +47,16 @@ describe("GitView", () => {
       );
     const status = ["projects", "git", "status", "repo:alpha"];
     const kept = await view(status, one());
-    expect(kept).toContain("what you see may be out of date: git gone");
+    expect(kept).toContain(
+      'what you see may be out of date: <span data-i18n="server">git gone</span>',
+    );
     expect(kept).toContain("TWO");
     expect(kept).not.toContain("Could not load the data");
     const diff = ["projects", "git", "diff", "repo:alpha", "src/a.txt", false];
     const stale = await view(diff, diffOf(DIFF));
-    expect(stale).toContain("what you see may be out of date: git gone");
+    expect(stale).toContain(
+      'what you see may be out of date: <span data-i18n="server">git gone</span>',
+    );
     expect(stale).toContain("TWO");
     // Never read: nothing to keep.
     expect(await view(diff)).toContain("Could not load the data");
@@ -87,7 +91,7 @@ describe("GitView", () => {
       hunks: [],
     });
     expect(html).toMatch(/<aside[^>]*class="[^"]*@\[44rem\]:block[^"]*\bblock\b/);
-    expect(html).toMatch(/<main[^>]*class="[^"]*@\[44rem\]:flex[^"]*\bhidden\b/);
+    expect(html).toMatch(/<div[^>]*class="[^"]*@\[44rem\]:flex[^"]*\bhidden\b/);
     expect(html).toMatch(/@\[44rem\]:hidden[^>]*>.*Files</s);
   });
 

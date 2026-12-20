@@ -97,10 +97,17 @@ export function Reader({
         <div className="flex items-start gap-3">
           <p
             className="min-w-0 truncate pt-1 text-xs text-ink-2"
-            title={`${SOURCE_LABEL[doc.source]} · ${doc.rel} · ${ago(doc, now)}`}
+            title={tx("{source} · {path} · {ago}", {
+              source: SOURCE_LABEL[doc.source],
+              path: doc.rel,
+              ago: ago(doc, now),
+            })}
           >
-            {SOURCE_LABEL[doc.source]} · <span className="font-mono">{doc.rel}</span> ·{" "}
-            {ago(doc, now)}
+            {SOURCE_LABEL[doc.source]} ·{" "}
+            <span data-i18n="server" className="font-mono">
+              {doc.rel}
+            </span>{" "}
+            · {ago(doc, now)}
           </p>
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {doc.writable && !editing && hasDraft(doc.id) && (
@@ -130,12 +137,17 @@ export function Reader({
           </span>
         </div>
         <h1
+          data-i18n="server"
           title={doc.title}
-          className="line-clamp-3 text-[20px] leading-7 font-semibold text-balance"
+          className="line-clamp-3 text-xl leading-7 font-semibold text-balance"
         >
           {doc.title}
         </h1>
-        {doc.description && <p className="text-ui text-ink-2">{doc.description}</p>}
+        {doc.description && (
+          <p data-i18n="server" className="text-ui text-ink-2">
+            {doc.description}
+          </p>
+        )}
         {keys.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-1">
             {keys.map((k) => {
@@ -149,8 +161,11 @@ export function Reader({
                   className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-[var(--hover)]"
                 >
                   <TicketMark k={k} t={t} />
-                  <span className="shrink-0 font-mono whitespace-nowrap">{k}</span>
+                  <span data-i18n="server" className="shrink-0 font-mono whitespace-nowrap">
+                    {k}
+                  </span>
                   <span
+                    data-i18n={t ? "server" : undefined}
                     className="truncate text-ink-2"
                     title={t ? `${t.status.name} · ${t.summary}` : tk.absent}
                   >

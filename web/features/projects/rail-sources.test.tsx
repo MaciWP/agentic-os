@@ -34,7 +34,7 @@ describe("RailSources", () => {
       expect(tabs(html)).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Projects<\/span><\/button>/);
       expect(tabs(html)).toMatch(/>Tickets<\/span><span[^>]*>2<\/span><\/button>/);
       expect(tabs(html)).toMatch(/>PRs<\/span><span[^>]*>1<\/span><\/button>/);
-      expect(html).toContain('aria-label="Other projects"');
+      expect(html).toContain(">Other projects</h");
       expect(html).not.toContain("ABC-2");
     } finally {
       disk.restore();

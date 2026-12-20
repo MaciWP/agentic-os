@@ -196,7 +196,7 @@ describe("HealthPage", () => {
       failQuery(["connections"], undefined, "no connections"),
     );
     expect(stat(html, "Providers down")).toEqual({ value: "Unknown", bad: true });
-    expect(html).toContain("Connections: no connections");
+    expect(html).toContain('Connections: <span data-i18n="server">no connections</span>');
     expect(html).toContain("Nothing read yet.");
   });
 });

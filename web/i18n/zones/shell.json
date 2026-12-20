@@ -11,6 +11,7 @@
     "web/events.ts",
     "web/features/palette/",
     "web/format.ts",
+    "web/hooks/",
     "web/icons.tsx",
     "web/kept-size.tsx",
     "web/keys.ts",
@@ -28,12 +29,13 @@
     "web/status-bar.tsx",
     "web/storage.ts",
     "web/store.ts",
+    "web/ui/",
     "web/ui.tsx"
   ],
   "routes": ["/"],
   "roots": ["body header", "footer"],
-  "ready": "main",
-  "done": false,
+  "ready": "footer li",
+  "done": true,
   "allow": {
     "web/links.ts: noopener noreferrer": "window.open's features",
     "web/shell.tsx: Agentic OS": "the app's name",

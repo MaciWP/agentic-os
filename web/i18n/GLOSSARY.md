@@ -18,9 +18,11 @@ The interface is written in English in the code; `web/i18n/es/<zone>.ts` holds t
 
 - Trade terms: commit, branch, PR, pull request, hook, worktree, diff, merge, rebase, push,
   pull, stash, prompt, token, log, script, tag.
-- The app's own names: Agentic OS, Deck, Canvas, Mesa, Crew, Poneglyph, Log Pose.
-- Harnesses, models and providers: Claude, Codex, Grok, Opus, Sonnet, Haiku, Fable, Jira,
-  GitHub, Gmail, Outlook, Google, Tailscale.
+- The app's own names: Agentic OS, Deck (Decks), Canvas, Mesa, Crew, Poneglyph, Log Pose.
+- Harnesses, models and providers: Claude, Codex, Grok, Antigravity, FreeHand, Gemini, GPT,
+  Opus, Sonnet, Haiku, Fable, Shell, Git, Jira, GitHub, Gmail, Outlook, Google, Tailscale.
+- The host machine's name: Mac.
+- Unit symbols the code writes: ms, s, min, h, d, KiB, MiB, GiB.
 - Keyboard keys and shortcuts: Esc, Enter, ⌘K, Shift.
 - Effort levels as the harness names them: low, medium, high, xhigh, max.
 - What the server or a provider returns: Jira status names and fields, GitHub states, file

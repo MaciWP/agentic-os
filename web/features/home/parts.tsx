@@ -176,7 +176,7 @@ export function ItemAction(props: ActionProps) {
           to="/tickets/$key"
           params={{ key: item.ticket.key }}
           className={className}
-          aria-label={`${text} ${s.who}`}
+          aria-label={tx("{text} {key}", { text, key: s.who })}
         >
           {text}
         </Link>
@@ -192,6 +192,7 @@ export function Who({ s }: { s: Shown }) {
       // A named terminal can carry a sentence: the chip is bounded and yields first when tight.
       // A bare harness name is a word that never gets cut.
       <span
+        data-i18n="server"
         className={`harness-chip max-w-[22ch] ${BARE_NAMES.has(s.who) ? "shrink-0" : "min-w-0"}`}
         data-harness={s.harness}
         title={s.who}
@@ -202,7 +203,11 @@ export function Who({ s }: { s: Shown }) {
   // repo#number: a long repo name gives way, the number that tells PRs apart never does.
   const hash = s.who.lastIndexOf("#");
   return (
-    <span className="flex min-w-0 shrink font-mono text-xs text-ink-2 tabular-nums" title={s.who}>
+    <span
+      data-i18n="server"
+      className="flex min-w-0 shrink font-mono text-xs text-ink-2 tabular-nums"
+      title={s.who}
+    >
       <span className="truncate">{hash > 0 ? s.who.slice(0, hash) : s.who}</span>
       {hash > 0 && <span className="shrink-0">{s.who.slice(hash)}</span>}
     </span>

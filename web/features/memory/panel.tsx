@@ -9,7 +9,7 @@ export const SOURCE_LABEL: Record<SourceId, string> = {
   memory: t("App memory"),
   prompts: t("Prompt"),
   "claude-memory": t("Claude Code · memory"),
-  "claude-md": "Claude Code · CLAUDE.md",
+  "claude-md": t("Claude Code · CLAUDE.md"),
   codex: "Codex",
   grok: "Grok",
 };
