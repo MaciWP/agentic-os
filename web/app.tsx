@@ -64,8 +64,8 @@ const homeRoute = createRoute({
   path: "/",
   component: HomePage,
 });
-// The paths the app had in Spanish, and "Hoy" (Today, merged into Home on 2026-10-14): bookmarks and
-// phones still land, with their search string.
+// The paths the app had in Spanish, and "Hoy" (Today, now part of Home): bookmarks and phones
+// still land, with their search string.
 const LEGACY = {
   "/hoy": "/",
   "/proyectos": "/projects",
