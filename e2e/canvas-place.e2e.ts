@@ -99,16 +99,18 @@ test("a card moved by hand stays there after a reload and in another tab, and op
     return { x: (c.x - f.x) / f.height, y: (c.y - f.y) / f.height };
   };
   const shown = await inFrame(page);
+  // A fresh page paints the card first a few pixels off and settles within a second: the place
+  // is the one it settles on.
+  const settles = async (p: Page) => {
+    await expect.poll(async () => (await inFrame(p)).y).toBeCloseTo(shown.y, 2);
+    expect((await inFrame(p)).x).toBeCloseTo(shown.x, 2);
+  };
   await page.reload();
   await expect(page.locator("[data-card]")).toHaveCount(2);
-  const back = await inFrame(page);
-  expect(back.x).toBeCloseTo(shown.x, 2);
-  expect(back.y).toBeCloseTo(shown.y, 2);
+  await settles(page);
   const other = await context.newPage();
   await open(other);
-  const there = await inFrame(other);
-  expect(there.x).toBeCloseTo(shown.x, 2);
-  expect(there.y).toBeCloseTo(shown.y, 2);
+  await settles(other);
   await other.close();
 });
 
