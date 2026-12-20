@@ -529,6 +529,8 @@ export const HOME: Dictionary = {
   "{n} review requested": "{n} revisión pedida",
   "{n} reviews requested": "{n} revisiones pedidas",
   "No pending reviews": "Sin revisiones pendientes",
+  "{n} asking": "{n} preguntan",
+  "Summary of the day": "Resumen del día",
   "{text} {key}": "{text} {key}",
   "{title} · {day} · {source}": "{title} · {day} · {source}",
   "{source} · {path} · {ago}": "{source} · {path} · {ago}",

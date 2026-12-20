@@ -38,8 +38,10 @@ export function Tip({
           data-slot="tooltip-content"
           side={side}
           sideOffset={4}
+          // No exit animation: while it played the closing tooltip stayed mounted, and its layer
+          // took the next Esc, meant for the page (the Canvas's clear-selection).
           className={cn(
-            "float-glass z-[var(--z-popover)] max-w-64 origin-(--radix-tooltip-content-transform-origin) rounded-md px-2.5 py-1 text-2xs text-ink duration-[125ms] [animation-timing-function:var(--ease-out)] motion-safe:data-[state=delayed-open]:animate-in motion-safe:data-[state=delayed-open]:fade-in-0 motion-safe:data-[state=delayed-open]:zoom-in-95 data-[state=instant-open]:animate-none data-[state=instant-open]:duration-0 data-closed:animate-out data-closed:fade-out-0",
+            "float-glass z-[var(--z-popover)] max-w-64 origin-(--radix-tooltip-content-transform-origin) rounded-md px-2.5 py-1 text-2xs text-ink duration-[125ms] [animation-timing-function:var(--ease-out)] motion-safe:data-[state=delayed-open]:animate-in motion-safe:data-[state=delayed-open]:fade-in-0 motion-safe:data-[state=delayed-open]:zoom-in-95 data-[state=instant-open]:animate-none data-[state=instant-open]:duration-0",
             className,
           )}
         >

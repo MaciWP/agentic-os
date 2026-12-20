@@ -18,11 +18,29 @@ const providerTitle = (error: unknown) =>
     ? (PROVIDER_ERROR[error.provider ?? ""] ?? t("An external service returned an error"))
     : null;
 
+// Which provider failed (the app's words, or null) and the message as the server wrote it.
+export function errorParts(error: unknown): { title: string | null; message: string } {
+  return {
+    title: providerTitle(error),
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
+
 // An inline error line that, like ErrorState, says which provider failed.
 export function errorText(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const title = providerTitle(error);
+  const { title, message } = errorParts(error);
   return title ? `${title}: ${message}` : message;
+}
+
+// errorText as markup: only the server's message is marked as its data.
+export function ErrorLine({ error }: { error: unknown }) {
+  const { title, message } = errorParts(error);
+  return (
+    <>
+      {title && `${title}: `}
+      <span data-i18n="server">{message}</span>
+    </>
+  );
 }
 
 // `provider` names who failed when the error is a provider's message inside a good answer;
@@ -136,7 +154,7 @@ export function StaleNotice({
       role="alert"
       className={`rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-xs text-ink ${className}`}
     >
-      {children}: <span data-i18n="server">{errorText(error)}</span>
+      {children}: <ErrorLine error={error} />
       {onRetry && (
         <>
           {" "}
@@ -209,7 +227,12 @@ export function GroupHead({
   return (
     <div className="flex h-7 min-w-0 shrink-0 items-center gap-2">
       {mark}
-      <Title id={id} className="truncate text-xs font-semibold text-ink-2">
+      {/* It truncates: a text title stays readable whole on hover. */}
+      <Title
+        id={id}
+        title={typeof title === "string" ? title : undefined}
+        className="truncate text-xs font-semibold text-ink-2"
+      >
         {title}
       </Title>
       {count !== undefined && <span className="text-2xs text-ink-2 tabular-nums">{count}</span>}

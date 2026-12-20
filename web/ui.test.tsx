@@ -56,7 +56,7 @@ describe("GroupHead", () => {
     );
     expect(html).toContain('class="flex h-7');
     expect(html).toMatch(
-      /<i>dot<\/i><h2 class="truncate text-xs font-semibold text-ink-2">Waiting<\/h2>/,
+      /<i>dot<\/i><h2 title="Waiting" class="truncate text-xs font-semibold text-ink-2">Waiting<\/h2>/,
     );
     expect(html).toContain(">3</span>");
     expect(html).toContain(
@@ -68,7 +68,7 @@ describe("GroupHead", () => {
   test("leaves out the count and the action when there are none", () => {
     const html = renderToString(<GroupHead title="Done" />);
     expect(html).toBe(
-      '<div class="flex h-7 min-w-0 shrink-0 items-center gap-2"><h3 class="truncate text-xs font-semibold text-ink-2">Done</h3></div>',
+      '<div class="flex h-7 min-w-0 shrink-0 items-center gap-2"><h3 title="Done" class="truncate text-xs font-semibold text-ink-2">Done</h3></div>',
     );
   });
 });

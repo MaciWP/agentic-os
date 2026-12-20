@@ -25,6 +25,14 @@ type Read<T> = { isPending: boolean; isError: boolean; data?: T | { disabled: tr
 // What one inbox gave the line: its unread mails, or why there is no number.
 type MailCount = { name: string; unread: number | "reading" | "failed" | "off" };
 
+export type SummaryInput = {
+  agenda: Read<{ events: AgendaEvent[] }>;
+  // null while the terminals are read, "failed" when they could not be.
+  asking: number | null | "failed";
+  mail: MailCount[];
+  now: number;
+};
+
 // The meeting going on, else the next one today that has not ended.
 export function nextMeeting(events: AgendaEvent[], now: number) {
   const timed = events.filter((e) => !e.allDay && Date.parse(e.end) > now);
@@ -59,6 +67,67 @@ export function mailText(mail: MailCount[]): string | null {
 const when = (next: { e: AgendaEvent; live: boolean }) =>
   next.live ? tx("Now") : tx("Next {time}", { time: clockTime(next.e.start) });
 
+export function SummaryView({ agenda, asking, mail, now }: SummaryInput) {
+  const events = agenda.data && !isOff(agenda.data) ? agenda.data.events : undefined;
+  const next = events && nextMeeting(events, now);
+  const unread = mailText(mail);
+  const meeting = !events
+    ? gap(agenda, tx("Agenda"))
+    : !next
+      ? tx("No more meetings today")
+      : `${when(next)} ${next.e.title ?? tx("(untitled)")}`;
+  const agents =
+    asking === null
+      ? tx("Agents: reading…")
+      : asking === "failed"
+        ? tx("Agents: could not be read")
+        : tx("{n} asking", { n: asking });
+  return (
+    <section
+      aria-label={tx("Summary of the day")}
+      // Its text is cut when the bar is narrow: the title holds every word of it. The meeting and
+      // the mail end in "…" (each its own box: a flex row draws no ellipsis); how many agents ask
+      // is never cut.
+      title={[meeting, agents, unread].filter(Boolean).join(" · ")}
+      className="flex min-w-0 flex-1 items-center gap-x-2 truncate text-xs text-ink-2"
+    >
+      {!next ? (
+        <span className="min-w-0 truncate">{meeting}</span>
+      ) : (
+        <a
+          href={next.e.meet ?? next.e.link ?? undefined}
+          target="_blank"
+          rel="noreferrer"
+          className="min-w-0 truncate hover:underline"
+        >
+          {when(next)}{" "}
+          <span data-i18n={next.e.title ? "server" : undefined} className="font-medium text-ink">
+            {next.e.title ?? tx("(untitled)")}
+          </span>
+        </a>
+      )}
+      <span aria-hidden>{" · "}</span>
+      {typeof asking === "number" && asking > 0 ? (
+        <Link
+          to="/agents"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-warn/45 bg-warn/14 px-2 py-0.5 font-medium text-warn no-underline transition-colors duration-120 hover:bg-warn/22"
+        >
+          <span aria-hidden className="size-1.5 rounded-full bg-warn" />
+          {agents}
+        </Link>
+      ) : (
+        <span className="shrink-0">{agents}</span>
+      )}
+      {unread && (
+        <>
+          <span aria-hidden>{" · "}</span>
+          <span className="min-w-0 truncate">{unread}</span>
+        </>
+      )}
+    </section>
+  );
+}
+
 // One inbox's unread mails among those it read.
 function countOf<T extends object>(
   name: string,
@@ -71,20 +140,29 @@ function countOf<T extends object>(
 }
 
 export function HomeBar() {
+  // Both calendars: the next meeting is whichever comes first.
+  const agenda = mergedAgenda(useAgenda(), useOutlookAgenda());
   const outlook = useOutlookInbox();
   const gmail = useMail();
-  const unread = mailText([
-    countOf(tx("Work"), outlook, (d) => d.messages.filter((m) => m.unread).length),
-    countOf(tx("Personal"), gmail, (d) => d.threads.filter((t) => t.unread).length),
-  ]);
+  const terminals = useTerminals();
+  const waiting = useWaiting();
+  const asking = terminals.isError
+    ? "failed"
+    : terminals.data
+      ? waitCount(terminals.data.terminals, waiting).asks
+      : null;
   return (
     <PageBar>
       <PageTitle>{tx("Home")}</PageTitle>
-      {unread && (
-        <span className="min-w-0 truncate text-xs text-ink-2 tabular-nums" title={unread}>
-          {unread}
-        </span>
-      )}
+      <SummaryView
+        agenda={agenda}
+        asking={asking}
+        mail={[
+          countOf(tx("Work"), outlook, (d) => d.messages.filter((m) => m.unread).length),
+          countOf(tx("Personal"), gmail, (d) => d.threads.filter((t) => t.unread).length),
+        ]}
+        now={Date.now()}
+      />
       <CloseDay />
     </PageBar>
   );
@@ -200,7 +278,9 @@ export function AttentionStrip({ data, onLanes }: { data: InboxData; onLanes: ()
             className="flex min-w-0 items-center gap-1.5 truncate text-ink no-underline hover:underline"
           >
             <span className={next.live ? "font-medium text-ok" : "text-ink-2"}>{when(next)}</span>
-            <span className="truncate font-medium">{next.e.title ?? tx("(untitled)")}</span>
+            <span data-i18n={next.e.title ? "server" : undefined} className="truncate font-medium">
+              {next.e.title ?? tx("(untitled)")}
+            </span>
           </a>
         )}
       </div>

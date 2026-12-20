@@ -18,7 +18,7 @@ import {
   StatStrip,
   Table,
 } from "../../ui/report-kit.tsx";
-import { ErrorState, errorText, StaleNotice } from "../../ui.tsx";
+import { ErrorLine, ErrorState, errorText, StaleNotice } from "../../ui.tsx";
 import { useMachines } from "../machines/queries.ts";
 import { useSystem } from "../system/queries.ts";
 import { useConnections } from "../tickets/queries.ts";
@@ -554,7 +554,7 @@ function Providers({
             {failed.map(([name, error]) => (
               <li key={name}>
                 {`${name}: `}
-                <span data-i18n="server">{errorText(error)}</span>
+                <ErrorLine error={error} />
               </li>
             ))}
           </ul>

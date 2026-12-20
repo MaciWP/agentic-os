@@ -168,6 +168,7 @@ export function CodeView({
             />
           </aside>
           <div
+            data-pane="file"
             className={`min-h-0 min-w-0 flex-1 flex-col bg-bg @[44rem]:flex ${
               reading ? "flex" : "hidden"
             }`}

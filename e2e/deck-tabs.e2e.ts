@@ -280,6 +280,13 @@ test("two named Decks restore their layouts; hidden shells keep running and move
   }
 });
 
+// A Deck with terminals asks before it closes: they keep running outside the decks.
+async function confirmClose(page: Page) {
+  const ask = page.getByRole("alertdialog", { name: "Close deck" });
+  await ask.getByRole("button", { name: "Close deck" }).click();
+  await expect(ask).toHaveCount(0);
+}
+
 test("keyboard switching, history, owner links and closing a Deck preserve the shells", async ({
   page,
   request,
@@ -306,6 +313,8 @@ test("keyboard switching, history, owner links and closing a Deck preserve the s
     "true",
   );
   await (await deckMenu(page)).getByRole("menuitem", { name: /^Close deck/ }).click();
+  // It holds a terminal, so it asks first.
+  await confirmClose(page);
   await expect(page.getByRole("tab", { name: "Deck 1", exact: true })).toHaveCount(0);
   const list = await (await request.get("/api/terminals")).json();
   expect(list.terminals.find((t: { id: string }) => t.id === ids[0]).state).toBe("running");
@@ -420,6 +429,8 @@ test("a delayed launch returns to its origin and uses the active Deck if its ori
     if (closeOrigin) {
       await page.getByRole("tab", { name: sourceName, exact: true }).click();
       await (await deckMenu(page)).getByRole("menuitem", { name: /^Close deck/ }).click();
+      // The first round's terminal is in it, so it asks first.
+      await confirmClose(page);
     }
     const fallback = (await workspace(page)).activeId;
     release.resolve();
