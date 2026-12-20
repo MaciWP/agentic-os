@@ -2,7 +2,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { t as tx } from "../../i18n.ts";
+import { reduced } from "../../motion.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
+import { Loading } from "../../ui/report-kit.tsx";
 import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { HarnessUse, Hooks } from "./breakdown.tsx";
 import { EffortPanel, SpendStats } from "./effort.tsx";
@@ -10,7 +12,6 @@ import { goalsOf, healthFaults, offByTab } from "./goals.ts";
 import { Note, Section, type TabMarks, UsageTabList } from "./kit.tsx";
 import { ALL, unitOf } from "./ledger.ts";
 import { ledgerOf } from "./ledger-view.ts";
-import { Loading } from "./loading.tsx";
 import { LogPose } from "./logpose.tsx";
 import { Models } from "./models.tsx";
 import { IngestNote, Meta, PriceNote, useBriefs } from "./notes.tsx";
@@ -65,7 +66,9 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   useEffect(() => {
     if (reveal === 0) return;
     const id = requestAnimationFrame(() =>
-      document.getElementById("usage-tickets")?.scrollIntoView({ behavior: "smooth" }),
+      document
+        .getElementById("usage-tickets")
+        ?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth" }),
     );
     return () => cancelAnimationFrame(id);
   }, [reveal]);
@@ -246,7 +249,7 @@ function Panel({
   children: ReactNode;
 }) {
   return (
-    <TabsContent value={tab} className="flex min-w-0 flex-col gap-3 text-[13px]">
+    <TabsContent value={tab} className="flex min-w-0 flex-col gap-3 text-ui">
       {note && <p className="text-xs text-ink-2">{note}</p>}
       <div className="flex min-w-0 flex-col gap-10">{children}</div>
     </TabsContent>

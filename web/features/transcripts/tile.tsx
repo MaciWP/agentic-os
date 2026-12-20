@@ -2,8 +2,8 @@ import { type ReactNode, useState } from "react";
 import { copyText } from "../../clipboard.ts";
 import { t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
+import { type HeaderDrag, PanelTile, TileHeader } from "../../ui/panel-tile.tsx";
 import { ErrorState, InlineError, SkeletonRows } from "../../ui.tsx";
-import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
 import { type ProposalView, useProposals, useRecording, useRecordingActions } from "./queries.ts";
 
 // A recorded meeting as a Deck tile: how the capture goes while the call lasts, then what the
@@ -61,7 +61,7 @@ export function RecView({
   drag?: HeaderDrag;
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col bg-panel text-ink">
+    <PanelTile>
       {recording ? (
         <Recording id={recording} lead={lead} actions={actions} drag={drag} />
       ) : (
@@ -69,12 +69,12 @@ export function RecView({
           <TileHeader lead={lead} harness="rec" chip={tx("Meeting")} label="?" drag={drag}>
             {actions}
           </TileHeader>
-          <p className="px-4 py-3 text-[12px] text-ink-2">
+          <p className="px-4 py-3 text-xs text-ink-2">
             {tx("This tile does not say which recording it is for: remove it from the Deck.")}
           </p>
         </>
       )}
-    </div>
+    </PanelTile>
   );
 }
 
@@ -108,7 +108,7 @@ function Recording({
       {t?.status === "recording" && (
         <button
           type="button"
-          className="btn-ghost text-[12px] text-term-ink"
+          className="btn-ghost text-xs text-term-ink"
           disabled={act.stop.isPending}
           onClick={() => act.stop.mutate()}
         >
@@ -136,7 +136,7 @@ function Recording({
   return (
     <>
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-[12px]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-xs">
         {act.stop.isError && <InlineError>{act.stop.error.message}</InlineError>}
         {t.status === "failed" ? (
           <InlineError>{t.error ?? tx("The recording failed.")}</InlineError>
@@ -170,7 +170,7 @@ export function Review({ id }: { id: string }) {
   const again = (
     <button
       type="button"
-      className="btn-ghost text-[12px]"
+      className="btn-ghost text-xs"
       disabled={act.review.isPending}
       onClick={() => act.review.mutate()}
     >
@@ -243,7 +243,7 @@ function Proposal({
   ].filter(Boolean);
   return (
     <li
-      className={`rounded border border-line px-2 py-1 ${decided ? "opacity-60" : ""}`}
+      className={`rounded-md border border-glass-line bg-[var(--glass-surface-subtle)] px-2.5 py-1.5 ${decided ? "opacity-60" : ""}`}
       data-proposal={item.kind}
     >
       {draft === null ? (
@@ -253,7 +253,7 @@ function Proposal({
       ) : (
         <textarea
           aria-label={tx("Proposal text")}
-          className="w-full rounded border border-line bg-panel p-1"
+          className="glass-input w-full px-2 py-1 text-xs"
           rows={2}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -317,7 +317,7 @@ function Voices({
             <label key={label} className="flex items-center gap-1 text-ink-2">
               {label}
               <input
-                className="w-32 rounded border border-line bg-panel px-1 text-ink"
+                className="glass-input w-32 px-2 py-0.5 text-xs"
                 defaultValue={names[label] ?? ""}
                 placeholder={tx("Name")}
                 onBlur={(e) => {
@@ -347,7 +347,7 @@ function Text({
         <h3 className="flex-1 font-semibold text-ink">{tx("Transcript")}</h3>
         <button
           type="button"
-          className="btn-ghost text-[12px]"
+          className="btn-ghost text-xs"
           onClick={() => copyText(markdown).then(() => setCopied(true))}
         >
           {copied ? tx("Copied") : tx("Copy")}

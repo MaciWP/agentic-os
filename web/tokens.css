@@ -54,10 +54,8 @@
   --hover: #212122;
   --selected: #2d2d2e;
   --scroll-thumb: #656566;
-  /* Shared cockpit motion curves: crisp ease-out for UI entrances/presses, ease-in-out for
-     on-screen movement (emil-design-eng / improve-animations vocabulary). */
+  /* Shared cockpit motion curves: crisp ease-out for UI entrances/presses, drawer curve for sidebars. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* One colour per harness. L 0.62 holds ≥3:1 on the panel and the terminal's own dark header. */
   --h-claude: oklch(0.62 0.15 45);
@@ -79,6 +77,7 @@
   --h-git: oklch(0.62 0.12 95);
   --h-code: oklch(0.62 0.13 280);
   --h-rec: oklch(0.62 0.15 5);
+  --h-room: oklch(0.62 0.14 235);
   /* Work blocks in the Deck bar (shared/workspace.ts BLOCK_COLORS): a round dot, lighter than
      the harness squares so the two never read as the same thing. A block becomes the page
      accent and heads its rail group, so none sits near a state hue (--ok 155, --warn 75, --bad 25):
@@ -116,12 +115,15 @@
   --cat-2: oklch(0.622 0.173 40);
   --cat-3: oklch(0.621 0.128 163);
   --cat-4: oklch(0.67 0.143 73);
-  --cat-5: oklch(0.622 0.171 1);
   --cat-other: oklch(0.559 0.019 268);
   /* Panes and controls separate by fill and line, not by shadow; only floating layers
      (palette, modal, popovers) cast one. */
-  --shadow-1: none;
   --shadow-2: 0 1px 2px oklch(0 0 0 / 0.3), 0 6px 18px oklch(0 0 0 / 0.35);
+  /* Explicit stacking scale (E3 sticky -> E4 tile/canvas overlays -> Radix portals). */
+  --z-sticky: 10;
+  --z-tile-overlay: 20;
+  --z-canvas-float: 30;
+  --z-popover: 50;
   /* Behind a modal layer (palette, Modal): darker than the page, so the panel lifts off it. */
   --backdrop: oklch(0.05 0 0 / 0.6);
   /* Corners: --radius for panes and controls (Tailwind's rounded-md and rounded-lg, see
@@ -156,7 +158,8 @@
   --glass-selected: rgb(255 255 255 / 0.11);
   --glass-surface-subtle: rgb(14 18 27 / 0.46);
   --glass-subnav: rgb(13 16 23 / 0.42);
-  --glass-sticky: rgb(13 17 26 / 0.92);
+  --glass-sticky: rgb(13 17 26);
+  --glass-sticky-hover: rgb(22 27 39);
   --surface-input: rgb(10 13 20 / 0.62);
   --border-subtle: rgb(255 255 255 / 0.075);
   /* A Deck tile in the grid: a card with air around it (grid.tsx `deck-air`). */
@@ -171,8 +174,6 @@
   --term-ink: #ededed;
   --term-line: var(--line);
   --term-accent: var(--accent);
-  --term-you: #2d2d2e;
-  --term-other: #171718;
   --term-error: #3a2228;
   --term-ask: #3a3320;
   /* Two tones the agent reader adds to --ok, --warn and --bad (the `.tone-*` rules below):
@@ -203,6 +204,7 @@
     --glass-surface-subtle: var(--panel);
     --glass-subnav: var(--panel);
     --glass-sticky: var(--bg);
+    --glass-sticky-hover: var(--hover);
     --surface-input: var(--bg);
     --border-subtle: var(--line);
   }
@@ -278,8 +280,6 @@
   --color-term-ink: var(--term-ink);
   --color-term-line: var(--term-line);
   --color-term-accent: var(--term-accent);
-  --color-term-you: var(--term-you);
-  --color-term-other: var(--term-other);
   --color-term-error: var(--term-error);
   --color-term-ask: var(--term-ask);
   --color-tool-shell: var(--tool-shell);
@@ -291,17 +291,12 @@
   --color-background: var(--bg);
   --color-foreground: var(--ink);
   --color-card: var(--panel);
-  --color-card-foreground: var(--ink);
-  --color-popover: var(--panel);
   --color-popover-foreground: var(--ink);
   --color-primary: var(--accent);
-  --color-primary-foreground: var(--on-accent);
   --color-secondary: var(--hover);
-  --color-secondary-foreground: var(--ink);
   --color-muted: var(--hover);
   --color-muted-foreground: var(--ink-2);
   --color-accent: var(--hover);
-  --color-accent-foreground: var(--ink);
   --color-destructive: var(--bad);
   --color-border: var(--line);
   --color-input: var(--line);
@@ -345,37 +340,36 @@
   .font-mono {
     font-variant-ligatures: contextual common-ligatures;
   }
-}
-
-body {
-  /* Fixed, so the light stays put while a page scrolls and is painted once. */
-  background: var(--atmos), var(--bg);
-  background-attachment: fixed;
-  color: var(--ink);
-  /* rem, so the reader's font-size setting reaches it; the root keeps the browser's size. */
-  font-size: 0.875rem;
-  -webkit-font-smoothing: antialiased;
-  caret-color: var(--block, var(--accent));
-}
-::selection {
-  background: color-mix(in oklab, var(--block, var(--accent)) 28%, transparent);
-  color: var(--ink);
-}
-:focus-visible {
-  outline: 2px solid var(--block, var(--accent));
-  outline-offset: 1px;
-}
-/* Native scrollbars stay thin and show their thumb only while the pointer is over their box.
-   xterm and Monaco draw their own. The thumb holds ≥3:1 on the background, the panel and a raised fill. */
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .option-list) {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .option-list):is(
-  :hover,
-  :focus-visible
-) {
-  scrollbar-color: var(--scroll-thumb) transparent;
+  body {
+    /* Fixed, so the light stays put while a page scrolls and is painted once. */
+    background: var(--atmos), var(--bg);
+    background-attachment: fixed;
+    color: var(--ink);
+    /* rem, so the reader's font-size setting reaches it; the root keeps the browser's size. */
+    font-size: 0.875rem;
+    -webkit-font-smoothing: antialiased;
+    caret-color: var(--block, var(--accent));
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--block, var(--accent)) 28%, transparent);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--block, var(--accent));
+    outline-offset: 1px;
+  }
+  /* Native scrollbars stay thin and show their thumb only while the pointer is over their box.
+     xterm and Monaco draw their own. The thumb holds ≥3:1 on the background, the panel and a raised fill. */
+  :where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .option-list) {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  :where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .option-list):is(
+    :hover,
+    :focus-visible
+  ) {
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 /* Reduced motion: stop infinite loops and smooth scrolling while preserving intentional
    opacity-only fades gated by prefers-reduced-motion: no-preference on spatial transforms. */
@@ -419,20 +413,6 @@ body {
   }
   .row:focus-visible {
     outline-offset: -2px;
-  }
-  .group-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 16px;
-    background: rgb(12 15 22 / 0.88);
-    border-bottom: 1px solid var(--border-subtle);
-    font-size: 0.75rem;
-    font-weight: 500;
   }
   .pill {
     display: inline-flex;
@@ -597,6 +577,20 @@ body {
     background: var(--glass-hover);
     color: var(--ink);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .bar-btn,
+    .bar-item {
+      transition:
+        background-color 140ms var(--ease-out),
+        color 140ms var(--ease-out),
+        border-color 140ms var(--ease-out),
+        transform 140ms var(--ease-out);
+    }
+    .bar-btn:active:not(:disabled):not([aria-haspopup]),
+    .bar-item:active:not(:disabled):not([aria-haspopup]) {
+      transform: scale(0.97);
+    }
+  }
   .bar-btn:disabled,
   .bar-item:disabled {
     opacity: 0.5;
@@ -606,6 +600,10 @@ body {
     background: var(--glass-selected);
     box-shadow: var(--border-specular);
     color: var(--ink);
+  }
+  .bar-seg[data-pill] .bar-item[aria-pressed="true"] {
+    background: transparent;
+    box-shadow: none;
   }
   .bar-icon {
     width: 26px;
@@ -716,6 +714,9 @@ body {
   }
   [data-harness="rec"] {
     --h: var(--h-rec);
+  }
+  [data-harness="room"] {
+    --h: var(--h-room);
   }
   [data-block] {
     --blk: var(--blk-slate);
@@ -984,14 +985,17 @@ body {
       background: var(--panel);
       backdrop-filter: none;
     }
+    [data-composer-frame] {
+      background: var(--panel);
+    }
+    [data-deck-switcher] {
+      background: var(--bg);
+    }
     .btn {
       background: var(--raised);
     }
     .btn:hover:not(:disabled) {
       background: var(--hover);
-    }
-    .group-head {
-      background: var(--bg);
     }
   }
   /* A list a combobox points into: the palette, the folder picker (web/listbox.ts). */
@@ -1088,28 +1092,28 @@ body {
     font-size: 12px;
   }
   .adf :is(th, td) {
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     padding: 4px 8px;
     text-align: left;
     vertical-align: top;
   }
   .adf th {
-    background: var(--hover);
+    background: var(--glass-hover);
     font-weight: 600;
   }
   .adf-code {
     padding: 1px 4px;
-    border-radius: var(--radius);
-    background: var(--hover);
+    border-radius: var(--radius-sm);
+    background: var(--glass-hover);
     font-family: var(--font-mono);
     font-size: 12px;
   }
   .adf-pre {
     margin: 0.5em 0;
     padding: 10px 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius);
-    background: var(--hover);
+    background: var(--surface-input);
     font-family: var(--font-mono);
     font-size: 12px;
     overflow-x: auto;
@@ -1122,8 +1126,8 @@ body {
   .adf-chip {
     display: inline-flex;
     padding: 0 5px;
-    border-radius: var(--radius);
-    background: var(--selected);
+    border-radius: var(--radius-sm);
+    background: var(--glass-selected);
     font-size: 11px;
     font-weight: 600;
   }
@@ -1154,6 +1158,15 @@ dialog[data-modal][open] {
 dialog[data-modal][open]::backdrop {
   opacity: 1;
   transition: opacity 160ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.enter-fade {
+  opacity: 1;
+  transition: opacity 150ms var(--ease-out);
 
   @starting-style {
     opacity: 0;
@@ -1274,5 +1287,12 @@ details:not([open])::details-content {
 @keyframes aos-scroll-shadow {
   to {
     opacity: 1;
+  }
+}
+
+/* Unlayered so it overrides Tailwind @layer utilities without !important. */
+@media (prefers-reduced-transparency: reduce) {
+  [class*="backdrop-blur"] {
+    backdrop-filter: none;
   }
 }

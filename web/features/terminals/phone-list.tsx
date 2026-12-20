@@ -77,13 +77,13 @@ function Row({ t, needsYou }: { t: TerminalInfo; needsYou: boolean }) {
       >
         <TerminalMarks t={t} needsYou={needsYou} state={state} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px]">{rowText(t)}</span>
+          <span className="block truncate text-[0.9375rem]">{rowText(t)}</span>
           <span className="block truncate text-xs text-ink-2">
             {state} · {shortPath(t.cwd)}
           </span>
         </span>
         {t.ticket && (
-          <span className="shrink-0 rounded border border-line px-1.5 font-mono text-xs text-ink-2">
+          <span className="shrink-0 rounded-sm border border-line px-1.5 font-mono text-xs text-ink-2">
             {t.ticket}
           </span>
         )}

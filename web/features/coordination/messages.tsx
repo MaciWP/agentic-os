@@ -8,14 +8,9 @@ import { LOCALE } from "../../locale.ts";
 import { ErrorState, GroupHead, InfoTip, InlineError, SkeletonRows } from "../../ui.tsx";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import { Party, partyHarness, partyName } from "./parts.tsx";
-import {
-  field,
-  groupThreads,
-  replyTarget,
-  type Summary,
-  useCoordAction,
-  useMessage,
-} from "./queries.ts";
+import { groupThreads, replyTarget, type Summary, useCoordAction, useMessage } from "./queries.ts";
+
+const FIELD = "glass-input w-full min-w-0 px-3 py-2 text-ui";
 
 // Messages between the user and the agents, by thread: the threads on the left, the open one as
 // bubbles in the sender's colour, and the send form at its foot.
@@ -80,7 +75,7 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
             {tx("New message")}
           </button>
         </div>
-        {threads.length === 0 && <p className="text-[12px] text-ink-2">{tx("No messages yet.")}</p>}
+        {threads.length === 0 && <p className="text-xs text-ink-2">{tx("No messages yet.")}</p>}
         <ul className="flex flex-col gap-0.5">
           {threads.map((t) => {
             const parties = [...new Set(t.messages.flatMap((m) => [m.from, m.to]))].filter(
@@ -91,8 +86,8 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
                 <button
                   type="button"
                   className={cn(
-                    "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--hover)]",
-                    t.id === open?.id && "bg-[var(--selected)]",
+                    "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--glass-hover)]",
+                    t.id === open?.id && "bg-[var(--glass-selected)]",
                   )}
                   aria-pressed={t.id === open?.id}
                   onClick={() => {
@@ -100,20 +95,20 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
                     compose(false);
                   }}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5 text-[12px]">
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs">
                     {parties.slice(0, 2).map((id) => (
                       <Party key={id} agents={data.agents} id={id} />
                     ))}
                     {parties.length > 2 && (
                       <span className="text-ink-2">+{parties.length - 2}</span>
                     )}
-                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-ink-2 tabular-nums">
+                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-2xs text-ink-2 tabular-nums">
                       {t.messages.length > 1 && t.messages.length}
                       <StatusMark status={t.last.status} />
                       {relativeTime(t.last.createdAt, now)}
                     </span>
                   </span>
-                  <span className="truncate text-[12px] text-ink-2">{t.last.preview}</span>
+                  <span className="truncate text-xs text-ink-2">{t.last.preview}</span>
                 </button>
               </li>
             );
@@ -153,7 +148,7 @@ function Bubble({ m, data, now }: { m: Message; data: Summary; now: number }) {
     <li
       className={cn("flex max-w-[80%] flex-col gap-1", mine ? "self-end items-end" : "self-start")}
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-2">
+      <span className="flex min-w-0 items-center gap-1.5 text-2xs text-ink-2">
         <Party agents={data.agents} id={m.from} />
         <span aria-hidden>→</span>
         <span className="sr-only">{tx("to")}</span>
@@ -169,15 +164,11 @@ function Bubble({ m, data, now }: { m: Message; data: Summary; now: number }) {
       </span>
       <div
         data-harness={partyHarness(data.agents, m.from)}
-        className="min-w-0 rounded-lg border border-[color-mix(in_oklab,var(--h,var(--ink-2))_35%,var(--line))] bg-[color-mix(in_oklab,var(--h,var(--ink-2))_12%,var(--panel))] px-3 py-2 text-[13px] break-words whitespace-pre-wrap"
+        className="min-w-0 rounded-lg border border-[color-mix(in_oklab,var(--h,var(--ink-2))_30%,var(--glass-line))] bg-[color-mix(in_oklab,var(--h,var(--ink-2))_12%,var(--surface-card))] px-3 py-2 text-ui break-words whitespace-pre-wrap"
       >
         {full ? <FullText id={m.id} /> : m.preview}
         {!full && m.preview.length >= PREVIEW && (
-          <button
-            type="button"
-            className="btn-ghost ml-1 text-[12px]"
-            onClick={() => setFull(true)}
-          >
+          <button type="button" className="btn-ghost ml-1 text-xs" onClick={() => setFull(true)}>
             {tx("Show all")}
           </button>
         )}
@@ -185,9 +176,9 @@ function Bubble({ m, data, now }: { m: Message; data: Summary; now: number }) {
       {/* A pending message's note says why it waits, not that it failed. */}
       {m.error &&
         (m.status === "pending" ? (
-          <p className="text-[12px] text-ink-2">{m.error}</p>
+          <p className="text-xs text-ink-2">{m.error}</p>
         ) : (
-          <InlineError className="text-[12px]">{m.error}</InlineError>
+          <InlineError className="text-xs">{m.error}</InlineError>
         ))}
     </li>
   );
@@ -221,7 +212,7 @@ function Compose({
   return (
     <form
       aria-label={tx("Send message")}
-      className="flex flex-col gap-3 rounded-md border border-line p-3"
+      className="surface-card flex flex-col gap-3 p-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -240,14 +231,14 @@ function Compose({
         );
       }}
     >
-      {!thread && <h3 className="text-[13px] font-semibold">{tx("Send message")}</h3>}
-      <label className="block text-[12px] text-ink-2">
+      {!thread && <h3 className="text-ui font-semibold">{tx("Send message")}</h3>}
+      <label className="block text-xs text-ink-2">
         {tx("Recipient")}
         <select
           value={recipient}
           onChange={(e) => setRecipient(e.target.value)}
           required
-          className={`${field} mt-1 text-ink`}
+          className={`${FIELD} mt-1 text-ink`}
         >
           <option value="">{tx("Select a harness")}</option>
           {recipient && !running.some((a) => a.id === recipient) && (
@@ -263,18 +254,18 @@ function Compose({
           ))}
         </select>
       </label>
-      <label className="block text-[12px] text-ink-2">
+      <label className="block text-xs text-ink-2">
         {tx("Message")}
         <textarea
           name="text"
           required
           maxLength={12000}
           rows={thread ? 3 : 5}
-          className={`${field} mt-1 text-ink`}
+          className={`${FIELD} mt-1 text-ink`}
         />
       </label>
       {thread && (
-        <p className="text-[12px] text-ink-2">
+        <p className="text-xs text-ink-2">
           {replyTo
             ? tx("Replies in this thread.")
             : tx("Starts a new thread; only messages to you take replies.")}

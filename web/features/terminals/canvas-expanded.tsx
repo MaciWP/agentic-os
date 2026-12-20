@@ -106,7 +106,7 @@ export function ExpandedCard({
       aria-keyshortcuts={LEAVE.aria}
       onKeyDownCapture={leave}
       onKeyDown={close}
-      className="absolute z-30 flex flex-col overflow-hidden rounded-xl border border-[var(--accent)] bg-[var(--panel)] text-[12px] shadow-2xl"
+      className="float-glass enter-fade absolute z-[var(--z-canvas-float)] flex flex-col overflow-hidden rounded-xl border-[var(--accent)] text-xs"
       style={{
         left: rect.x,
         top: rect.y,
@@ -116,10 +116,10 @@ export function ExpandedCard({
         transformOrigin: "top left",
       }}
     >
-      <header className="flex shrink-0 items-center gap-2 border-b border-line px-2.5 py-1.5">
+      <header className="flex shrink-0 items-center gap-2 border-b border-glass-line bg-[var(--glass-surface-subtle)] px-2.5 py-1.5">
         <HarnessLogo kind={t.harness} size={14} />
-        <span className="min-w-0 truncate font-medium text-[13px]">{name}</span>
-        <span className={`shrink-0 text-[11px] ${phaseOf(t).text}`}>{phaseOf(t).label}</span>
+        <span className="min-w-0 truncate text-ui font-medium">{name}</span>
+        <span className={`shrink-0 text-2xs ${phaseOf(t).text}`}>{phaseOf(t).label}</span>
         <div
           role="tablist"
           aria-label={tr("Views")}
@@ -136,7 +136,7 @@ export function ExpandedCard({
               data-tab={k}
               aria-selected={tab === k}
               tabIndex={tab === k ? 0 : -1}
-              className={`btn-ghost h-7 px-2 ${tab === k ? "bg-[var(--hover)] font-medium" : ""}`}
+              className={`btn-ghost h-7 px-2 ${tab === k ? "bg-[var(--glass-selected)] font-medium text-ink" : ""}`}
               onClick={() => setTab(k)}
             >
               {TAB_TEXT[k]}
@@ -157,7 +157,7 @@ export function ExpandedCard({
         <Tip label={tr("Keep this card and the agents it launches in sight")}>
           <button
             type="button"
-            className={`btn h-7 px-2 ${following ? "bg-[var(--hover)] text-[var(--accent)]" : ""}`}
+            className={`btn h-7 px-2 ${following ? "bg-[var(--glass-selected)] text-[var(--accent)]" : ""}`}
             aria-pressed={following}
             onClick={() => follow(following ? null : t.id)}
           >
@@ -234,7 +234,7 @@ function Screen({ t, onOpen }: { t: TerminalInfo; onOpen: () => void }) {
         </Suspense>
       </div>
       {/* The Canvas's zoom buttons sit over the bottom right: the interrupt stays left. */}
-      <div className="flex shrink-0 items-center gap-2 border-t border-line px-2 py-1.5">
+      <div className="flex shrink-0 items-center gap-2 border-t border-glass-line px-2 py-1.5">
         {stop && (
           <button
             type="button"
@@ -249,7 +249,7 @@ function Screen({ t, onOpen }: { t: TerminalInfo; onOpen: () => void }) {
             {tr("Interrupt")}
           </button>
         )}
-        <span className="text-[11px] text-ink-2">
+        <span className="text-2xs text-ink-2">
           {tr("{key}: back to the card", { key: LEAVE.text })}
         </span>
       </div>

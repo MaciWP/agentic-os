@@ -61,7 +61,7 @@ export const DecisionBody = memo(function DecisionBody({
         </p>
         <button
           type="button"
-          className="btn btn-primary mt-auto h-14 self-start px-6 text-[24px]"
+          className="btn btn-primary mt-auto h-14 self-start px-6 text-2xl"
           onClick={() => onHere(t.id)}
         >
           {/* The name heard starts with the words seen (voice control), then says whose. */}
@@ -87,14 +87,14 @@ export const DecisionBody = memo(function DecisionBody({
       data-controls={t.id}
       aria-label={tr("Decision for you: {name}", { name })}
       onKeyDown={back}
-      className="absolute m-0 flex min-w-0 flex-col border-0 p-0 text-[13px]"
+      className="absolute m-0 flex min-w-0 flex-col border-0 p-0 text-ui"
       style={box}
     >
       {/* Its questions read at the card's size: 15 px, options 13 px; a plan's box keeps to
           128 px so its three answers stay in sight above the footer. */}
       <div
         data-scrolls
-        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-2 pt-2 [&_.text-\[11px\]]:text-[12px] [&_.text-\[12px\]]:text-[13px] [&_p.font-medium]:font-semibold [&_p.font-medium]:text-[15px] [&_.max-h-48]:max-h-32"
+        className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-2 pt-2 [&_.text-\[11px\]]:text-xs [&_.text-\[12px\]]:text-ui [&_p.font-medium]:font-semibold [&_p.font-medium]:text-[0.9375rem] [&_.max-h-48]:max-h-32"
       >
         {(asked || said) && (
           <div className="flex flex-col gap-0.5 px-2 text-ink-2">
@@ -113,7 +113,9 @@ export const DecisionBody = memo(function DecisionBody({
         {/* The question as its title, where the answer below does not show it: only a question
             read apart, never the last message the answer shows whole. */}
         {(!ask || ask.kind === "decision") && t.agent?.question && (
-          <p className="m-0 line-clamp-3 px-2 font-semibold text-[15px] text-ink">{line.text}</p>
+          <p className="m-0 line-clamp-3 px-2 font-semibold text-[0.9375rem] text-ink">
+            {line.text}
+          </p>
         )}
         {group && together ? (
           <div className="flex flex-col gap-2 px-2 pb-2">
@@ -146,7 +148,7 @@ export const DecisionBody = memo(function DecisionBody({
         ) : ask?.kind === "decision" ? (
           <>
             {t.agent?.lastMessage && (
-              <div className="mx-2 rounded border border-line bg-[var(--bg)] px-2.5 py-2">
+              <div className="mx-2 rounded-sm border border-line bg-[var(--bg)] px-2.5 py-2">
                 <AgentText text={t.agent.lastMessage} />
               </div>
             )}
@@ -156,7 +158,7 @@ export const DecisionBody = memo(function DecisionBody({
           <Answer id={t.id} live={live} />
         )}
       </div>
-      <footer className="flex min-w-0 items-center gap-2 border-line border-t px-3.5 py-1 text-[12px] text-ink-2">
+      <footer className="flex min-w-0 items-center gap-2 border-line border-t px-3.5 py-1 text-xs text-ink-2">
         {group && !together && (
           <button
             type="button"

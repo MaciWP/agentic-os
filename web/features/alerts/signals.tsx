@@ -241,7 +241,7 @@ export function NextWaiting() {
         <Icon name={kind.icon} size={14} />
       </span>
       {count > 0 && <span className="font-semibold tabular-nums">{count}</span>}
-      <span className="hidden min-w-0 max-w-[190px] truncate text-[12px] text-ink-2 xl:inline 2xl:max-w-none">
+      <span className="hidden min-w-0 max-w-[190px] truncate text-xs text-ink-2 xl:inline 2xl:max-w-none">
         {next.title}
       </span>
     </button>
@@ -268,11 +268,7 @@ export function SoundMenu() {
           <Icon name={off ? "muted" : "sound"} size={16} />
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        aria-label={tx("Alert sound")}
-        className="w-72 gap-3 p-3 text-[12px]"
-      >
+      <PopoverContent align="end" aria-label={tx("Alert sound")} className="w-72 gap-3 p-3 text-xs">
         {!ready && (
           <p role="status" className="text-ink-2">
             {tx("The browser keeps sound blocked until you click or press a key in the app.")}

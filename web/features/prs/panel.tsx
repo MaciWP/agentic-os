@@ -87,7 +87,7 @@ function ReviewLauncher({
           )
         }
       />
-      {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
+      {run.error && <InlineError className="text-xs">{run.error}</InlineError>}
     </div>
   );
 }

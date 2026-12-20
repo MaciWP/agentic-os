@@ -3,7 +3,6 @@ import { useState } from "react";
 import { ApiError, mutate } from "../../api.ts";
 import { t as tx } from "../../i18n.ts";
 import { errorText, Modal } from "../../ui.tsx";
-import { field } from "../coordination/queries.ts";
 import { newServerUp, RESTART_WAIT_MS } from "../system/queries.ts";
 
 // "Update": the hub sends its code to a worker, which restarts on it. A worker never paired
@@ -46,7 +45,7 @@ export function UpdateDialog({
   const busy = update.isPending || pair.isPending;
   return (
     <Modal title={tx("Update {machine}", { machine: machine.label })} onClose={onClose}>
-      <div className="space-y-3 px-4 py-3 text-[12px]">
+      <div className="space-y-3 px-4 py-3 text-xs">
         <p>
           {tx(
             "Sends this Mac’s code to {machine} and restarts its server. Its terminals keep running.",
@@ -73,7 +72,7 @@ export function UpdateDialog({
                 {pairAfter}
               </span>
               <input
-                className={`${field} font-mono`}
+                className="glass-input w-full min-w-0 px-3 py-2 font-mono text-ui"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 autoComplete="off"

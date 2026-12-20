@@ -63,7 +63,7 @@ export function TicketDetail({
         </a>
       </div>
 
-      <h1 id="ticket-title" className="mt-3 text-[20px] leading-7 font-semibold text-balance">
+      <h1 id="ticket-title" className="mt-3 text-xl leading-7 font-semibold text-balance">
         {t.summary}
       </h1>
 

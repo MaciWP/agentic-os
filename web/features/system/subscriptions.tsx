@@ -265,7 +265,7 @@ export function SubscriptionsView({
       )}
       <div
         ref={grid}
-        className="flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]"
+        className="flex flex-col divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--glass-surface-subtle)]"
       >
         {subs.map((sub) => (
           <SubCard

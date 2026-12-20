@@ -18,7 +18,7 @@ export function AddRepo() {
     <div className="px-3 pb-2">
       <button
         type="button"
-        className="btn-ghost gap-1 text-[12px]"
+        className="btn-ghost gap-1 text-xs"
         title={t("Pick a folder with a git repo")}
         onClick={() => setOpen(true)}
       >
@@ -86,7 +86,7 @@ export function RemoveRepo({ id }: { id: string }) {
         {t("Remove from list")}
       </button>
       {remove.error && (
-        <InlineError as="span" className="text-[11px]">
+        <InlineError as="span" className="text-2xs">
           {gitErrorText(remove.error)}
         </InlineError>
       )}

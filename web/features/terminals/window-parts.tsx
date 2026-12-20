@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { ApiError } from "../../api.ts";
+import { useEscape } from "../../hooks/use-escape.ts";
 import { t as tr } from "../../i18n.ts";
 import { errorText } from "../../ui.tsx";
 import { TERM_ICON } from "./panel.tsx";
@@ -51,7 +52,7 @@ export function NameField({
       // biome-ignore lint/a11y/noAutofocus: opened by the Rename button, which it replaces.
       autoFocus
       aria-label={tr("Terminal name")}
-      className="h-6 w-40 min-w-0 shrink rounded border border-white/25 bg-term-bg px-1.5 text-xs text-term-ink"
+      className="h-6 w-40 min-w-0 shrink rounded-sm border border-white/25 bg-term-bg px-1.5 text-xs text-term-ink"
       maxLength={40}
       placeholder={tr("No name")}
       value={value}
@@ -146,7 +147,7 @@ export function EnvNext({
             <button
               key={h}
               type="button"
-              className="rounded bg-term-accent px-2 py-0.5 font-medium text-[var(--on-accent)] disabled:opacity-50"
+              className="rounded-sm bg-term-accent px-2 py-0.5 font-medium text-[var(--on-accent)] disabled:opacity-50"
               disabled={pending}
               onClick={() => launch(h)}
             >
@@ -169,6 +170,7 @@ export function EnvNext({
 
 export function MoreMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  useEscape(() => setOpen(false), open);
   return (
     <div className="relative shrink-0">
       <button
@@ -188,7 +190,7 @@ export function MoreMenu({ children }: { children: ReactNode }) {
             className="fixed inset-0 z-30 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute top-full right-0 z-40 mt-1 flex gap-1 rounded-lg border border-white/15 bg-term-bar p-1 shadow-lg *:size-11">
+          <div className="float-glass absolute top-full right-0 z-[var(--z-popover)] mt-1 flex gap-1 rounded-lg p-1 *:size-11">
             {children}
           </div>
         </>

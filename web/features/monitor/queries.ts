@@ -114,7 +114,7 @@ export function sortAgents(
   const rank = new Map(
     terminals.map((t) => [t.id, ORDER[boardState(t, status(t), unread).bucket]]),
   );
-  return [...terminals].sort(
+  return terminals.toSorted(
     (a, b) =>
       (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0) ||
       b.startedAt.localeCompare(a.startedAt) ||

@@ -148,7 +148,7 @@ export function GroupBar({
     <div
       ref={root}
       data-no-pan
-      className="absolute bottom-14 left-1/2 z-20 flex w-[min(640px,calc(100%-32px))] -translate-x-1/2 flex-col gap-1.5 rounded-lg border border-[var(--accent)] bg-[var(--panel)] p-2 text-[12px] shadow-lg"
+      className="float-glass absolute bottom-14 left-1/2 z-[var(--z-tile-overlay)] flex w-[min(640px,calc(100%-32px))] -translate-x-1/2 flex-col gap-1.5 rounded-lg border-[var(--accent)] p-2 text-xs"
     >
       {asked ? (
         <Confirm
@@ -169,7 +169,7 @@ export function GroupBar({
           </span>
           <input
             ref={prompt}
-            className="h-8 min-w-40 flex-1 rounded border border-line bg-[var(--bg)] px-2"
+            className="glass-input h-8 min-w-40 flex-1 px-2 text-xs"
             aria-label={tr("Prompt for the selected agents")}
             placeholder={tr("Prompt for the free agents…")}
             value={text}

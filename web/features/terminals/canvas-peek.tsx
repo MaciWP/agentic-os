@@ -120,9 +120,9 @@ export function Peek({ id }: { id: string }) {
       >
         <div ref={inner} className="absolute top-0 left-0 origin-top-left" />
       </div>
-      <figcaption className="flex items-center gap-2 px-2 py-1 text-[11px] text-ink-2">
+      <figcaption className="flex items-center gap-2 px-2 py-1 text-2xs text-ink-2">
         {error ? (
-          <InlineError className="text-[11px]">
+          <InlineError className="text-2xs">
             {tr("Screen not shown: {error}", { error })}
           </InlineError>
         ) : ready ? (

@@ -24,7 +24,7 @@ export function StopDialog({
       title={asleep ? tr("Close {name}", { name }) : tr("Stop {name}", { name })}
       onClose={onClose}
     >
-      <div className="space-y-3 px-4 py-3 text-[12px]">
+      <div className="space-y-3 px-4 py-3 text-xs">
         <p>
           {asleep
             ? tr("It is hibernated: the terminal closes and does not wake again.")

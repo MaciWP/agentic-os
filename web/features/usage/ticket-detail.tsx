@@ -97,14 +97,14 @@ export function Head({ L, t, whole = false }: { L: Ledger; t: TicketCost; whole?
   return (
     <header className="flex items-start justify-between gap-6">
       <div className="flex min-w-0 flex-col gap-1.5">
-        <h3 className="text-[18px] font-semibold">
+        <h3 className="text-lg font-semibold">
           <TicketName t={t} wrap />
         </h3>
         <p className="text-xs text-ink-2">{context}</p>
       </div>
       <div className="flex shrink-0 items-start gap-5">
         <div className="flex flex-col items-end gap-1">
-          <span className="text-[18px] leading-none font-semibold tracking-[-0.01em] tabular-nums">
+          <span className="text-lg leading-none font-semibold tracking-[-0.01em] tabular-nums">
             {L.fmt(t.amount)}
           </span>
           <DeltaText d={t.delta} className="text-xs" />

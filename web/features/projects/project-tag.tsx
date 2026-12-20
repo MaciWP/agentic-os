@@ -31,7 +31,7 @@ export function ProjectTag({ name, className = "" }: { name: string; className?:
   return (
     <span
       data-project-color={useProjectColor(name)}
-      className={`project-tag truncate rounded px-1 font-sans text-[0.6875rem] ${className}`}
+      className={`project-tag truncate rounded-sm px-1 font-sans text-[0.6875rem] ${className}`}
     >
       {name}
     </span>

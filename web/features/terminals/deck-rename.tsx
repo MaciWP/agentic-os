@@ -73,7 +73,7 @@ export function DeckRename({
                   type="button"
                   aria-label={tr("Icon {emoji}", { emoji })}
                   aria-pressed={editing.icon === emoji}
-                  className={`grid size-7 place-items-center rounded text-[15px] hover:bg-[var(--hover)] ${editing.icon === emoji ? "bg-[var(--selected)] ring-1 ring-primary" : ""}`}
+                  className={`grid size-7 place-items-center rounded-sm text-[0.9375rem] hover:bg-[var(--hover)] ${editing.icon === emoji ? "bg-[var(--selected)] ring-1 ring-primary" : ""}`}
                   onClick={() => onEditing({ ...editing, icon: emoji, error: null })}
                 >
                   {emoji}
@@ -87,7 +87,7 @@ export function DeckRename({
                     : tr("Any emoji: Win+. opens the Windows picker")
                 }
                 placeholder="🙂"
-                className="w-12 rounded border border-line px-1 py-1 text-center text-[15px]"
+                className="w-12 rounded-sm border border-line px-1 py-1 text-center text-[0.9375rem]"
                 maxLength={16}
                 value={editing.icon ?? ""}
                 onChange={(e) =>
@@ -108,7 +108,7 @@ export function DeckRename({
               <input
                 ref={nameField}
                 aria-label={tr("Deck name")}
-                className="min-w-0 rounded border border-line px-2 py-1"
+                className="min-w-0 rounded-sm border border-line px-2 py-1"
                 placeholder={placeholder}
                 value={editing.name}
                 maxLength={40}

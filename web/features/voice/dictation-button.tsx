@@ -79,8 +79,8 @@ function Meter({ level }: { level: number }) {
       {BARS.map(([id, weight]) => (
         <span
           key={id}
-          className="w-[3px] rounded-full bg-bad transition-[height] duration-75"
-          style={{ height: `${Math.round(3 + v * weight * 11)}px` }}
+          className="h-3.5 w-[3px] origin-bottom rounded-full bg-bad transition-transform duration-75 motion-reduce:transition-none"
+          style={{ transform: `scaleY(${(3 + v * weight * 11) / 14})` }}
         />
       ))}
     </span>
@@ -110,7 +110,7 @@ export function DictationOverlay({ dictation }: { dictation: Dictation }) {
         role="status"
         className={`pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3 motion-safe:slide-in-from-top-2 ${APPEAR}`}
       >
-        <div className="flex max-w-full items-center gap-2.5 rounded-full border border-term-line bg-term-header/95 px-3.5 py-1.5 text-[12px] text-term-ink shadow-[var(--shadow-2)]">
+        <div className="float-glass flex max-w-full items-center gap-2.5 rounded-full px-3.5 py-1.5 text-xs text-term-ink">
           {recording && !live ? (
             // The microphone is still opening: a word said now is lost, so the pill says wait.
             <>

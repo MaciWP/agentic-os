@@ -274,7 +274,7 @@ export function Composer({
       className={
         frame
           ? // The frame shows the focus (its `has-` rule): the ring here would cut it in two.
-            "field-sizing-content block max-h-[7.5rem] min-h-10 w-full min-w-0 max-w-full resize-none bg-transparent px-3 py-2.5 text-sm leading-5 placeholder:text-white/50 focus-visible:outline-none!"
+            "field-sizing-content block max-h-[7.5rem] min-h-10 w-full min-w-0 max-w-full resize-none bg-transparent px-3 py-2.5 text-sm leading-5 placeholder:text-white/50 focus-visible:outline-none"
           : dense
             ? "field-sizing-content max-h-[7.5rem] min-h-8 min-w-0 flex-1 resize-none rounded-md border border-white/15 bg-term-bar px-2.5 py-1.5 text-sm leading-5 placeholder:text-white/50"
             : "field-sizing-content max-h-[7.5rem] min-h-11 min-w-0 flex-1 resize-none rounded-lg border border-white/20 bg-term-bar px-3 py-2 text-base leading-6"
@@ -378,7 +378,7 @@ export function Composer({
             {frame.top}
             <AttachStrip attachKey={id} dense={dense} />
             {box}
-            <div className="flex min-w-0 items-center gap-2 border-t border-white/[0.06] bg-white/[0.015] px-2 py-1 [&_.bar-icon]:w-[22px] [&_.bar-item]:h-[22px] [&_.bar-seg]:h-7 [&_.bar-seg]:border-transparent [&_.bar-seg]:bg-transparent">
+            <div className="flex min-w-0 items-center gap-2 border-t border-white/[0.06] bg-white/[0.015] px-2 py-1 [&_.bar-icon]:w-6 [&_.bar-item]:h-6 [&_.bar-seg]:h-7 [&_.bar-seg]:border-transparent [&_.bar-seg]:bg-transparent">
               {frame.foot && <span className="bar-seg min-w-0">{frame.foot}</span>}
               <span className="min-w-0 flex-1" />
               <span className="bar-seg">

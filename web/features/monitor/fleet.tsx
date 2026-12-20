@@ -55,7 +55,7 @@ export function FleetMonitor() {
       {/* Left Fleet rail */}
       <aside
         aria-label={tx("Fleet summary")}
-        className="flex shrink-0 flex-col gap-3 border-b border-glass-line bg-glass p-3 lg:w-72 lg:border-r lg:border-b-0 lg:overflow-y-auto"
+        className="flex shrink-0 flex-col gap-3 border-b border-glass-line bg-glass p-3 backdrop-blur-md lg:w-72 lg:border-r lg:border-b-0 lg:overflow-y-auto"
       >
         <div className="rounded-xl border border-[color-mix(in_oklab,var(--block,var(--blk-blue))_45%,transparent)] bg-[color-mix(in_oklab,var(--block,var(--blk-blue))_14%,var(--surface-card))] p-3 shadow-[var(--border-specular)]">
           <div className="flex items-baseline justify-between gap-2">

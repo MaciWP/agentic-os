@@ -352,7 +352,7 @@ const CONTEXT_READS = 12;
 
 // A control of the box's rows; its colour is each one's.
 const CHIP =
-  "inline-flex h-7 min-w-0 shrink-0 items-center gap-1 rounded border border-white/15 px-2 text-2xs hover:bg-[var(--hover)] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
+  "inline-flex h-7 min-w-0 shrink-0 items-center gap-1 rounded-sm border border-white/15 px-2 text-2xs hover:bg-[var(--hover)] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 // A command of the box's last row: words only, as quiet as the row.
 // In the row's group (the top bar's .bar-seg).
 const FOOT = "bar-item min-w-0 text-xs aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
@@ -734,7 +734,7 @@ function ClaudeComposer({
       context={(figure) => (
         <button
           type="button"
-          className="rounded px-1 hover:bg-[var(--hover)] aria-disabled:hover:bg-transparent"
+          className="rounded-sm px-1 hover:bg-[var(--hover)] aria-disabled:hover:bg-transparent"
           aria-disabled={off}
           title={tx("Show what fills the context (/context)")}
           onClick={() => builtin("context", "context")}
@@ -1063,7 +1063,7 @@ function ModelMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex min-w-0 items-center gap-1 rounded px-1 text-white/85 hover:bg-[var(--hover)] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+          className="inline-flex min-w-0 items-center gap-1 rounded-sm px-1 text-white/85 hover:bg-[var(--hover)] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
           aria-disabled={off || undefined}
           aria-busy={changing}
           // Its name is what it shows; what a press does is its description.
@@ -1243,7 +1243,7 @@ function ContextCard({
         </span>
         <button
           type="button"
-          className="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-2 hover:bg-[var(--hover)] hover:text-white"
+          className="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-ink-2 hover:bg-[var(--hover)] hover:text-white"
           aria-label={tx("Close the context breakdown")}
           onClick={close}
         >

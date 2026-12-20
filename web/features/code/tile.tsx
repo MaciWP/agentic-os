@@ -2,10 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { type HeaderDrag, PanelTile, TileHeader } from "../../ui/panel-tile.tsx";
 import { errorText, InlineError } from "../../ui.tsx";
 import { findNode, useProjects } from "../projects/queries.ts";
 import { TERM_ICON } from "../terminals/panel.tsx";
-import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
 import { FileView } from "./file-view.tsx";
 import { ancestors } from "./nav.ts";
 import { openIn, type Target, useTarget } from "./open.ts";
@@ -101,13 +101,7 @@ export function CodeView({
   const path = target?.path ?? "";
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the tile's own shortcuts (⌘P, ⌃-)
-    <div
-      ref={root}
-      tabIndex={-1}
-      onKeyDown={onKey}
-      className="@container relative flex h-full min-h-0 flex-col bg-panel text-ink outline-none"
-    >
+    <PanelTile ref={root} tabIndex={-1} onKeyDown={onKey} className="@container relative">
       <TileHeader
         lead={lead}
         harness="code"
@@ -142,7 +136,7 @@ export function CodeView({
         {actions}
       </TileHeader>
       {!location ? (
-        <p className="px-4 py-3 text-[12px] text-ink-2">
+        <p className="px-4 py-3 text-xs text-ink-2">
           {tx(
             "This tile does not say which checkout it is for: remove it and open it again from a project.",
           )}
@@ -161,7 +155,7 @@ export function CodeView({
           )}
           <aside
             aria-label={tx("Files of {label}", { label: label ?? "" })}
-            className={`min-h-0 min-w-0 flex-1 border-line bg-panel @[44rem]:block @[44rem]:border-r ${
+            className={`min-h-0 min-w-0 flex-1 border-glass-line bg-[var(--glass-surface-subtle)] @[44rem]:block @[44rem]:border-r ${
               reading ? "hidden" : "block"
             }`}
           >
@@ -173,7 +167,7 @@ export function CodeView({
               onPick={(p) => go(p)}
             />
           </aside>
-          <main
+          <div
             className={`min-h-0 min-w-0 flex-1 flex-col bg-bg @[44rem]:flex ${
               reading ? "flex" : "hidden"
             }`}
@@ -189,7 +183,7 @@ export function CodeView({
               {tx("Files")}
             </button>
             {!target ? (
-              <p className="px-4 py-3 text-[12px] text-ink-2">
+              <p className="px-4 py-3 text-xs text-ink-2">
                 {tx("Pick a file in the tree or press ⌘P.")}
               </p>
             ) : (
@@ -220,7 +214,7 @@ export function CodeView({
                 {lookup && (
                   <section
                     aria-label={tx("Definitions of {name}", { name: lookup.name })}
-                    className="max-h-48 shrink-0 overflow-auto border-line border-b text-[12px]"
+                    className="max-h-48 shrink-0 overflow-auto border-b border-glass-line text-xs"
                   >
                     {lookup.state === "pending" ? (
                       <p className="px-3 py-2 text-ink-2">
@@ -244,7 +238,7 @@ export function CodeView({
                             <li key={`${h.path}:${h.line}`}>
                               <button
                                 type="button"
-                                className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left font-mono hover:bg-[var(--hover)]"
+                                className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left font-mono hover:bg-[var(--glass-hover)]"
                                 onClick={() => go(h.path, h.line)}
                               >
                                 <span className="shrink-0 text-ink">
@@ -261,9 +255,9 @@ export function CodeView({
                 )}
               </FileView>
             )}
-          </main>
+          </div>
         </div>
       )}
-    </div>
+    </PanelTile>
   );
 }

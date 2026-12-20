@@ -246,8 +246,18 @@ function RowStart({ ticketKey, busy }: { ticketKey: string; busy: boolean }) {
         {tx("Start")}
       </button>
       {start.error && (
-        <InlineError className="basis-full px-2 pb-1 text-xs">
-          {tx("Start failed:")} {errorText(start.error)}
+        <InlineError className="flex basis-full items-center gap-2 px-2 pb-1 text-xs">
+          <span>
+            {tx("Start failed:")} {errorText(start.error)}
+          </span>
+          <button
+            type="button"
+            className="btn-ghost shrink-0 text-xs text-ink"
+            disabled={busy || start.isPending}
+            onClick={() => start.mutate()}
+          >
+            {tx("Retry")}
+          </button>
         </InlineError>
       )}
     </>
@@ -276,7 +286,7 @@ function Row({
     <li
       className={cn(
         "group/row flex flex-wrap items-center gap-x-1 rounded-md pr-1",
-        picked ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]",
+        picked ? "bg-[var(--glass-selected)]" : "hover:bg-[var(--glass-hover)]",
       )}
     >
       <Link

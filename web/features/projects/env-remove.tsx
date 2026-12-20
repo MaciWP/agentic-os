@@ -76,7 +76,7 @@ function RemoveEnvDialog({
   };
   return (
     <Modal title={tx("Delete {name}", { name })} onClose={onClose}>
-      <div className="space-y-4 px-4 py-3 text-[12px]">
+      <div className="space-y-4 px-4 py-3 text-xs">
         <Stepper steps={steps} current={step} />
         {step === "intro" || !approved ? (
           <RemoveIntro

@@ -1,7 +1,6 @@
-import { RefreshCwIcon } from "lucide-react";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { t as tx } from "../../i18n.ts";
+import { Icon } from "../../icons.tsx";
 import { cn } from "../../lib/utils.ts";
 import { errorText, InlineError } from "../../ui.tsx";
 import { duration } from "../monitor/queries.ts";
@@ -86,10 +85,10 @@ export function SourceProblems({ data, className }: { data: InboxData; className
               <AlertTitle>{tx("Could not read {what}", { what: SOURCE_WORD[s.id] })}</AlertTitle>
               <AlertDescription>{errorText(s.error)}</AlertDescription>
               <AlertAction>
-                <Button size="sm" variant="outline" onClick={s.retry}>
-                  <RefreshCwIcon data-icon="inline-start" />
+                <button type="button" className="btn gap-1.5 text-xs" onClick={s.retry}>
+                  <Icon name="refresh" size={13} />
                   {tx("Retry")}
-                </Button>
+                </button>
               </AlertAction>
             </Alert>
           ) : s.state === "partial" ? (

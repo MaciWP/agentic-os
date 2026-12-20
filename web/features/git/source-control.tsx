@@ -56,12 +56,12 @@ export function SourceControl({
         error={gitSync.error}
       />
       {act.error && (
-        <InlineError className="border-b border-line px-3 py-2 text-[12px]">
+        <InlineError className="border-b border-line px-3 py-2 text-xs">
           {gitErrorText(act.error)}
         </InlineError>
       )}
       {s.truncated && (
-        <p className="border-b border-line px-3 py-2 text-[12px] text-warn">
+        <p className="border-b border-line px-3 py-2 text-xs text-warn">
           {tx(
             "There are more changes than listed: the first {n} are shown; “everything” acts only on them.",
             { n: s.files.length },
@@ -70,7 +70,7 @@ export function SourceControl({
       )}
       <nav aria-label={tx("Changed files")} className="min-h-0 flex-1 overflow-y-auto py-1">
         {s.files.length === 0 ? (
-          <p className="px-3 py-2 text-[12px] text-ink-2">
+          <p className="px-3 py-2 text-xs text-ink-2">
             {tx("No changes: the working tree is clean.")}
           </p>
         ) : (
@@ -85,14 +85,14 @@ export function SourceControl({
       <CommitBox location={location} stagedCount={g.staged.length} conflicts={g.conflicts.length} />
       {discarding && (
         <Modal title={tx("Discard changes")} onClose={() => setDiscarding(null)}>
-          <div className="space-y-3 p-4 text-[13px]">
+          <div className="space-y-3 p-4 text-ui">
             <p>
               {tx(
                 "The unstaged changes of {files} are lost; what is staged stays. A recoverable copy is kept.",
                 { files: plural(discarding.length, "file", "files") },
               )}
             </p>
-            <ul className="max-h-48 overflow-y-auto rounded-md border border-line p-2 font-mono text-[12px]">
+            <ul className="max-h-48 overflow-y-auto rounded-md border border-line p-2 font-mono text-xs">
               {discarding.map((f) => (
                 <li key={f.path} className="truncate">
                   {f.path}

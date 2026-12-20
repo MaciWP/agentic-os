@@ -4,10 +4,10 @@ import { ApiError } from "../../api.ts";
 import { t as tx } from "../../i18n.ts";
 import { SizeEdge, useKeptSize } from "../../kept-size.tsx";
 import { cn } from "../../lib/utils.ts";
+import { type HeaderDrag, PanelTile, TileHeader } from "../../ui/panel-tile.tsx";
 import { ErrorState, InlineError, SkeletonRows } from "../../ui.tsx";
 import { phaseOf } from "../terminals/panel.tsx";
 import { useTerminals } from "../terminals/queries.ts";
-import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
 import { money } from "../usage/queries.ts";
 import { Composer, type Mention } from "./composer.tsx";
 import { Waiting } from "./decisions.tsx";
@@ -54,7 +54,7 @@ export function RoomView({
   drag?: HeaderDrag;
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col bg-panel text-ink">
+    <PanelTile>
       {crew ? (
         <Room id={crew} lead={lead} actions={actions} drag={drag} />
       ) : (
@@ -67,7 +67,7 @@ export function RoomView({
           </p>
         </>
       )}
-    </div>
+    </PanelTile>
   );
 }
 
@@ -238,7 +238,7 @@ function Columns({ crew, waits }: { crew: CrewView; waits: RoomPostView[] }) {
         aria-label={tx("Crew members")}
         className={cn(
           "flex shrink-0 flex-col",
-          wide && "relative border-line border-e",
+          wide && "relative border-e border-glass-line bg-[var(--glass-surface-subtle)]",
           wide && membersW === null && "w-60",
         )}
         // The cap holds when the room shrinks under a width kept on a bigger one.
@@ -301,7 +301,7 @@ function Columns({ crew, waits }: { crew: CrewView; waits: RoomPostView[] }) {
             </p>
           )}
           {crew.status === "stopped" ? (
-            <p className="border-t border-line px-3 py-2 text-ui text-ink-2">
+            <p className="border-t border-glass-line px-3 py-2 text-ui text-ink-2">
               {tx("This crew was stopped. Its room stays to read.")}
             </p>
           ) : (

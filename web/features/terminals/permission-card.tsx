@@ -218,7 +218,7 @@ export function PermitCard({
               disabled={off}
               aria-label={t("With No: tell {who} what to do instead", { who })}
               placeholder={t("With No: tell {who} what to do instead…", { who })}
-              className="h-8 w-full min-w-0 rounded border border-line bg-[var(--bg)] px-2 text-[0.92em] disabled:opacity-50"
+              className="h-8 w-full min-w-0 rounded-sm border border-line bg-[var(--bg)] px-2 text-[0.92em] disabled:opacity-50"
               value={instead}
               onChange={(e) => write(e.target.value)}
               onKeyDown={(e) => {

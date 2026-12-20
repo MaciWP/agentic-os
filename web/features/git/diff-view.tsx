@@ -81,14 +81,17 @@ type HunkBar = { canAct: boolean; staged: boolean; busy: boolean; onHunk: (index
 
 function HunkRow({ line, bar, span }: { line: DiffLine; bar: HunkBar; span: string }) {
   return (
-    <div data-hunk={line.hunk} className={`${span} border-y border-line/60 bg-[var(--hover)]`}>
+    <div
+      data-hunk={line.hunk}
+      className={`${span} border-y border-glass-line bg-[var(--glass-surface-subtle)]`}
+    >
       {/* Long lines widen the grid past the tile: the bar stays in view, as wide as it. */}
       <div className="sticky left-0 flex w-[100cqw] items-center gap-2 px-2 py-0.5 text-primary">
         <span className="min-w-0 flex-1 truncate">{line.text}</span>
         {bar.canAct && line.hunk !== null && (
           <button
             type="button"
-            className="btn-ghost h-5 shrink-0 gap-1 font-sans text-[11px]"
+            className="btn-ghost h-6 shrink-0 gap-1 font-sans text-2xs"
             disabled={bar.busy}
             onClick={() => bar.onHunk(line.hunk as number)}
           >
@@ -103,7 +106,7 @@ function HunkRow({ line, bar, span }: { line: DiffLine; bar: HunkBar; span: stri
 
 function Unified({ lines, bar, notes }: { lines: DiffLine[]; bar: HunkBar; notes: NotesLayer }) {
   return (
-    <div className="grid min-w-max grid-cols-[auto_auto_auto_1fr] font-mono text-[12px] leading-5">
+    <div className="grid min-w-max grid-cols-[auto_auto_auto_1fr] font-mono text-xs leading-5">
       {lines.map((l, i) => {
         // The diff is a fixed list: a line's index is its identity.
         if (l.kind === "hunk")
@@ -159,7 +162,7 @@ function Split({ lines, bar, notes }: { lines: DiffLine[]; bar: HunkBar; notes: 
     );
   };
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] font-mono text-[12px] leading-5">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] font-mono text-xs leading-5">
       {splitRows(lines).map((r, i) => {
         if (r.kind === "full") {
           return r.line.kind === "hunk" ? (
@@ -247,7 +250,7 @@ export function DiffView({
       aria-label={t("Diff of {path}", { path: pick.path })}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-xs">
         <span
           className="min-w-0 truncate font-mono"
           title={file?.orig ? `${file.orig} → ${pick.path}` : pick.path}
@@ -259,7 +262,7 @@ export function DiffView({
         {!pick.path.endsWith("/") && (
           <button
             type="button"
-            className="nav-item h-6 gap-1 px-2 text-[12px]"
+            className="nav-item h-6 gap-1 px-2 text-xs"
             title={t("Show the whole file in the code tile, at its first change")}
             onClick={() => {
               const first =
@@ -286,7 +289,7 @@ export function DiffView({
               key={m}
               type="button"
               aria-pressed={mode === m}
-              className="nav-item h-6 px-2 text-[12px]"
+              className="nav-item h-6 px-2 text-xs"
               onClick={() => pickMode(m)}
             >
               {label}
@@ -299,23 +302,23 @@ export function DiffView({
         <StaleNotice error={diff.error} onRetry={() => diff.refetch()} className="m-2" />
       )}
       {act.error && (
-        <InlineError className="border-b border-line px-3 py-2 text-[12px]">
+        <InlineError className="border-b border-line px-3 py-2 text-xs">
           {gitErrorText(act.error)}
         </InlineError>
       )}
       {truncated && (
-        <p className="border-b border-line px-3 py-2 text-[12px] text-warn">
+        <p className="border-b border-line px-3 py-2 text-xs text-warn">
           {t("Diff cut at 512 KB; the rest is not shown and cannot be staged by hunk.")}
         </p>
       )}
       <div data-diff-scroll className="@container min-h-0 flex-1 overflow-auto">
         {notes.top}
         {note === "directory" ? (
-          <p className="px-4 py-3 text-[12px] text-ink-2">
+          <p className="px-4 py-3 text-xs text-ink-2">
             {t("It is a directory or a nested repo: it has no text diff.")}
           </p>
         ) : lines.length === 0 ? (
-          <p className="px-4 py-3 text-[12px] text-ink-2">
+          <p className="px-4 py-3 text-xs text-ink-2">
             {t(
               "No text differences on this side (a mode change, or there are no changes any more).",
             )}

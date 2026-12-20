@@ -88,14 +88,14 @@ export function Frame({
       >
         {solo && detail !== "far" && <Icon name="grip" size={14} className="shrink-0" />}
         {v.icon && <span aria-hidden>{v.icon}</span>}
-        {v.badge && <span className="pill h-5 shrink-0 px-1 font-mono text-[12px]">{v.badge}</span>}
-        <span className={`min-w-0 truncate font-semibold ${detail === "far" ? "" : "text-[13px]"}`}>
+        {v.badge && <span className="pill h-5 shrink-0 px-1 font-mono text-xs">{v.badge}</span>}
+        <span className={`min-w-0 truncate font-semibold ${detail === "far" ? "" : "text-ui"}`}>
           {v.text || v.label}
         </span>
         {detail !== "far" && v.project && <ProjectTag name={v.project} className="max-w-32" />}
         {detail !== "far" && !solo && <DeckStatus v={v} wide />}
         {detail !== "far" && panels > 0 && (
-          <span className="shrink-0 text-[12px] text-ink-2">
+          <span className="shrink-0 text-xs text-ink-2">
             {plural(panels, { one: "+{n} panel", other: "+{n} panels" })}
           </span>
         )}
@@ -105,7 +105,7 @@ export function Frame({
       )}
       {empty && (
         <p
-          className="px-3 pt-2 text-[12px] text-ink-2"
+          className="px-3 pt-2 text-xs text-ink-2"
           style={detail === "far" ? { fontSize: 22 } : undefined}
         >
           {tr("No terminals")}
@@ -265,15 +265,15 @@ export const Card = memo(function Card({
         {deciding ? (
           <>
             <span
-              className={`shrink-0 font-semibold text-warn uppercase tracking-[0.04em] ${detail === "far" ? "text-[22px]" : "text-[12px]"}`}
+              className={`shrink-0 font-semibold text-warn uppercase tracking-[0.04em] ${detail === "far" ? "text-[22px]" : "text-xs"}`}
             >
               {tr("Decision for you")}
             </span>
             {detail !== "far" && (
               <>
                 <HarnessLogo kind={t.harness} size={13} />
-                <span className="min-w-0 truncate font-medium text-[13px]">{name}</span>
-                <span className="ml-auto shrink-0 text-[12px] text-ink-2">
+                <span className="min-w-0 truncate font-medium text-ui">{name}</span>
+                <span className="ml-auto shrink-0 text-xs text-ink-2">
                   {tr("{deck} · asked {when}", {
                     deck: deckLabel,
                     when: at ? relativeTime(at) : "",
@@ -293,19 +293,19 @@ export const Card = memo(function Card({
           <>
             <span className="flex min-w-0 items-center gap-1.5">
               <HarnessLogo kind={t.harness} size={13} />
-              <span className="min-w-0 truncate font-medium text-[13px]">{name}</span>
+              <span className="min-w-0 truncate font-medium text-ui">{name}</span>
               <span className="ml-auto shrink-0">
                 {loud ? (
                   <WaitPill kind={loud} wide permission={asksPermission(t)} />
                 ) : (
-                  <span className={`text-[12px] ${phase.text}`}>{phase.label}</span>
+                  <span className={`text-xs ${phase.text}`}>{phase.label}</span>
                 )}
               </span>
             </span>
-            {task && <span className="truncate text-[12px] text-ink-2">{task}</span>}
+            {task && <span className="truncate text-xs text-ink-2">{task}</span>}
             {permit ? (
               // Two lines, each cut on its own: a long lead never hides where it is answered.
-              <span data-permission className="flex min-w-0 flex-col text-[12px] leading-snug">
+              <span data-permission className="flex min-w-0 flex-col text-xs leading-snug">
                 <span className="truncate text-ink">
                   {tr("{sub} wants to run {tool}", {
                     sub: permit.sub ?? "",
@@ -320,21 +320,21 @@ export const Card = memo(function Card({
               <>
                 {/* What it runs right now (a Claude at work), then what it last said. */}
                 {t.agent?.tool && (
-                  <span data-tool className="truncate text-[12px] text-ink" title={t.agent.tool}>
+                  <span data-tool className="truncate text-xs text-ink" title={t.agent.tool}>
                     <span aria-hidden>▸ </span>
                     {t.agent.tool}
                   </span>
                 )}
                 {t.agent?.lastMessage && (
                   <span
-                    className={`${t.agent.tool ? "line-clamp-1" : "line-clamp-2"} text-[12px] text-ink/80 leading-snug`}
+                    className={`${t.agent.tool ? "line-clamp-1" : "line-clamp-2"} text-xs text-ink/80 leading-snug`}
                   >
                     ❯ {t.agent.lastMessage}
                   </span>
                 )}
               </>
             )}
-            <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-ink-2">
+            <span className="mt-auto flex min-w-0 items-center gap-1.5 text-xs text-ink-2">
               {kin && (
                 <span data-kin className="min-w-0 truncate text-ink">
                   {kin}

@@ -61,7 +61,7 @@ export function DraftShelf({
       aria-label={tx("View image {n} larger", { n: d.n })}
       title={`${tx("Image #{n}", { n: d.n })} · ${facts(id, d)}${t ? ` · ${terminalLabel(t)}` : ""}`}
       onClick={() => setOpen({ id, d })}
-      className="group flex min-w-0 cursor-zoom-in flex-col gap-1 rounded text-left focus-visible:outline-2 focus-visible:outline-primary"
+      className="group flex min-w-0 cursor-zoom-in flex-col gap-1 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-primary"
     >
       <span className="relative block">
         <img
@@ -73,10 +73,10 @@ export function DraftShelf({
             const size = `${e.currentTarget.naturalWidth}×${e.currentTarget.naturalHeight}`;
             setSizes((s) => (s[key] === size ? s : { ...s, [key]: size }));
           }}
-          className={`block rounded border border-line bg-bg object-contain group-hover:border-ink-2 ${narrow ? "h-7 w-7" : "h-[72px] w-full"}`}
+          className={`block rounded-md border border-glass-line bg-[var(--surface-input)] object-contain group-hover:border-ink-2 ${narrow ? "h-7 w-7" : "h-[72px] w-full"}`}
         />
         <b
-          className={`tile-num absolute shadow-[var(--shadow-1)] ${narrow ? "-right-1 -bottom-1 scale-90" : "top-1 left-1"}`}
+          className={`tile-num absolute ${narrow ? "-right-1 -bottom-1 scale-90" : "top-1 left-1"}`}
         >
           #{d.n}
         </b>
@@ -90,10 +90,10 @@ export function DraftShelf({
         aria-label={tx("Draft images")}
         className={
           floating
-            ? "fixed bottom-3 left-3 z-10 flex flex-col items-center gap-2 rounded-lg border border-line bg-panel p-1.5 shadow-[var(--shadow-2)]"
+            ? "float-glass fixed bottom-3 left-3 z-[var(--z-sticky)] flex flex-col items-center gap-2 rounded-xl p-1.5"
             : vertical
-              ? "mt-auto flex flex-col items-center gap-2.5 self-stretch border-line border-t pt-2 pb-1"
-              : "max-h-[45%] shrink-0 overflow-y-auto border-line border-t px-2 py-2"
+              ? "mt-auto flex flex-col items-center gap-2.5 self-stretch border-glass-line border-t pt-2 pb-1"
+              : "max-h-[45%] shrink-0 overflow-y-auto border-glass-line border-t px-2 py-2"
         }
       >
         {!narrow && (

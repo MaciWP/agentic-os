@@ -1,8 +1,9 @@
-import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useRef, useState } from "react";
 import { z } from "zod";
 import { MessageRecord } from "../../../shared/coordination.ts";
 import { TERMINAL_KEYS, type TerminalKey } from "../../../shared/terminals.ts";
 import { ApiError, mutate } from "../../api.ts";
+import { PHONE, useMedia, useNarrow, usePhone, useTouchLayout } from "../../hooks/use-media.ts";
 import { t } from "../../i18n.ts";
 import { storageFamily, storageKey } from "../../storage.ts";
 import { errorText } from "../../ui.tsx";
@@ -10,26 +11,7 @@ import { STATE } from "../coordination/queries.ts";
 import { bringErrorText } from "./bring.ts";
 import { sendTo } from "./queries.ts";
 
-export function useMedia(query: string) {
-  const [matches, set] = useState(
-    () => typeof matchMedia !== "undefined" && matchMedia(query).matches,
-  );
-  useEffect(() => {
-    const media = matchMedia(query);
-    const update = () => set(media.matches);
-    media.addEventListener("change", update);
-    update();
-    return () => media.removeEventListener("change", update);
-  }, [query]);
-  return matches;
-}
-
-export const useNarrow = () => useMedia("(max-width: 767px)");
-// Where the dock shows: a narrow screen or a touch screen (its `pointer-coarse` / `max-md`).
-export const useTouchLayout = () => useMedia("(max-width: 767px), (pointer: coarse)");
-// A phone or a tablet: touch only. Not a narrow desktop window, which still takes what it opens.
-export const PHONE = "(hover: none) and (pointer: coarse)";
-export const usePhone = () => useMedia(PHONE);
+export { PHONE, useMedia, useNarrow, usePhone, useTouchLayout };
 // The keys a phone keyboard lacks, by the names the server maps to bytes (shared/terminals.ts).
 export const KEYS: [string, TerminalKey][] = [
   ["Esc", "esc"],
@@ -248,7 +230,7 @@ function TypeBar({ id, enabled, extra }: { id: string; enabled: boolean; extra: 
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
-          className="min-h-11 min-w-0 flex-1 rounded border border-white/20 bg-term-bar px-2 text-base"
+          className="min-h-11 min-w-0 flex-1 rounded-sm border border-white/20 bg-term-bar px-2 text-base"
           placeholder={t("Type and press Send…")}
         />
         <button
@@ -336,7 +318,7 @@ export function AgentComposer({
         value={draft}
         readOnly={!!requestId}
         onChange={(e) => edit(e.target.value)}
-        className="w-full rounded border border-white/20 bg-term-bar p-2 text-base"
+        className="w-full rounded-sm border border-white/20 bg-term-bar p-2 text-base"
         placeholder={t("Write to the agent…")}
       />
       <div className="flex items-center gap-2">

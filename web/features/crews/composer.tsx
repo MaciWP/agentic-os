@@ -428,7 +428,7 @@ export function Composer({
   return (
     <form
       ref={form}
-      className="shrink-0 border-t border-line bg-term-header p-2"
+      className="shrink-0 border-t border-glass-line bg-[var(--glass-surface-subtle)] p-2"
       onSubmit={(e) => {
         e.preventDefault();
         void send();
@@ -444,7 +444,7 @@ export function Composer({
             role="listbox"
             aria-label={commands.length ? tx("Room commands") : tx("Mentions")}
             className={cn(
-              "absolute bottom-full left-0 z-10 mb-1 rounded-md border border-line bg-panel p-1 text-ui shadow-sm",
+              "float-glass absolute bottom-full left-0 z-[var(--z-popover)] mb-1 rounded-lg p-1 text-ui",
               commands.length ? "grid w-[min(36rem,100%)]" : "flex gap-1",
             )}
           >
@@ -456,8 +456,8 @@ export function Composer({
                 tabIndex={-1}
                 aria-selected={i === at}
                 className={cn(
-                  "flex h-7 min-w-0 cursor-pointer items-center gap-2.5 rounded px-2 hover:bg-[var(--hover)]",
-                  i === at && "bg-[var(--selected)]",
+                  "flex h-7 min-w-0 cursor-pointer items-center gap-2.5 rounded-sm px-2 hover:bg-[var(--glass-hover)]",
+                  i === at && "bg-[var(--glass-selected)]",
                 )}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pickCommand(c)}
@@ -479,8 +479,8 @@ export function Composer({
                 tabIndex={-1}
                 aria-selected={i === at}
                 className={cn(
-                  "cursor-pointer rounded px-1.5 py-0.5 hover:bg-[var(--hover)]",
-                  i === at && "bg-[var(--selected)]",
+                  "cursor-pointer rounded-sm px-1.5 py-0.5 hover:bg-[var(--glass-hover)]",
+                  i === at && "bg-[var(--glass-selected)]",
                 )}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => complete(r)}
@@ -501,7 +501,7 @@ export function Composer({
             <button
               type="button"
               aria-label={tx("Do not reply to that post")}
-              className="btn-ghost h-auto min-h-5 py-0"
+              className="btn-ghost h-auto min-h-6 py-0"
               onClick={() => setReplyTo(null)}
             >
               <Icon name="close" />
@@ -557,7 +557,7 @@ export function Composer({
                     "Write to everyone, or start with @role and only that member answers · / for commands",
                   )
             }
-            className="max-h-48 min-h-16 flex-1 resize-none rounded-md border border-white/15 bg-term-bar px-2.5 py-1.5 text-sm text-term-ink [field-sizing:content] placeholder:text-term-ink/50"
+            className="glass-input max-h-48 min-h-16 flex-1 resize-none px-2.5 py-1.5 text-sm [field-sizing:content] placeholder:text-term-ink/50"
             onChange={(e) => {
               setText(e.target.value);
               setCaret(e.target.selectionStart);

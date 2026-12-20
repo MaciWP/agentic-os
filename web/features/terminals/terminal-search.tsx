@@ -95,9 +95,8 @@ export function TerminalSearch({
         value={query}
         aria-label={tx("Find in the terminal")}
         placeholder={tx("Find…")}
-        // The pill's border marks the focus (focus-within): the global ring is unlayered and only
-        // an important utility beats it; the browser's own clear button would be a second ×.
-        className="w-40 bg-transparent py-1 placeholder:text-ink-2 focus-visible:outline-none! [&::-webkit-search-cancel-button]:appearance-none"
+        // The pill's border marks the focus (focus-within); the browser's own clear button would be a second ×.
+        className="w-40 bg-transparent py-1 placeholder:text-ink-2 focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
         onChange={(e) => {
           typed.current = e.target.value;
           setQuery(e.target.value);

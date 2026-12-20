@@ -97,7 +97,7 @@ export function VoiceStatus({
     return notice ? (
       <p
         role="alert"
-        className="absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1 text-[12px] text-bad shadow-sm"
+        className="float-glass absolute top-3 left-1/2 z-[var(--z-tile-overlay)] -translate-x-1/2 rounded-lg px-2.5 py-1 text-xs text-bad"
       >
         {tr("Dictation: {notice}.", { notice })}
       </p>
@@ -107,7 +107,7 @@ export function VoiceStatus({
     <p
       role="status"
       data-dictation={dictation.phase}
-      className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1 text-[12px] shadow-sm"
+      className="float-glass absolute top-3 left-1/2 z-[var(--z-tile-overlay)] flex -translate-x-1/2 items-center gap-2 rounded-lg px-2.5 py-1 text-xs"
     >
       <Icon name="mic" size={13} className={recording ? "text-bad" : "text-ink-2"} />
       {recording

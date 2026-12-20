@@ -164,7 +164,7 @@ export function FileView({
 
   return (
     <>
-      <header className="flex shrink-0 items-center gap-x-3 border-line border-b px-3 py-2 text-[12px]">
+      <header className="flex shrink-0 items-center gap-x-3 border-line border-b px-3 py-2 text-xs">
         {back}
         <span className="min-w-0 truncate font-mono" title={path}>
           {slash >= 0 && <span className="text-ink-2">{path.slice(0, slash + 1)}</span>}
@@ -205,7 +205,7 @@ export function FileView({
             <button
               type="button"
               aria-pressed={editing ? undefined : formatted}
-              className="nav-item h-6 px-2 text-[12px]"
+              className="nav-item h-6 px-2 text-xs"
               title={
                 editing
                   ? tx("Indent the JSON in the file (⌘Z undoes it)")
@@ -228,7 +228,7 @@ export function FileView({
                   key={m}
                   type="button"
                   aria-pressed={mode === m}
-                  className="nav-item h-6 px-2 text-[12px]"
+                  className="nav-item h-6 px-2 text-xs"
                   onClick={() => setMode(m)}
                 >
                   {label}
@@ -249,7 +249,7 @@ export function FileView({
           {gone ? (
             <p
               role="status"
-              className="m-2 rounded-md border border-line px-3 py-2 text-[12px] text-warn"
+              className="m-2 rounded-md border border-line px-3 py-2 text-xs text-warn"
             >
               {tx("This file no longer exists: what you see is the last version read.")}
             </p>
@@ -277,7 +277,7 @@ export function FileView({
               />
             </div>
           ) : data.kind !== "text" ? (
-            <p className="px-4 py-3 text-[12px] text-ink-2">
+            <p className="px-4 py-3 text-xs text-ink-2">
               {data.kind === "binary"
                 ? tx("Binary file of {size}: not shown.", { size: size(data.size) })
                 : tx("File of {size}: over the viewer’s 1 MB limit.", { size: size(data.size) })}

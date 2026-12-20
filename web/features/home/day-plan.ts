@@ -75,7 +75,7 @@ export function dayPlan(spans: Span[], { now }: { now: number | null }): Plan {
     cluster = [];
     laneEnds.length = 0;
   };
-  for (const s of [...clean].sort((a, b) => a.start - b.start || b.end - a.end)) {
+  for (const s of clean.toSorted((a, b) => a.start - b.start || b.end - a.end)) {
     if (s.start >= clusterEnd) flush();
     const end = reach(s);
     const free = laneEnds.findIndex((e) => e <= s.start);

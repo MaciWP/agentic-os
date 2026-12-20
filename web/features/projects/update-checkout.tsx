@@ -38,7 +38,7 @@ export function UpdateCheckout({
       >
         <button
           type="button"
-          className="btn-ghost gap-1 text-[11px]"
+          className="btn-ghost gap-1 text-2xs"
           // Keeps the row's hover strip shown while the modal is open (tree-node.tsx).
           data-open={open || undefined}
           aria-label={tx("Update {label}", { label })}
@@ -94,7 +94,7 @@ export function UpdateDialog({
   if (done) {
     return (
       <Modal title={tx("Update {label}", { label })} onClose={onClose}>
-        <div className="space-y-3 px-4 py-3 text-[12px]">
+        <div className="space-y-3 px-4 py-3 text-xs">
           <p role="status" className="font-medium">
             {done.result === "updated"
               ? tx("{branch} advanced {commits}: {from} → {to}.", {
@@ -122,7 +122,7 @@ export function UpdateDialog({
 
   return (
     <Modal title={tx("Update {label}", { label })} onClose={onClose}>
-      <div className="space-y-3 px-4 py-3 text-[12px]">
+      <div className="space-y-3 px-4 py-3 text-xs">
         <Section title={tx("What it does")}>
           {status.isPending ? (
             <p>{tx("Reading the checkout…")}</p>
@@ -171,7 +171,7 @@ export function UpdateDialog({
             <p>
               {tx("They stay. If the update touches one of these files, git stops and says which.")}
             </p>
-            <ul className="max-h-32 overflow-auto font-mono text-[11px]">
+            <ul className="max-h-32 overflow-auto font-mono text-2xs">
               {s.files.map((f) => (
                 <li key={f.path} className="truncate">
                   {f.path}

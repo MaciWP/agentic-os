@@ -51,7 +51,7 @@ export type Group = {
 // `bin/aos pains` prints them (the report sorts each list apart). A1 has its own section (the
 // quota chart), so it never repeats as a block.
 export function groupsOf(readings: PainReading[]): Group[] {
-  const sorted = [...readings].sort(byWorst);
+  const sorted = readings.toSorted(byWorst);
   return GROUPS.map(({ letter, title }) => {
     const mine = sorted.filter((r) => r.id.startsWith(letter) && r.id !== "A1");
     return {

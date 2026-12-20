@@ -17,7 +17,7 @@ function EnvStatus({ envs }: { envs: Projects["envs"] }) {
   const status = useEnvStatus();
   const s = status.data?.configured ? status.data : null;
   return (
-    <div className="space-y-2 text-[12px]">
+    <div className="space-y-2 text-xs">
       {status.isError && (
         <Failure error={t("Could not read the status: {error}", { error: status.error.message })} />
       )}
@@ -109,7 +109,7 @@ export function CheckBody({ envs, check }: { envs: Projects["envs"]; check: Jobs
         <EnvStatus envs={envs} />
       </Section>
       <Section title={t("Check-up")}>
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
             className="btn"

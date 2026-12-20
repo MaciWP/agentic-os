@@ -15,7 +15,7 @@ export function Section({ title, children }: { title: ReactNode; children: React
   return (
     <section className="flex flex-col gap-1">
       {title !== null && (
-        <h3 className="text-[11px] font-medium tracking-wide text-ink-2 uppercase">{title}</h3>
+        <h3 className="text-2xs font-medium tracking-wide text-ink-2 uppercase">{title}</h3>
       )}
       {children}
     </section>
@@ -24,7 +24,7 @@ export function Section({ title, children }: { title: ReactNode; children: React
 
 export function Row({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 text-[12px]">
+    <div className="flex items-center justify-between gap-3 text-xs">
       <span className="min-w-0 truncate text-ink">{label}</span>
       <span className="shrink-0 text-ink-2 tabular-nums">{value}</span>
     </div>
@@ -48,7 +48,7 @@ export function PausedSection({
   if (!paused?.length) return null;
   return (
     <Section title={tx("Paused: memory is short ({n})", { n: paused.length })}>
-      <p className="text-[12px] text-ink-2">
+      <p className="text-xs text-ink-2">
         {tx(
           "Stopped, not closed, so they stop growing. They run again by themselves when memory eases; a test that was mid-run may then fail on its timeout.",
         )}
@@ -56,7 +56,7 @@ export function PausedSection({
       <ul aria-label={tx("Paused processes")} className="flex flex-col gap-1">
         {paused.map((p) => (
           // The name wraps, never cut: its end says which command was stopped.
-          <li key={p.key} className="flex items-baseline justify-between gap-3 text-[12px]">
+          <li key={p.key} className="flex items-baseline justify-between gap-3 text-xs">
             <span className="min-w-0 text-ink [overflow-wrap:anywhere]">{p.label}</span>
             <span className="shrink-0 text-ink-2 tabular-nums">
               {tx("{memory} · since {time}", {
@@ -68,7 +68,7 @@ export function PausedSection({
         ))}
       </ul>
       {error && (
-        <InlineError className="text-[12px]">{tx("Not resumed: {error}", { error })}</InlineError>
+        <InlineError className="text-xs">{tx("Not resumed: {error}", { error })}</InlineError>
       )}
       <button type="button" className="btn self-start" disabled={pending} onClick={onResume}>
         {pending ? tx("Resuming…") : tx("Resume now")}
@@ -110,11 +110,11 @@ export function ScreenRow({
         : tx("Active until you remove it.");
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="flex items-center gap-1.5 font-medium text-[12px] text-ink">
+      <p className="flex items-center gap-1.5 font-medium text-xs text-ink">
         <Icon name="screen" size={14} />
         {tx("Do not lock the screen")}
       </p>
-      <p className={`text-[12px] ${screen ? "text-ok" : "text-ink-2"}`}>{state}</p>
+      <p className={`text-xs ${screen ? "text-ok" : "text-ink-2"}`}>{state}</p>
       <div className="flex flex-wrap gap-1.5">
         {SCREEN_CHOICES.map(({ choice, label }) => (
           <button
@@ -133,8 +133,8 @@ export function ScreenRow({
           </button>
         )}
       </div>
-      {error && <p className="text-[12px] text-bad">{tx("Not changed: {error}.", { error })}</p>}
-      <p className="text-[11px] text-ink-2">
+      {error && <p className="text-xs text-bad">{tx("Not changed: {error}.", { error })}</p>}
+      <p className="text-2xs text-ink-2">
         {tx("Keeps the screen on. Lock it by hand with ⌃⌘Q when you leave.")}
       </p>
     </div>
@@ -180,23 +180,23 @@ export function RendererRow({
           </button>
         ))}
       </div>
-      <p className="text-[12px] text-ink">{now}</p>
-      <p className="truncate text-[11px] text-ink-2" title={gpuName ?? undefined}>
+      <p className="text-xs text-ink">{now}</p>
+      <p className="truncate text-2xs text-ink-2" title={gpuName ?? undefined}>
         {gpuName === null
           ? tx("This browser has no WebGL2: it always draws on the CPU.")
           : `GPU: ${gpuName}`}
       </p>
       {emulated && choice === "auto" && (
-        <p className="text-[12px] text-ink-2">
+        <p className="text-xs text-ink-2">
           {tx("This browser's GPU is emulated by the CPU: Automatic draws on the CPU.")}
         </p>
       )}
       {emulated && choice === "gpu" && (
-        <p className="text-[12px] text-warn">
+        <p className="text-xs text-warn">
           {tx("With an emulated GPU, “Forced GPU” can use several cores.")}
         </p>
       )}
-      <p className="text-[11px] text-ink-2">
+      <p className="text-2xs text-ink-2">
         {tx(
           "Saved in this browser. To compare, check the tab's CPU in the browser's task manager (⇧Esc).",
         )}
@@ -222,7 +222,7 @@ export function DesktopRow({
 }) {
   return permission === "default" ? (
     <div className="flex flex-col items-start gap-1.5">
-      <p className="text-[12px] text-ink-2">
+      <p className="text-xs text-ink-2">
         {tx(
           "To find out while another app is in front: macOS notifies you when an agent needs you or something finishes.",
         )}
@@ -232,7 +232,7 @@ export function DesktopRow({
       </button>
     </div>
   ) : (
-    <p className={`text-[12px] ${permission === "granted" ? "text-ok" : "text-ink-2"}`}>
+    <p className={`text-xs ${permission === "granted" ? "text-ok" : "text-ink-2"}`}>
       {DESKTOP_STATE[permission]}
     </p>
   );

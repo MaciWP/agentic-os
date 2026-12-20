@@ -78,7 +78,7 @@ export function CardControls({
       aria-label={asks ? tr("Answer {name}", { name }) : tr("Prompt {name}", { name })}
       onKeyDown={keys}
       {...hold}
-      className="absolute z-30 m-0 min-w-0 overflow-y-auto overscroll-contain p-0 rounded-xl border border-line bg-[var(--panel)] text-[12px] shadow-lg"
+      className="float-glass enter-rise absolute z-[var(--z-canvas-float)] m-0 min-w-0 overflow-y-auto overscroll-contain rounded-xl p-0 text-xs"
       style={place}
     >
       {ask && ask.kind !== "decision" ? (
@@ -93,7 +93,7 @@ export function CardControls({
       ) : ask?.kind === "decision" ? (
         <>
           {t.agent?.lastMessage && (
-            <div className="max-h-40 overflow-y-auto border-b border-line px-2 py-1.5">
+            <div className="max-h-40 overflow-y-auto border-b border-glass-line px-2 py-1.5">
               <AgentText text={t.agent.lastMessage} />
             </div>
           )}
@@ -107,7 +107,7 @@ export function CardControls({
           <TurnReplies
             t={t}
             limit={2}
-            className="border-b border-line px-2 pt-1 pb-2 empty:hidden"
+            className="border-b border-glass-line px-2 pt-1 pb-2 empty:hidden"
           />
           <PromptLine t={t} name={name} />
         </>
@@ -124,9 +124,9 @@ function Summarize({ t, busy, ask }: { t: TerminalInfo; busy: boolean; ask: () =
     t.harness === "claude" ? null : tr("Only a Claude agent's conversation can be summarized.");
   const hint = `canvas-summary-hint-${t.id}`;
   return (
-    <div className="flex items-center justify-end gap-2 border-t border-line px-2 py-1">
+    <div className="flex items-center justify-end gap-2 border-t border-glass-line px-2 py-1">
       {why && (
-        <span id={hint} className="flex-1 text-[11px] text-ink-2">
+        <span id={hint} className="flex-1 text-2xs text-ink-2">
           {why}
         </span>
       )}
@@ -134,7 +134,7 @@ function Summarize({ t, busy, ask }: { t: TerminalInfo; busy: boolean; ask: () =
         const button = (
           <button
             type="button"
-            className="btn-ghost px-1.5 py-0.5 text-[11px] aria-disabled:opacity-60"
+            className="btn-ghost px-1.5 py-0.5 text-2xs aria-disabled:opacity-60"
             // Off but still reachable with Tab, so the reason is heard, and while it runs it keeps
             // the focus (a disabled button would drop it, and the controls with it).
             aria-disabled={busy || why !== null || undefined}
@@ -225,7 +225,7 @@ export function PromptLine({
     <form onSubmit={send} className="flex flex-col gap-1.5 p-2">
       <div className="flex items-center gap-1.5">
         <input
-          className="h-8 min-w-0 flex-1 rounded border border-line bg-[var(--bg)] px-2 text-[12px] aria-disabled:opacity-60"
+          className="glass-input h-8 min-w-0 flex-1 px-2 text-xs aria-disabled:opacity-60"
           aria-label={tr("Prompt for {name}", { name })}
           name="prompt"
           autoComplete="off"
@@ -289,7 +289,7 @@ export function EdgeMarkers({ off }: { off: Record<Side, string[]> }) {
             <button
               type="button"
               data-edge={side}
-              className={`btn absolute z-20 h-7 gap-1.5 px-2 text-[12px] shadow-sm ${SIDE_PLACE[side]}`}
+              className={`btn absolute z-[var(--z-tile-overlay)] h-7 gap-1.5 px-2 text-xs shadow-sm ${SIDE_PLACE[side]}`}
               aria-label={label}
               onClick={() => focusOn(first)}
             >

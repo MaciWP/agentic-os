@@ -33,7 +33,7 @@ function Swatches({ value, onPick }: { value: BlockColor; onPick: (c: BlockColor
           aria-pressed={value === c}
           title={COLOR_NAMES[c]}
           onClick={() => onPick(c)}
-          className={`grid size-7 place-items-center rounded hover:bg-[var(--hover)] ${value === c ? "bg-[var(--selected)] ring-1 ring-primary" : ""}`}
+          className={`grid size-7 place-items-center rounded-sm hover:bg-[var(--hover)] ${value === c ? "bg-[var(--selected)] ring-1 ring-primary" : ""}`}
         >
           <span className="size-3 rounded-full bg-[var(--blk)]" />
         </button>
@@ -125,7 +125,7 @@ export function BlockEditor({
               <input
                 ref={nameField}
                 aria-label={tr("Block name")}
-                className="min-w-0 rounded border border-line px-2 py-1"
+                className="min-w-0 rounded-sm border border-line px-2 py-1"
                 placeholder={tr("Work, Personal…")}
                 value={editing.name}
                 maxLength={40}
@@ -222,7 +222,7 @@ export function OrganizeBlocks({
                   <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--blk)]" />
                   <input
                     aria-label={tr("Block name {key}", { key: p.key })}
-                    className="min-w-0 flex-1 rounded border border-line px-2 py-1"
+                    className="min-w-0 flex-1 rounded-sm border border-line px-2 py-1"
                     value={p.name}
                     maxLength={40}
                     onChange={(e) => change(p.key, { name: e.target.value })}
@@ -230,7 +230,7 @@ export function OrganizeBlocks({
                   {proposal.length > 1 && (
                     <select
                       aria-label={tr("Merge {name} with", { name: p.name })}
-                      className="rounded border border-line bg-panel px-1 py-1"
+                      className="rounded-sm border border-line bg-panel px-1 py-1"
                       value=""
                       onChange={(e) =>
                         e.target.value && onProposal(mergeProposal(proposal, p.key, e.target.value))
@@ -255,7 +255,7 @@ export function OrganizeBlocks({
                   {p.decks.map((id) => (
                     <li
                       key={id}
-                      className="max-w-40 truncate rounded bg-[var(--hover)] px-1.5 py-0.5 text-ink-2"
+                      className="max-w-40 truncate rounded-sm bg-[var(--hover)] px-1.5 py-0.5 text-ink-2"
                     >
                       {deckLabel(id)}
                     </li>

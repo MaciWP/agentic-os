@@ -77,7 +77,7 @@ export function CodeViewer({
       aria-label={label}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus so the keyboard can scroll it
       tabIndex={0}
-      className="min-h-0 flex-1 overflow-auto bg-bg font-mono text-[12px] leading-5 [tab-size:4] focus-visible:-outline-offset-2"
+      className="min-h-0 flex-1 overflow-auto bg-bg font-mono text-xs leading-5 [tab-size:4] focus-visible:-outline-offset-2"
     >
       <div className="flex min-h-full w-max min-w-full">
         <pre

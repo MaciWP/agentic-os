@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import type { TerminalKey } from "../../../shared/terminals.ts";
+import { useEscape } from "../../hooks/use-escape.ts";
 import { t } from "../../i18n.ts";
 import type { Dictation } from "../voice/use-dictation.ts";
 import { AskCard } from "./ask-card.tsx";
@@ -21,8 +22,7 @@ const PHONE_KEYS: [string, TerminalKey][] = [
 ];
 
 export type MenuItem = { label: string; onSelect?: () => void; href?: string; danger?: boolean };
-const ROW =
-  "flex min-h-11 w-full items-center rounded-md px-3 text-left text-[14px] hover:bg-white/10";
+const ROW = "flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm hover:bg-white/10";
 
 // The terminal's actions on a phone; a false one is not offered.
 export function terminalMenu(o: {
@@ -69,11 +69,12 @@ export function PhoneMenu({
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  useEscape(close, open);
   return (
     <div className="relative shrink-0">
       <button
         type="button"
-        className={`${TERM_ICON} size-10 text-[18px]`}
+        className={`${TERM_ICON} size-10 text-lg`}
         aria-label={t("More actions")}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -90,7 +91,7 @@ export function PhoneMenu({
           />
           <div
             role="menu"
-            className="absolute top-full right-0 z-40 mt-1 flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-lg border border-white/15 bg-term-bar p-1 shadow-lg"
+            className="float-glass absolute top-full right-0 z-[var(--z-popover)] mt-1 flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-lg p-1"
           >
             {items.map(
               (item) =>
@@ -122,7 +123,7 @@ export function PhoneMenu({
                   </button>
                 )),
             )}
-            <div className="flex min-h-11 items-center gap-1 px-3 text-[14px]">
+            <div className="flex min-h-11 items-center gap-1 px-3 text-sm">
               <span className="flex-1">{t("Text size")}</span>
               <button
                 type="button"
@@ -212,7 +213,7 @@ export function PhoneDock({
         </fieldset>
       )}
       {keyNotice && (
-        <p role="status" className="px-2 pt-1 text-[12px]">
+        <p role="status" className="px-2 pt-1 text-xs">
           {keyNotice}
         </p>
       )}

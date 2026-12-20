@@ -3,6 +3,7 @@ import type { MailThreadFull } from "../../../server/features/google/client.ts";
 import type { MailAccount } from "../../../shared/mail-sort.ts";
 import type { Meeting } from "../../../shared/meetings.ts";
 import type { Task } from "../../../shared/objectives.ts";
+import { useMedia } from "../../hooks/use-media.ts";
 import { t as tx } from "../../i18n.ts";
 import { cn } from "../../lib/utils.ts";
 import { errorText, GroupHead, InlineError, isOff } from "../../ui.tsx";
@@ -50,20 +51,7 @@ import {
 const READABLE = "mx-auto w-full max-w-[60rem]";
 
 // From this width (Tailwind's lg) Home has three columns and the agenda its own.
-const WIDE = "(min-width: 1024px)";
-function useWide() {
-  const [wide, setWide] = useState(
-    () => typeof matchMedia !== "undefined" && matchMedia(WIDE).matches,
-  );
-  useEffect(() => {
-    if (typeof matchMedia === "undefined") return;
-    const query = matchMedia(WIDE);
-    const change = () => setWide(query.matches);
-    query.addEventListener("change", change);
-    return () => query.removeEventListener("change", change);
-  }, []);
-  return wide;
-}
+const useWide = () => useMedia("(min-width: 1024px)");
 
 type Centre =
   | { kind: "today" }
@@ -232,17 +220,19 @@ export function HomePage() {
         {wide && (
           <section
             aria-label={tx("Agenda column")}
-            className="surface-card scroll-shadows relative flex min-w-0 flex-col px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto"
+            className="surface-card scroll-shadows relative flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto"
           >
-            <Agenda day={day} mailOf={mailOf} onNote={openNote} fill />
+            <div className="flex min-h-full flex-col px-4 py-4">
+              <Agenda day={day} mailOf={mailOf} onNote={openNote} fill />
+            </div>
           </section>
         )}
         {/* Mail only: each inbox as tall as its rows, Personal up to half; when they do not fit,
             Work's list shrinks and scrolls on its own, and free height falls below them. */}
-        <div className="surface-card scroll-shadows flex min-w-0 flex-col px-4 pt-4 pb-4 lg:min-h-0 lg:overflow-y-auto">
+        <div className="surface-card scroll-shadows flex min-w-0 flex-col lg:min-h-0 lg:overflow-y-auto">
           <section
             aria-label={tx("Mail")}
-            className={cn(!wide && READABLE, "flex flex-col gap-1 lg:min-h-0 lg:flex-1")}
+            className={cn(!wide && READABLE, "flex flex-col gap-1 px-4 py-4 lg:min-h-0 lg:flex-1")}
           >
             <GroupHead as="h2" title={tx("Mail")} />
             <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">

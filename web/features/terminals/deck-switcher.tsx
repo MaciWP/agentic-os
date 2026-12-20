@@ -17,7 +17,7 @@ import { phaseOf, rowText, waitColor, waitPillText } from "./panel.tsx";
 // How many of a Deck's terminals its card lists; the rest are counted.
 const ROWS = 4;
 const KBD =
-  "rounded-[5px] border border-glass-line bg-[rgb(255_255_255/0.045)] px-1.5 font-mono text-[12px] text-ink";
+  "rounded-[5px] border border-glass-line bg-[rgb(255_255_255/0.045)] px-1.5 font-mono text-xs text-ink";
 const KEYS = [
   ["← →", tr("to move")],
   ["Enter", tr("to open")],
@@ -181,6 +181,7 @@ export function DeckSwitcher({
   return (
     <dialog
       ref={dialog}
+      data-deck-switcher
       aria-label={tr("Deck stack")}
       onClose={onClose}
       onKeyDown={onKeyDown}

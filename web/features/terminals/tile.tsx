@@ -86,7 +86,7 @@ export function panelName(p: Projects | undefined, id: string) {
 // Deck drops its layout and stacks the tiles in reading order; the container query decides it as the browser lays out, with no measure.
 const NARROW_FLOW = "@max-[30rem]:!static @max-[30rem]:!h-auto @max-[30rem]:!w-auto";
 
-// The header a double click maximizes from (tile-header.tsx, window.tsx), and what in it keeps
+// The header a double click maximizes from (panel-tile.tsx, window.tsx), and what in it keeps
 // its own double click.
 const TILE_HEADER = '[data-part="tile-header"]';
 const NOT_ON_HEADER = 'button, a, input, select, textarea, [data-part="title"]';

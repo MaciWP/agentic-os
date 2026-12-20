@@ -32,8 +32,8 @@ export function mergeWorkspace(local: Workspace, remote: WorkspaceSnapshot): Wor
     activeId: remote.decks.some((m) => m.id === local.activeId)
       ? local.activeId
       : (remote.decks[0]?.id ?? local.activeId),
-    decks: [...remote.decks]
-      .sort((a, b) => at(a.id) - at(b.id))
+    decks: remote.decks
+      .toSorted((a, b) => at(a.id) - at(b.id))
       .map((m) => {
         const view = local.decks.find((l) => l.id === m.id);
         return {

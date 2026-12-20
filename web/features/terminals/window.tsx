@@ -40,7 +40,6 @@ import {
   useTouchLayout,
 } from "./mobile.tsx";
 import {
-  goesAhead,
   PhasePill,
   phaseOf,
   rowText,
@@ -377,11 +376,11 @@ function View({
       )}
     </>
   );
-  // "Restart" asks first only when it would cut a turn in progress; "Stop" always asks (below).
-  const confirmRestart = () => goesAhead(working, tr("Cut the turn and restart?")) && restart();
+  // "Restart" and "Hibernate" ask first only when they would cut a turn in progress (glass ConfirmDialog).
+  const [askAction, setAskAction] = useState<"restart" | "code-mode" | "hibernate" | null>(null);
+  const confirmRestart = () => (working ? setAskAction("restart") : restart());
   // Always asks: Code Mode cannot resume this session, so its conversation stays behind.
-  const [askCodeMode, setAskCodeMode] = useState(false);
-  const confirmCodeMode = () => setAskCodeMode(true);
+  const confirmCodeMode = () => setAskAction("code-mode");
   // ⌘K "Restart N · name in Code Mode", while this is the Deck's last touched tile and a running
   // Claude; one owner per terminal, so another tile never takes it away.
   const deck = useDeck();
@@ -419,11 +418,7 @@ function View({
   );
   // Stops the process and keeps the tile: it wakes with its conversation. The host refuses an
   // agent that has no session to come back to.
-  const hibernate = () => {
-    if (
-      !goesAhead(working || Boolean(info?.agent?.asks), tr("Cut the turn and hibernate the agent?"))
-    )
-      return;
+  const runHibernate = () => {
     setNotice(null);
     action.mutate(
       { id, action: "hibernate" },
@@ -439,6 +434,8 @@ function View({
       },
     );
   };
+  const hibernate = () =>
+    working || info?.agent?.asks ? setAskAction("hibernate") : runHibernate();
   const sleeps = canHibernate(running, info?.harness);
   useDeckCommands(
     `tile-hibernate:${id}`,
@@ -563,7 +560,7 @@ function View({
                 // Basis 0, so a long title never pushes the header's wrap (kept for the actions of
                 // a narrow tile) onto a second row: it grows to its own width at most and
                 // truncates, ahead of the cwd, which takes what is left.
-                className="min-w-0 max-w-fit grow-[999] basis-0 truncate text-left font-semibold text-[15px]"
+                className="min-w-0 max-w-fit grow-[999] basis-0 truncate text-left font-semibold text-[0.9375rem]"
                 title={terminalHover(info, state)}
                 aria-description={tr("Double click, F2 or Enter to rename")}
                 onDoubleClick={() => setEditing(true)}
@@ -934,7 +931,7 @@ function View({
           onClose={() => setStopAsking(false)}
         />
       )}
-      {askCodeMode && (
+      {askAction === "code-mode" && (
         <ConfirmDialog
           title={tr("Restart in Code Mode")}
           body={
@@ -949,7 +946,27 @@ function View({
           confirmLabel={tr("Restart in Code Mode")}
           danger
           onConfirm={() => restart("code-mode")}
-          onClose={() => setAskCodeMode(false)}
+          onClose={() => setAskAction(null)}
+        />
+      )}
+      {askAction === "restart" && (
+        <ConfirmDialog
+          title={tr("Restart")}
+          body={tr("Cut the turn and restart?")}
+          confirmLabel={tr("Restart")}
+          danger
+          onConfirm={() => restart()}
+          onClose={() => setAskAction(null)}
+        />
+      )}
+      {askAction === "hibernate" && (
+        <ConfirmDialog
+          title={tr("Hibernate")}
+          body={tr("Cut the turn and hibernate the agent?")}
+          confirmLabel={tr("Hibernate")}
+          danger
+          onConfirm={runHibernate}
+          onClose={() => setAskAction(null)}
         />
       )}
     </div>

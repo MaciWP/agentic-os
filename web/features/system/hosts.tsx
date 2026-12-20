@@ -189,7 +189,7 @@ export function SwitchFooter({
 export const fleetNote = () =>
   tx("Read from each machine’s health every 15 s, with no process scan.");
 
-const CARD = "rounded-lg border border-line bg-bg p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]";
+const CARD = "rounded-xl border border-[var(--border-subtle)] bg-[var(--glass-surface-subtle)] p-4";
 
 // The dialog's tab for the workers: each one's state, latency, CPU and RAM, read from the probe
 // the hub already runs, and the door to switch this tab to it for its processes and settings.

@@ -17,7 +17,6 @@ import { duration } from "../monitor/queries.ts";
 import { HarnessLogo } from "../terminals/logos.tsx";
 import { HARNESS_LABEL, useTerminals } from "../terminals/queries.ts";
 import {
-  field,
   STATE,
   type Summary,
   usageFacts,
@@ -25,6 +24,8 @@ import {
   useConsultation,
   useCoordAction,
 } from "./queries.ts";
+
+const FIELD = "glass-input w-full min-w-0 px-3 py-2 text-ui";
 
 type Listed = Summary["consultations"][number];
 
@@ -65,7 +66,7 @@ export function Consultations({ data }: { data: Summary }) {
           </button>
         </div>
         {data.consultations.length === 0 && (
-          <p className="text-[12px] text-ink-2">{t("No consultations yet.")}</p>
+          <p className="text-xs text-ink-2">{t("No consultations yet.")}</p>
         )}
         <ul className="flex flex-col gap-0.5">
           {data.consultations.map((q) => (
@@ -73,8 +74,8 @@ export function Consultations({ data }: { data: Summary }) {
               <button
                 type="button"
                 className={cn(
-                  "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--hover)]",
-                  q.id === active && "bg-[var(--selected)]",
+                  "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--glass-hover)]",
+                  q.id === active && "bg-[var(--glass-selected)]",
                 )}
                 aria-pressed={q.id === active}
                 onClick={() => {
@@ -84,11 +85,11 @@ export function Consultations({ data }: { data: Summary }) {
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span aria-hidden className={cn("size-2 shrink-0 rounded-full", DOT[q.state])} />
-                  <span className="min-w-0 flex-1 truncate text-[13px]" title={q.prompt}>
+                  <span className="min-w-0 flex-1 truncate text-ui" title={q.prompt}>
                     {q.prompt}
                   </span>
                 </span>
-                <span className="flex min-w-0 items-center gap-1.5 pl-4 text-[11px] text-ink-2">
+                <span className="flex min-w-0 items-center gap-1.5 pl-4 text-2xs text-ink-2">
                   {[...new Set(q.attempts.map((a) => a.participant.harness))].map((h) => (
                     <span key={h} className="inline-flex">
                       <HarnessLogo kind={h} size={12} />
@@ -136,7 +137,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
   const locations = terminals.data?.locations ?? [];
   return (
     <form
-      className="space-y-4 rounded-md border border-line p-4"
+      className="surface-card space-y-4 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -163,10 +164,10 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
         );
       }}
     >
-      <h2 className="text-[15px] font-semibold">{t("Prepare consultation")}</h2>
+      <h2 className="text-sm font-semibold">{t("Prepare consultation")}</h2>
       <label className="block">
         {t("Project")}
-        <select name="location" required className={`${field} mt-1`}>
+        <select name="location" required className={`${FIELD} mt-1`}>
           <option value="">{t("Select a project")}</option>
           {locations.map((l) => (
             <option key={l.id} value={l.id}>
@@ -177,11 +178,11 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
       </label>
       <label className="block">
         {t("Question")}
-        <textarea name="prompt" required rows={4} maxLength={12000} className={`${field} mt-1`} />
+        <textarea name="prompt" required rows={4} maxLength={12000} className={`${FIELD} mt-1`} />
       </label>
       <label className="block">
         {t("Additional context")}
-        <textarea name="context" rows={2} maxLength={32000} className={`${field} mt-1`} />
+        <textarea name="context" rows={2} maxLength={32000} className={`${FIELD} mt-1`} />
       </label>
       {caps.isPending && <SkeletonRows count={2} />}
       {caps.isError && <ErrorState error={caps.error} onRetry={() => caps.refetch()} />}
@@ -193,7 +194,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
               {HARNESS_LABEL[a.harness]}
               <input
                 aria-label={t("Model for {harness}", { harness: HARNESS_LABEL[a.harness] })}
-                className={`${field} mt-1`}
+                className={`${FIELD} mt-1`}
                 disabled={!a.available}
                 value={models[a.harness] ?? ""}
                 onChange={(e) => setModels({ ...models, [a.harness]: e.target.value })}
@@ -203,7 +204,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
             <label>
               {t("Effort")}
               <select
-                className={`${field} mt-1`}
+                className={`${FIELD} mt-1`}
                 aria-label={t("Effort for {harness}", { harness: HARNESS_LABEL[a.harness] })}
                 disabled={!a.available}
                 value={efforts[a.harness] ?? ""}
@@ -218,7 +219,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
               </select>
             </label>
             {!a.available && (
-              <p className="text-[12px] text-warn sm:col-span-2">
+              <p className="text-xs text-warn sm:col-span-2">
                 {a.harness === "grok"
                   ? t(
                       "Grok is not available for consultations: its output and read-only isolation are not verified yet.",
@@ -246,7 +247,7 @@ function NewConsultation({ onPrepared }: { onPrepared: (id: string) => void }) {
           max={60}
           defaultValue={10}
           required
-          className={`${field} mt-1`}
+          className={`${FIELD} mt-1`}
         />
       </label>
       {action.isError && <ErrorState error={action.error} />}
@@ -281,11 +282,9 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
   const syntheses = q.attempts.filter((a) => a.kind === "synthesis");
   return (
     <div className="space-y-4">
-      <div className="rounded-md border border-line p-4">
-        <h2 className="whitespace-pre-wrap break-words text-[15px] font-semibold">
-          {q.input.prompt}
-        </h2>
-        <p className="mt-2 text-[12px] text-ink-2">
+      <div className="surface-card p-4">
+        <h2 className="whitespace-pre-wrap break-words text-sm font-semibold">{q.input.prompt}</h2>
+        <p className="mt-2 text-xs text-ink-2">
           {t("{state} · {location} · {minutes} min per answer", {
             state: STATE[q.state] ?? "",
             location: q.input.location,
@@ -293,14 +292,14 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
           })}
         </p>
         {q.fingerprint && (
-          <p className="mt-1 break-all font-mono text-[11px] text-ink-2" title={q.fingerprint}>
+          <p className="mt-1 break-all font-mono text-2xs text-ink-2" title={q.fingerprint}>
             {t("Snapshot: {fingerprint}", { fingerprint: q.fingerprint })}
           </p>
         )}
         {q.contextText && (
           <details className="mt-3">
             <summary className="cursor-pointer">{t("Batch context")}</summary>
-            <pre className="mt-2 whitespace-pre-wrap break-words text-[12px]">{q.contextText}</pre>
+            <pre className="mt-2 whitespace-pre-wrap break-words text-xs">{q.contextText}</pre>
           </details>
         )}
         {q.error && <InlineError className="mt-2">{q.error}</InlineError>}
@@ -413,14 +412,14 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
         >
           <label>
             {t("Harness")}
-            <select name="harness" className={field}>
+            <select name="harness" className={FIELD}>
               <option value="claude">Claude</option>
               <option value="codex">Codex</option>
             </select>
           </label>
           <label>
             {t("Model")}
-            <input name="model" required className={field} />
+            <input name="model" required className={FIELD} />
           </label>
           <button type="submit" className="btn" disabled={action.isPending}>
             {t("Prepare synthesis for approval")}
@@ -428,7 +427,7 @@ function ConsultationDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
         </form>
       )}
       {q.snapshotInfo && (
-        <p className="mt-2 text-[12px] text-ink-2">
+        <p className="mt-2 text-xs text-ink-2">
           {t("{files} files · {size} KiB · revision {head}", {
             files: q.snapshotInfo.files,
             size: Math.ceil(q.snapshotInfo.bytes / 1024),
@@ -479,10 +478,10 @@ function Answer({ a, closed, id }: { a: Attempt; closed: boolean; id: string }) 
       : []),
   ];
   return (
-    <article className="flex min-w-0 flex-col overflow-hidden rounded-md border border-line bg-panel">
+    <article className="surface-card flex min-w-0 flex-col overflow-hidden">
       <header
         data-harness={a.participant.harness}
-        className="flex h-9 shrink-0 items-center gap-1.5 border-b border-term-line bg-term-header px-2 text-[12px] text-term-ink"
+        className="flex h-9 shrink-0 items-center gap-1.5 border-b border-glass-line bg-[var(--glass-surface-subtle)] px-2.5 text-xs text-term-ink"
       >
         <HarnessLogo kind={a.participant.harness} size={13} />
         <h3 className="min-w-0 truncate font-semibold" title={a.participant.model}>
@@ -494,14 +493,12 @@ function Answer({ a, closed, id }: { a: Attempt; closed: boolean; id: string }) 
       </header>
       <div className="flex min-w-0 flex-col gap-2 p-3">
         {a.result && (
-          <pre className="whitespace-pre-wrap break-words font-sans text-[13px]">{a.result}</pre>
+          <pre className="whitespace-pre-wrap break-words font-sans text-ui">{a.result}</pre>
         )}
-        {a.error && <InlineError className="break-words text-[12px]">{a.error}</InlineError>}
-        {facts.length > 0 && (
-          <p className="text-[12px] text-ink-2 tabular-nums">{facts.join(" · ")}</p>
-        )}
+        {a.error && <InlineError className="break-words text-xs">{a.error}</InlineError>}
+        {facts.length > 0 && <p className="text-xs text-ink-2 tabular-nums">{facts.join(" · ")}</p>}
         {a.usage && (
-          <details className="text-[12px] text-ink-2">
+          <details className="text-xs text-ink-2">
             <summary className="cursor-pointer">{t("Recorded usage")}</summary>
             <pre className="whitespace-pre-wrap">{JSON.stringify(a.usage, null, 2)}</pre>
           </details>

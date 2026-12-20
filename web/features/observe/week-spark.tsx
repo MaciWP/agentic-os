@@ -10,13 +10,13 @@ export function WeekSpark({ r }: { r: Pick<PainReading, "series" | "unit"> }) {
   const last = r.series.at(-1);
   // A live reading keeps no rows of its own: the slot stays, so the columns keep their place.
   if (!first || !last)
-    return <p className="text-[11px] text-ink-2">{t("No weekly history: read live")}</p>;
+    return <p className="text-2xs text-ink-2">{t("No weekly history: read live")}</p>;
   return (
     <figure className="flex flex-col gap-1">
       <div role="img" aria-label={t("By week: {series}", { series: seriesText(r) })}>
         <Spark values={r.series.map((p) => p.value)} />
       </div>
-      <figcaption aria-hidden className="flex justify-between text-[11px] text-ink-2 tabular-nums">
+      <figcaption aria-hidden className="flex justify-between text-2xs text-ink-2 tabular-nums">
         <span>{weekText(first.weekStart)}</span>
         {r.series.length > 1 && <span>{weekText(last.weekStart)}</span>}
       </figcaption>

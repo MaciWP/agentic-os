@@ -298,7 +298,7 @@ function Questions({
             {onTerminal && (
               <button
                 type="button"
-                className="-my-1.5 rounded px-0.5 py-1.5 hover:text-ink"
+                className="-my-1.5 rounded-sm px-0.5 py-1.5 hover:text-ink"
                 onClick={onTerminal}
               >
                 {tx("View terminal")}
@@ -345,7 +345,7 @@ function Questions({
         </button>
       ) : (
         <input
-          className="h-8 rounded border border-line bg-[var(--bg)] px-2 text-xs"
+          className="h-8 rounded-sm border border-line bg-[var(--bg)] px-2 text-xs"
           aria-label={tx("Your own answer to: {question}", { question: q.question })}
           ref={otherField}
           name="other"
@@ -429,7 +429,7 @@ function Plan({
     >
       <p className="text-sm font-medium text-ink">{tx("Approve the plan?")}</p>
       <div
-        className={`rounded border border-line bg-[var(--bg)] px-2 py-1.5 ${whole ? "" : "max-h-48 overflow-auto"}`}
+        className={`rounded-sm border border-line bg-[var(--bg)] px-2 py-1.5 ${whole ? "" : "max-h-48 overflow-auto"}`}
       >
         <AgentText text={plan} />
       </div>
@@ -461,7 +461,7 @@ function Plan({
           }}
         >
           <textarea
-            className="min-h-16 rounded border border-line bg-[var(--bg)] px-2 py-1 text-xs"
+            className="min-h-16 rounded-sm border border-line bg-[var(--bg)] px-2 py-1 text-xs"
             aria-label={tx("What to change in the plan")}
             ref={changeField}
             name="change"

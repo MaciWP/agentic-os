@@ -101,16 +101,6 @@ export function waitKindOf(t: TerminalInfo): WaitKind {
   return key === "asks" || key === "failed" ? key : "turn";
 }
 export type WaitCount = Record<WaitKind, number>;
-// Restart and hibernate ask first only when they would cut a turn in progress; `question` is
-// the whole sentence, translated by the caller; `ask` is the browser's confirm, a parameter so a
-// test can answer it.
-export function goesAhead(
-  working: boolean,
-  question: string,
-  ask: (message: string) => boolean = (m) => window.confirm(m),
-): boolean {
-  return !working || ask(question);
-}
 // A wait count in the words every surface uses ("2 questions · 1 error · 6 done"), so a
 // glance compares the same things everywhere. Kinds at zero go; "" when nothing waits.
 const WAIT_WORD: Record<WaitKind, (n: number) => string> = {
@@ -207,7 +197,7 @@ export function WaitPill({
       data-part="wait"
       data-wait={kind}
       style={{ background: PHASE[kind].color }}
-      className="inline-flex min-h-5 shrink-0 items-center gap-1 rounded px-1.5 font-semibold text-xs text-[#16161c]"
+      className="inline-flex min-h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 font-semibold text-xs text-[#16161c]"
     >
       {PHASE[kind].icon && <Icon name={PHASE[kind].icon} size={12} />}
       {wide ? (
@@ -273,7 +263,7 @@ export const waitColor = (kind: WaitKind) => PHASE[kind].color;
 
 // An icon button in a terminal's dark header: its name goes in aria-label and title.
 export const TERM_ICON =
-  "inline-flex size-6 shrink-0 items-center justify-center rounded text-white/80 hover:bg-[var(--hover)] hover:text-white";
+  "inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-white/80 hover:bg-[var(--hover)] hover:text-white";
 
 // The last two segments tell worktrees apart: two "backend" dirs differ by their env.
 export { shortPath } from "./queries.ts";

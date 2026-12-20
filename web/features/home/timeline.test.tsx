@@ -93,11 +93,11 @@ describe("the day by the clock", () => {
       const at = html.indexOf(`>${title}<`);
       return html.slice(html.lastIndexOf("<li", at), at);
     };
-    const tint = "bg-[var(--selected)]";
+    const tint = "bg-[var(--glass-selected)]";
     expect(block("Daily")).toContain(tint);
     expect(block("Retro")).not.toContain(tint);
-    expect(block("Retro")).toContain("bg-panel");
-    expect(block("Retro")).toContain("border-line");
+    expect(block("Retro")).toContain("bg-white/[0.03]");
+    expect(block("Retro")).toContain("border-[var(--border-hairline)]");
     expect(block("Retro")).not.toContain("opacity-55");
   });
 

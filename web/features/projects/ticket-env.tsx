@@ -17,7 +17,7 @@ export function TicketEnv({ ticket }: { ticket: string }) {
   const found = ticketEnv(p, ticket);
   if (found === "unknown")
     return (
-      <InlineError className="pt-0.5 text-[11px]">
+      <InlineError className="pt-0.5 text-2xs">
         {tx("Could not read the environments: {error}", { error: p.envs.error ?? "" })}
       </InlineError>
     );
@@ -30,7 +30,7 @@ export function TicketEnv({ ticket }: { ticket: string }) {
   );
   const state = env ? envState(env.repos, here.get(`env:${env.name}`)) : creating ? "busy" : null;
   return (
-    <div className="flex flex-wrap items-center gap-x-1 pt-0.5 text-[11px]">
+    <div className="flex flex-wrap items-center gap-x-1 pt-0.5 text-2xs">
       {env && <span className="font-mono text-ink-2">{env.name}</span>}
       {state && <EnvBadge state={state} detail={env?.repos.map((r) => r.repo).join(", ") ?? ""} />}
       {env && state !== "up" && state !== "busy" && (

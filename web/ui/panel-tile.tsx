@@ -1,15 +1,13 @@
-import type { DragEvent, ReactNode } from "react";
+import type { DragEvent, KeyboardEventHandler, ReactNode, Ref } from "react";
+import { cn } from "../lib/utils.ts";
 
 export type HeaderDrag = {
   onDragStart: (e: DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
 };
 
-// The header of a panel tile (a checkout's git, an env's output), dressed like a terminal's:
-// the tile's number, the kind as a solid pill in its colour, what it shows, then its own
-// controls; as tall as a terminal's (44px), so one Deck has one height.
-// Its fill is the neutral header, like a terminal's at rest (window.tsx headerFill). Dragged by
-// the Deck to move the tile.
+// Shared Obsidiana smoked-glass header for every non-terminal Deck tile (Git, Code, Crew, Env, Rec).
+// Matches a terminal's 44px height and solid harness pill so every tile in a Deck shares one rhythm.
 export function TileHeader({
   lead,
   harness,
@@ -47,5 +45,32 @@ export function TileHeader({
       </span>
       {children}
     </header>
+  );
+}
+
+// Shared smoked-obsidian shell (`.term-glass`, zero backdrop-filter) for non-terminal Deck tiles.
+export function PanelTile({
+  ref,
+  className,
+  tabIndex,
+  onKeyDown,
+  children,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  className?: string;
+  tabIndex?: number;
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: callers opt in via tabIndex + onKeyDown for tile-scoped shortcuts
+    <div
+      ref={ref}
+      tabIndex={tabIndex}
+      onKeyDown={onKeyDown}
+      className={cn("term-glass flex h-full min-h-0 flex-col text-ink outline-none", className)}
+    >
+      {children}
+    </div>
   );
 }

@@ -25,7 +25,7 @@ type Dot = { t: TicketRow; days: number; long: string; shown: boolean; bottom: n
 // Side offsets so two dots at about the same height never cover each other: 0, +14, -14, +28…
 function spread(dots: Omit<Dot, "x">[]): Dot[] {
   const placed: Dot[] = [];
-  for (const d of [...dots].sort((a, b) => a.bottom - b.bottom)) {
+  for (const d of dots.toSorted((a, b) => a.bottom - b.bottom)) {
     let n = 0;
     const offset = (i: number) => (i === 0 ? 0 : Math.ceil(i / 2) * STEP * (i % 2 ? 1 : -1));
     while (n < 12 && placed.some((p) => p.x === offset(n) && Math.abs(p.bottom - d.bottom) < 12))
@@ -44,10 +44,10 @@ const fill = (mine: boolean, t: TicketRow) =>
   mine
     ? "bg-[var(--accent)]"
     : t.assignee
-      ? "border-[1.5px] border-ink bg-[var(--bg)]"
+      ? "border-[1.5px] border-ink bg-[var(--surface-card)]"
       : "border-[1.5px] border-dashed border-ink-2";
 // A ring in the colour of the AI working on it.
-const RING = "shadow-[0_0_0_2px_var(--bg),0_0_0_4px_var(--h)]";
+const RING = "shadow-[0_0_0_2px_var(--surface-card),0_0_0_4px_var(--h)]";
 
 // Since when each ticket the page's filters pick sits in its column: the board's columns on
 // X as Jira names them, days on a log scale on Y. The board's other tickets stay as faint
@@ -260,7 +260,7 @@ function MapDot({
     >
       <span
         className={cn(
-          "size-2.5 rounded-full transition-transform duration-100 group-hover/dot:scale-125",
+          "size-2.5 rounded-full transition-transform duration-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover/dot:scale-125",
           fill(mine, d.t),
           agents.length > 0 && RING,
         )}

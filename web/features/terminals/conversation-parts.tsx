@@ -121,7 +121,7 @@ export function PostHeader({
           </span>
         </>
       ) : (
-        <span className="rounded border border-term-accent/50 bg-term-accent/15 px-1.5 font-medium text-term-ink">
+        <span className="rounded-sm border border-term-accent/50 bg-term-accent/15 px-1.5 font-medium text-term-ink">
           {who}
         </span>
       )}
@@ -274,7 +274,7 @@ function ToolBox({ tools }: { tools: Tool[] }) {
         <span className="sr-only">{state.words}</span>
       </span>
       <span
-        className={`shrink-0 rounded border px-1.5 py-px font-mono text-[0.74em] font-medium ${badgeTone}`}
+        className={`shrink-0 rounded-sm border px-1.5 py-px font-mono text-[0.74em] font-medium ${badgeTone}`}
       >
         {first.name}
       </span>
@@ -366,7 +366,7 @@ function Run({ row }: { row: Extract<Row, { kind: "run" }> }) {
       {hidden > 0 && (
         <button
           type="button"
-          className="rounded px-1 text-[0.8em] text-white/45 hover:text-white/75"
+          className="rounded-sm px-1 text-[0.8em] text-white/45 hover:text-white/75"
           onClick={() => setAll(true)}
         >
           {plural(hidden, { one: "{n} earlier action", other: "{n} earlier actions" })}
@@ -479,7 +479,7 @@ export function UserPost({
         <button
           type="button"
           aria-expanded={all}
-          className="mt-1 rounded text-[0.8em] text-white/50 hover:text-white/80"
+          className="mt-1 rounded-sm text-[0.8em] text-white/50 hover:text-white/80"
           onClick={() => setAll((v) => !v)}
         >
           {all ? tx("Show less") : tx("Show all")}
@@ -496,7 +496,7 @@ export function FromRow({ from, text }: { from: string; text: string }) {
   return (
     <details className="group min-w-0 text-[0.86em]">
       <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
-        <span className="tone-info tone inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-[0.9em] text-term-ink/85">
+        <span className="tone-info tone inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-px text-[0.9em] text-term-ink/85">
           <Icon name="mail" size={11} />
           {fromLabel(from)}
         </span>
@@ -582,7 +582,7 @@ function Folded({ long, children }: { long: boolean; children: ReactNode }) {
         <button
           type="button"
           aria-expanded={all}
-          className="mt-1 rounded text-[0.8em] text-ink-2 hover:text-white/80"
+          className="mt-1 rounded-sm text-[0.8em] text-ink-2 hover:text-white/80"
           onClick={() => setAll((v) => !v)}
         >
           {all ? tx("Show less") : tx("Show all")}
@@ -656,7 +656,7 @@ function CopyButton({ text, what }: { text: string; what: string }) {
       </span>
       <button
         type="button"
-        className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded border border-white/15 px-1.5 text-[0.9em] text-white/75 hover:border-white/30 hover:text-term-ink"
+        className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-sm border border-white/15 px-1.5 text-[0.9em] text-white/75 hover:border-white/30 hover:text-term-ink"
         aria-label={tx("Copy {what}", { what })}
         onClick={() => void copy()}
       >
@@ -678,7 +678,7 @@ function useRows<T>(all: T[]): { shown: T[]; more: ReactNode } {
       <button
         type="button"
         aria-expanded={open}
-        className="mt-1 rounded text-[0.92em] text-ink-2 hover:text-white/80"
+        className="mt-1 rounded-sm text-[0.92em] text-ink-2 hover:text-white/80"
         onClick={() => setOpen((v) => !v)}
       >
         {open ? tx("Show less") : tx("Show all {n}", { n: all.length })}
@@ -751,7 +751,7 @@ function CompareTable({ detail }: { detail: Detail<"compare"> }) {
   return (
     <div className="@container min-w-0">
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
-      <section aria-labelledby={caption} tabIndex={0} className="overflow-x-auto rounded">
+      <section aria-labelledby={caption} tabIndex={0} className="overflow-x-auto rounded-sm">
         <table className="w-full border-collapse text-left @max-[26rem]:block">
           <caption id={caption} className="sr-only">
             {detail.title || tx("Comparison")}
@@ -849,7 +849,7 @@ function CardList({ detail }: { detail: Detail<"cards"> }) {
               {item.badge && (
                 <span
                   title={item.badge}
-                  className="max-w-[40%] shrink-0 truncate rounded border border-white/15 px-1 text-[0.9em] text-white/65"
+                  className="max-w-[40%] shrink-0 truncate rounded-sm border border-white/15 px-1 text-[0.9em] text-white/65"
                 >
                   {item.badge}
                 </span>
@@ -882,7 +882,7 @@ function Draft({ detail }: { detail: Detail<"draft"> }) {
         aria-label={tx("Text of {what}", { what: detail.label || detail.title || tx("the draft") })}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a long draft scrolls, by keyboard too
         tabIndex={0}
-        className="mt-1 max-h-[18em] overflow-y-auto rounded"
+        className="mt-1 max-h-[18em] overflow-y-auto rounded-sm"
       >
         <pre className="select-text whitespace-pre-wrap break-words font-mono text-[0.95em] leading-[1.5] text-white/80">
           {detail.body}

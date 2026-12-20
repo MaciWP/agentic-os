@@ -82,7 +82,7 @@ const HOTKEY_PROBLEM: Record<string, string> = {
   not_inherited: tx("macOS did not allow capturing with {keys}", { keys: captureShortcut(true) }),
   failed: tx("The {keys} shortcut has stopped", { keys: captureShortcut(true) }),
 };
-const SKELETON = "aspect-[4/3] rounded bg-white/5 motion-safe:animate-pulse";
+const SKELETON = "aspect-[4/3] rounded-sm bg-white/5 motion-safe:animate-pulse";
 // A delete asks twice; the first press is forgotten after this long.
 const ARMED_MS = 4000;
 
@@ -349,7 +349,7 @@ export function ImageGrid({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; "Upload…" does the same from the keyboard
     <div
-      className={`flex min-w-0 flex-col gap-2 rounded ${over ? "ring-2 ring-term-accent" : ""}`}
+      className={`flex min-w-0 flex-col gap-2 rounded-sm ${over ? "ring-2 ring-term-accent" : ""}`}
       onDragOver={(e) => {
         if (!carriesFiles(e.dataTransfer)) return;
         e.preventDefault();
@@ -378,7 +378,7 @@ export function ImageGrid({
                 key={key}
                 type="button"
                 aria-pressed={show === key}
-                className={`rounded px-1.5 py-0.5 text-2xs ${
+                className={`rounded-sm px-1.5 py-0.5 text-2xs ${
                   show === key ? "bg-white/15 text-white" : "text-ink-2 hover:bg-[var(--hover)]"
                 }`}
                 onClick={() => {
@@ -414,7 +414,7 @@ export function ImageGrid({
           </span>
           <button
             type="button"
-            className="shrink-0 rounded px-2 py-0.5 font-medium text-term-ink ring-1 ring-white/20 hover:bg-[var(--hover)] disabled:opacity-40"
+            className="shrink-0 rounded-sm px-2 py-0.5 font-medium text-term-ink ring-1 ring-white/20 hover:bg-[var(--hover)] disabled:opacity-40"
             disabled={grant.isPending}
             onClick={() => {
               setHint(null);
@@ -474,7 +474,7 @@ export function ImageGrid({
           {uploading && (
             <div
               role="status"
-              className="grid aspect-[4/3] place-items-center rounded border border-white/15 text-2xs text-ink-2"
+              className="grid aspect-[4/3] place-items-center rounded-sm border border-white/15 text-2xs text-ink-2"
             >
               {tx("Saving…")}
             </div>
@@ -552,7 +552,7 @@ export function ImageGrid({
           {clipboard?.state === "watching" && tx(" Every image you copy is saved.")}
         </span>
         <label
-          className="cursor-pointer rounded px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
+          className="cursor-pointer rounded-sm px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
           title={tx("Upload images from this device; they are marked in the history")}
         >
           {tx("Upload…")}
@@ -571,7 +571,7 @@ export function ImageGrid({
         </label>
         <button
           type="button"
-          className="rounded px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)] disabled:opacity-40"
+          className="rounded-sm px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)] disabled:opacity-40"
           title={`${
             desktop
               ? tx("Select an area of the screen")
@@ -593,7 +593,7 @@ export function ImageGrid({
         {(id || onPick) && (
           <button
             type="button"
-            className="rounded bg-term-accent px-2 py-1 font-medium text-[var(--on-accent)] disabled:opacity-40"
+            className="rounded-sm bg-term-accent px-2 py-1 font-medium text-[var(--on-accent)] disabled:opacity-40"
             disabled={(marked.length === 0 && !previewed) || Boolean(blocked) || send.isPending}
             onClick={() => paste(marked.length ? marked : previewed ? [previewed.id] : [])}
           >

@@ -190,7 +190,7 @@ export function FigureItem({
         )}
         <span
           // Sans with tabular figures: mono spread "88 %" apart.
-          className={`tone-ink shrink-0 text-[13px] tabular-nums ${f.loud ? "font-semibold" : "font-medium"}`}
+          className={`tone-ink shrink-0 text-ui tabular-nums ${f.loud ? "font-semibold" : "font-medium"}`}
         >
           {f.value}
         </span>

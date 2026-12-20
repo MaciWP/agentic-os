@@ -121,7 +121,7 @@ export function Shell() {
           {offline && (
             <p
               role="alert"
-              className="shrink-0 border-b border-line bg-warn/10 px-3 py-2 text-xs text-ink"
+              className="shrink-0 border-b border-glass-line bg-warn/10 px-3 py-2 text-xs text-ink"
             >
               {tx(
                 "No connection to the server: what you see may be out of date. It reconnects on its own.",

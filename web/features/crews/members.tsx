@@ -4,6 +4,7 @@ import { relativeTime } from "../../format.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { cn } from "../../lib/utils.ts";
+import { TileHeader } from "../../ui/panel-tile.tsx";
 import { errorText, InlineError } from "../../ui.tsx";
 import { attachPicked } from "../terminals/attachments.tsx";
 import { useWaiting } from "../terminals/attention.tsx";
@@ -34,7 +35,6 @@ import {
 } from "../terminals/queries.ts";
 import { ConversationReader, canRead } from "../terminals/reader.tsx";
 import { ReaderComposer } from "../terminals/reader-controls.tsx";
-import { TileHeader } from "../terminals/tile-header.tsx";
 import { money, tokenText, totalTokens, type UsageLine } from "../usage/queries.ts";
 import { DictationOverlay } from "../voice/dictation-button.tsx";
 import { useDictation, useVoice } from "../voice/use-dictation.ts";
@@ -114,7 +114,7 @@ export function Members({
     <div
       className={cn(
         "flex min-h-0 flex-col gap-2 p-1.5 text-ui",
-        compact ? "shrink-0 border-line border-b" : "overflow-y-auto",
+        compact ? "shrink-0 border-b border-glass-line" : "overflow-y-auto",
       )}
     >
       {read.isError && (
@@ -159,7 +159,7 @@ export function Members({
                   title={label}
                   onClick={() => onPick(open ? null : (m.terminalId ?? null))}
                   className={cn(
-                    "flex h-7 items-center gap-1.5 rounded-md border border-line px-1.5 hover:bg-[var(--hover)] disabled:opacity-60 aria-pressed:bg-[var(--selected)]",
+                    "flex h-7 items-center gap-1.5 rounded-md border border-glass-line px-1.5 hover:bg-[var(--glass-hover)] disabled:opacity-60 aria-pressed:bg-[var(--glass-selected)]",
                     kind && "border-[var(--kc)]",
                   )}
                   style={kind ? ({ "--kc": waitColor(kind) } as CSSProperties) : undefined}
@@ -189,7 +189,7 @@ export function Members({
                 style={kind ? ({ "--kc": waitColor(kind) } as CSSProperties) : undefined}
                 onClick={() => onPick(open ? null : (m.terminalId ?? null))}
                 className={cn(
-                  "flex w-full min-w-0 flex-col items-stretch gap-1 rounded-md border px-2 pt-1.5 pb-2 text-left text-ink hover:bg-[var(--hover)] focus-visible:outline-1 focus-visible:outline-[var(--accent)] disabled:cursor-default disabled:hover:bg-transparent",
+                  "flex w-full min-w-0 flex-col items-stretch gap-1 rounded-md border px-2 pt-1.5 pb-2 text-left text-ink hover:bg-[var(--glass-hover)] focus-visible:outline-1 focus-visible:outline-[var(--accent)] disabled:cursor-default disabled:hover:bg-transparent",
                   kind ? CARD_WAITS : CARD_REST,
                   CARD_OPEN,
                   kind && CARD_WAITS_BAR,
@@ -359,7 +359,7 @@ export function AgentPane({
       aria-label={`@${m.role}`}
       // The tile the box's ⌃⌘ listens on (composer.tsx), and whose terminal it is.
       data-terminal-id={terminal}
-      className="flex min-h-0 min-w-0 flex-1 flex-col border-line border-s bg-term-bg"
+      className="flex min-h-0 min-w-0 flex-1 flex-col border-s border-glass-line bg-term-bg"
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.stopPropagation();
@@ -422,7 +422,7 @@ export function AgentPane({
           <Icon name="close" />
         </button>
       </TileHeader>
-      <div className="border-term-line border-b bg-term-header px-2 py-1">
+      <div className="border-b border-glass-line bg-[var(--glass-surface-subtle)] px-2 py-1">
         <MemberControls crew={crew} role={m.role} running={t?.state === "running"} tone="pane" />
       </div>
       {/* The reader fills its nearest positioned box (absolute inset-0): this one, so it never
@@ -438,7 +438,7 @@ export function AgentPane({
               direct && (
                 // The box keeps pasted and dropped images until Send (attachments.tsx).
                 <div>
-                  <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 border-term-line border-t bg-term-header px-2 pt-1.5 text-2xs text-ink-2">
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 border-t border-glass-line bg-[var(--glass-surface-subtle)] px-2 pt-1.5 text-2xs text-ink-2">
                     <span className="text-term-ink">
                       {tx("Direct to @{role}", { role: m.role })}
                     </span>
@@ -449,7 +449,7 @@ export function AgentPane({
                     </span>
                     <button
                       type="button"
-                      className="btn-ghost h-auto min-h-5 py-0 text-2xs text-term-ink/80"
+                      className="btn-ghost h-auto min-h-6 py-0 text-2xs text-term-ink/80"
                       onClick={() => onMessage(m.role)}
                     >
                       {tx("Mention in the room")}
@@ -637,8 +637,8 @@ export function RoleChip({ role }: { role: string }) {
     <span
       title={user ? tx("You") : `@${role}`}
       className={cn(
-        "inline-block max-w-[16ch] shrink-0 truncate rounded px-1.5 align-middle text-2xs leading-[18px] font-semibold",
-        user ? "bg-[var(--hover)] text-ink" : "project-tag",
+        "inline-block max-w-[16ch] shrink-0 truncate rounded-sm px-1.5 align-middle text-2xs leading-[18px] font-semibold",
+        user ? "bg-[var(--glass-hover)] text-ink" : "project-tag",
       )}
       data-project-color={user ? undefined : projectColor(role)}
     >

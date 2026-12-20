@@ -19,7 +19,7 @@ export function CoordinationPage({
     <>
       <PageBar>
         <PageTitle>{t("Agents")}</PageTitle>
-        <span className="text-[12px] text-ink-2">{t("Coordination")}</span>
+        <span className="text-xs text-ink-2">{t("Coordination")}</span>
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {query.isPending ? (

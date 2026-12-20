@@ -42,7 +42,7 @@ export function NewEnvForm({
       void jobs.start({ action: "create", name: envName, repos: picked, branch: key });
   };
   return (
-    <form onSubmit={submit} aria-label={t("New environment")} className="space-y-2 text-[12px]">
+    <form onSubmit={submit} aria-label={t("New environment")} className="space-y-2 text-xs">
       <div className="flex flex-wrap gap-2">
         <label className="min-w-0 flex-1 basis-40 text-ink-2">
           {t("Ticket (branch feature/<key>)")}

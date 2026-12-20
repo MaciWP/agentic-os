@@ -177,12 +177,16 @@ const usageRoute = createRoute({
     return <UsagePage search={usageRoute.useSearch()} />;
   },
 });
-// The server's and the providers' health; the window lives in the page.
+// The server's and the providers' health; the window rides in `?w=1h|24h|7d`.
 const healthRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/health",
+  validateSearch: (search: Record<string, unknown>): { w?: "1h" | "24h" | "7d" } =>
+    search.w === "1h" || search.w === "24h" || search.w === "7d" ? { w: search.w } : {},
   wrapInSuspense: true,
-  component: HealthPage,
+  component: function Health() {
+    return <HealthPage search={healthRoute.useSearch()} />;
+  },
 });
 // The pains that passed the entry rule, one cut, read only.
 const observeRoute = createRoute({

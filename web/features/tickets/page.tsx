@@ -65,6 +65,7 @@ export function TicketsPage() {
   const agesRead = useBoardAges(b, boardData?.tickets);
   // The boards to switch between, kept while another board loads.
   const [boards, setBoards] = useState<{ id: string; name: string }[]>([]);
+  const [query, setQuery] = useState("");
   useEffect(() => {
     if (boardData) setBoards(boardData.boards);
   }, [boardData]);
@@ -107,8 +108,19 @@ export function TicketsPage() {
     : boardData
       ? { state: "ok", tickets: boardData.tickets, isMine }
       : { state: "off" };
-  // The board's tickets through the filter: the user's own, or whoever's the filter names.
-  const shown = boardData?.tickets.filter((t) => (who === undefined ? isMine(t) : shownBy(who, t)));
+  // The board's tickets through the filter: the user's own, or whoever's the filter names,
+  // narrowed by the quick search box when typed.
+  const needle = query.trim().toLowerCase();
+  const byWho = boardData?.tickets.filter((t) => (who === undefined ? isMine(t) : shownBy(who, t)));
+  const shown = needle
+    ? byWho?.filter(
+        (t) =>
+          t.key.toLowerCase().includes(needle) ||
+          t.summary.toLowerCase().includes(needle) ||
+          t.status.name.toLowerCase().includes(needle) ||
+          (t.assignee?.displayName.toLowerCase().includes(needle) ?? false),
+      )
+    : byWho;
   const boardName = boardData?.board.name;
   const prProblems = prs.isError
     ? [errorText(prs.error)]
@@ -172,6 +184,29 @@ export function TicketsPage() {
               team={teamRead}
               ticketKey={key}
             />
+            <div className="relative ml-auto flex min-w-44 max-w-64 flex-1 items-center sm:flex-initial">
+              <span aria-hidden className="pointer-events-none absolute left-2.5 text-ink-2">
+                <Icon name="search" size={13} />
+              </span>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label={tx("Filter tickets…")}
+                placeholder={tx("Filter tickets…")}
+                className="glass-input h-7 w-full pr-7 pl-8 text-xs placeholder:text-ink-2 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label={tx("Clear filter")}
+                  onClick={() => setQuery("")}
+                  className="btn-ghost absolute right-0.5 size-6 justify-center p-0"
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              )}
+            </div>
           </div>
           {mine.isError && (
             <StaleNotice error={mine.error} onRetry={() => void mine.refresh()}>
@@ -206,12 +241,25 @@ export function TicketsPage() {
                 />
               )}
               {!shown || shown.length === 0 ? (
-                <p className="px-2 text-ink-2">
-                  {who === undefined
-                    ? tx("You have no open tickets in “{board}”.", { board: boardData.board.name })
-                    : tx("Nobody has open tickets in “{board}” with this filter.", {
-                        board: boardData.board.name,
-                      })}
+                <p className="flex flex-wrap items-center gap-2 px-2 text-ink-2">
+                  {needle ? (
+                    <>
+                      {tx("No tickets match “{q}”.", { q: query.trim() })}
+                      <button
+                        type="button"
+                        className="btn-ghost text-xs text-ink"
+                        onClick={() => setQuery("")}
+                      >
+                        {tx("Clear filter")}
+                      </button>
+                    </>
+                  ) : who === undefined ? (
+                    tx("You have no open tickets in “{board}”.", { board: boardData.board.name })
+                  ) : (
+                    tx("Nobody has open tickets in “{board}” with this filter.", {
+                      board: boardData.board.name,
+                    })
+                  )}
                 </p>
               ) : (
                 <Board

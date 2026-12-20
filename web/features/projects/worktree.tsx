@@ -53,7 +53,7 @@ export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => 
 
   if (done)
     return (
-      <p role="status" className="basis-full text-[12px] text-warn">
+      <p role="status" className="basis-full text-xs text-warn">
         {t("Worktree created at")} <span className="font-mono">{done.path}</span>{" "}
         {t("without checking the remote ({error}).", { error: done.fetchError ?? "" })}{" "}
         <NodeLink node={done.location} className="text-primary underline" onClick={onDone}>
@@ -106,16 +106,16 @@ export function NewWorktreeForm({ repo, onDone }: { repo: string; onDone: () => 
           )}
         </select>
       </div>
-      <p className="text-[12px] text-ink-2">
+      <p className="text-xs text-ink-2">
         {t("An existing branch opens as it is; the base only counts for a new branch.")}
       </p>
       {branches.isError && (
-        <InlineError className="text-[12px]">
+        <InlineError className="text-xs">
           {t("Could not read the branches: {error}", { error: gitErrorText(branches.error) })}
         </InlineError>
       )}
       {add.error && (
-        <InlineError className="text-[12px]">
+        <InlineError className="text-xs">
           {t("Could not create it: {error}", { error: gitErrorText(add.error) })}
         </InlineError>
       )}
@@ -158,7 +158,7 @@ function RemoveWorktreeConfirm({
       showNode(repoLocation);
     }, noop);
   return (
-    <div className="basis-full space-y-2 pt-1 text-[12px]">
+    <div className="basis-full space-y-2 pt-1 text-xs">
       <p>{t("The worktree folder is deleted; the branch and its commits stay.")}</p>
       {err && (
         <InlineError>{t("Could not remove it: {error}", { error: gitErrorText(err) })}</InlineError>
@@ -202,7 +202,7 @@ export function WorktreeActions({
   if (kind === "worktree" && !removable) return null;
   if (kind === "repo" && setup.error)
     return (
-      <span className={`text-[12px] text-ink-2 ${place}`}>
+      <span className={`text-xs text-ink-2 ${place}`}>
         {t("New worktree unavailable. {error}", { error: setup.error })}
       </span>
     );

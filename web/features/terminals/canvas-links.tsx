@@ -274,7 +274,7 @@ export function Legend() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1.5 text-[11px] text-ink-2 shadow-sm"
+      className="float-glass pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-lg px-2.5 py-1.5 text-2xs text-ink-2"
     >
       <span className="flex items-center gap-1.5">
         <svg width="18" height="6" aria-hidden>

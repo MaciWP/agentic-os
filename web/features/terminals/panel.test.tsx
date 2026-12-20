@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { renderWith } from "../../test-render.tsx";
 import {
   countKinds,
-  goesAhead,
   PhasePill,
   phaseOf,
   rowText,
@@ -203,21 +202,6 @@ describe("waitWords", () => {
     expect(waitWords(countKinds(["failed", "asks", "turn", "turn"]))).toBe(
       "1 question · 1 error · 2 done",
     );
-  });
-});
-
-describe("goesAhead", () => {
-  test("asks only while a turn runs, and a no stops it", () => {
-    const asked: string[] = [];
-    const answer = (yes: boolean) => (m: string) => {
-      asked.push(m);
-      return yes;
-    };
-    expect(goesAhead(false, "Cut the turn and stop?", answer(false))).toBe(true);
-    expect(asked).toEqual([]);
-    expect(goesAhead(true, "Cut the turn and stop?", answer(false))).toBe(false);
-    expect(goesAhead(true, "Cut the turn and restart?", answer(true))).toBe(true);
-    expect(asked).toEqual(["Cut the turn and stop?", "Cut the turn and restart?"]);
   });
 });
 

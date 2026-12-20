@@ -82,7 +82,7 @@ export function MeetingNoteView({
         </button>
       </div>
       <header>
-        <h1 className="text-[20px] leading-7 font-semibold text-balance">
+        <h1 className="text-xl leading-7 font-semibold text-balance">
           {meeting.title ?? t("(untitled)")}
         </h1>
         <p className="text-xs text-ink-2">

@@ -15,7 +15,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 export function Failure({ error }: { error: string | null }) {
-  return error ? <InlineError className="text-[12px]">{error}</InlineError> : null;
+  return error ? <InlineError className="text-xs">{error}</InlineError> : null;
 }
 
 const elapsed = (from: string, to: string | null) => {
@@ -39,7 +39,7 @@ export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill
   return (
     <section
       aria-label={t("Result: {what}", { what })}
-      className={`text-[12px] ${fill ? "flex min-h-0 flex-1 flex-col gap-1 p-3" : "space-y-1"}`}
+      className={`text-xs ${fill ? "flex min-h-0 flex-1 flex-col gap-1 p-3" : "space-y-1"}`}
     >
       <p className="flex flex-wrap items-center gap-x-2">
         <span className="font-medium">{what}</span>
@@ -66,7 +66,7 @@ export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill
       {shown.output ? (
         <pre
           ref={pre}
-          className={`${fill ? "min-h-0 flex-1" : "max-h-72"} overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-[11px] leading-[1.45]`}
+          className={`${fill ? "min-h-0 flex-1" : "max-h-72"} overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-2xs leading-[1.45]`}
         >
           {shown.output}
         </pre>

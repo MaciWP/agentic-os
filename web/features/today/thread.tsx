@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { MailMessage, MailThreadFull } from "../../../server/features/google/client.ts";
 import { relativeTime } from "../../format.ts";
+import { useEscape } from "../../hooks/use-escape.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
 import { DisabledState, ErrorState, isOff, SkeletonRows } from "../../ui.tsx";
+
+export { useEscape };
 
 // One mail thread read inside "Today" (a Gmail thread, or an Outlook mail as a thread of one):
 // every message as plain text, oldest first. Bodies are never rendered as HTML; the original
@@ -17,17 +20,6 @@ type Read = {
   data?: MailThreadFull | { disabled: true };
   refetch: () => unknown;
 };
-
-// Esc closes the panel shown in place of Home's lanes.
-export function useEscape(onClose: () => void) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-}
 
 export function ThreadView({
   q,
@@ -56,7 +48,7 @@ export function ThreadView({
       aria-label={t ? undefined : tx("Mail thread")}
       className="mx-auto w-full max-w-[760px] px-5 py-5 md:px-8"
     >
-      <div className="flex items-center gap-2 text-[12px] text-ink-2">
+      <div className="flex items-center gap-2 text-xs text-ink-2">
         <button type="button" className="btn-ghost -ml-2" onClick={onClose} title="Esc">
           <Icon name="close" size={12} /> {tx("Close")}
         </button>
@@ -79,7 +71,7 @@ export function ThreadView({
             id="thread-title"
             ref={title}
             tabIndex={-1}
-            className="mt-3 text-[20px] leading-7 font-semibold text-balance outline-none"
+            className="mt-3 text-xl leading-7 font-semibold text-balance outline-none"
           >
             {t.subject ?? tx("(no subject)")}
           </h1>
@@ -97,20 +89,20 @@ export function ThreadView({
 function MessageItem({ m, now, app }: { m: MailMessage; now: number; app: string }) {
   return (
     <li className="border-t border-line py-4">
-      <div className="flex items-baseline gap-2 text-[13px]">
+      <div className="flex items-baseline gap-2 text-ui">
         <span className="min-w-0 flex-1 truncate font-semibold" title={m.from}>
           {m.from || tx("(no sender)")}
         </span>
         <time
           dateTime={m.at}
           title={new Date(m.at).toLocaleString(LOCALE)}
-          className="shrink-0 text-[12px] text-ink-2"
+          className="shrink-0 text-xs text-ink-2"
         >
           {relativeTime(m.at, now)}
         </time>
       </div>
       {(m.to || m.cc) && (
-        <p className="mt-0.5 truncate text-[12px] text-ink-2">
+        <p className="mt-0.5 truncate text-xs text-ink-2">
           {m.to && (
             <>
               {tx("To:")} {m.to}
@@ -125,16 +117,16 @@ function MessageItem({ m, now, app }: { m: MailMessage; now: number; app: string
         </p>
       )}
       {m.body === null ? (
-        <p className="mt-3 text-[13px] text-ink-2">
+        <p className="mt-3 text-ui text-ink-2">
           {tx("No text: open it in {app} to see it.", { app })}
         </p>
       ) : (
-        <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-[13px] leading-5 text-ink">
+        <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-ui leading-5 text-ink">
           {m.body}
         </pre>
       )}
       {m.truncated && (
-        <p className="mt-2 text-[12px] text-ink-2">
+        <p className="mt-2 text-xs text-ink-2">
           {tx("Message cut off: the rest is in {app}.", { app })}
         </p>
       )}

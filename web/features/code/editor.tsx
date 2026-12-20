@@ -230,7 +230,7 @@ export default function CodeEditor({
       {status === "conflict" && (
         <div
           role="alert"
-          className="flex shrink-0 flex-wrap items-center gap-2 border-line border-b px-3 py-2 text-[12px]"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-line border-b px-3 py-2 text-xs"
         >
           <span className="text-warn">
             {tx("This file changed on disk and there are unsaved changes here.")}

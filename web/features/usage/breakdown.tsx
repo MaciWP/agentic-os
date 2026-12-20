@@ -49,7 +49,7 @@ const countBar = (c: { name: string; count: number }): Bar => ({
   valueText: `${c.count}`,
   data: true,
 });
-const byValue = (bars: Bar[]) => [...bars].sort((a, b) => b.value - a.value);
+const byValue = (bars: Bar[]) => bars.toSorted((a, b) => b.value - a.value);
 
 // Each hook's runs as one bar: fine, blocked a call, failed or ran out of time.
 function HookBars({ hooks }: { hooks: HookLine[] }) {

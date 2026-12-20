@@ -23,7 +23,7 @@ export function Header({ s, write }: { s: GitStatus; write: ReturnType<typeof us
     busy && write.variables === op ? active : idle;
   const canPush = Boolean(s.branch) && (!s.upstream || Boolean(s.ahead));
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-[12px]">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2 text-xs">
       <span className="font-mono font-medium">{s.branch ?? tx("detached HEAD")}</span>
       {s.upstream ? (
         <span className="truncate font-mono text-ink-2">→ {s.upstream}</span>
@@ -103,7 +103,7 @@ export function SyncNote({
   result: SyncResult | undefined;
   error: Error | null;
 }) {
-  const line = "border-b border-line px-3 py-2 text-[12px]";
+  const line = "border-b border-line px-3 py-2 text-xs";
   if (error instanceof ApiError && error.terminals.length > 0) {
     return (
       <div className={`${line} text-ink-2`}>

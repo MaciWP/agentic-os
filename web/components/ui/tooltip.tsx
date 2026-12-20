@@ -39,7 +39,7 @@ export function Tip({
           side={side}
           sideOffset={4}
           className={cn(
-            "float-glass z-50 max-w-64 rounded-md px-2.5 py-1 text-2xs text-ink duration-120 [animation-timing-function:var(--ease-out)] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+            "float-glass z-[var(--z-popover)] max-w-64 origin-(--radix-tooltip-content-transform-origin) rounded-md px-2.5 py-1 text-2xs text-ink duration-[125ms] [animation-timing-function:var(--ease-out)] motion-safe:data-[state=delayed-open]:animate-in motion-safe:data-[state=delayed-open]:fade-in-0 motion-safe:data-[state=delayed-open]:zoom-in-95 data-[state=instant-open]:animate-none data-[state=instant-open]:duration-0 data-closed:animate-out data-closed:fade-out-0",
             className,
           )}
         >

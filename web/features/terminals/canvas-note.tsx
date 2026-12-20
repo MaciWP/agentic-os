@@ -126,7 +126,7 @@ export function NoteCard({
       data-note={note.id}
       data-no-pan
       aria-label={tr("Note: {line}", { line: firstLine(note.text) })}
-      className="note-paper absolute flex flex-col gap-1 rounded-md p-2 text-[13px] shadow-[var(--shadow-2)]"
+      className="note-paper absolute flex flex-col gap-1 rounded-md p-2 text-ui shadow-[var(--shadow-2)]"
       style={{ left: from.x + by.x, top: from.y + by.y, width: NOTE.w, minHeight: NOTE.h }}
     >
       <div className="flex items-center gap-1">
@@ -178,7 +178,7 @@ export function NoteCard({
         <Tip label={canSend ? tr("Send it to the picked cards") : PICK_FIRST}>
           <button
             type="button"
-            className="btn px-1.5 py-0.5 text-[12px] aria-disabled:opacity-60"
+            className="btn px-1.5 py-0.5 text-xs aria-disabled:opacity-60"
             aria-disabled={!canSend || busy || undefined}
             aria-describedby={canSend ? undefined : `note-pick-${note.id}`}
             onClick={() => {
@@ -195,7 +195,7 @@ export function NoteCard({
         )}
         <button
           type="button"
-          className="btn px-1.5 py-0.5 text-[12px]"
+          className="btn px-1.5 py-0.5 text-xs"
           disabled={busy}
           onClick={() => onLaunch(note)}
         >
@@ -291,7 +291,7 @@ function NoteText({
             aria-label={tr("Note text")}
             aria-keyshortcuts="Enter"
             aria-describedby={`note-edit-${note.id}`}
-            className="min-h-14 cursor-text rounded p-1 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="min-h-14 cursor-text rounded-sm p-1 focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             onDoubleClick={start}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.target !== e.currentTarget) return;
@@ -303,7 +303,7 @@ function NoteText({
               text={draft}
               frontMatter={false}
               components={NOTE_PROSE}
-              className="max-w-none text-[13px] leading-[1.5] [&>*+*]:mt-2 [&>h2]:mt-3 [&>h3]:mt-2"
+              className="max-w-none text-ui leading-[1.5] [&>*+*]:mt-2 [&>h2]:mt-3 [&>h3]:mt-2"
             />
           </div>
           <span id={`note-edit-${note.id}`} className="sr-only">
@@ -324,12 +324,12 @@ function NoteText({
       )}
       {error && (
         <div className="flex items-start gap-1">
-          <InlineError className="flex-1 text-[12px]">
+          <InlineError className="flex-1 text-xs">
             {tr("Not saved: {error}", { error })}
           </InlineError>
           <button
             type="button"
-            className="btn-ghost px-1 text-[12px]"
+            className="btn-ghost px-1 text-xs"
             onClick={() => {
               setDraft(note.text);
               setError(null);
@@ -345,10 +345,10 @@ function NoteText({
 
 // Markdown in a note: headings one size, images within its width.
 const NOTE_PROSE: Components = {
-  h1: ({ node: _, ...p }) => <h2 className="font-semibold text-[14px]" {...p} />,
-  h2: ({ node: _, ...p }) => <h2 className="font-semibold text-[13px]" {...p} />,
+  h1: ({ node: _, ...p }) => <h2 className="font-semibold text-sm" {...p} />,
+  h2: ({ node: _, ...p }) => <h2 className="font-semibold text-ui" {...p} />,
   img: ({ node: _, alt, ...p }) => (
-    <img {...p} alt={alt ?? ""} loading="lazy" className="max-w-full rounded" />
+    <img {...p} alt={alt ?? ""} loading="lazy" className="max-w-full rounded-sm" />
   ),
 };
 
@@ -479,7 +479,7 @@ export function NoteEditor({
         // A Modal focuses it once the dialog shows; in place, `opened` does.
         data-autofocus
         aria-label={tr("Note text")}
-        className={`w-full resize-y rounded border border-line bg-transparent p-1.5 text-[13px] ${className}`}
+        className={`w-full resize-y rounded-sm border border-line bg-transparent p-1.5 text-ui ${className}`}
         value={value}
         maxLength={NOTE_MAX_CHARS}
         onChange={(e) => onChange(e.target.value)}
@@ -524,18 +524,18 @@ export function NoteEditor({
         }}
       />
       {uploading > 0 && (
-        <p role="status" className="text-[12px] text-ink-2">
+        <p role="status" className="text-xs text-ink-2">
           {tr("Adding the image…")}
         </p>
       )}
       {failed && (
         <div className="flex items-start gap-1">
-          <InlineError className="flex-1 text-[12px]">
+          <InlineError className="flex-1 text-xs">
             {tr("Image not added: {why}", { why: failed.why })}
           </InlineError>
           <button
             type="button"
-            className="btn-ghost px-1 text-[12px]"
+            className="btn-ghost px-1 text-xs"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void upload(failed.files)}
           >
@@ -543,7 +543,7 @@ export function NoteEditor({
           </button>
           <button
             type="button"
-            className="btn-ghost px-1 text-[12px]"
+            className="btn-ghost px-1 text-xs"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setFailed(null)}
           >
@@ -617,7 +617,7 @@ function FirstStatus({
   const act =
     first?.state === "waiting" ? tr("Cancel") : first?.state === "failed" ? tr("Dismiss") : null;
   return (
-    <div className="flex items-start gap-1 text-[11px] text-ink-2">
+    <div className="flex items-start gap-1 text-2xs text-ink-2">
       <p role="status" className="flex-1 empty:hidden">
         {first?.state === "waiting" &&
           tr("Waiting for {name} to be free…", { name: name(first.terminal) })}
@@ -662,7 +662,7 @@ export function NewNoteDialog({
         }}
       >
         <NoteEditor value={text} onChange={setText} onBusy={setBusy} className="min-h-24" />
-        {error && <InlineError className="text-[12px]">{error}</InlineError>}
+        {error && <InlineError className="text-xs">{error}</InlineError>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={onClose}>
             {tr("Cancel")}

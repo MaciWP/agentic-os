@@ -239,7 +239,7 @@ export function Waiting({
         ref={box}
         id={`${head}-box`}
         aria-labelledby={head}
-        className={cn("min-h-0 overflow-y-auto border-b border-line px-3 py-2 text-xs")}
+        className={cn("min-h-0 overflow-y-auto border-b border-glass-line px-3 py-2 text-xs")}
         style={height !== null ? { height } : undefined}
       >
         <div className="mx-auto w-full max-w-[120ch]">
@@ -345,7 +345,7 @@ function ToUser({
   // Plain words: the row is one truncated line, where Markdown marks would show raw.
   const first = firstLine(post.text).replace(/\*\*|__|`/g, "");
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 py-1.5">
+    <div className="surface-card flex min-w-0 flex-wrap items-center gap-1.5 px-2.5 py-1.5">
       <h4
         id={rowId(post.id)}
         tabIndex={-1}
@@ -415,7 +415,7 @@ function Frame({
     <section
       aria-labelledby={rowId(post.id)}
       onKeyDown={onKeyDown}
-      className="overflow-hidden rounded-md border border-warn/50 bg-panel"
+      className="surface-card overflow-hidden border-warn/50"
     >
       <p className="flex flex-wrap items-center gap-1.5 border-b border-warn/40 bg-warn/10 px-2.5 py-1 text-ink-2">
         <span className="pill h-5 border-warn/60 px-1.5 text-2xs text-warn">? {pill}</span>
@@ -500,7 +500,7 @@ function Proposal({
           value={draft}
           onChange={(e) => setEdit(e.target.value)}
           aria-invalid={tooLong || undefined}
-          className="mt-1 max-h-60 min-h-20 w-full resize-y rounded-md border border-term-line bg-term-bg px-2 py-1.5 font-mono text-xs text-term-ink [field-sizing:content]"
+          className="glass-input mt-1 max-h-60 min-h-20 w-full resize-y px-2 py-1.5 font-mono text-xs [field-sizing:content]"
         />
         <p className="flex flex-wrap items-center gap-1.5 text-ink-2">
           {empty
@@ -511,7 +511,7 @@ function Proposal({
           {edited && (
             <button
               type="button"
-              className="btn-ghost h-auto min-h-5 py-0 text-xs"
+              className="btn-ghost h-auto min-h-6 py-0 text-xs"
               onClick={() => setEdit(original)}
             >
               {tx("Undo edit")}
@@ -530,7 +530,7 @@ function Proposal({
         {open && (
           <button
             type="button"
-            className="btn-ghost h-auto min-h-5 py-0 text-xs"
+            className="btn-ghost h-auto min-h-6 py-0 text-xs"
             onClick={() => setEditing(true)}
           >
             {tx("Edit the {what}", { what: what.toLowerCase() })}
@@ -576,7 +576,7 @@ function Proposal({
               {tx("Runs on")}
               <select
                 name="agent"
-                className="min-w-0 rounded border border-line bg-panel px-1 py-0.5 text-ink"
+                className="glass-input min-w-0 px-1.5 py-0.5 text-xs"
                 value={agent}
                 onChange={(e) => setAgent(e.target.value)}
               >
@@ -629,7 +629,7 @@ function Proposal({
               ? tx("The prompt it would start with, before your edit")
               : tx("The prompt it would start with")}
           </summary>
-          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded bg-panel p-2 font-mono text-2xs">
+          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md border border-glass-line bg-[var(--glass-surface-subtle)] p-2 font-mono text-2xs">
             {post.prompt}
           </pre>
         </details>
@@ -786,7 +786,7 @@ function Ask({ post, crew, onAct }: { post: RoomPostView; crew: CrewView } & Act
               type="button"
               className={cn(
                 OPTION,
-                "border border-line",
+                "border border-glass-line",
                 rec !== undefined &&
                   i === 0 &&
                   "border-[color-mix(in_oklab,var(--accent)_55%,transparent)]",
@@ -822,7 +822,7 @@ function Ask({ post, crew, onAct }: { post: RoomPostView; crew: CrewView } & Act
           value={other}
           onChange={(e) => setOther(e.target.value)}
           aria-invalid={tooLong || undefined}
-          className="min-w-0 flex-1 rounded border border-line bg-panel px-1.5 py-0.5 text-ink"
+          className="min-w-0 flex-1 rounded-sm border border-line bg-panel px-1.5 py-0.5 text-ink"
         />
         <button
           type="submit"

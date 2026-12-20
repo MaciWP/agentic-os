@@ -22,7 +22,7 @@ export const rowId = (post: string) => `room-wait-${post}`;
 export const postId = (post: string) => `room-post-${post}`;
 export const focusOn = (id: string) => document.getElementById(id)?.focus();
 // The ring of a target reached only by script, which :focus-visible skips after a click.
-export const TARGET = "rounded outline-none focus:ring-1 focus:ring-[var(--accent)]";
+export const TARGET = "rounded-sm outline-none focus:ring-1 focus:ring-[var(--accent)]";
 
 // "For you" or "All", kept per crew.
 export function FeedToggle({ crew }: { crew: string }) {
@@ -32,7 +32,7 @@ export function FeedToggle({ crew }: { crew: string }) {
     <span
       role="group"
       aria-label={t("Feed")}
-      className="flex shrink-0 rounded border border-term-line"
+      className="flex shrink-0 rounded-sm border border-glass-line"
     >
       {(["you", "all"] as const).map((v) => (
         <button
@@ -40,8 +40,8 @@ export function FeedToggle({ crew }: { crew: string }) {
           type="button"
           aria-pressed={view === v}
           className={cn(
-            "px-1.5 text-2xs leading-5 text-term-ink/70 hover:text-term-ink",
-            view === v && "bg-[var(--selected)] text-term-ink",
+            "px-1.5 text-2xs leading-6 text-term-ink/70 hover:text-term-ink",
+            view === v && "bg-[var(--glass-selected)] text-term-ink",
           )}
           onClick={() => setFeedView(crew, v)}
         >
@@ -273,7 +273,7 @@ export function Post({
           <button
             type="button"
             className={cn(
-              "btn-ghost ms-auto h-auto min-h-5 py-0 text-xs",
+              "btn-ghost ms-auto h-auto min-h-6 py-0 text-xs",
               !toUser &&
                 "opacity-0 group-focus-within/post:opacity-100 group-hover/post:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
             )}
@@ -303,7 +303,7 @@ export function Post({
       {long && (
         <button
           type="button"
-          className="btn-ghost ms-[18px] mt-0.5 h-auto min-h-5 py-0 text-xs"
+          className="btn-ghost ms-[18px] mt-0.5 h-auto min-h-6 py-0 text-xs"
           aria-expanded={more}
           onClick={() => setMore(!more)}
         >
@@ -379,7 +379,7 @@ function CardLine({ post, crew, waits }: { post: RoomPostView; crew: CrewView; w
       {state === null ? (
         <button
           type="button"
-          className="btn-ghost h-auto min-h-5 py-0 text-xs text-warn"
+          className="btn-ghost h-auto min-h-6 py-0 text-xs text-warn"
           onClick={() => focusOn(rowId(post.id))}
         >
           {t("waits for you")}

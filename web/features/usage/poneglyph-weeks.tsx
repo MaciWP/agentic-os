@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { t } from "../../i18n.ts";
+import { Loading } from "../../ui/report-kit.tsx";
 import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { harnessName } from "./charts.tsx";
 import { Section } from "./kit.tsx";
-import { Loading } from "./loading.tsx";
 import { Choice } from "./period.tsx";
 import { PONEGLYPH_HARNESSES, type PoneglyphHarness, poneglyphView } from "./poneglyph-view.ts";
 import { usePoneglyphWeeks } from "./queries.ts";

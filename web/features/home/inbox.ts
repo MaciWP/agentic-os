@@ -82,24 +82,24 @@ export function buildInbox({
   };
   const status = new Map(agents?.app.map((a) => [a.id, a.status]));
 
-  for (const t of [...terminals].sort((a, b) => newest(a.startedAt, b.startedAt))) {
+  for (const t of terminals.toSorted((a, b) => newest(a.startedAt, b.startedAt))) {
     const at = placeTerminal(t, status.get(t.id));
     if (at) place(at, { kind: "agent", id: t.id, label: at.label, t });
   }
 
-  for (const s of [...(agents?.outside ?? [])].sort((a, b) => newest(a.updatedAt, b.updatedAt))) {
+  for (const s of (agents?.outside ?? []).toSorted((a, b) => newest(a.updatedAt, b.updatedAt))) {
     const at = placeOutside(s);
     if (at) place(at, { kind: "outside", id: `${s.harness}:${s.id}`, label: at.label, s });
   }
 
-  for (const pr of [...prs].sort((a, b) => newest(a.updatedAt, b.updatedAt))) {
+  for (const pr of prs.toSorted((a, b) => newest(a.updatedAt, b.updatedAt))) {
     const id = `${pr.repo}#${pr.number}`;
     if (pr.kind === "review") inbox.needs.push({ kind: "pr", id, pr, urgency: "review" });
     else if (pr.kind === "mine") inbox.running.push({ kind: "pr", id, pr });
   }
 
   // Jira's status category, never its status names: names differ per workflow.
-  for (const ticket of [...tickets].sort((a, b) => newest(a.updated, b.updated))) {
+  for (const ticket of tickets.toSorted((a, b) => newest(a.updated, b.updated))) {
     const bucket =
       ticket.status.category === "new"
         ? "todo"

@@ -22,7 +22,7 @@ export function GitCounts({ s }: { s: GitSummary | undefined }) {
   const label = [words, files].filter(Boolean).join(", ");
   return (
     // In a tight row it is cut with "…"; the title keeps it whole.
-    <span className="min-w-0 truncate font-mono text-[11px] text-ink-2 tabular-nums" title={label}>
+    <span className="min-w-0 truncate font-mono text-2xs text-ink-2 tabular-nums" title={label}>
       <span aria-hidden>{[text, changed].filter(Boolean).join(" · ")}</span>
       <span className="sr-only">{label}</span>
     </span>

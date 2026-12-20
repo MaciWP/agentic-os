@@ -193,27 +193,59 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
 
 function ShortcutsModal({ onClose }: { onClose: () => void }) {
   const findKey = isMacClient() ? shortcut("F") : "Ctrl+Shift+F";
-  const rows: readonly [string, string][] = [
-    [shortcut("K"), tx("Command palette (search pages, decks, tickets, PRs)")],
-    [switchKeyLabel(), tx("Switch Deck (3D stack)")],
-    [shortcut(".", { shift: true }), tx("Jump to next waiting agent")],
-    [systemKeyLabel(), tx("System: subscriptions, CPU, memory and restart")],
-    [captureShortcut(), tx("Capture screen into active terminal")],
-    [findKey, tx("Find in terminal")],
-    ["/ · j / k · e", tx("Notes: search, next/previous note, edit")],
+  const sections: readonly { title: string; rows: readonly [string, string][] }[] = [
+    {
+      title: tx("Global"),
+      rows: [
+        [shortcut("K"), tx("Command palette (search pages, decks, tickets, PRs)")],
+        [switchKeyLabel(), tx("Switch Deck (3D stack)")],
+        [shortcut(".", { shift: true }), tx("Jump to next waiting agent")],
+        [systemKeyLabel(), tx("System: subscriptions, CPU, memory and restart")],
+      ],
+    },
+    {
+      title: tx("Deck & terminals"),
+      rows: [
+        [captureShortcut(), tx("Capture screen into active terminal")],
+        [shortcut("V", { shift: true }), tx("Image history picker")],
+        ["⌃⌘", tx("Hold to dictate into active agent")],
+        [findKey, tx("Find in terminal")],
+        ["1–9", tx("Focus tile by number in the active deck")],
+      ],
+    },
+    {
+      title: tx("Notes, Git & Code"),
+      rows: [
+        ["/ · j / k · e", tx("Notes: search, next/previous note, edit")],
+        [`${shortcut("P")} · ⌃-`, tx("Code: quick open file, go back")],
+        ["j / k · n / p · s", tx("Git: next/previous file, hunk, stage")],
+      ],
+    },
   ];
   return (
     <Modal title={tx("Keyboard shortcuts")} onClose={onClose}>
-      <ul className="divide-y divide-white/[0.06] p-2">
-        {rows.map(([keys, desc]) => (
-          <li key={keys} className="flex items-center justify-between gap-4 px-2 py-2 text-xs">
-            <span className="text-ink-2">{desc}</span>
-            <kbd className="shrink-0 rounded-md border border-[var(--border-hairline)] bg-white/[0.06] px-2 py-0.5 font-mono text-2xs text-ink">
-              {keys}
-            </kbd>
-          </li>
+      <div className="flex flex-col gap-4 p-3">
+        {sections.map((section) => (
+          <section key={section.title} aria-label={section.title}>
+            <h3 className="mb-1 px-2 text-caps font-semibold uppercase tracking-[0.07em] text-ink-2">
+              {section.title}
+            </h3>
+            <ul className="divide-y divide-white/[0.06] rounded-lg border border-[var(--border-subtle)] bg-[var(--glass-surface-subtle)]">
+              {section.rows.map(([keys, desc]) => (
+                <li
+                  key={keys}
+                  className="flex items-center justify-between gap-4 px-3 py-2 text-xs"
+                >
+                  <span className="text-ink-2">{desc}</span>
+                  <kbd className="shrink-0 rounded-md border border-[var(--border-hairline)] bg-white/[0.06] px-2 py-0.5 font-mono text-2xs text-ink">
+                    {keys}
+                  </kbd>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
+      </div>
     </Modal>
   );
 }
@@ -471,7 +503,7 @@ function PaletteDialog({
       }}
       onClick={(e) => e.target === dialog.current && onClose()}
     >
-      <div className="flex items-center gap-2 border-b border-line px-3">
+      <div className="flex items-center gap-2 border-b border-glass-line px-3">
         <Icon name="search" />
         <input
           ref={input}
@@ -494,7 +526,7 @@ function PaletteDialog({
                 })
               : tx("Go to a page, terminal, project, ticket or PR…")
           }
-          className="h-11 min-w-0 flex-1 bg-transparent text-[14px] outline-none"
+          className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
           value={bringing ? "" : query}
           readOnly={Boolean(bringing)}
           onChange={(e) => {
@@ -516,12 +548,12 @@ function PaletteDialog({
           />
         ))}
         {rows.length === 0 && (
-          <div role="presentation" className="px-3 py-3 text-[12px] text-ink-2">
+          <div role="presentation" className="px-3 py-3 text-xs text-ink-2">
             {tx("Nothing matches “{query}”.", { query })}
           </div>
         )}
       </div>
-      <p className="flex flex-wrap gap-x-3 border-t border-line px-3 py-1.5 text-[11px] text-ink-2">
+      <p className="flex flex-wrap gap-x-3 border-t border-glass-line px-3 py-1.5 text-2xs text-ink-2">
         {notes.map((n) => (
           <span key={n}>{n}</span>
         ))}

@@ -43,7 +43,7 @@ export function Stepper({ steps, current }: { steps: RemoveStep[]; current: Remo
           </li>
         ))}
       </ol>
-      <p className="text-[11px] text-ink-2">
+      <p className="text-2xs text-ink-2">
         {tx("Step {n} of {total} · {title}", {
           n: at + 1,
           total: steps.length,
@@ -95,8 +95,8 @@ function LossGroup({
       </h4>
       {repos.map(([repo, lines]) => (
         <div key={repo} className="rounded-md border border-line bg-bg">
-          <p className="border-b border-line px-2 py-1 font-mono text-[11px] text-ink-2">{repo}</p>
-          <ul className="max-h-48 overflow-auto px-2 py-1 font-mono text-[11px]">
+          <p className="border-b border-line px-2 py-1 font-mono text-2xs text-ink-2">{repo}</p>
+          <ul className="max-h-48 overflow-auto px-2 py-1 font-mono text-2xs">
             {lines.map((l) => {
               const { word, path } = commits ? { word: "commit", path: l.trim() } : porcelain(l);
               return (

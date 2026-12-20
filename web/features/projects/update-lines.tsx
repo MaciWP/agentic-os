@@ -14,13 +14,13 @@ const UPDATE: Record<RepoUpdate["result"], (u: RepoUpdate) => string> = {
 export function UpdateLines({ items, error }: { items?: RepoUpdate[]; error: Error | null }) {
   if (error)
     return (
-      <InlineError className="px-4 pb-2 text-[12px]">
+      <InlineError className="px-4 pb-2 text-xs">
         {t("Could not update the repos: {error}", { error: gitErrorText(error) })}
       </InlineError>
     );
   if (!items) return null;
   return (
-    <ul aria-label={t("Update repos result")} className="space-y-0.5 px-4 pb-2 text-[12px]">
+    <ul aria-label={t("Update repos result")} className="space-y-0.5 px-4 pb-2 text-xs">
       {items.map((u) => (
         <li
           key={u.location}

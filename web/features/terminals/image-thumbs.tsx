@@ -15,7 +15,7 @@ const SOURCE: Record<ImageItem["source"], string> = {
   folder: t("Folder", { ctx: "image" }),
 };
 const MINI =
-  "grid size-6 place-items-center rounded bg-black/70 text-white/85 ring-1 ring-white/15 hover:text-white";
+  "grid size-6 place-items-center rounded-sm bg-black/70 text-white/85 ring-1 ring-white/15 hover:text-white";
 export const plain = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey;
 export const isDelete = (e: KeyboardEvent) => e.key === "Delete" || e.key === "Backspace";
 
@@ -50,7 +50,7 @@ export function ImageThumb({
         onClick={onToggle}
         onDoubleClick={onPreview}
         onDragStart={onDrag}
-        className={`relative block aspect-[4/3] w-full cursor-grab overflow-hidden rounded border bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-term-accent ${
+        className={`relative block aspect-[4/3] w-full cursor-grab overflow-hidden rounded-sm border bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-term-accent ${
           n > 0 ? "border-term-accent ring-2 ring-term-accent" : "border-term-line"
         }`}
       >
@@ -165,7 +165,7 @@ export function ImagePreview({
       onKeyDown={onKeyDown}
       className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 outline-none"
     >
-      <div className="relative grid h-[17rem] place-items-center overflow-hidden rounded bg-[var(--bg)]">
+      <div className="relative grid h-[17rem] place-items-center overflow-hidden rounded-sm bg-[var(--bg)]">
         <img
           src={imageUrl(item.id)}
           alt={item.name}
@@ -226,7 +226,7 @@ export function ImagePreview({
         </div>
         <button
           type="button"
-          className="rounded px-2 py-1 text-2xs text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
+          className="rounded-sm px-2 py-1 text-2xs text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
           onClick={onBack}
         >
           {t("Back")}
@@ -234,7 +234,7 @@ export function ImagePreview({
         <button
           type="button"
           aria-pressed={n > 0}
-          className="rounded px-2 py-1 text-2xs text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
+          className="rounded-sm px-2 py-1 text-2xs text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
           onClick={onToggle}
         >
           {n > 0 ? t("Unmark") : t("Mark")}
@@ -242,7 +242,7 @@ export function ImagePreview({
         {item.source === "pasted" && (
           <button
             type="button"
-            className={`rounded px-2 py-1 text-2xs ring-1 ${
+            className={`rounded-sm px-2 py-1 text-2xs ring-1 ${
               armed
                 ? "bg-bad text-white ring-bad"
                 : "text-white/80 ring-white/15 hover:bg-[var(--hover)]"

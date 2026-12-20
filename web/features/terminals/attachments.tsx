@@ -425,7 +425,7 @@ export function AttachStrip({
                   aria-label={t("Remove attached image {n}", { n: images.indexOf(id) + 1 })}
                   title={t("Remove")}
                   onClick={() => detach(attachKey, id)}
-                  className="-top-1.5 -right-1.5 absolute grid size-5 place-items-center rounded-full border border-white/20 bg-term-header text-term-ink/80 shadow-[var(--shadow-1)] hover:text-term-ink focus-visible:outline-2 focus-visible:outline-term-accent pointer-coarse:size-7"
+                  className="-top-1.5 -right-1.5 absolute grid size-6 place-items-center rounded-full border border-white/20 bg-term-header text-term-ink/80 hover:text-term-ink focus-visible:outline-2 focus-visible:outline-term-accent pointer-coarse:size-7"
                 >
                   <Icon name="close" size={10} />
                 </button>

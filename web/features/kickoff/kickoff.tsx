@@ -103,7 +103,7 @@ export function KickoffButton({
   const showJob = job && (running || k?.state === "failed") && k?.step !== "agent";
 
   return (
-    <div className="flex flex-col gap-2 text-[12px]">
+    <div className="flex flex-col gap-2 text-xs">
       {pulls.length > 1 && (
         <fieldset className="flex flex-col gap-1">
           <legend className="text-ink-2">{tx("PRs it reviews")}</legend>
@@ -135,7 +135,7 @@ export function KickoffButton({
       >
         {WHAT[mode].label}
       </button>
-      <p className="text-[11px] text-ink-2">{WHAT[mode].help.replace("{key}", ticketKey)}</p>
+      <p className="text-2xs text-ink-2">{WHAT[mode].help.replace("{key}", ticketKey)}</p>
       {start.error && <InlineError>{errorText(start.error)}</InlineError>}
       {kickoffs.error && (
         <InlineError>

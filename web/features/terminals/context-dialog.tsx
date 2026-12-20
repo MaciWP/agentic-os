@@ -44,7 +44,7 @@ export function ContextDialog({ item, onClose }: { item: ContextItem; onClose: (
             readOnly
             aria-label={tr("Context of {label}", { label })}
             value={read.data.text}
-            className="h-80 w-full resize-none rounded border border-line bg-[var(--hover)] p-2 font-mono text-2xs leading-snug"
+            className="h-80 w-full resize-none rounded-sm border border-line bg-[var(--hover)] p-2 font-mono text-2xs leading-snug"
           />
           <div className="flex items-center gap-2">
             {copied &&

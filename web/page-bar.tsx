@@ -20,5 +20,5 @@ export function PageBar({ children }: { children: ReactNode }) {
 // A page's name at the start of its bar: the same size on every page. From md the main menu's
 // open page already names it, so it is there for screen readers only.
 export function PageTitle({ children }: { children: ReactNode }) {
-  return <h1 className="shrink-0 text-[15px] font-semibold md:sr-only">{children}</h1>;
+  return <h1 className="shrink-0 text-[0.9375rem] font-semibold md:sr-only">{children}</h1>;
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { Loading } from "./loading.tsx";
+import { Loading } from "./report-kit.tsx";
 
 test("a first read names its source once it is slow, and not before", () => {
   const slow = renderToString(

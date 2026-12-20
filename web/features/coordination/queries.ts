@@ -77,7 +77,6 @@ export const STATE: Record<string, string> = {
   lost: t("Lost"),
   exited: t("Exited"),
 };
-export const field = "w-full min-w-0 rounded-md border border-line bg-panel px-3 py-2 text-[13px]";
 
 // A reservation's place under its project: the path relative to the root, or the whole path when
 // it is not under it.
@@ -119,7 +118,7 @@ export function pathTree<T extends { root: string; path: string }>(items: T[]): 
     return {
       ...n,
       dirs: n.dirs.map(tidy).sort((a, b) => a.name.localeCompare(b.name)),
-      files: [...n.files].sort((a, b) => a.name.localeCompare(b.name)),
+      files: n.files.toSorted((a, b) => a.name.localeCompare(b.name)),
     };
   };
   return tidy(top);
@@ -135,7 +134,7 @@ export function groupThreads<M extends { threadId: string; createdAt: string }>(
   for (const m of messages) by.set(m.threadId, [...(by.get(m.threadId) ?? []), m]);
   return [...by.entries()]
     .map(([id, list]) => {
-      const sorted = [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const sorted = list.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
       return { id, messages: sorted, last: sorted.at(-1) as M };
     })
     .sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt));

@@ -62,6 +62,14 @@ describe("layers", () => {
     expect(crossing("shared", (to) => to.startsWith("shared/"))).toEqual([]);
   });
 
+  test("shared web primitives (hooks, ui/, components/ui/) never import from features/", () => {
+    const sharedLayers = ["web/hooks", "web/ui", "web/components/ui"];
+    const leaks = sharedLayers.flatMap((dir) =>
+      crossing(dir, (to) => !to.startsWith("web/features/")),
+    );
+    expect(leaks).toEqual([]);
+  });
+
   // Features may lean on each other both ways (the Deck shows crews, a crew is made of
   // terminals), but no module may come back to itself through its runtime imports: a cycle
   // loads a module before the ones it needs are ready.

@@ -47,7 +47,7 @@ export function MachineSwitch() {
       {here?.error && (
         <span
           title={here.error}
-          className="min-w-0 max-w-[40vw] truncate px-1 text-[12px] md:max-w-[18rem]"
+          className="min-w-0 max-w-[40vw] truncate px-1 text-xs md:max-w-[18rem]"
         >
           <InlineError as="span">{here.error}</InlineError>
         </span>

@@ -64,11 +64,11 @@ export function AiRows({
       {speed && (
         <>
           <Row label={tx("Last answer")} value={speed.value} />
-          {speed.note && <p className="text-[12px] text-ink-2">{speed.note}</p>}
+          {speed.note && <p className="text-xs text-ink-2">{speed.note}</p>}
         </>
       )}
-      {s.state === "failed" && s.detail && <p className="text-[12px] text-bad">{s.detail}</p>}
-      <p className="text-[12px] text-ink-2">
+      {s.state === "failed" && s.detail && <p className="text-xs text-bad">{s.detail}</p>}
+      <p className="text-xs text-ink-2">
         {ai.machine ? tx("Runs on {machine}. ", { machine: ai.machine }) : ""}
         {tx("Shuts down after {n} min idle.", { n: s.idleMinutes })}
       </p>
@@ -92,7 +92,7 @@ export function AiRows({
             {tx("Turn on")}
           </button>
         )}
-        <label className="flex items-center gap-1.5 text-[12px] text-ink">
+        <label className="flex items-center gap-1.5 text-xs text-ink">
           <input
             type="checkbox"
             checked={s.gameMode}
@@ -103,7 +103,7 @@ export function AiRows({
         </label>
       </div>
       {error && (
-        <p role="alert" className="text-[12px] text-bad">
+        <p role="alert" className="text-xs text-bad">
           {error}
         </p>
       )}
@@ -122,7 +122,7 @@ export function AiSection({
   return (
     <Frame title={tx("Local AI")}>
       {ai.isError && (
-        <p className="text-[12px] text-bad">
+        <p className="text-xs text-bad">
           {ai.data ? tx("Not refreshed: ") : tx("Unavailable: ")}
           {errorText(ai.error)}
         </p>

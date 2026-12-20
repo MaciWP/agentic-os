@@ -36,7 +36,7 @@ export function CommitBox({
   return (
     <form
       aria-label={tx("Commit")}
-      className="shrink-0 space-y-2 border-t border-line p-3"
+      className="shrink-0 space-y-2 border-t border-glass-line p-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -44,7 +44,7 @@ export function CommitBox({
     >
       <textarea
         aria-label={tx("Commit message")}
-        className="block h-20 w-full resize-y rounded-md border border-line bg-bg px-2 py-1.5 font-mono text-[12px] text-ink placeholder:text-ink-2 focus:border-primary focus:outline-none"
+        className="glass-input block h-20 w-full resize-y px-2.5 py-1.5 font-mono text-xs placeholder:text-ink-2"
         placeholder={tx("Commit message ({key} to commit)", { key: shortcut("↵") })}
         value={message}
         maxLength={10_000}
@@ -61,16 +61,16 @@ export function CommitBox({
           {commit.isPending ? tx("Committing…") : tx("Commit ({n})", { n: stagedCount })}
         </button>
         {why && stagedCount === 0 && !conflicts && (
-          <span className="text-[12px] text-ink-2">{why}</span>
+          <span className="text-xs text-ink-2">{why}</span>
         )}
       </div>
       {commit.error ? (
-        <InlineError className="whitespace-pre-wrap text-[12px]">
+        <InlineError className="whitespace-pre-wrap text-xs">
           {gitErrorText(commit.error)}
         </InlineError>
       ) : (
         commit.data && (
-          <p role="status" className="text-[12px] text-ink-2">
+          <p role="status" className="text-xs text-ink-2">
             Commit <span className="font-mono">{commit.data.oid.slice(0, 7)}</span>:{" "}
             {commit.data.summary}
           </p>

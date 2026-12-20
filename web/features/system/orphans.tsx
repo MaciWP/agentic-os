@@ -117,7 +117,7 @@ export function OrphanList({
   if (error && !orphans)
     return (
       <Section title={titled ? tx("Orphan processes") : null}>
-        <InlineError className="text-[12px]">
+        <InlineError className="text-xs">
           {tx("Could not list them: {error}", { error })}
         </InlineError>
       </Section>
@@ -125,13 +125,13 @@ export function OrphanList({
   if (!orphans?.length) return null;
   return (
     <Section title={titled ? tx("Orphan processes ({n})", { n: orphans.length }) : null}>
-      <p className="text-[12px] text-ink-2">
+      <p className="text-xs text-ink-2">
         {tx(
           "Still running with no terminal of the app. Closing one stops it; what it had not saved is lost.",
         )}
       </p>
       {error && (
-        <InlineError className="text-[12px]">{tx("Not updated: {error}", { error })}</InlineError>
+        <InlineError className="text-xs">{tx("Not updated: {error}", { error })}</InlineError>
       )}
       <p role="status" className="sr-only">
         {closing
@@ -151,7 +151,7 @@ export function OrphanList({
               value={`${msText(o.ageS * 1000)} · ${memory(o.footprintMb)}`}
             />
             {asking === orphanId(o) ? (
-              <fieldset className="flex min-w-0 flex-wrap items-center gap-1.5 text-[12px]">
+              <fieldset className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
                 <legend className="sr-only">{tx("Close process {pid}", { pid: o.pid })}</legend>
                 <span className="min-w-0 flex-1 text-ink">
                   {tx("Close {family} (pid {pid})?", { family: o.family, pid: o.pid })}
@@ -182,7 +182,7 @@ export function OrphanList({
                 </button>
               </fieldset>
             ) : (
-              <div className="flex items-center justify-between gap-2 text-[12px]">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="min-w-0 truncate text-ink-2">
                   {tx("{reason} · pid {pid}", { reason: REASON[o.reason], pid: o.pid })}
                 </span>
@@ -198,7 +198,7 @@ export function OrphanList({
               </div>
             )}
             {stopError?.id === orphanId(o) && (
-              <InlineError className="text-[12px]">
+              <InlineError className="text-xs">
                 {tx("Not closed: {error}", { error: stopError.text })}
               </InlineError>
             )}

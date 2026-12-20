@@ -11,8 +11,9 @@ import {
 } from "../../../shared/work-bar.ts";
 import { t as tr } from "../../i18n.ts";
 import { errorText, Modal } from "../../ui.tsx";
-import { field } from "../coordination/queries.ts";
 import { type Doc, saveDoc, useInvalidateMemory, useMemoryDoc } from "../memory/queries.ts";
+
+const FIELD = "glass-input w-full min-w-0 px-3 py-2 text-ui";
 
 // The rituals are the saved prompts marked "On the bar"; each tile offers them (TurnReplies).
 // A ritual opened from a tile's ritual menu: what it sends, edited in place. The button's name, its
@@ -94,7 +95,7 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
       <label className="flex flex-col gap-1">
         <span className="text-xs text-ink-2">{tr("Button name")}</span>
         <input
-          className={field}
+          className={FIELD}
           value={label}
           maxLength={40}
           placeholder={doc.title}
@@ -104,7 +105,7 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
       <label className="flex flex-col gap-1">
         <span className="text-xs text-ink-2">{tr("What it does")}</span>
         <input
-          className={field}
+          className={FIELD}
           value={description}
           placeholder={tr("One line for the tooltip")}
           onChange={(e) => setDescription(e.target.value)}
@@ -115,7 +116,7 @@ function RitualForm({ doc, onClose }: { doc: Doc; onClose: () => void }) {
         <textarea
           ref={text}
           data-autofocus
-          className={`${field} min-h-48 resize-y font-mono text-xs leading-relaxed`}
+          className={`${FIELD} min-h-48 resize-y font-mono text-xs leading-relaxed`}
           rows={12}
           value={body}
           onChange={(e) => setBody(e.target.value)}

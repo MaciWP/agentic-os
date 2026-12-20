@@ -135,7 +135,7 @@ export function FolderPicker({
           autoComplete="off"
           // The picker opens to be typed in (Modal focuses it).
           data-autofocus
-          className="h-8 min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 font-mono text-[12px]"
+          className="h-8 min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 font-mono text-xs"
           value={text}
           onChange={(e) => {
             setText(e.target.value);
@@ -184,7 +184,7 @@ export function FolderPicker({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
-        <p role="status" className="min-w-0 flex-1 text-[12px]">
+        <p role="status" className="min-w-0 flex-1 text-xs">
           <span className="block truncate font-mono" title={shown?.path}>
             {shown ? display(shown.path, home) : "…"}
           </span>
@@ -204,10 +204,10 @@ export function FolderPicker({
           {busy ? tx("One moment…") : action}
         </button>
         {error && (
-          <InlineError className="w-full break-words text-[12px]">{errorDetail(error)}</InlineError>
+          <InlineError className="w-full break-words text-xs">{errorDetail(error)}</InlineError>
         )}
       </div>
-      <p className="border-t border-line px-3 py-1.5 text-[11px] text-ink-2">
+      <p className="border-t border-line px-3 py-1.5 text-2xs text-ink-2">
         {tx("↑↓ move · Enter open · {key} choose this folder · Esc close", {
           key: shortcut("Enter"),
         })}
@@ -230,12 +230,10 @@ function ListNote({
   go: string | null;
   truncated: boolean;
 }) {
-  const note = (text: string) => (
-    <p className="shrink-0 px-4 pt-2 text-[12px] text-ink-2">{text}</p>
-  );
+  const note = (text: string) => <p className="shrink-0 px-4 pt-2 text-xs text-ink-2">{text}</p>;
   if (error)
     return (
-      <InlineError className="shrink-0 break-words px-4 pt-2 text-[12px]">
+      <InlineError className="shrink-0 break-words px-4 pt-2 text-xs">
         {errorDetail(error)}
       </InlineError>
     );

@@ -7,7 +7,7 @@ import { buildTree, filesUnder, type TreeNode } from "./tree.ts";
 type Act = ReturnType<typeof useGitAction>;
 
 const ROW_ICON =
-  "inline-grid size-5 shrink-0 place-items-center rounded text-ink-2 hover:bg-[var(--selected)] hover:text-ink disabled:opacity-40";
+  "inline-grid size-6 shrink-0 place-items-center rounded-sm text-ink-2 hover:bg-[var(--glass-selected)] hover:text-ink disabled:opacity-40";
 
 // The actions a row of one side offers on its files: stage, unstage, discard, resolve.
 function RowActions({
@@ -111,11 +111,11 @@ function Rows({
       const open = !closed.has(key);
       return (
         <li key={key}>
-          <div className="group/row flex h-6 items-center gap-1 rounded pr-1 hover:bg-[var(--hover)]">
+          <div className="group/row flex h-6 items-center gap-1 rounded-sm pr-1 hover:bg-[var(--glass-hover)]">
             <button
               type="button"
               aria-expanded={open}
-              className="flex min-w-0 flex-1 items-center gap-1 text-left text-[12px] text-ink-2"
+              className="flex min-w-0 flex-1 items-center gap-1 text-left text-xs text-ink-2"
               style={pad}
               onClick={() => onToggle(key)}
             >
@@ -160,7 +160,7 @@ function Rows({
     return (
       <li key={`${side}:${f.path}`}>
         <div
-          className={`group/row flex h-6 items-center gap-1 rounded pr-1 ${current ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]"}`}
+          className={`group/row flex h-6 items-center gap-1 rounded-sm pr-1 ${current ? "bg-[var(--glass-selected)]" : "hover:bg-[var(--glass-hover)]"}`}
         >
           <button
             type="button"
@@ -174,7 +174,7 @@ function Rows({
             })}
             title={f.orig ? `${f.orig} → ${f.path}` : f.path}
             data-pick={`${staged ? "s" : "w"}:${f.path}`}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[12px]"
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs"
             style={{ paddingLeft: `${20 + depth * 12}px` }}
             onClick={() => onPick({ path: f.path, staged })}
           >
@@ -192,7 +192,7 @@ function Rows({
           <RowActions side={side} files={[f]} label={f.path} act={act} onDiscard={onDiscard} />
           <span
             aria-hidden
-            className={`w-3 shrink-0 text-center font-mono text-[11px] ${TONE[code] ?? "text-ink-2"}`}
+            className={`w-3 shrink-0 text-center font-mono text-2xs ${TONE[code] ?? "text-ink-2"}`}
           >
             {code === "?" ? "N" : code}
           </span>
@@ -228,7 +228,7 @@ export function Group({
         <button
           type="button"
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1 px-1 text-left text-[11px] font-medium text-ink-2 uppercase tracking-wide"
+          className="flex min-w-0 flex-1 items-center gap-1 px-1 text-left text-2xs font-medium text-ink-2 uppercase tracking-wide"
           onClick={() => rest.onToggle(key)}
         >
           <span className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`}>

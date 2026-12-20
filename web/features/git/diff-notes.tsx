@@ -41,7 +41,7 @@ const STATUS: Record<Exclude<NoteStatus, "pending">, [string, string]> = {
 
 // A card spans the whole diff grid, which long lines make wider than the tile: its content
 // stays at the scroller's left edge (`@container` in diff-view), as wide as what shows.
-const IN_VIEW = "sticky left-0 flex w-[min(100cqw,640px)] flex-col pr-3 pl-4 text-[12.5px]";
+const IN_VIEW = "sticky left-0 flex w-[min(100cqw,640px)] flex-col pr-3 pl-4 text-xs";
 
 const where = (n: { side: "old" | "new"; start: number; end: number }) =>
   `${n.start === n.end ? tx("line {n}", { n: n.start }) : tx("lines {from}–{to}", { from: n.start, to: n.end })}${n.side === "old" ? tx(" (deleted)") : ""}`;
@@ -62,8 +62,8 @@ function NoteCard({
       className={`col-span-full border-y border-warn/25 bg-warn/5 font-sans ${status === "pending" ? "" : "opacity-80"}`}
     >
       <div className={`${IN_VIEW} gap-1 py-1.5`}>
-        <span className="flex items-center gap-2 font-mono text-[11px] text-warn">
-          <span className="rounded bg-warn/15 px-1.5">{KIND_LABEL[note.kind]}</span>
+        <span className="flex items-center gap-2 font-mono text-2xs text-warn">
+          <span className="rounded-sm bg-warn/15 px-1.5">{KIND_LABEL[note.kind]}</span>
           {where(note)}
           {label && (
             <span
@@ -115,7 +115,7 @@ function NoteEditor({
   return (
     <div className="col-span-full border-y border-warn/40 bg-warn/5 font-sans">
       <div className={`${IN_VIEW} gap-1.5 py-2`}>
-        <span className="font-mono text-[11px] text-warn">
+        <span className="font-mono text-2xs text-warn">
           {tx("New note · {label}", { label })}
           {edit.from === edit.to && tx(" · Shift+click another line of the block for a range")}
         </span>
@@ -125,7 +125,7 @@ function NoteEditor({
               key={k}
               type="button"
               aria-pressed={edit.kind === k}
-              className={`rounded-full border px-2 text-[11.5px] ${edit.kind === k ? "border-warn bg-warn font-semibold text-[var(--on-accent)]" : "border-line text-ink-2 hover:text-ink"}`}
+              className={`min-h-6 rounded-full border px-2 text-2xs ${edit.kind === k ? "border-warn bg-warn font-semibold text-[var(--on-accent)]" : "border-glass-line text-ink-2 hover:text-ink"}`}
               onClick={() => onEdit({ ...edit, kind: k })}
             >
               {KIND_LABEL[k]}
@@ -139,7 +139,7 @@ function NoteEditor({
           maxLength={2000}
           rows={2}
           value={edit.text}
-          className="w-full min-w-0 resize-y rounded border border-warn/60 bg-bg px-2 py-1 text-[12.5px]"
+          className="glass-input w-full min-w-0 resize-y border-warn/60 px-2 py-1 text-xs"
           onChange={(e) => onEdit({ ...edit, text: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -156,7 +156,7 @@ function NoteEditor({
             <button
               key={p}
               type="button"
-              className="rounded border border-line border-dashed px-1.5 text-[11.5px] text-ink-2 hover:text-ink"
+              className="min-h-6 rounded-sm border border-dashed border-glass-line px-1.5 text-2xs text-ink-2 hover:text-ink"
               onClick={() => {
                 onEdit({ ...edit, text: edit.text.trim() ? `${edit.text.trim()} ${p}` : p });
                 box.current?.focus();
@@ -169,18 +169,16 @@ function NoteEditor({
         <div className="flex gap-1.5">
           <button
             type="button"
-            className="btn btn-primary h-6 text-[12px]"
+            className="btn btn-primary h-6 text-xs"
             disabled={!edit.text.trim()}
             onClick={onSave}
           >
             {tx("Save note")}
           </button>
-          <button type="button" className="btn h-6 text-[12px]" onClick={onCancel}>
+          <button type="button" className="btn h-6 text-xs" onClick={onCancel}>
             {tx("Discard")}
           </button>
-          <span className="self-center text-[11px] text-ink-2">
-            {tx("⌘↵ saves · Esc discards")}
-          </span>
+          <span className="self-center text-2xs text-ink-2">{tx("⌘↵ saves · Esc discards")}</span>
         </div>
       </div>
     </div>
@@ -217,7 +215,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
   return (
     <section
       aria-label={tx("Diff notes")}
-      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-line bg-[var(--hover)] px-3 py-1.5 text-[12px]"
+      className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-line bg-[var(--hover)] px-3 py-1.5 text-xs"
     >
       <span className="font-mono font-medium text-warn">
         {plural(pending, { one: "1 note", other: "{n} notes" })}
@@ -245,7 +243,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
             </label>
             <select
               id={`notes-to-${location}`}
-              className="btn h-6 max-w-[200px] text-[12px]"
+              className="btn h-6 max-w-[200px] text-xs"
               value={target?.id ?? ""}
               onChange={(e) => setChosen(e.target.value)}
             >
@@ -259,7 +257,7 @@ function SendBar({ location, notes }: { location: string; notes: readonly Note[]
         )}
         <button
           type="button"
-          className="btn btn-primary h-6 text-[12px]"
+          className="btn btn-primary h-6 text-xs"
           disabled={!target || pending === 0 || send.isPending}
           onClick={() => target && send.mutate(target.id)}
         >
@@ -353,9 +351,9 @@ export function useDiffNotes(location: string, pick: Pick, lines: readonly DiffL
     gone.length > 0 ? (
       <section
         aria-label={tx("Notes on lines that are no longer there")}
-        className="border-b border-line"
+        className="border-b border-glass-line"
       >
-        <p className="px-3 py-1 text-[11.5px] text-ink-2">
+        <p className="px-3 py-1 text-2xs text-ink-2">
           {tx("Notes on lines that are no longer in this diff")}
         </p>
         {gone.map((p) => (

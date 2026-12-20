@@ -6,9 +6,16 @@ import { t } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
 import { cn } from "../../lib/utils.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
+import {
+  Loading,
+  Note,
+  Panel,
+  Section,
+  ReportStat as Stat,
+  StatStrip,
+  Table,
+} from "../../ui/report-kit.tsx";
 import { ErrorState, StaleNotice } from "../../ui.tsx";
-import { Note, Panel, Section, Stat, StatStrip, Table } from "../usage/kit.tsx";
-import { Loading } from "../usage/loading.tsx";
 import { GeneralPeriod } from "../usage/period.tsx";
 import { ticketParam } from "../usage/ticket-ledger.tsx";
 import { usePains, useQuota, useUnused } from "./queries.ts";

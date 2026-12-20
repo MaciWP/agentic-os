@@ -2,10 +2,10 @@ import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
+import { Loading } from "../../ui/report-kit.tsx";
 import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { PCT0, pct } from "./charts.tsx";
 import { Section, VERDICTS } from "./kit.tsx";
-import { Loading } from "./loading.tsx";
 import { useUsageWeeks } from "./queries.ts";
 import type { Verdict } from "./targets.ts";
 import {
@@ -185,7 +185,7 @@ function Legend({ f }: { f: Figure }) {
         ))}
       {f.counts && (
         <span className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-2 w-3.5 rounded bg-ink opacity-20" />
+          <span aria-hidden className="inline-block h-2 w-3.5 rounded-sm bg-ink opacity-20" />
           {tx("95 % band")}
         </span>
       )}

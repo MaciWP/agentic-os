@@ -44,7 +44,7 @@ export function ViewSwitch({ view, onView }: { view: DeckView; onView: (v: DeckV
         >
           {v.label}
           {v.key === "canvas" && waits > 0 && (
-            <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warn px-1 font-semibold text-[11px] text-[#16161c] tabular-nums">
+            <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warn px-1 font-semibold text-2xs text-[var(--on-accent)] tabular-nums">
               {waits}
               <span className="sr-only">{tr(" waiting")}</span>
             </span>

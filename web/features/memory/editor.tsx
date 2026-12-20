@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError, api, unwrap } from "../../api.ts";
 import { createDrafts } from "../../drafts.ts";
 import { t } from "../../i18n.ts";
-import { errorText } from "../../ui.tsx";
+import { ConfirmDialog, errorText } from "../../ui.tsx";
 import { type Doc, deleteDoc, saveDoc, useInvalidateMemory } from "./queries.ts";
 
 // Unsaved text by note, kept while the editor is closed: opening another note, switching to
@@ -86,7 +86,7 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <textarea
         aria-label={t("Content")}
-        className="min-h-[50vh] flex-1 resize-none rounded-md border border-line bg-panel p-3 font-mono text-[13px] leading-relaxed text-ink"
+        className="glass-input min-h-[50vh] flex-1 resize-none p-3.5 font-mono text-ui leading-relaxed"
         value={text}
         spellCheck={false}
         onChange={(e) => {
@@ -97,7 +97,7 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
       {status && (
         <p
           role={status.kind === "saved" ? "status" : "alert"}
-          className={`text-[12px] ${status.kind === "saved" ? "text-ok" : "text-bad"}`}
+          className={`text-xs ${status.kind === "saved" ? "text-ok" : "text-bad"}`}
         >
           {status.text}
         </p>
@@ -111,31 +111,30 @@ export function Editor({ doc, onDeleted }: { doc: Doc; onDeleted?: () => void })
             {t("Reload")}
           </button>
         )}
-        {dirty && (
-          <span className="self-center text-[12px] text-ink-2">{t("Unsaved changes")}</span>
-        )}
+        {dirty && <span className="self-center text-xs text-ink-2">{t("Unsaved changes")}</span>}
         <span className="ml-auto flex gap-2">
-          {confirmDelete ? (
-            <>
-              <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
-                {t("Cancel")}
-              </button>
-              <button
-                type="button"
-                className="btn border-bad text-bad"
-                disabled={pending}
-                onClick={remove}
-              >
-                {t("Delete permanently")}
-              </button>
-            </>
-          ) : (
-            <button type="button" className="btn" onClick={() => setConfirmDelete(true)}>
-              {t("Delete")}
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn"
+            disabled={pending}
+            onClick={() => setConfirmDelete(true)}
+          >
+            {t("Delete")}
+          </button>
         </span>
       </div>
+      {confirmDelete && (
+        <ConfirmDialog
+          title={t("Delete")}
+          body={t("Delete “{title}” permanently?", { title: doc.title })}
+          confirmLabel={t("Delete permanently")}
+          danger
+          onConfirm={() => {
+            void remove();
+          }}
+          onClose={() => setConfirmDelete(false)}
+        />
+      )}
     </div>
   );
 }

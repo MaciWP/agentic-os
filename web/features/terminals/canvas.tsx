@@ -1310,7 +1310,7 @@ export function Canvas({
       {lasso && (
         <div
           aria-hidden
-          className="pointer-events-none absolute z-20 rounded border border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]"
+          className="pointer-events-none absolute z-20 rounded-sm border border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]"
           style={{
             left: Math.min(lasso.a.x, lasso.b.x),
             top: Math.min(lasso.a.y, lasso.b.y),
@@ -1344,7 +1344,7 @@ export function Canvas({
       {dropping && (
         <p
           aria-hidden
-          className="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-xl border-2 border-dashed border-[var(--accent)] text-[13px] text-ink-2"
+          className="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-xl border-2 border-dashed border-[var(--accent)] text-ui text-ink-2"
         >
           {tr("Drop on a Deck or on the background to launch an agent there")}
         </p>
@@ -1376,7 +1376,7 @@ export function Canvas({
       )}
       {moveNotice && (
         // Only the words are announced; the buttons sit beside them, outside the alert.
-        <div className="absolute top-12 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1 text-[12px] shadow-sm">
+        <div className="float-glass absolute top-12 left-1/2 z-[var(--z-tile-overlay)] flex -translate-x-1/2 items-center gap-2 rounded-lg px-2.5 py-1 text-xs">
           <p role="alert">{moveNotice}</p>
           {notice.undo && (
             <button
@@ -1404,27 +1404,27 @@ export function Canvas({
       {followed && byId.has(followed) && (
         <div
           role="status"
-          className="absolute top-3 left-3 z-20 flex items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--panel)] py-1 pr-1 pl-2.5 text-[12px] shadow-sm"
+          className="float-glass absolute top-3 left-3 z-[var(--z-tile-overlay)] flex items-center gap-2 rounded-lg border-[var(--accent)] py-1 pr-1 pl-2.5 text-xs"
         >
           <span>
             {tr("Following")}{" "}
             <b className="font-medium">{rowText(byId.get(followed) as TerminalInfo)}</b>
           </span>
           <button type="button" className="btn-ghost h-6 px-2" onClick={() => follow(null)}>
-            {tr("Stop")} <kbd className="text-[11px] text-ink-2">Esc</kbd>
+            {tr("Stop")} <kbd className="text-2xs text-ink-2">Esc</kbd>
           </button>
         </div>
       )}
       <button
         type="button"
-        className="btn absolute right-3 bottom-12 h-7 px-2 text-[12px] shadow-sm"
+        className="btn absolute right-3 bottom-12 h-7 px-2 text-xs shadow-sm"
         onClick={() => setNoting(toCanvas({ x: size.w / 2, y: size.h / 2 }))}
       >
         {tr("Add note")}
       </button>
       <fieldset
         aria-label={tr("Canvas zoom")}
-        className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-lg border border-line bg-[var(--panel)] p-0.5 text-[12px] shadow-sm"
+        className="float-glass absolute right-3 bottom-3 flex items-center gap-0.5 rounded-lg p-0.5 text-xs"
       >
         <Tip label={tr("Zoom out (−)")}>
           <button
@@ -1453,7 +1453,7 @@ export function Canvas({
         </Tip>
         <button type="button" className="btn-ghost h-7 gap-1.5 px-2" onClick={fitAll}>
           {tr("Fit")}
-          <kbd className="text-[11px] text-ink-2">⇧1</kbd>
+          <kbd className="text-2xs text-ink-2">⇧1</kbd>
         </button>
         <Tip
           label={tr(

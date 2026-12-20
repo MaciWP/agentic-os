@@ -20,4 +20,4 @@ export const digitKeys =
 // Off while an answer goes, but never `disabled`: that would drop the focus, and the panel with
 // it. The handlers refuse meanwhile.
 export const OPTION =
-  "flex w-full items-start gap-2 rounded px-1.5 py-1 text-left hover:bg-[var(--hover)] aria-pressed:bg-[var(--selected)] aria-disabled:opacity-60";
+  "flex w-full items-start gap-2 rounded-sm px-1.5 py-1 text-left hover:bg-[var(--hover)] aria-pressed:bg-[var(--selected)] aria-disabled:opacity-60";

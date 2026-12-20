@@ -22,7 +22,7 @@ const calls = (n: number) =>
   plural(n, { one: "{count} call", other: "{count} calls" }, { count: n.toLocaleString(LOCALE) });
 
 export const effortsOf = (lines: UsageLine[]) =>
-  [...lines].sort((a, b) => rankOf(a.key) - rankOf(b.key) || a.key.localeCompare(b.key));
+  lines.toSorted((a, b) => rankOf(a.key) - rankOf(b.key) || a.key.localeCompare(b.key));
 
 export function SpendStats({ r, L }: { r: UsageReport; L: Ledger }) {
   const unit = L.o.unit;

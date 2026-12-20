@@ -66,7 +66,7 @@ function Strip({ m }: { m: MachineView }) {
         {main.map((f) => (
           <div
             key={f.key}
-            className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-line bg-bg px-3 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]"
+            className="flex min-w-0 flex-col gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--glass-surface-subtle)] px-3 py-2.5"
           >
             <dt className="text-2xs text-ink-2">{f.label}</dt>
             <dd
@@ -370,7 +370,7 @@ function AppCard({
                 type="button"
                 data-terminal={u.id}
                 onClick={() => onOpen(u.id)}
-                className="-mx-1 rounded px-1 text-left hover:bg-hover"
+                className="-mx-1 rounded-sm px-1 text-left hover:bg-hover"
                 title={tx("Open in the Deck")}
               >
                 <Row label={t ? <HarnessChip t={t} /> : u.id} value={usageOr(u)} />

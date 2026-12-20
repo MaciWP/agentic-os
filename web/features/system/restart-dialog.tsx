@@ -69,7 +69,7 @@ export function RestartDialog({
         : null;
   return (
     <Modal title={tx("Restart Agentic OS")} onClose={onClose}>
-      <div className="space-y-3 px-4 py-3 text-[12px]">
+      <div className="space-y-3 px-4 py-3 text-xs">
         <p>
           <strong>{tx("Restart the server")}</strong>{" "}
           {tx(

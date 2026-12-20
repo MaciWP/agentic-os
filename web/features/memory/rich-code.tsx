@@ -125,7 +125,7 @@ function Diagram({ source }: { source: string }) {
         dangerouslySetInnerHTML={{ __html: now.svg }}
       />
       <details className="mt-1 text-[0.86em]">
-        <summary className="w-fit cursor-pointer rounded text-ink-2 hover:text-ink">
+        <summary className="w-fit cursor-pointer rounded-sm text-ink-2 hover:text-ink">
           {tx("View source")}
         </summary>
         <div className="mt-1">

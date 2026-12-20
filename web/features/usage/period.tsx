@@ -15,12 +15,12 @@ import { ISSUE_KEY } from "../../../shared/envs.ts";
 import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
+import { Loading } from "../../ui/report-kit.tsx";
 import { ErrorState, Segmented, StaleNotice } from "../../ui.tsx";
 import { BarList, DeltaText, harnessName, PCT0, pct, share, widthOf } from "./charts.tsx";
 import { coverageOf } from "./goals.ts";
 import { Box, Label, Section, Stat, StatStrip, Table } from "./kit.tsx";
 import { deltaOf } from "./ledger.ts";
-import { Loading } from "./loading.tsx";
 import { type ChartSeries, PeriodChart, QuotaStrip } from "./period-chart.tsx";
 import {
   type ColorBy,

@@ -270,7 +270,7 @@ export function ProposalView({ account, onClose }: { account: MailAccount; onClo
       <button type="button" className="btn-ghost -ml-2 text-xs" onClick={onClose} title="Esc">
         <Icon name="close" size={12} /> {tx("Close")}
       </button>
-      <h1 id="sort-title" className="mt-3 text-[20px] leading-7 font-semibold">
+      <h1 id="sort-title" className="mt-3 text-xl leading-7 font-semibold">
         {tx("Sort {account}", { account: ACCOUNT_LABEL[account] })}
       </h1>
       {q.isPending && !done ? (
