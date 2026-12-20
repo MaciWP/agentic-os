@@ -141,8 +141,8 @@ test("a crew launch is told when the Mac may sleep under it", () => {
   const power = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged;";
   expect(sleepRisk(battery, 11)).toContain("on battery");
   expect(sleepRisk(battery, 23)).toContain("on battery");
-  // On power by day nothing is said. In the evening and at night the owner is reminded: the
-  // night of the freeze the crews were launched on power and the Mac was unplugged later.
+  // On power by day nothing is said. In the evening and at night the user is reminded: a Mac on
+  // power at night may be unplugged and closed later.
   expect(sleepRisk(power, 6)).toBeNull();
   expect(sleepRisk(power, 16)).toBeNull();
   for (const hour of [17, 23, 0, 5])

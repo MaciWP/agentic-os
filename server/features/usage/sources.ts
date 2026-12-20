@@ -23,8 +23,8 @@ async function list(dir: string): Promise<string[]> {
 const SubagentMeta = z.looseObject({ agentType: z.string().min(1) });
 
 // A subagent's type, read from its meta file only when its transcript has something new to read.
-// Opening every meta file on each run cost about 6 s with a cold disk cache (3,300 files,
-// measured 2026-12-12), on a run every five minutes.
+// Opening every meta file on each run cost about 6 s with a cold disk cache (3,300 files
+// measured), on a run every five minutes.
 export async function withAgent(source: Source): Promise<Source> {
   if (!source.meta) return source;
   const meta = await Bun.file(source.meta)

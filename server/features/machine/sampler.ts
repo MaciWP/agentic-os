@@ -116,7 +116,7 @@ const text = async (argv: string[]) => {
 export const TOP_EVERY_MS = 120_000;
 
 // Each runtime launchd started, named by its working folder and its script ("bun sideapp
-// index.ts"): "bun" alone named nobody on 2026-12-07. Read once per process (pid and name, so a
+// index.ts"): "bun" alone names nobody. Read once per process (pid and name, so a
 // reused pid is asked again) and forgotten when it ends; a read that failed or timed out is asked
 // again next tick, and until then the process keeps its bare name. That rename moves its footprint
 // to a new label, which `grewBefore` may count once as growth: accepted, it needs a failed read.
@@ -134,7 +134,10 @@ export async function nameRuntimes(
   if (ask.length) {
     const opts = { timeoutMs: READ_TIMEOUT_MS, maxBytes: 1024 * 1024 };
     // ps exits 1 when any pid has ended since the read: the rest are still printed.
-    const ps = await exec(["ps", "-o", "pid=,args=", "-p", ask.map((r) => r.pid).join(",")], opts)
+    const ps = await exec(
+      ["/bin/ps", "-o", "pid=,args=", "-p", ask.map((r) => r.pid).join(",")],
+      opts,
+    )
       .then((r) => (r.timedOut ? null : r.stdout))
       .catch(() => null);
     const args = new Map<number, string>();
@@ -146,7 +149,10 @@ export async function nameRuntimes(
       ask
         .filter((r) => args.has(r.pid))
         .map(async (r) => {
-          const cwd = await exec(["lsof", "-a", "-d", "cwd", "-Fn", "-p", String(r.pid)], opts)
+          const cwd = await exec(
+            ["/usr/sbin/lsof", "-a", "-d", "cwd", "-Fn", "-p", String(r.pid)],
+            opts,
+          )
             .then((l) => (l.code === 0 ? l.stdout : null))
             .catch(() => null);
           if (cwd === null) return; // asked again next tick
@@ -322,7 +328,7 @@ export function recordTick(t: MachineTick, gauge: (key: string, value: number) =
 
 export type SamplerOptions = {
   roots: () => Root[] | Promise<Root[]>;
-  // The owner's corporate and dev process names, from config.
+  // The corporate and dev process names, from config.
   names?: ProcessNames;
   episodesPath: string;
   intervalMs?: number;
@@ -333,8 +339,8 @@ export type SamplerOptions = {
 };
 
 // Memory pressure or swap held this long sends one notification per episode, naming who holds
-// the most, while there is still time to close it by hand (2026-12-07: 7 h of warning pressure
-// ended in a freeze and a forced restart).
+// the most, while there is still time to close it by hand: 7 h of warning pressure once ended in
+// a freeze and a forced restart.
 export const ALERT_AFTER_MS = 15 * 60_000;
 
 // A macOS notification: title and body go to osascript as arguments, never into the script.

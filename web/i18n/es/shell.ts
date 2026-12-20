@@ -84,10 +84,10 @@ export const SHELL: Dictionary = {
   Global: "Global",
   "Deck & terminals": "Deck y terminales",
   "Notes, Git & Code": "Notas, Git y Código",
-  "Focus tile by number in the active deck": "Enfocar el panel por número en el deck activo",
   "Image history picker": "Selector de historial de imágenes",
   "Hold to dictate into active agent": "Mantener pulsado para dictar al agente activo",
   "Code: quick open file, go back": "Código: abrir fichero rápido, volver atrás",
-  "Git: next/previous file, hunk, stage": "Git: fichero o bloque siguiente/anterior, preparar",
+  "Git: next/previous file, hunk, stage": "Git: fichero o hunk siguiente/anterior, pasar al stage",
   "{status} · {detail}": "{status} · {detail}",
+  "This page": "esta página",
 };

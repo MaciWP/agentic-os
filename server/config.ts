@@ -151,7 +151,7 @@ export function configSchema(platform: NodeJS.Platform = process.platform) {
         .prefault({}),
       remote: RemoteConfig.prefault({}),
       // Process names the machine sampler groups (regular expressions over the whole name),
-      // kept here so the repo never names the owner's company tools (features/machine/sample.ts).
+      // kept here so the repo never names an employer's tools (features/machine/sample.ts).
       processes: ProcessesConfig,
       // Workers this hub drives; empty on a worker and on a single machine.
       machines: z

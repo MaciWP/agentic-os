@@ -107,7 +107,7 @@ export function GridPage({ search }: { search: GridSearch }) {
   const narrow = useNarrow();
   // A link that names a terminal, a node or tiles opens Terminals; a narrow screen has no
   // overview. A plain visit returns to the view seen last.
-  // Any `view=` is a link, not a plain visit, even an old `?view=mosaic` (retired 2026-12-07),
+  // Any `view=` is a link, not a plain visit, even an unknown one such as `?view=mosaic`,
   // which validates to "terminals" (app.tsx): it opens Terminals, never the view kept last.
   // Read from `search` alone: the router's location runs ahead of it while a navigation loads.
   const bare = Object.values(search).every((v) => v === undefined);
@@ -622,7 +622,7 @@ function DeckPage({
           )}
           <div
             ref={gridRef}
-            className={`@container relative grid min-h-0 min-w-0 flex-1 auto-rows-fr overflow-y-auto md:auto-rows-fr ${narrow ? `gap-px ${shown.length > 1 ? "bg-line" : ""}` : "deck-air"}`}
+            className={`@container relative grid min-h-0 min-w-0 flex-1 auto-rows-fr overflow-y-auto md:auto-rows-fr ${narrow ? "gap-px" : "deck-air"}`}
           >
             {shown.length === 0 ? (
               <div className="space-y-1 p-3 text-xs text-ink-2">

@@ -33,9 +33,6 @@ const ProjectPoint = z.object({
   project: z.string().min(1),
   value: z.number().nullable(),
   previous: z.number().nullable(),
-  // The project's own verdict, when the source judges it; `aos pains --project` shows
-  // "unknown" otherwise, never the verdict of all projects.
-  verdict: z.enum(["ok", "watch", "bad", "unknown"]).optional(),
 });
 
 const WeekPoint = z.object({

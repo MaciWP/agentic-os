@@ -54,6 +54,7 @@ describe("policy shell guards", () => {
     ["bun --watch server/index.ts", "no-live-server"],
     ["bun --hot ./server/index.ts", "no-live-server"],
     ["bun /Users/me/code/agentic-os/server/index.ts", "no-live-server"],
+    ["bun scripts/supervise.ts", "no-live-server"],
     ["bun run --bun dev", "no-live-server"],
     ["bun dev", "no-live-server"],
     ["npm run dev", "no-live-server"],

@@ -284,7 +284,7 @@ describe("nameRuntimes", () => {
     const calls: string[][] = [];
     const exec = async (argv: string[]) => {
       calls.push(argv);
-      if (argv[0] === "ps") {
+      if (argv[0] === "/bin/ps") {
         if (psFails) throw new Error("ps failed");
         const pids = (argv.at(-1) as string).split(",").map(Number);
         return ok(
@@ -321,7 +321,7 @@ describe("nameRuntimes", () => {
       undefined,
       undefined,
     ]);
-    expect(calls[0]).toEqual(["ps", "-o", "pid=,args=", "-p", "10,11"]);
+    expect(calls[0]).toEqual(["/bin/ps", "-o", "pid=,args=", "-p", "10,11"]);
     const asked = calls.length;
     await nameRuntimes([row(10), row(11, "node")], details, exec, "/h");
     expect(calls).toHaveLength(asked);

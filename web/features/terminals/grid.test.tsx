@@ -179,7 +179,7 @@ describe("GridPage", () => {
     const views = html.slice(html.indexOf('aria-label="Deck view"'));
     expect(views).toMatch(/aria-pressed="true"[^>]*>Terminals<\/button>/);
     expect(views).toMatch(/aria-pressed="false"[^>]*>Canvas<\/button>/);
-    // Mosaic was retired on 2026-12-07: two views.
+    // Two views, no Mosaic.
     expect(html).not.toContain(">Mosaic<");
     // Nothing to return to before a Deck is opened from an overview.
     expect(html).not.toContain("Back to the");

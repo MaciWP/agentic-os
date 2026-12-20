@@ -32,7 +32,7 @@ export function Row({ label, value }: { label: ReactNode; value: ReactNode }) {
 }
 
 // What the memory guard holds stopped while the Mac is short of memory (the server's
-// machine/guard.ts). It runs again by itself; the button is for the owner who would rather not wait.
+// machine/guard.ts). It runs again by itself; the button is for whoever would rather not wait.
 export function PausedSection({
   paused,
   pending,

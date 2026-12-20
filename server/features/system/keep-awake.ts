@@ -19,9 +19,9 @@ export const remoteHold = (pid: number) => ["/usr/bin/caffeinate", "-s", "-w", S
 
 // Why the Mac may sleep under a crew launched now, from what `pmset -g batt` names as the power
 // source and the local hour; null when nothing says so. On battery no hold keeps a closed lid from
-// sleeping the Mac. The night of 2026-12-06 the crews were launched on power, the Mac was
-// unplugged and closed at 23:22 and they only ran in the short wakes macOS takes: so a launch in
-// the evening or at night is reminded even on power.
+// sleeping the Mac. A Mac on power in the evening may be unplugged and closed later, and its
+// crews then run only in the short wakes macOS takes: so a launch in the evening or at night is
+// reminded even on power.
 const ASLEEP =
   "with the lid closed it sleeps whatever the app holds, and agents then work only in the short wakes macOS takes";
 export function sleepRisk(pmsetBatt: string, hour: number): string | null {

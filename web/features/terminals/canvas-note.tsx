@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  memo,
   type PointerEvent,
   type RefObject,
   useEffect,
@@ -17,7 +18,7 @@ import { t as tr } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
 import { shortcut } from "../../keys.ts";
 import { InlineError, Modal } from "../../ui.tsx";
-import { Prose } from "../memory/prose.tsx";
+import { Prose, SERVER_TEXT } from "../memory/prose.tsx";
 import { bringErrorText, carriesFiles, imagesIn, uploadImage } from "./bring.ts";
 import { ARROWS, DRAG_START_PX, KEY_STEP } from "./canvas-drag.ts";
 import { NOTE } from "./canvas-layout.ts";
@@ -299,7 +300,7 @@ function NoteText({
               start();
             }}
           >
-            <Prose
+            <NoteProse
               text={draft}
               frontMatter={false}
               components={NOTE_PROSE}
@@ -344,9 +345,13 @@ function NoteText({
 }
 
 // Markdown in a note: headings one size, images within its width.
+// Parsed again only when its text changes: the Canvas renders every note on each camera frame,
+// with fresh callbacks, so a memo on NoteCard itself would never hold.
+const NoteProse = memo(Prose);
+
 const NOTE_PROSE: Components = {
-  h1: ({ node: _, ...p }) => <h2 className="font-semibold text-sm" {...p} />,
-  h2: ({ node: _, ...p }) => <h2 className="font-semibold text-ui" {...p} />,
+  h1: ({ node: _, ...p }) => <h2 {...SERVER_TEXT} className="font-semibold text-sm" {...p} />,
+  h2: ({ node: _, ...p }) => <h2 {...SERVER_TEXT} className="font-semibold text-ui" {...p} />,
   img: ({ node: _, alt, ...p }) => (
     <img {...p} alt={alt ?? ""} loading="lazy" className="max-w-full rounded-sm" />
   ),

@@ -79,7 +79,7 @@ export async function lastWrite(
 }
 
 const ps = async (): Promise<string> =>
-  (await run(["ps", "-axo", "pid=,ppid=,comm="], { timeoutMs: 5_000 })).stdout;
+  (await run(["/bin/ps", "-axo", "pid=,ppid=,comm="], { timeoutMs: 5_000 })).stdout;
 
 export type HibernatorDeps = {
   terminals: Pick<Terminals, "list" | "hibernate" | "subscribe">;

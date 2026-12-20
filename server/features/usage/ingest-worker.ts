@@ -7,17 +7,17 @@ import { grokUsageCli } from "./grok.ts";
 import { type IngestRun, UsageIngest } from "./ingest.ts";
 
 // The usage ingest in a worker of its own: its file reads and SQLite writes held
-// the server's thread for minutes (C1: slow ingests stalled 36 of their 43 minutes in the week to
-// 2026-12-05). The worker opens its own connection to the same file; the server keeps the
+// the server's thread for minutes (C1: slow ingests stalled 36 of their 43 minutes in one week).
+// The worker opens its own connection to the same file; the server keeps the
 // `usage.ingest` span and gets the worker's phase spans back as its children.
 // A worker per run, not one kept: between runs it holds no memory on a Mac that is short of it.
-// Measured 2026-12-06 on a copy of the live database, the server's thread writing every 100 ms:
+// Measured on a copy of the live database, the server's thread writing every 100 ms:
 // a forced re-read of 864 MB took 8.3 s with the loop held 5 ms at most.
 
 type IngestJob = { path: string; home: string; grokBin: string };
 type IngestReply = { run: IngestRun; phases: WorkerSpan[] };
 
-// A full first run reached 635 s in the week to 2026-12-05; past this the worker is hung.
+// A full first run reached 635 s; past this the worker is hung.
 const INGEST_TIMEOUT_MS = 15 * 60_000;
 
 export class WorkerIngest {

@@ -324,8 +324,8 @@ export class TerminalManager implements Terminals {
   // `terminals.codeModeOff` turns off. If Code Mode still did not start (a mod missing from that
   // list), the row keeps the variable anyway; Remove drops it.
   // A terminal created in Code Mode (the tree's button) is marked here too.
-  // ponytail: in memory only, so after a host restart the resume of such a session fails; the
-  // owner declined the column on 2026-12-09: persist it in terminal_sessions when he asks.
+  // ponytail: in memory only, so after a host restart the resume of such a session fails;
+  // persist it in terminal_sessions when that resume is needed.
   private readonly codeMode = new Set<string>();
 
   // "Restart": stops a running agent and reopens it in the same row, so its id (and with it
@@ -836,7 +836,7 @@ export class TerminalManager implements Terminals {
     l.activity.end();
     l.proc?.terminal?.close();
     // Nothing a launch started outlives it, however it ended (stopped, hibernated, or on its
-    // own: a `nohup` child survived that until 2026-12-14). Its group gets SIGHUP, then SIGKILL
+    // own: a `nohup` child would otherwise outlive it). Its group gets SIGHUP, then SIGKILL
     // (a system binary under SIP hides its environment, so only the group reaches it), and
     // whatever carries its token, in the group or out of it, is ended (leftovers.ts).
     const group = l.proc?.pid ?? 0;

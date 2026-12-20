@@ -29,8 +29,8 @@ export const KEYS: [string, TerminalKey][] = [
 export type TouchView = "read" | "terminal";
 // Each terminal remembers its own view (a tile on the Deck reads, its neighbour shows the
 // screen); one never switched opens on the terminal, on every device. Kept in storage, not in
-// the window: the Mesa mounts its tiles again on every switch. The old global key,
-// `aos.terminal-touch-view`, is no longer read: it made every tile inherit the last pick.
+// the window: the Mesa mounts its tiles again on every switch. One key per terminal, never a
+// global one: a global key makes every tile inherit the last pick.
 const terminalView = storageFamily("aos.terminal-view:", {
   schema: z.enum(["read", "terminal", ""]),
   fallback: "",

@@ -3,7 +3,7 @@ import type { Components } from "react-markdown";
 import { t as tx } from "../../i18n.ts";
 import { createStore } from "../../store.ts";
 import { usePainted } from "../code/highlight.ts";
-import { PRE } from "./prose.tsx";
+import { PRE, SERVER_TEXT } from "./prose.tsx";
 
 // A fenced block of an agent's answer, richer than the terminal draws it: code in its
 // language's colours (the code tile's highlighter, in its worker), and a ```mermaid block as
@@ -24,7 +24,7 @@ const fenceOf = (children: ReactNode): { lang: string; text: string } | null => 
 function Code({ lang, text }: { lang: string; text: string }) {
   const painted = usePainted(`fence.${lang || "txt"}`, text);
   return (
-    <pre className={PRE} data-lang={painted?.lang ?? undefined}>
+    <pre {...SERVER_TEXT} className={PRE} data-lang={painted?.lang ?? undefined}>
       <code>
         {painted?.tokens
           ? painted.tokens.map((line, i) => (
@@ -121,9 +121,14 @@ function Diagram({ source }: { source: string }) {
         role="img"
         aria-label={tx("Diagram: {name}", { name: source.trim().split("\n", 1)[0] ?? "" })}
         className="overflow-x-auto rounded-md border border-line bg-panel px-3 py-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: Mermaid's own SVG, built under securityLevel "strict" (sanitised labels, no scripts)
-        dangerouslySetInnerHTML={{ __html: now.svg }}
-      />
+      >
+        {/* The document's labels carry the mark; the label above is the app's. */}
+        <div
+          {...SERVER_TEXT}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: Mermaid's own SVG, built under securityLevel "strict" (sanitised labels, no scripts)
+          dangerouslySetInnerHTML={{ __html: now.svg }}
+        />
+      </div>
       <details className="mt-1 text-[0.86em]">
         <summary className="w-fit cursor-pointer rounded-sm text-ink-2 hover:text-ink">
           {tx("View source")}
@@ -142,7 +147,7 @@ export const RICH_CODE: Components = {
     const fence = fenceOf(children);
     if (!fence)
       return (
-        <pre className={PRE} {...p}>
+        <pre {...SERVER_TEXT} className={PRE} {...p}>
           {children}
         </pre>
       );

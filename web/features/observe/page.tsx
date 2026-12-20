@@ -335,7 +335,7 @@ const USES = (r: UnusedRow) =>
         ? t("never used")
         : "";
 
-// Plan W3: every API route and counted control, least used first, the ones too young to judge
+// Every API route and counted control, least used first, the ones too young to judge
 // marked. Names only.
 function LeftOver() {
   const q = useUnused();

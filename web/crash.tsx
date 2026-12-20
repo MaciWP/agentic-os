@@ -15,7 +15,7 @@ export function Crash({ error, reset, what }: { error: unknown; reset: () => voi
 // The router's error component: a page that throws is replaced by this inside the Shell, which
 // keeps its navigation; the terminal window gets it on its own.
 export const RouteCrash = ({ error, reset }: ErrorComponentProps) => (
-  <Crash error={error} reset={reset} what="This page" />
+  <Crash error={error} reset={reset} what={t("This page")} />
 );
 
 // Wraps one tile or panel: when it throws, only it shows the Crash; its neighbours stay.

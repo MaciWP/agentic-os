@@ -12,8 +12,8 @@ import { useTerminals } from "./queries.ts";
 
 // How the Deck page shows the Decks: the open one's terminals, or every terminal of every Deck
 // on a canvas. The URL carries the canvas (`?view=`), so the browser's Back returns to it; the
-// last view seen is kept here for a plain visit (grid.tsx). A stored "mosaic", a view retired on
-// 2026-12-07, fails the schema and reads as Terminals; a linked one opens Terminals.
+// last view seen is kept here for a plain visit (grid.tsx). A stored unknown view (an old
+// "mosaic") fails the schema and reads as Terminals; a linked one opens Terminals.
 export const DECK_VIEWS = [
   { key: "terminals", label: tr("Terminals") },
   { key: "canvas", label: "Canvas" },

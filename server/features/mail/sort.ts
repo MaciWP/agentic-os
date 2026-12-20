@@ -186,7 +186,7 @@ export function outlookSide(reads: MacReads): Side {
       } catch (err) {
         if (!(err instanceof MacError && err.code === "timeout")) throw err;
         // The server's deadline (the dialog plus MOVE_MS a mail) ran out; the helper's own
-        // 120 s cannot cut a running batch (a 995-mail apply took 440 s, 2026-11-15). What
+        // 120 s cannot cut a running batch (a 995-mail apply took 440 s). What
         // left the inbox went somewhere; if nothing did, nothing was applied. Filed mail is not
         // read again: what became of it is unknown.
         const now = await inbox(true);

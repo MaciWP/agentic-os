@@ -82,8 +82,7 @@ export function forProject(report: PainsReport, project: string): PainsReport {
           : `not split by project; ${r.coverage}`,
       };
     const p = r.byProject.find((x) => x.project === project);
-    // The verdict was judged on all projects; a project's own is unknown unless its source
-    // judged it.
+    // The verdict was judged on all projects; no source judges one project, so its own is unknown.
     return {
       ...r,
       value: p?.value ?? null,
@@ -92,7 +91,7 @@ export function forProject(report: PainsReport, project: string): PainsReport {
       previousAt: undefined,
       // The whole's reason is not the project's: a project with no figure just had none.
       notComparable: p?.value != null || r.value === null ? r.notComparable : undefined,
-      verdict: p?.verdict ?? "unknown",
+      verdict: "unknown",
       coverage: `project ${project}; all projects are ${r.verdict}; ${r.coverage}`,
       byProject: p ? [p] : [],
     };

@@ -217,7 +217,7 @@ const BUN_COMMANDS = new Set([
   "repl",
 ]);
 const PACKAGE_RUNNERS = new Set(["npm", "pnpm", "yarn"]);
-const SERVER_FILES = ["scripts/dev.ts", "server/index.ts"];
+const SERVER_FILES = ["scripts/dev.ts", "scripts/supervise.ts", "server/index.ts"];
 
 // The package script or file a command runs: `bun [flags] [run] [flags] X` and
 // `npm|pnpm|yarn [run] X`. Null when it runs neither (a Bun command, another program).

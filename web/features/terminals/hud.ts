@@ -1,4 +1,4 @@
-// What the owner's hud (a Claude Code status bar, in Spanish) draws at the foot of a Claude
+// What the hud (a Claude Code status bar, in Spanish) draws at the foot of a Claude
 // terminal, read from the screen's text: the figures that exist nowhere else per terminal
 // (context, cache, cost, and when the 5-hour window fills at this pace). The 5-hour and week figures themselves come from
 // the system read (server/features/system/plan-usage.ts), which is fresher than a screen.

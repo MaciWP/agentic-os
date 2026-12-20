@@ -163,12 +163,18 @@ function RailTickets({
         return (
           <RailItem key={k} active={is("ticket", k)} onClick={() => toggle("ticket", k)} count={n}>
             <TicketMark k={k} t={t} />
+            {/* A known ticket's title is Jira's own text, on the marked key; an absent one's is the
+                app's sentence, on the unmarked wrapper. */}
             <span
-              data-i18n="server"
               className="truncate font-mono text-xs whitespace-nowrap"
-              title={t ? `${k} · ${t.summary} · ${t.status.name}` : `${k} · ${tk.absent}`}
+              title={t ? undefined : tx("{key} · {absent}", { key: k, absent: tk.absent })}
             >
-              {k}
+              <span
+                data-i18n="server"
+                title={t ? `${k} · ${t.summary} · ${t.status.name}` : undefined}
+              >
+                {k}
+              </span>
             </span>
           </RailItem>
         );

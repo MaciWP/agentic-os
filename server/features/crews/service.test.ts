@@ -427,7 +427,7 @@ test("an approved task goes to its member from the lead", async () => {
   expect(task).toMatchObject({ from: "t1", fromRole: "lead", recipients: ["t3"] });
 });
 
-// The queue pilot (2026-12-13) is measured from these exact markers in room posts: a change to
+// The queue pilot is measured from these exact markers in room posts: a change to
 // them needs the measurement changed with it.
 test("lead and members share the numbered queue and its claim and accept markers", () => {
   const crew = { name: "c", purpose: "p", location: "repo:x" };

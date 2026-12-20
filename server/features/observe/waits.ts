@@ -196,7 +196,7 @@ const verdictOf = (hours: number, t: { watch: number; bad: number }) =>
 const describe = (s: WaitStats) =>
   `${s.count} waits, median ${s.medianS ?? "-"} s, p90 ${s.p90S ?? "-"} s, ${s.long} over 15 min, ${s.nights} over 4 h (left out of the hours)`;
 
-// The A2 readings from rows already read, so the R0 script and the page share one rule.
+// The A2 readings from rows already read, so every caller shares one rule.
 export function waitReadings(rows: SpanRow[], w: PainWindow): PainReading[] {
   const cuts = blocks(w);
   const cur = cuts[cuts.length - 1] as Cut;

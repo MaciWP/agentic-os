@@ -42,7 +42,7 @@ const PHASE: Record<PhaseKey, Omit<Phase, "key">> = {
   turn: { label: tr("done"), icon: "done", color: "var(--ok)", text: "text-ok" },
   running: { label: tr("running"), icon: null, color: "var(--ink-2)", text: "text-ink-2" },
   hibernated: { label: tr("hibernated"), icon: null, color: "var(--line)", text: "text-ink-2" },
-  // Red like an error, at the owner's choice: a closed terminal is never mistaken for a live one.
+  // Red like an error: a closed terminal is never mistaken for a live one.
   exited: { label: tr("closed"), icon: null, color: "var(--bad)", text: "text-bad" },
   failed: { label: tr("error"), icon: "warning", color: "var(--bad)", text: "text-bad" },
 };

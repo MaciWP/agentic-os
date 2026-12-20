@@ -190,7 +190,7 @@ function hooks(db: Database, cuts: Cut[], timeouts: Timeout[]): HookCut[] {
   });
 }
 
-// ponytail: thresholds set on the R0 figures (2026-12-05); retune when the owner names a target.
+// ponytail: thresholds set on the first measured baseline; retune when a target is set.
 const shareVerdict = (v: number | null, ok: number, watch: number): PainVerdict =>
   v === null ? "unknown" : v >= ok ? "ok" : v >= watch ? "watch" : "bad";
 

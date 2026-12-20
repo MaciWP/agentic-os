@@ -130,7 +130,7 @@
      @theme inline), --radius-float for what floats over them (rounded-xl). */
   --radius: 8px;
   --radius-float: 12px;
-  /* Direction A "Obsidiana" + texture amendment (2026-12-18, user pick `atmo=textura`): radial
+  /* Direction A "Obsidiana" with its texture: radial
      ambient glows plus a subtle diagonal CSS mesh behind both the frame and Deck tiles. Peak pixel
      behind any tile stays low enough to keep >= 4.5:1 composited contrast for app text and
      ANSI.brightBlack (`e2e/deck-glass.e2e.ts`). Deck tiles stay free of `backdrop-filter`

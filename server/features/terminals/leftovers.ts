@@ -37,7 +37,7 @@ export function leftoversOf(out: string, token: string, self: number): Leftover[
 }
 
 const readPs = async (): Promise<string> => {
-  const r = await run(["ps", "-axEww", "-o", "pid=,ppid=,command="], {
+  const r = await run(["/bin/ps", "-axEww", "-o", "pid=,ppid=,command="], {
     timeoutMs: 5000,
     maxBytes: 8 * 1024 * 1024,
   });

@@ -16,7 +16,7 @@ export type ProcRow = {
   // Owned by the user (footprint read in-process): what tells an app from a system daemon.
   footprint: boolean;
   name: string;
-  // What a runtime launchd started runs: "bun" alone named nobody on 2026-12-07.
+  // What a runtime launchd started runs: "bun" alone names nobody.
   detail?: string;
 };
 
@@ -107,9 +107,9 @@ const DEV = [
   "OrbStack.*",
 ];
 
-// Process names (regular expressions over the whole name) that only the owner's config knows,
+// Process names (regular expressions over the whole name) that only the local config knows,
 // so the repo never names them: `corporate` is shown as a fixed cost and never proposed for
-// change (the owner's company runs them); `devStacks` adds to the dev tools above.
+// change (an employer runs them); `devStacks` adds to the dev tools above.
 export type ProcessNames = { corporate: readonly string[]; devStacks: readonly string[] };
 export const NO_PROCESS_NAMES: ProcessNames = { corporate: [], devStacks: [] };
 // Each pattern compiled on its own: joined, two valid ones could clash (a repeated group name).
@@ -271,7 +271,7 @@ export function parseGpuInUse(text: string): number | null {
 
 // What the groups add up to (every footprint) against anonymous + stored-in-compressor pages + the
 // GPU's memory: footprints count compressed pages at full size, so "memory used" is the wrong
-// total, and they include the IOKit pages a process mapped. On 2026-12-06 RSS for root's
+// total, and they include the IOKit pages a process mapped. Measured: RSS for root's
 // processes fell 7-13 % short (WindowServer: 38 MB of RSS, 774 MB of footprint); top's
 // footprints came 5-6 % over without the GPU (0.60 GiB) and 0.4-0.85 % apart with it. An
 // approximation: a GPU surface several processes map counts in each footprint; the live test

@@ -4,7 +4,7 @@ import type { PainReading, PainVerdict } from "../../../shared/observe/pain.ts";
 import { HOST_GAUGES, MEMORY_GAUGES } from "../../telemetry/index.ts";
 import { BUDGET_BYTES, KEEP, liveBytes, ROLLUPS } from "../../telemetry/store.ts";
 import { EPISODES_FILE, readEpisodes } from "../machine/episodes.ts";
-import { blocks, type Cut, minutes, type ObserveDbs, type PainWindow } from "./dbs.ts";
+import { blocks, type Cut, inCut, minutes, type ObserveDbs, type PainWindow } from "./dbs.ts";
 
 // Pains C1-C3: what Agentic OS itself costs, from the server's telemetry file (data/telemetry.db).
 // C1 how often the event loop stalls, C2 whether the server's memory grows (C2b the PTY host's),
@@ -17,13 +17,13 @@ const DAY = 86_400_000;
 const MiB = 1024 * 1024;
 
 // A minute whose slowest timer ran a minute or more late is the Mac asleep, not a stall, unless
-// agents called their models inside the gap: of the 270 such minutes in the week to
-// 2026-12-05T15:00Z, 265 overlap a sleep in `pmset -g log` (none with calls inside).
+// agents called their models inside the gap: of 270 such minutes measured in one week, 265
+// overlap a sleep in `pmset -g log` (none with calls inside).
 export const ASLEEP_MS = 60_000;
 // A stall the user feels: every request and terminal byte waits this long at least.
 export const STALL_MS = 1_000;
 // C2 needs this much of one server run to fit a slope: a garbage collection swings the footprint
-// by hundreds of MB within minutes (211 → 733 → 312 MB on 2026-12-05).
+// by hundreds of MB within minutes (211 → 733 → 312 MB measured).
 export const MIN_RUN_MS = 6 * HOUR;
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -37,7 +37,7 @@ export type Stalls = {
   recorded: number;
   asleep: number;
   // Late by a minute or more while agents kept calling their models: the Mac was awake and the
-  // server stood still (2026-12-05 15:52-16:01Z, 581 s, 34 calls inside).
+  // server stood still (one measured case: 581 s, 34 calls inside).
   frozen: number;
   stalled: number;
   share: number | null;
@@ -161,7 +161,7 @@ export type Space = {
 
 // C3: the trace store now against its budget, and how many days of traces it holds against the
 // 30 kept. Its size over the days it holds is its average pace (no dbstat scan: that takes
-// seconds). The oldest trace is the table's age when a format change rebuilt it (2026-11-14).
+// seconds). The oldest trace is the table's age when a format change rebuilt it.
 export function space(db: Database, now: number): Space {
   const bytes = liveBytes(db);
   const oldest = db
@@ -178,7 +178,7 @@ export function space(db: Database, now: number): Space {
   };
 }
 
-// ponytail: thresholds set on the R0 figures (2026-12-05); retune when the owner names a target.
+// ponytail: thresholds set on the first measured baseline; retune when a target is set.
 const lowerIsBetter = (v: number | null, ok: number, watch: number): PainVerdict =>
   v === null ? "unknown" : v < ok ? "ok" : v < watch ? "watch" : "bad";
 
@@ -309,8 +309,7 @@ export function machine(
     app.filename && app.filename !== ":memory:" ? join(dirname(app.filename), EPISODES_FILE) : null;
   const { episodes, skipped } = path ? readEpisodes(path) : { episodes: [], skipped: 0 };
   const now = cuts.at(-1) as Cut;
-  const inCut = (c: Cut) =>
-    episodes.filter((e) => Date.parse(e.start) >= c.from && Date.parse(e.start) < c.to);
+  const within = (c: Cut) => episodes.filter((e) => inCut(Date.parse(e.start), c));
   const firstEpisode = episodes.at(-1)
     ? Date.parse((episodes.at(-1) as { start: string }).start)
     : null;
@@ -326,11 +325,11 @@ export function machine(
   // A block before the sampler's first sign may predate it: no figure, not a zero.
   const count = (c: Cut) => {
     if (oldest === null || oldest >= c.to) return null;
-    const n = inCut(c).length;
+    const n = within(c).length;
     return n > 0 || c.to - Math.max(oldest, c.from) >= DAY ? n : null;
   };
   const value = count(now);
-  const last = inCut(now)[0];
+  const last = within(now)[0];
   const lastText = last
     ? ` Last: ${last.start} (${last.reasons.join(", ")}), largest at the peak ${last.atPeak.map((t) => `${t.label} ${t.mb} MB`).join(", ")}${last.grewBefore ? `; grew most in the 2 min before: ${last.grewBefore.label} +${last.grewBefore.mb} MB` : ""}.`
     : "";

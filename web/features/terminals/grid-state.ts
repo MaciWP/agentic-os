@@ -16,8 +16,8 @@ export type GridSearch = {
   max?: string;
   node?: string;
   // Every Deck at once instead of the open one's terminals (overview.tsx). "terminals" is a link
-  // that named a view the app no longer has (an old `?view=mosaic`, retired 2026-12-07): it opens
-  // Terminals, never the view kept last, and its URL is rewritten without it.
+  // that named an unknown view (an old `?view=mosaic`): it opens Terminals, never the view kept
+  // last, and its URL is rewritten without it.
   view?: "canvas" | "terminals";
 };
 

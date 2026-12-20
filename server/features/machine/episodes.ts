@@ -158,8 +158,7 @@ export function appendEpisode(path: string, e: Episode, max = EPISODES_MAX_BYTES
 }
 
 // The episode still open, rewritten every tick: only a closed episode reaches the capped file,
-// so without this a freeze that ends in a forced restart loses the one episode that mattered
-// (2026-12-07: warning pressure from 01:00 to the 08:28 reset, nothing written).
+// so without this a freeze that ends in a forced restart loses the one episode that mattered.
 export const openPath = (path: string) => `${path}.open`;
 
 export function writeOpen(path: string, e: Episode | null) {

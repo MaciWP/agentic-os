@@ -303,8 +303,8 @@ export async function readCodexRollouts(root = CODEX_SESSIONS): Promise<PlanUsag
 }
 
 // Codex's own client asked through its app-server (`account/rateLimits/read`), as current as
-// Codex's API, with no session running. A rollout is only as fresh as the last Codex turn: on
-// 2026-12-14 it said 18 % for the 5 h while the app-server said 55 %.
+// Codex's API, with no session running. A rollout is only as fresh as the last Codex turn: one
+// said 18 % for the 5 h while the app-server said 55 %.
 const CodexRpcWindow = z.object({
   usedPercent: z.number(),
   windowDurationMins: z.number().int().positive(),

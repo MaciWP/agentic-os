@@ -16,6 +16,8 @@ export type Shown = {
   // Who: a harness (its colour and name), a repo#number or a ticket key.
   harness: TerminalKind | null;
   who: string;
+  // `who` is a terminal's own name (server data), not a label the app writes.
+  named?: boolean;
   // What: the ticket summary, the PR title, where an agent runs.
   title: string;
   // The state in the source's own word, and the colour that goes with the word.
@@ -57,6 +59,7 @@ export function show(item: InboxItem | NeedItem): Shown {
       return {
         harness: t.harness,
         who: terminalLabel(t),
+        named: t.name != null,
         title: shortPath(t.cwd),
         state: item.label,
         tone: urgency
@@ -192,7 +195,7 @@ export function Who({ s }: { s: Shown }) {
       // A named terminal can carry a sentence: the chip is bounded and yields first when tight.
       // A bare harness name is a word that never gets cut.
       <span
-        data-i18n="server"
+        data-i18n={s.named ? "server" : undefined}
         className={`harness-chip max-w-[22ch] ${BARE_NAMES.has(s.who) ? "shrink-0" : "min-w-0"}`}
         data-harness={s.harness}
         title={s.who}

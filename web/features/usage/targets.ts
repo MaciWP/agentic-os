@@ -4,7 +4,7 @@ import { pct } from "./charts.tsx";
 // What each controlled figure should be, so a figure reads as on target, to watch or off.
 // Shares are 0-1. A figure with a before took its goal from it (the weekly chart); one with none
 // has no goal until it has one.
-// ponytail: constants in code, move to data/config.json when the owner wants to tune them.
+// ponytail: constants in code, move to data/config.json when they need tuning.
 
 type Better = "up" | "down";
 export type Target =

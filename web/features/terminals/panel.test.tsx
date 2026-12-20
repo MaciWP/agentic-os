@@ -63,7 +63,7 @@ describe("TerminalMarks", () => {
       [terminal({ state: "lost" }), "failed", "lost"],
     ];
     for (const [t, key, label] of cases) expect(phaseOf(t)).toMatchObject({ key, label });
-    // Closed shares the error's red, at the owner's choice; its words tell them apart.
+    // Closed shares the error's red; its words tell them apart.
     expect(phaseOf(terminal({ state: "exited" })).color).toBe(
       phaseOf(terminal({ state: "failed" })).color,
     );

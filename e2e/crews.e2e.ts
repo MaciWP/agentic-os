@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { WorkspaceSnapshot } from "../shared/workspace.ts";
-import { origin, railNew, removeTerminals, waitReady } from "./helpers.ts";
+import { origin, railNew, removeTerminals, screenText, waitReady } from "./helpers.ts";
 
 // The server makes a launched crew's Deck: the workspace read after the launch has it, and the
 // dialog opens it then.
@@ -545,12 +545,7 @@ test("the member pane writes to its agent alone; ⌃⌘ dictates in the pane and
     await direct.click();
     await page.keyboard.type("echo direct-$((2+3))");
     await page.keyboard.press("Enter");
-    await expect
-      .poll(async () => {
-        const res = await request.get(`/api/terminals/${id}/text`);
-        return ((await res.json()) as { text: string }).text;
-      })
-      .toContain("direct-5");
+    await expect.poll(() => screenText(request, id)).toContain("direct-5");
     await expect(direct).toHaveValue("");
     expect(roomPosts).toEqual([]);
 
@@ -593,10 +588,7 @@ test("the member pane writes to its agent alone; ⌃⌘ dictates in the pane and
         strip.getByRole("button", { name: "View attached image 1 larger" }),
       ).toBeVisible();
     };
-    const screen = async () => {
-      const res = await request.get(`/api/terminals/${id}/text`);
-      return ((await res.json()) as { text: string }).text;
-    };
+    const screen = () => screenText(request, id);
     await attach();
     await room.fill("/dm @lead echo dm-image");
     // Refused: the box keeps the command and the image, and says why.

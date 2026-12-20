@@ -3,7 +3,7 @@ import { phaseOf } from "../terminals/panel.tsx";
 import type { TerminalInfo } from "../terminals/queries.ts";
 import type { CrewView } from "./queries.ts";
 
-// The room box's "/" commands (docs/adr/0017-crews.md, 2026-11-25): run from the box and never
+// The room box's "/" commands (docs/adr/0017-crews.md): run from the box and never
 // posted. Each names what it takes and what happens; `plan` turns a line into one action or the
 // reason it does nothing, so a refusal sends nothing anywhere.
 

@@ -220,7 +220,7 @@ describe("agy's quota", () => {
     });
   });
 
-  // agy 1.5.x on 2026-12-14, descriptions trimmed: the Gemini week spent, so its 5 h is disabled
+  // agy 1.5.x, descriptions trimmed: the Gemini week spent, so its 5 h is disabled
   // and has no reset; the other group's 5 h not started, with no reset at all. Both used to make
   // the whole answer bad data, hiding the spent week.
   test("a disabled window is off, and a window with no reset time is read", () => {

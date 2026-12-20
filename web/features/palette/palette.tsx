@@ -210,7 +210,6 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
         [shortcut("V", { shift: true }), tx("Image history picker")],
         ["⌃⌘", tx("Hold to dictate into active agent")],
         [findKey, tx("Find in terminal")],
-        ["1–9", tx("Focus tile by number in the active deck")],
       ],
     },
     {

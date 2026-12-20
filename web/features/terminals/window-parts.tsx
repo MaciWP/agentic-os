@@ -170,10 +170,17 @@ export function EnvNext({
 
 export function MoreMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  useEscape(() => setOpen(false), open);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Dismissed, the menu unmounts: focus goes back to its button, never to <body>.
+  const dismiss = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  useEscape(dismiss, open);
   return (
     <div className="relative shrink-0">
       <button
+        ref={trigger}
         type="button"
         className={`${TERM_ICON} pointer-coarse:size-10`}
         aria-label={tr("More actions")}
@@ -188,7 +195,7 @@ export function MoreMenu({ children }: { children: ReactNode }) {
             type="button"
             aria-label={tr("Close the menu")}
             className="fixed inset-0 z-30 cursor-default"
-            onClick={() => setOpen(false)}
+            onClick={dismiss}
           />
           <div className="float-glass absolute top-full right-0 z-[var(--z-popover)] mt-1 flex gap-1 rounded-lg p-1 *:size-11">
             {children}

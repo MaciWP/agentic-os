@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { cacheTone, contextTone, hudOf, windowTone } from "./hud.ts";
 
-// Lines as real terminals drew them (2026-11-25), side panel and all.
+// Lines as real terminals drew them, side panel and all.
 const FULL =
   " ◆ Fable 5.2 · medio   CONTEXTO █▊         18 %  5 HORAS █▋     28 % ↻ 3 h 22  SEMANA ██▎    37 %  CACHÉ 1 h 00  GASTO $23,06        [-] ││ sin medir ·  │";
 const PACE =

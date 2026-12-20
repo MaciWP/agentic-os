@@ -37,8 +37,8 @@ export type SystemSnapshot = {
 };
 
 // ponytail: Grok keeps no plan limits on disk (only each session's context use), and `grok
-// usage --json` (1.0.112) refuses outside its own /usage, even with a Grok session open
-// (checked 2026-12-14); read it when that command answers.
+// usage --json` (1.0.112) refuses outside its own /usage, even with a Grok session open; read
+// it when that command answers.
 const GROK: PlanUsage = { error: "no_source" };
 
 // Each harness's plan, and with the app's database each window's pace (pace.ts).

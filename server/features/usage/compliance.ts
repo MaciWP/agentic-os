@@ -4,7 +4,7 @@ import { z } from "zod";
 // (RULES, parseComplianceTurns), the graders it uses (`.claude/evals/graders.ts`,
 // `hooks/lib/language.ts`) and `humanPrompt` (`scripts/skill-usage.ts`,
 // `hooks/skill-activation.ts`) and the read-run helpers (`scripts/lib/read-calls.ts`), as of
-// Poneglyph d67d63c plus its working tree of 2026-12-13. compliance.test.ts fails when
+// Poneglyph d67d63c plus its uncommitted changes then. compliance.test.ts fails when
 // those sources change. Unlike the script, a turn is built line by line across reads: the ingest
 // keeps the open one in the file's state, bounded (BOUNDS), and judges it again on every read.
 

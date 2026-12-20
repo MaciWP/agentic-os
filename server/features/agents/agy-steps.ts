@@ -6,8 +6,7 @@ import { assemble, covered, errorLines, type Part, thought, userText } from "./t
 
 // An agy (Antigravity CLI) conversation, for the reader: its SQLite file holds one row per step,
 // and each step's payload is protobuf with no published schema. The field numbers below were
-// measured on the owner's local conversations (2026-12-13, 87 files); a field agy moves or
-// renames is skipped, never guessed.
+// measured on 87 local conversations; a field agy moves or renames is skipped, never guessed.
 //
 // steps.step_type | payload field | what it holds
 // 14 (user)       | 19.2          | the user's words

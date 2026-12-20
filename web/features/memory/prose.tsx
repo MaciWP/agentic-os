@@ -9,10 +9,24 @@ import { cn } from "../../lib/utils.ts";
 export const PRE =
   "overflow-x-auto rounded-md border border-line bg-panel px-4 py-3 font-mono text-xs leading-[1.6] [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[1em]";
 
+// The document's own text: every block carries the mark (e2e/i18n.e2e.ts skips it), never the
+// container, so the interface text a caller's block draws (rich-code.tsx) is still checked.
+export const SERVER_TEXT = { "data-i18n": "server" } as const;
+
 const PROSE: Components = {
-  h1: ({ node: _, ...p }) => <h2 className="text-lg font-semibold tracking-[-0.01em]" {...p} />,
-  h2: ({ node: _, ...p }) => <h2 className="text-[0.9375rem] font-semibold" {...p} />,
-  h3: ({ node: _, ...p }) => <h3 className="text-ui font-semibold text-ink-2" {...p} />,
+  h1: ({ node: _, ...p }) => (
+    <h2 {...SERVER_TEXT} className="text-lg font-semibold tracking-[-0.01em]" {...p} />
+  ),
+  h2: ({ node: _, ...p }) => (
+    <h2 {...SERVER_TEXT} className="text-[0.9375rem] font-semibold" {...p} />
+  ),
+  h3: ({ node: _, ...p }) => (
+    <h3 {...SERVER_TEXT} className="text-ui font-semibold text-ink-2" {...p} />
+  ),
+  h4: ({ node: _, ...p }) => <h4 {...SERVER_TEXT} {...p} />,
+  h5: ({ node: _, ...p }) => <h5 {...SERVER_TEXT} {...p} />,
+  h6: ({ node: _, ...p }) => <h6 {...SERVER_TEXT} {...p} />,
+  p: ({ node: _, ...p }) => <p {...SERVER_TEXT} {...p} />,
   a: ({ node: _, ...p }) => (
     <a
       className="text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
@@ -23,6 +37,7 @@ const PROSE: Components = {
   ),
   ul: ({ node: _, className, ...p }) => (
     <ul
+      {...SERVER_TEXT}
       className={cn(
         "flex list-disc flex-col gap-1.5 pl-5 marker:text-ink-2",
         className === "contains-task-list" && "list-none pl-0",
@@ -31,13 +46,17 @@ const PROSE: Components = {
     />
   ),
   ol: ({ node: _, ...p }) => (
-    <ol className="flex list-decimal flex-col gap-1.5 pl-5 marker:text-ink-2" {...p} />
+    <ol
+      {...SERVER_TEXT}
+      className="flex list-decimal flex-col gap-1.5 pl-5 marker:text-ink-2"
+      {...p}
+    />
   ),
   input: ({ node: _, ...p }) => (
     <input {...p} className="mr-2 size-3.5 translate-y-[2px] accent-[var(--accent)]" />
   ),
   blockquote: ({ node: _, ...p }) => (
-    <blockquote className="border-l-2 border-line pl-4 text-ink-2" {...p} />
+    <blockquote {...SERVER_TEXT} className="border-l-2 border-line pl-4 text-ink-2" {...p} />
   ),
   code: ({ node: _, ...p }) => (
     <code
@@ -45,9 +64,9 @@ const PROSE: Components = {
       {...p}
     />
   ),
-  pre: ({ node: _, ...p }) => <pre className={PRE} {...p} />,
+  pre: ({ node: _, ...p }) => <pre {...SERVER_TEXT} className={PRE} {...p} />,
   table: ({ node: _, ...p }) => (
-    <div className="overflow-x-auto rounded-md border border-line">
+    <div {...SERVER_TEXT} className="overflow-x-auto rounded-md border border-line">
       <table className="w-full text-ui" {...p} />
     </div>
   ),
@@ -80,10 +99,8 @@ export function Prose({
   components?: Components;
 }) {
   const meta = frontMatter ? text.match(FRONT_MATTER) : null;
-  // The document as its author wrote it; "Metadata" is the one interface word inside.
   return (
     <div
-      data-i18n="server"
       className={cn(
         "max-w-[68ch] text-[0.9375rem] leading-[1.65] text-ink [&>*+*]:mt-4 [&>h2]:mt-8 [&>h3]:mt-6",
         className,
@@ -92,7 +109,10 @@ export function Prose({
       {meta && (
         <details className="text-xs text-ink-2">
           <summary className="cursor-default select-none">{t("Metadata")}</summary>
-          <pre className="mt-2 overflow-x-auto rounded-md border border-line bg-panel px-3 py-2 font-mono text-xs leading-[1.6] whitespace-pre-wrap">
+          <pre
+            {...SERVER_TEXT}
+            className="mt-2 overflow-x-auto rounded-md border border-line bg-panel px-3 py-2 font-mono text-xs leading-[1.6] whitespace-pre-wrap"
+          >
             {meta[1]}
           </pre>
         </details>

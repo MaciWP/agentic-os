@@ -217,14 +217,15 @@ describe("aos pains", () => {
     await expect(pains({ project: "nowhere" }, app(null), NOW, [() => [split]])).rejects.toThrow(
       "unknown project nowhere; known: agentic-os, poneglyph",
     );
-    const own = {
+    // No source judges one project: it never borrows the whole's verdict.
+    const bad = {
       ...split,
       verdict: "bad" as const,
-      byProject: [{ project: "x", value: 1, previous: 1, verdict: "ok" as const }],
+      byProject: [{ project: "x", value: 1, previous: 1 }],
     };
     expect(
-      (await pains({ project: "x" }, app(null), NOW, [() => [own]])).historical[0]?.verdict,
-    ).toBe("ok");
+      (await pains({ project: "x" }, app(null), NOW, [() => [bad]])).historical[0]?.verdict,
+    ).toBe("unknown");
   });
 
   test("a path names the project it is in; all and nothing mean the whole", async () => {

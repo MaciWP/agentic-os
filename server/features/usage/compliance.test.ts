@@ -363,7 +363,7 @@ const PORTED: Record<string, string[]> = {
     "nextReadStreak",
   ],
 };
-// Poneglyph d67d63c plus its working tree of 2026-12-13.
+// Poneglyph d67d63c plus its uncommitted changes then.
 const PORTED_HASH = "b245c0cd531a5b85d23c91c109b8134ea08d481f1bc027da9b971b8e0892aba7";
 
 // A top-level declaration: its first line, to the line that closes it at column 0.

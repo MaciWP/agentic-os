@@ -18,7 +18,7 @@ import {
 } from "./weeks-view.ts";
 
 // The foot of General: how the AI is used, week by week, in four lanes on one time axis: the
-// decisions the owner makes, Log Pose's calibration, the advisor's spend they share, and Log Pose's
+// decisions the user makes, Log Pose's calibration, the advisor's spend they share, and Log Pose's
 // skill routing against the hook it replaced. Each lane says in one line how it is doing; the
 // dated changes are drawn on every chart, to see what each one did.
 

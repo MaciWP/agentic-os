@@ -30,7 +30,7 @@ const codex = (): PlanUsage => ({
   windows: [{ minutes: 10_080, percent: 13, resetAt: "2026-10-12T11:03:41.000Z" }],
   updatedAt: new Date(NOW - 120_000).toISOString(),
 });
-// agy as it read on 2026-12-14: Gemini's week used up with its 5 h off, the other group open.
+// agy with Gemini's week used up and its 5 h off, the other group open.
 const agy = (): PlanUsage => ({
   windows: [
     { minutes: 300, percent: null, resetAt: null, off: true, group: "Gemini Models" },

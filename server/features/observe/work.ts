@@ -292,7 +292,7 @@ export function checkOutcomes(tools: Tool[], c: Cut): Checks {
     neverGreen += firstFail.size;
   }
   toGreen.sort((a, b) => a - b);
-  // Upper median, as the transcript probe computed the R0 figure it is compared with.
+  // Upper median, as the transcript probe computed the baseline it is compared with.
   return {
     runs,
     failed,

@@ -124,8 +124,8 @@ const gridRoute = createRoute({
     ids: typeof search.ids === "string" ? search.ids : undefined,
     max: text(search.max),
     node: text(search.node),
-    // "decisions" was a view of its own on 2026-11-18; its decisions are on the Canvas now.
-    // "mosaic" (retired 2026-12-07) and anything else open Terminals: kept as "terminals", so
+    // An old "decisions" link opens the Canvas, which holds the decisions. Any other value, an
+    // old "mosaic" included, opens Terminals: kept as "terminals", so
     // grid.tsx reads a link, never a plain visit, from the same search it renders.
     view:
       search.view === "canvas" || search.view === "decisions"

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { TerminalKey } from "../../../shared/terminals.ts";
 import { useEscape } from "../../hooks/use-escape.ts";
 import { t } from "../../i18n.ts";
@@ -69,10 +69,18 @@ export function PhoneMenu({
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  useEscape(close, open);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Dismissed, the menu unmounts: focus goes back to its button, never to <body>. A chosen row
+  // leaves focus where its action takes it.
+  const dismiss = () => {
+    close();
+    trigger.current?.focus();
+  };
+  useEscape(dismiss, open);
   return (
     <div className="relative shrink-0">
       <button
+        ref={trigger}
         type="button"
         className={`${TERM_ICON} size-10 text-lg`}
         aria-label={t("More actions")}
@@ -87,7 +95,7 @@ export function PhoneMenu({
             type="button"
             aria-label={t("Close the menu")}
             className="fixed inset-0 z-30 cursor-default bg-black/30"
-            onClick={close}
+            onClick={dismiss}
           />
           <div
             role="menu"

@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+import type { SessionsUsage as SessionsUsageType } from "../../../server/features/usage/types.ts";
 import { type CrewInput, CrewSummary, CrewView, type DecideInput } from "../../../shared/crews.ts";
 import { api, mutate, unwrap } from "../../api.ts";
 import { t } from "../../i18n.ts";
@@ -35,6 +37,26 @@ export function useCrews() {
   });
 }
 
+// The answer of GET /api/usage/sessions, checked at the boundary (server/features/usage/types.ts).
+const UsageLine = z.object({
+  key: z.string(),
+  calls: z.number(),
+  tokens: z.object({
+    input: z.number(),
+    cacheRead: z.number(),
+    cacheWrite: z.number(),
+    output: z.number(),
+  }),
+  cost: z.number().nullable(),
+  unpricedTokens: z.number(),
+  longCalls: z.number(),
+  saved: z.number().nullable(),
+});
+const SessionsUsage = z.object({
+  total: UsageLine,
+  sessions: z.array(UsageLine.extend({ agents: z.array(UsageLine) })),
+}) satisfies z.ZodType<SessionsUsageType>;
+
 // What the crew's sessions spent. Outside "coordination", so a post does not read it again.
 export function useCrewUsage(crew: Pick<CrewView, "id" | "createdAt" | "members">) {
   const ids = crew.members.flatMap((m) => m.sessions);
@@ -45,10 +67,12 @@ export function useCrewUsage(crew: Pick<CrewView, "id" | "createdAt" | "members"
     // would run one a minute while the room is open.
     refetchInterval: pollEvery(300_000, 2),
     queryFn: async () =>
-      unwrap(
-        await api.api.usage.sessions.$get({
-          query: { ids: ids.join(","), from: crew.createdAt },
-        }),
+      SessionsUsage.parse(
+        await unwrap(
+          await api.api.usage.sessions.$get({
+            query: { ids: ids.join(","), from: crew.createdAt },
+          }),
+        ),
       ),
   });
 }
