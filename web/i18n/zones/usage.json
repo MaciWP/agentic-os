@@ -1,0 +1,21 @@
+{
+  "paths": ["web/features/usage/"],
+  "routes": [
+    "/usage",
+    "/usage?tab=spend",
+    "/usage?tab=models",
+    "/usage?tab=logpose",
+    "/usage?tab=router",
+    "/usage?tab=poneglyph",
+    "/usage?tab=health",
+    "/usage?tab=inventory"
+  ],
+  "roots": ["main", "body header > nav + div"],
+  "ready": "main section :is(h2, h3)",
+  "done": true,
+  "allow": {
+    "web/features/usage/kit.tsx: Log Pose": "proper name",
+    "web/features/usage/kit.tsx: Poneglyph": "proper name",
+    "web/features/usage/logpose.tsx: Log Pose": "proper name"
+  }
+}

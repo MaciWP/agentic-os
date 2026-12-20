@@ -1,18 +1,19 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import {
-  appNode,
   currentDeck,
   mainName,
   noClippedControls,
   openTree,
   projectsOf,
+  repoNode,
   resetWorkspace,
   rowPlus,
   unfoldRepo,
 } from "./helpers.ts";
+import { REPO_GIT } from "./repos.ts";
 
-// Read only: the git tiles in the Deck on the app's own checkout, checked against git
+// Read only: the git tiles in the Deck on the seeded throwaway repo, checked against git
 // itself, and the tree's counts against the summary. Evidence holds company data.
 const EVIDENCE = "data/evidence/w2";
 
@@ -27,8 +28,9 @@ type Status = {
 };
 
 // The same listing the server reads, from the CLI, without taking the index lock.
-function gitPaths(): string[] {
+function gitPaths(cwd: string): string[] {
   const out = execFileSync("git", ["status", "--porcelain=v2", "-z", "--untracked-files=all"], {
+    cwd,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
   }).toString();
   const records = out.split("\0");
@@ -48,21 +50,25 @@ function gitPaths(): string[] {
 test("git opens as a Deck tile that lists what git lists and shows a file's diff", async ({
   page,
 }) => {
-  const s = (await (await page.request.get("/api/git/status?location=app")).json()) as Status;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // An old projects link lands in the Deck with the node marked in the tree, no drawer.
+  await page.goto(`/projects?node=${REPO_GIT}&tab=git`);
+  await expect.poll(async () => (await currentDeck(page))?.node).toBe(REPO_GIT);
+  await expect(page.getByRole("complementary", { name: /^Project / })).toHaveCount(0);
+  const p = await projectsOf(page);
+  const { repo, name: appName, row: app, location } = await repoNode(page, REPO_GIT);
+  await expect(app).toHaveAttribute("aria-current", "true");
+
+  const s = (await (
+    await page.request.get(`/api/git/status?location=${encodeURIComponent(REPO_GIT)}`)
+  ).json()) as Status;
   expect(s.repo).toBe(true);
-  expect(s.files.map((f) => f.path).sort()).toEqual(gitPaths());
+  expect(s.files.map((f) => f.path).sort()).toEqual(gitPaths(repo.main?.path ?? ""));
   const untracked = s.files.filter((f) => f.kind === "untracked");
   const staged = s.files.filter((f) => f.kind !== "conflict" && f.x !== "." && f.x !== "?");
   const rest = s.files.filter((f) => f.kind === "conflict" || f.y !== ".");
-
-  await page.setViewportSize({ width: 1280, height: 800 });
-  // An old projects link lands in the Deck with the node marked in the tree, no drawer.
-  await page.goto("/projects?node=app&tab=git");
-  await expect.poll(async () => (await currentDeck(page))?.node).toBe("app");
-  await expect(page.getByRole("complementary", { name: /^Project / })).toHaveCount(0);
-  const p = await projectsOf(page);
-  const { name: appName, row: app, location } = await appNode(page);
-  await expect(app).toHaveAttribute("aria-current", "true");
+  // The seed: a changed file, a staged one and an untracked one.
+  expect(s.files.map((f) => f.path).sort()).toEqual(["fresh.md", "staged.md", "story.md"]);
   // With Git picked above the tree, the row's "+" opens its git as a tile.
   const launch = await rowPlus(page, location, appName, "Git");
   await expect(launch).toBeVisible();
@@ -70,7 +76,7 @@ test("git opens as a Deck tile that lists what git lists and shows a file's diff
   await launch.click();
   await expect
     .poll(async () => (await currentDeck(page))?.ids)
-    .toContain(`git:${encodeURIComponent(p.app.location)}`);
+    .toContain(`git:${encodeURIComponent(REPO_GIT)}`);
 
   const tile = page.getByRole("region", { name: `Git of ${appName}` });
   await expect(tile).toBeVisible();
@@ -103,7 +109,7 @@ test("git opens as a Deck tile that lists what git lists and shows a file's diff
 
   // A second checkout's git joins as another tile, from its own row; side by side each is
   // narrow: a file opens its diff in place, and back.
-  const other = p.repos.find((r) => r.main && r.location !== p.app.location);
+  const other = p.repos.find((r) => r.main && r.location !== REPO_GIT);
   if (other) {
     await unfoldRepo(page, other.id);
     await (await rowPlus(page, other.location, mainName(other), "Git")).click();

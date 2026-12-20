@@ -1,3 +1,4 @@
+import { plural, t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { CODE, type Pick, type Side, TONE } from "./changes.ts";
 import type { GitFile, useGitAction } from "./queries.ts";
@@ -6,7 +7,7 @@ import { buildTree, filesUnder, type TreeNode } from "./tree.ts";
 type Act = ReturnType<typeof useGitAction>;
 
 const ROW_ICON =
-  "inline-grid size-5 shrink-0 place-items-center rounded text-ink-2 hover:bg-[var(--selected)] hover:text-ink disabled:opacity-40";
+  "inline-grid size-6 shrink-0 place-items-center rounded-sm text-ink-2 hover:bg-[var(--glass-selected)] hover:text-ink disabled:opacity-40";
 
 // The actions a row of one side offers on its files: stage, unstage, discard, resolve.
 function RowActions({
@@ -33,8 +34,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Discard changes of ${label}`}
-          title="Discards the unstaged changes; what is staged stays"
+          aria-label={t("Discard changes of {label}", { label })}
+          title={t("Discards the unstaged changes; what is staged stays")}
           onClick={() => onDiscard(tracked)}
         >
           <Icon name="undo" size={13} />
@@ -45,8 +46,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Stage ${label}`}
-          title="Stage for the commit"
+          aria-label={t("Stage {label}", { label })}
+          title={t("Stage for the commit")}
           onClick={() => act.mutate({ op: "stage", paths })}
         >
           <Icon name="plus" size={13} />
@@ -57,8 +58,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Unstage ${label}`}
-          title="Unstage"
+          aria-label={t("Unstage {label}", { label })}
+          title={t("Unstage")}
           onClick={() => act.mutate({ op: "unstage", paths })}
         >
           <Icon name="minus" size={13} />
@@ -69,8 +70,8 @@ function RowActions({
           type="button"
           className={ROW_ICON}
           disabled={busy}
-          aria-label={`Mark ${label} as resolved`}
-          title="Mark as resolved: it is staged as it is, with no conflict markers"
+          aria-label={t("Mark {label} as resolved", { label })}
+          title={t("Mark as resolved: it is staged as it is, with no conflict markers")}
           onClick={() => act.mutate({ op: "resolve", path: one.path })}
         >
           <Icon name="check" size={13} />
@@ -110,11 +111,11 @@ function Rows({
       const open = !closed.has(key);
       return (
         <li key={key}>
-          <div className="group/row flex h-6 items-center gap-1 rounded pr-1 hover:bg-[var(--hover)]">
+          <div className="group/row flex h-6 items-center gap-1 rounded-sm pr-1 hover:bg-[var(--glass-hover)]">
             <button
               type="button"
               aria-expanded={open}
-              className="flex min-w-0 flex-1 items-center gap-1 text-left text-[12px] text-ink-2"
+              className="flex min-w-0 flex-1 items-center gap-1 text-left text-xs text-ink-2"
               style={pad}
               onClick={() => onToggle(key)}
             >
@@ -126,7 +127,7 @@ function Rows({
             <RowActions
               side={side}
               files={filesUnder(node)}
-              label={`the folder ${node.path}`}
+              label={t("the folder {path}", { path: node.path })}
               act={act}
               onDiscard={onDiscard}
             />
@@ -159,15 +160,21 @@ function Rows({
     return (
       <li key={`${side}:${f.path}`}>
         <div
-          className={`group/row flex h-6 items-center gap-1 rounded pr-1 ${current ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]"}`}
+          className={`group/row flex h-6 items-center gap-1 rounded-sm pr-1 ${current ? "bg-[var(--glass-selected)]" : "hover:bg-[var(--glass-hover)]"}`}
         >
           <button
             type="button"
             aria-pressed={current}
-            aria-label={`${f.path}, ${word}${noted ? `, ${noted === 1 ? "1 note" : `${noted} notes`} not sent` : ""}`}
+            aria-label={t("{path}, {word}{notes}", {
+              path: f.path,
+              word,
+              notes: noted
+                ? `, ${plural(noted, { one: "1 note not sent", other: "{n} notes not sent" })}`
+                : "",
+            })}
             title={f.orig ? `${f.orig} → ${f.path}` : f.path}
             data-pick={`${staged ? "s" : "w"}:${f.path}`}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[12px]"
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs"
             style={{ paddingLeft: `${20 + depth * 12}px` }}
             onClick={() => onPick({ path: f.path, staged })}
           >
@@ -175,8 +182,8 @@ function Rows({
             {f.orig && <span className="truncate text-ink-2">← {f.orig}</span>}
             {noted > 0 && (
               <span
-                className="ml-auto inline-grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-warn px-1 font-semibold text-[10px] text-[var(--on-accent)] tabular-nums"
-                title={noted === 1 ? "1 note not sent" : `${noted} notes not sent`}
+                className="ml-auto inline-grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-warn px-1 font-semibold text-2xs text-[var(--on-accent)] tabular-nums"
+                title={plural(noted, { one: "1 note not sent", other: "{n} notes not sent" })}
               >
                 {noted}
               </span>
@@ -185,7 +192,7 @@ function Rows({
           <RowActions side={side} files={[f]} label={f.path} act={act} onDiscard={onDiscard} />
           <span
             aria-hidden
-            className={`w-3 shrink-0 text-center font-mono text-[11px] ${TONE[code] ?? "text-ink-2"}`}
+            className={`w-3 shrink-0 text-center font-mono text-2xs ${TONE[code] ?? "text-ink-2"}`}
           >
             {code === "?" ? "N" : code}
           </span>
@@ -221,7 +228,7 @@ export function Group({
         <button
           type="button"
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1 px-1 text-left text-[11px] font-medium text-ink-2 uppercase tracking-wide"
+          className="flex min-w-0 flex-1 items-center gap-1 px-1 text-left text-2xs font-medium text-ink-2 uppercase tracking-wide"
           onClick={() => rest.onToggle(key)}
         >
           <span className={`shrink-0 transition-transform ${open ? "rotate-90" : ""}`}>
@@ -233,7 +240,7 @@ export function Group({
         <RowActions
           side={side}
           files={files}
-          label={`everything in ${title}`}
+          label={t("everything in {title}", { title })}
           act={rest.act}
           onDiscard={rest.onDiscard}
         />

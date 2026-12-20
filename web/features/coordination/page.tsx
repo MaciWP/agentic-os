@@ -1,3 +1,4 @@
+import { t } from "../../i18n.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
 import { ErrorState, SkeletonRows } from "../../ui.tsx";
 import { Consultations } from "./consultations.tsx";
@@ -17,8 +18,8 @@ export function CoordinationPage({
   return (
     <>
       <PageBar>
-        <PageTitle>Agents</PageTitle>
-        <span className="text-[12px] text-ink-2">Coordination</span>
+        <PageTitle>{t("Agents")}</PageTitle>
+        <span className="text-xs text-ink-2">{t("Coordination")}</span>
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {query.isPending ? (

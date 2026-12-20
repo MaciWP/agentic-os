@@ -84,9 +84,11 @@ export const ProposalItem = z.strictObject({
   folder: z.string().nullable(),
   // Proposals saved before new folders existed have none.
   newFolder: z.boolean().default(false),
-  // Read outside the inbox (Gmail only).
+  // Read outside the inbox.
   outside: z.boolean().default(false),
-  // The other labels the read saw on a filed mail, which a move takes it out of (Gmail only).
+  // Where the read saw a filed mail: in Gmail, the other labels it carries, which a move takes
+  // it out of (a trash ignores them); in Outlook, the one folder it sits in, which a move or a
+  // trash finds it in.
   drop: z.array(z.string()).default([]),
   reason: z.string(),
   from: z.string(),

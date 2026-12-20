@@ -21,16 +21,31 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { isOpen } from "../../../shared/host-contract.ts";
+import { t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { errorText, InlineError } from "../../ui.tsx";
+import { NewCrewDialog } from "../crews/new-crew-dialog.tsx";
+import { useCrews } from "../crews/queries.ts";
 import { useDeckCommands } from "../palette/palette.tsx";
+import { agentTone, useAgentTones, useGiveAgentTones } from "./agent-tone.ts";
 import { type BlockEditing, BlockEditor, OrganizeBlocks } from "./block-bar.tsx";
+import {
+  CARD_OPEN,
+  CARD_REST,
+  CARD_WAITS,
+  CARD_WAITS_BAR,
+  CARD_WORKS,
+  PlanBar,
+  planText,
+} from "./card-parts.tsx";
 import {
   assignDeck,
   blocksOf,
-  byBlock,
+  type DeckStand,
   groupByState,
   type Proposal,
+  railGroups,
   seedBlocks,
   suggestBlock,
 } from "./deck-blocks.ts";
@@ -40,10 +55,8 @@ import {
   DeckStatus,
   type DeckSummary,
   deckAge,
-  PlanBar,
-  planText,
+  deckStandOf,
   useDeckSummaries,
-  WAIT_TINT,
 } from "./deck-view.tsx";
 import {
   activeDeck,
@@ -58,8 +71,8 @@ import {
   splitName,
   type Workspace,
 } from "./decks.ts";
-import { isPanel, MAX_TILES, TILE_MIME } from "./grid-state.ts";
-import { HarnessLogo } from "./logos.tsx";
+import { isPanel, MAX_TILES, TILE_MIME, tiles } from "./grid-state.ts";
+import { AgentDot } from "./harness.tsx";
 import { useNarrow } from "./mobile.tsx";
 import {
   countKinds,
@@ -79,18 +92,26 @@ const DECK_MIME = "application/x-aos-deck";
 // A terminal of no Deck, dragged from "Outside the decks": it carries TILE_MIME too, and may
 // go into the open Deck, which a tile already in it may not.
 const LOOSE_MIME = "application/x-aos-loose";
-// "+ Deck" and "+ Block" over the cards: one look, the plus in the same place.
-const HEAD_ACTION = "btn-ghost shrink-0 gap-1 text-[11px]";
-const PANEL_REFUSED =
-  "Only terminals can be moved: Git and an environment's output open in each deck.";
-// A card's frame: quiet at rest, the accent when open, its wait's colour (`--kc`) while it
-// waits on the user. The dark variants repeat the light ones over the Tabs defaults.
-const CARD_REST = "border-[color-mix(in_oklab,var(--line)_70%,transparent)] bg-[var(--panel)]";
-const CARD_OPEN =
-  "data-active:border-[color-mix(in_oklab,var(--accent)_55%,transparent)] data-active:bg-[color-mix(in_oklab,var(--accent)_9%,var(--panel))] dark:data-active:border-[color-mix(in_oklab,var(--accent)_55%,transparent)] dark:data-active:bg-[color-mix(in_oklab,var(--accent)_9%,var(--panel))]";
-const CARD_WAITS = `${WAIT_TINT} data-active:bg-[color-mix(in_oklab,var(--kc)_17%,var(--panel))] dark:data-active:bg-[color-mix(in_oklab,var(--kc)_17%,var(--panel))]`;
-
+const PANEL_REFUSED = tr(
+  "Only terminals can be moved: Git and an environment's output open in each deck.",
+);
 type Notice = { ok: boolean; text: string };
+// The rail's open "N done" rows. DeckTabs remounts on every Deck switch (grid.tsx keys the Deck
+// page), so GridPage holds them; nothing keeps them across a reload.
+export type RailFolds = {
+  unfolded: ReadonlySet<string>;
+  toggleFold: (group: string) => void;
+};
+export function useRailFolds(): RailFolds {
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleFold = (group: string) =>
+    setUnfolded((was) => {
+      const next = new Set(was);
+      if (!next.delete(group)) next.add(group);
+      return next;
+    });
+  return { unfolded, toggleFold };
+}
 
 // A Deck whose last panel just left (moved, or "Remove") offers to close itself. Only a
 // change seen while the shared Decks are ready counts: never a load, a new Deck, or the only
@@ -124,6 +145,7 @@ export function DeckTabs({
   onOpenTerminal,
   bar,
   rail,
+  folds,
   children,
 }: {
   workspace: Workspace;
@@ -137,12 +159,18 @@ export function DeckTabs({
   // A terminal in no Deck, opened in this one.
   onOpenTerminal: (id: string) => void;
   bar: ReactNode;
-  // `count`: the Decks; `waits`: how many of them wait on the user.
-  rail: (decks: { body: ReactNode; count: number; waits: number }) => ReactNode;
+  // `count`: the Decks; `waits`: how many of them wait on the user; `add`: the "+" that makes a
+  // Deck, a block or a crew, for the rail's head.
+  rail: (decks: { body: ReactNode; count: number; waits: number; add: ReactNode }) => ReactNode;
+  folds: RailFolds;
   children: ReactNode;
 }) {
   const narrow = useNarrow();
-  const { views, terminals, waiting, projects } = useDeckSummaries(workspace);
+  const { views, terminals, byId, waiting, projects } = useDeckSummaries(workspace);
+  // A new agent of a Deck takes its hue here, the first time a browser shows it (agent-tone.ts).
+  const tones = useAgentTones();
+  const crews = useCrews();
+  useGiveAgentTones(crews.data, terminals);
   const m = activeDeck(workspace, selected);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -150,12 +178,20 @@ export function DeckTabs({
   const [overNew, setOverNew] = useState(false);
   // Where a dragged Deck would land: before or after this one.
   const [place, setPlace] = useState<{ id: string; after: boolean } | null>(null);
-  // Each card's place while the pointer is over the list, so nothing moves under it.
-  const [hold, setHold] = useState<Map<string, number> | null>(null);
+  // Each card's place and stand while the pointer is over the list, so nothing moves under it.
+  const [hold, setHold] = useState<Map<string, { rank: number; stand: DeckStand | null }> | null>(
+    null,
+  );
+  const { unfolded, toggleFold } = folds;
   // The Deck whose menu is open ("⋯" or a right click); "" for the open Deck's, by the select.
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  // An item that opens a popover keeps the focus from going back to "⋯", which would close it.
+  // An item that opens a popover keeps the focus from going back to "⋯" or "+", which would
+  // close it.
   const opening = useRef(false);
+  const plus = useRef<HTMLButtonElement>(null);
+  // A dialog from the "+" opens once its menu has closed and given the focus back: opened from
+  // the item, the closing menu kept the focus out of it and took its first Esc.
+  const afterMenu = useRef<(() => void) | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLSpanElement>(null);
   const anchor = useRef<HTMLElement | null>(null);
@@ -164,6 +200,8 @@ export function DeckTabs({
   const [proposal, setProposal] = useState<Proposal[] | null>(null);
   // The Deck whose close asks first.
   const [closing, setClosing] = useState<string | null>(null);
+  // "New crew": its own Deck with a room and the agents (web/features/crews).
+  const [crewOpen, setCrewOpen] = useState(false);
   // A Deck's card, or the select's tools while the cards are out of sight.
   const cardOf = (id: string) =>
     list.current?.querySelector<HTMLElement>(`[data-deck="${CSS.escape(id)}"]`) ?? tools.current;
@@ -195,38 +233,53 @@ export function DeckTabs({
   );
 
   useEffect(() => {
+    // Focused for the keyboard, without the ring a key press would earn: on load it read as a
+    // second outline around the open card.
     list.current?.querySelector<HTMLElement>('[data-state="active"]')?.focus({
       preventScroll: true,
-    });
+      focusVisible: false,
+    } as FocusOptions);
   }, []);
 
   const closingView = views.find((v) => v.deck.id === closing);
   const blocks = blocksOf(workspace);
   const blockOf = (deck: DeckState) => blocks.find((b) => b.id === deck.block) ?? null;
-  // The cards go by block (`byBlock`, as Mosaic), and inside a block the most pressing first, in
-  // the state groups' order: the block names what a Deck is, its card's pill and fill what it needs.
-  const states = groupByState(views, (v) => hold?.get(v.deck.id) ?? v.rank);
-  const groups = byBlock(
-    states.flatMap((g) => g.items),
-    workspace,
-  ).map((b) => ({ key: b.key || "none", name: b.name, color: b.color, items: b.items }));
-  const groupOf = new Map(groups.flatMap((g) => g.items.map((v) => [v.deck.id, g.key])));
-  const ordered = groups.flatMap((g) => g.items);
+  // Where each Deck stands, for the fold. A loud wait shows at once, even under the pointer:
+  // such a card never folds.
+  const live = new Map(views.map((v) => [v.deck.id, deckStandOf(v, byId, waiting)]));
+  const standOf = (v: DeckSummary) => {
+    const now = live.get(v.deck.id) ?? null;
+    const held = hold?.get(v.deck.id);
+    return now === "asks" || !held ? now : held.stand;
+  };
+  // The block names what a Deck is, its card's pill and fill what it needs (`railGroups`); the
+  // open Deck always shows.
+  const rankOf = (v: DeckSummary) => hold?.get(v.deck.id)?.rank ?? v.rank;
+  const states = groupByState(views, rankOf);
+  const groups = railGroups(views, workspace, rankOf, standOf, m.id);
+  // Each list of cards in sight, the unfolded done cards apart: ↑↓ skip what is hidden.
+  const lists = groups.flatMap((g) => [
+    { key: g.key, items: g.shown },
+    { key: `${g.key}:done`, items: unfolded.has(g.key) ? g.folded : [] },
+  ]);
+  const groupOf = new Map(lists.flatMap((l) => l.items.map((v) => [v.deck.id, l.key])));
+  const ordered = lists.flatMap((l) => l.items);
   // Why the waiting Decks' terminals wait, one word per terminal: the words count terminals, as
   // Home and Agents do, so "2 questions" means the same two agents on every page.
   const waitKindsIn = (items: typeof views) =>
     items
-      .flatMap((v) => v.deck.ids)
+      .flatMap((v) => v.ids)
       .flatMap((id) => {
-        const t = terminals.find((x) => x.id === id);
+        const t = byId.get(id);
         const s = t && standingOf(t, waiting);
         return s?.group === "waits" && !s.seen ? [s.kind] : [];
       });
   const loudDecks = views.filter((v) => v.loud).length;
-  const inDecks = new Set(workspace.decks.flatMap((x) => x.ids));
-  // Terminals no Deck shows: never out of sight. The ended ones wait here to be closed.
-  const loose = terminals.filter((t) => !inDecks.has(t.id));
-  const ended = loose.filter((t) => t.state !== "running");
+  const inDecks = new Set(views.flatMap((v) => v.ids));
+  // Terminals no Deck shows: never out of sight. The ended ones wait here to be closed. Until
+  // the crews are read their members would look loose, so none is listed or offered to close.
+  const loose = crews.data ? terminals.filter((t) => !inDecks.has(t.id)) : [];
+  const ended = loose.filter((t) => !isOpen(t.state));
   const action = useTerminalAction();
   const closeEnded = (ids: string[]) => {
     for (const id of ids) action.mutate({ id, action: "remove" });
@@ -279,7 +332,9 @@ export function DeckTabs({
     select(sendIntent({ kind: "close", deck: id }, (s) => closeDeck(s, id)).activeId);
   // A Deck with terminals asks first: they keep running, under "Outside the decks".
   const askClose = (deck: DeckState) =>
-    deck.ids.some((id) => !isPanel(id)) ? setClosing(deck.id) : close(deck.id);
+    (views.find((v) => v.deck.id === deck.id)?.ids ?? deck.ids).some((id) => !isPanel(id))
+      ? setClosing(deck.id)
+      : close(deck.id);
   const edit = (deck: DeckState, at: HTMLElement | null) => {
     anchor.current = at ?? tools.current;
     const { icon, base } = splitName(deck.name);
@@ -291,7 +346,7 @@ export function DeckTabs({
   useDeckCommands("deck", [
     {
       key: "rename",
-      label: "Rename the deck",
+      label: tr("Rename the deck"),
       hint: openLabel,
       icon: "pencil",
       run: () => edit(m, cardOf(m.id)),
@@ -300,7 +355,7 @@ export function DeckTabs({
       .filter((b) => b.id !== m.block)
       .map((b) => ({
         key: `block:${b.id}`,
-        label: `Move the deck to “${b.name}”`,
+        label: tr("Move the deck to “{name}”", { name: b.name }),
         hint: openLabel,
         icon: "deck" as const,
         run: () => assign(m.id, b.id),
@@ -309,7 +364,7 @@ export function DeckTabs({
       ? [
           {
             key: "unblock",
-            label: "Take the deck out of its block",
+            label: tr("Take the deck out of its block"),
             hint: openLabel,
             icon: "deck" as const,
             run: () => assign(m.id, null),
@@ -318,16 +373,17 @@ export function DeckTabs({
       : []),
     {
       key: "new-block",
-      label: "New deck block",
+      label: tr("New deck block…"),
       icon: "plus",
       run: () => newBlock(cardOf(m.id)),
     },
+    { key: "new-crew", label: tr("New crew…"), icon: "plus", run: () => setCrewOpen(true) },
     {
       key: "close",
-      label: "Close the deck",
+      label: tr("Close the deck"),
       hint: openLabel,
       icon: "close",
-      run: () => close(m.id),
+      run: () => askClose(m),
     },
   ]);
 
@@ -376,14 +432,17 @@ export function DeckTabs({
       if (v.deck.ids.length >= MAX_TILES)
         return onNotice({
           ok: false,
-          text: `“${v.label}” already has ${MAX_TILES} panels: remove one before moving another terminal.`,
+          text: tr("“{name}” already has {n} panels: remove one before moving another terminal.", {
+            name: v.label,
+            n: MAX_TILES,
+          }),
         });
       select(
         sendIntent({ kind: "move", deck: v.deck.id, tile: id }, (s) =>
           moveTerminal(s, id, v.deck.id),
         ).activeId,
       );
-      onNotice({ ok: true, text: `Terminal moved to “${v.label}”.` });
+      onNotice({ ok: true, text: tr("Terminal moved to “{name}”.", { name: v.label }) });
     },
   });
   // A tile's header dropped on the list's free room or on "+" opens a new Deck with that
@@ -406,7 +465,7 @@ export function DeckTabs({
       newDeck(tile);
     },
   };
-  // ↑↓ move within a group and on to the next one; Alt+↑↓ moves the Deck within its group; F2
+  // ↑↓ move within a list and on to the next one; Alt+↑↓ moves the Deck within its list; F2
   // renames it; Delete closes it.
   const rowKeys = (v: DeckSummary) => (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "F2") {
@@ -427,7 +486,7 @@ export function DeckTabs({
       if (next && same) reorder(v.deck.id, next.deck.id, !back);
       return;
     }
-    // Within a group Radix moves the focus; across groups it goes to the next group's card.
+    // Within a list Radix moves the focus; across lists it goes to the next list's card.
     if (!next || same) return;
     e.preventDefault();
     cardOf(next.deck.id)?.focus();
@@ -439,6 +498,11 @@ export function DeckTabs({
     opening.current = true;
     run();
   };
+  const keepFocus = (e: Event) => {
+    if (!opening.current) return;
+    opening.current = false;
+    e.preventDefault();
+  };
   const menuItems = (deck: DeckState) => {
     const at = () => cardOf(deck.id);
     const block = blockOf(deck);
@@ -447,13 +511,13 @@ export function DeckTabs({
       <>
         <DropdownMenuItem onSelect={popover(() => edit(deck, at()))}>
           <Icon name="pencil" />
-          Rename
+          {tr("Rename")}
           <DropdownMenuShortcut>F2</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Icon name="deck" />
-            Move to block
+            {tr("Move to block")}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             {suggested && (
@@ -462,7 +526,7 @@ export function DeckTabs({
                   data-block={suggested.color}
                   className="size-2 rounded-full bg-[var(--blk)]"
                 />
-                {suggested.name} (sugerido)
+                {tr("{name} (suggested)", { name: suggested.name })}
               </DropdownMenuItem>
             )}
             {blocks
@@ -478,11 +542,13 @@ export function DeckTabs({
                 </DropdownMenuItem>
               ))}
             {deck.block && (
-              <DropdownMenuItem onSelect={() => assign(deck.id, null)}>No block</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => assign(deck.id, null)}>
+                {tr("No block")}
+              </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={popover(() => newBlock(at(), deck.id))}>
-              New block…
+              {tr("New block…")}
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
@@ -494,7 +560,7 @@ export function DeckTabs({
             })}
           >
             <span data-block={block.color} className="size-2 rounded-full bg-[var(--blk)]" />
-            Edit block “{block.name}”…
+            {tr("Edit block “{name}”…", { name: block.name })}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
@@ -505,12 +571,12 @@ export function DeckTabs({
           })}
         >
           <Icon name="folder" />
-          Organize by project…
+          {tr("Organize by project…")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => close(deck.id)}>
+        <DropdownMenuItem variant="destructive" onSelect={() => askClose(deck)}>
           <Icon name="close" />
-          Close deck
+          {tr("Close deck")}
           <DropdownMenuShortcut>Del</DropdownMenuShortcut>
         </DropdownMenuItem>
       </>
@@ -519,14 +585,7 @@ export function DeckTabs({
   const menu = (deck: DeckState, key: string, trigger: ReactNode) => (
     <DropdownMenu open={menuFor === key} onOpenChange={(open) => setMenuFor(open ? key : null)}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={(e) => {
-          if (!opening.current) return;
-          opening.current = false;
-          e.preventDefault();
-        }}
-      >
+      <DropdownMenuContent align="end" onCloseAutoFocus={keepFocus}>
         {menuFor === key && menuItems(deck)}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -536,6 +595,10 @@ export function DeckTabs({
   // it works); then what the lead asks or said last, and its project and age. The extra lines
   // are hidden from the tab's name, which stays the Deck's own.
   const card = (v: DeckSummary) => {
+    // The Deck's first terminal in reading order lends the card its agent's dot (agent-tone.ts):
+    // only the dot, never the frame or the fill, which stay the state's. A shell first: no dot.
+    // The layout gives that order; `ids` only the order the terminals came in, kept as fallback.
+    const first = [...tiles(v.deck.layout), ...v.ids].map((id) => byId.get(id)).find(Boolean);
     const block = blockOf(v.deck);
     // A turn looked at waits quietly; a finished Deck keeps its name in plain ink and a check.
     const seen = v.rank === 3;
@@ -562,25 +625,30 @@ export function DeckTabs({
           data-drop={over === v.deck.id || undefined}
           data-place={place?.id === v.deck.id ? (place.after ? "after" : "before") : undefined}
           data-wait={v.loud ?? undefined}
+          // Its lead works and nothing of it waits: the card takes its block's tint (CARD_WORKS).
+          data-working={!v.loud && v.phase?.key === "working" ? "" : undefined}
           style={v.loud ? ({ "--kc": waitColor(v.loud) } as CSSProperties) : undefined}
           aria-describedby={`deck-where-${v.deck.id}`}
-          className={`h-auto min-w-0 flex-col items-stretch justify-start gap-1 whitespace-normal rounded-[9px] border px-2 pt-1.5 pb-2 text-left font-normal text-[12px] text-ink after:hidden hover:bg-[var(--hover)] data-active:text-ink data-active:shadow-none data-[drop]:ring-1 data-[drop]:ring-primary data-[place=after]:shadow-[inset_0_-2px_0_var(--accent)] data-[place=before]:shadow-[inset_0_2px_0_var(--accent)] ${v.loud ? CARD_WAITS : CARD_REST} ${CARD_OPEN}`}
+          className={`h-auto min-w-0 flex-col items-stretch justify-start gap-1 whitespace-normal rounded-xl border px-2.5 pt-2 pb-2.5 text-left font-normal text-ui text-ink after:hidden hover:bg-[var(--glass-hover)] focus-visible:border-transparent focus-visible:ring-0 data-active:text-ink data-active:shadow-none data-[drop]:ring-1 data-[drop]:ring-primary data-[place=after]:shadow-[inset_0_-2px_0_var(--accent)] data-[place=before]:shadow-[inset_0_2px_0_var(--accent)] ${v.loud ? CARD_WAITS : CARD_REST} ${CARD_OPEN} ${v.loud ? CARD_WAITS_BAR : CARD_WORKS}`}
         >
           <span className="flex min-h-5 w-full min-w-0 items-center gap-1.5">
             <span
               aria-hidden
-              title={v.lead ? kindLabel(v.lead) : undefined}
-              className="grid w-3 shrink-0"
+              className="grid w-3 shrink-0 place-items-center"
+              title={first ? kindLabel(first) : undefined}
             >
-              {v.lead && <HarnessLogo kind={v.lead.harness} size={12} />}
+              <AgentDot tone={first ? agentTone(first, tones) : null} />
             </span>
             {v.icon && <span aria-hidden>{v.icon}</span>}
             {v.badge && (
-              <span className="pill h-4 shrink-0 px-1 font-mono text-[10px]">{v.badge}</span>
+              <span data-i18n="server" className="pill h-4 shrink-0 px-1 font-mono text-2xs">
+                {v.badge}
+              </span>
             )}
             {v.text && (
               <span
-                className={`min-w-0 truncate text-[13px] ${seen ? "text-ink-2" : "font-medium"}`}
+                data-i18n="server"
+                className={`min-w-0 truncate text-sm ${seen ? "text-ink-2" : "font-medium"}`}
               >
                 {v.text}
               </span>
@@ -590,11 +658,15 @@ export function DeckTabs({
           {(v.line || v.project || age) && (
             <span
               aria-hidden
-              className="flex w-full min-w-0 flex-col gap-0.5 pl-[18px] font-mono text-[11px] text-ink-2 leading-snug"
+              className="flex w-full min-w-0 flex-col gap-0.5 pl-[18px] text-xs text-ink-2 leading-snug"
             >
-              {v.line && <span className="truncate text-ink/80">❯ {v.line}</span>}
+              {v.line && (
+                <span data-i18n="server" className="truncate font-mono text-ink/80">
+                  ❯ {v.line}
+                </span>
+              )}
               <span className="flex min-w-0 items-center gap-1.5">
-                <DeckMeta v={v} age={age} lean />
+                <DeckMeta v={v} age={age} />
               </span>
             </span>
           )}
@@ -605,7 +677,11 @@ export function DeckTabs({
           />
           {/* What the Deck holds describes the tab; its name stays the Deck's own. */}
           <span id={`deck-where-${v.deck.id}`} aria-hidden className="sr-only">
-            {[block && `Block ${block.name}`, v.where || "No terminals", planText(v.plan)]
+            {[
+              block && tr("Block {name}", { name: block.name }),
+              v.where || tr("No terminals"),
+              planText(v.plan),
+            ]
               .filter(Boolean)
               .join(". ")}
           </span>
@@ -621,96 +697,179 @@ export function DeckTabs({
     );
   };
 
-  const body = (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1 px-2 pt-1.5">
+  // The rail's "+": a new Deck, block or crew, in one row with "Decks". A terminal dropped on it
+  // still opens a new Deck with it; the block's editor keeps the focus.
+  const add = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <button
+          ref={plus}
           type="button"
-          className={`${HEAD_ACTION} data-[drop]:ring-1 data-[drop]:ring-primary`}
-          aria-label="New deck"
-          title="New deck · drop a terminal here to bring it to a new deck"
-          onClick={() => newDeck()}
+          className="bar-item bar-icon data-[drop]:ring-1 data-[drop]:ring-primary"
+          aria-label={tr("New deck, block or crew")}
+          title={tr("New deck, block or crew · drop a terminal here to bring it to a new deck")}
           {...toNewDeck}
           data-drop={overNew || undefined}
         >
-          <Icon name="plus" size={12} />
-          Deck
+          <Icon name="plus" size={14} />
         </button>
-        <button
-          type="button"
-          className={HEAD_ACTION}
-          aria-label="New deck block"
-          title="New deck block"
-          onClick={(e) => newBlock(e.currentTarget)}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(e) => {
+          keepFocus(e);
+          afterMenu.current?.();
+          afterMenu.current = null;
+        }}
+      >
+        <DropdownMenuItem onSelect={() => newDeck()}>
+          <Icon name="deck" />
+          {tr("Deck")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={popover(() => newBlock(plus.current))}>
+          <Icon name="folder" />
+          {tr("Block…")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            afterMenu.current = () => setCrewOpen(true);
+          }}
         >
-          <Icon name="plus" size={12} />
-          Block
-        </button>
-      </div>
+          <Icon name="agents" />
+          {tr("Crew…")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const body = (
+    <div className="flex min-h-0 flex-1 flex-col">
       <div
         ref={list}
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-2"
-        onPointerEnter={() => setHold(new Map(views.map((v) => [v.deck.id, v.rank])))}
+        onPointerEnter={() =>
+          setHold(
+            new Map(
+              views.map((v) => [v.deck.id, { rank: v.rank, stand: live.get(v.deck.id) ?? null }]),
+            ),
+          )
+        }
         onPointerLeave={() => setHold(null)}
       >
         {!states.some((g) => g.key === "waits") && (
-          <p className="flex items-center gap-1.5 px-1 text-[11px] text-ink-2">
+          <p className="flex items-center gap-1.5 px-1 text-xs text-ink-2">
             <span className="size-1.5 rounded-full bg-[color-mix(in_oklab,var(--ink-2)_50%,transparent)]" />
-            Nobody is waiting on you.
+            {tr("Nobody is waiting on you.")}
           </p>
         )}
-        {groups.map((g) => (
-          // A block's own colour (`--blk`) draws its line and a faint tint; "No block" stays neutral.
-          <section
-            key={g.key}
-            aria-label={g.name}
-            data-block={g.color ?? undefined}
-            className={`flex flex-col gap-1.5 rounded-r-md border-l-[3px] py-1.5 pr-1 pl-1.5 ${g.color ? "border-[var(--blk)] bg-[color-mix(in_oklab,var(--blk)_6%,transparent)]" : "border-[color-mix(in_oklab,var(--line)_70%,transparent)]"}`}
-          >
-            <h3 className="flex items-center gap-1.5 px-1 font-semibold text-[11px] text-ink-2">
-              <span
-                data-block={g.color ?? undefined}
-                className={`size-1.5 rounded-full ${g.color ? "bg-[var(--blk)]" : "bg-[color-mix(in_oklab,var(--ink-2)_50%,transparent)]"}`}
-              />
-              {g.name}
-              <span className="font-normal tabular-nums">
-                {[g.items.length, waitWords(countKinds(waitKindsIn(g.items)))]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </h3>
-            <TabsList aria-label={g.name} className="w-full gap-1.5 bg-transparent p-0">
-              {g.items.map(card)}
-            </TabsList>
-          </section>
-        ))}
+        {groups.map((g, i) => {
+          const open = unfolded.has(g.key);
+          // The heading counts every card of its group, folded ones too.
+          return (
+            // A block is its heading (its dot and name in its colour, `--blk`) and its cards; the
+            // groups are apart by space and one hairline. Its done cards fold into "N done".
+            // Named by its heading: a block's name is the owner's, marked there for the qps check.
+            <section
+              key={g.key}
+              aria-labelledby={`deck-group-${i}`}
+              data-block={g.color ?? undefined}
+              className={`flex flex-col gap-0.5 ${i > 0 ? "border-t border-glass-line pt-3" : ""}`}
+            >
+              <h3
+                className={`flex items-center gap-1.5 px-1 font-semibold text-xs ${g.color ? "text-[color-mix(in_oklab,var(--blk)_70%,var(--ink))]" : "text-ink-2"}`}
+              >
+                <span
+                  data-block={g.color ?? undefined}
+                  className={`size-1.5 shrink-0 rounded-full ${g.color ? "bg-[var(--blk)]" : "bg-[color-mix(in_oklab,var(--ink-2)_50%,transparent)]"}`}
+                />
+                {/* A long block name gives way to its count, which is what says there is a wait. */}
+                <span
+                  id={`deck-group-${i}`}
+                  className="min-w-0 truncate"
+                  title={g.name}
+                  data-i18n={g.key ? "server" : undefined}
+                >
+                  {g.name}
+                </span>
+                <span className="shrink-0 font-normal tabular-nums">
+                  {[g.items.length, waitWords(countKinds(waitKindsIn(g.items)))]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </h3>
+              {g.shown.length > 0 && (
+                <TabsList
+                  aria-labelledby={`deck-group-${i}`}
+                  className="w-full gap-2 bg-transparent p-0"
+                >
+                  {g.shown.map(card)}
+                </TabsList>
+              )}
+              {g.folded.length > 0 && (
+                // The chevron sits in the cards' harness column, the words where their names start.
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={open ? `deck-done-${g.key}` : undefined}
+                  className="flex h-7 w-full shrink-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 text-left text-xs text-ink-2 hover:bg-[var(--glass-hover)] hover:text-ink"
+                  onClick={() => toggleFold(g.key)}
+                >
+                  <Icon
+                    name="chevron"
+                    size={12}
+                    className={`w-3 shrink-0 transition-transform duration-150 ease-out motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+                  />
+                  <span className="tabular-nums">
+                    {g.folded.length === 1
+                      ? tr("{n} done", { n: 1, ctx: "folded one" })
+                      : tr("{n} done", { n: g.folded.length, ctx: "folded" })}
+                  </span>
+                </button>
+              )}
+              {open && g.folded.length > 0 && (
+                <TabsList
+                  id={`deck-done-${g.key}`}
+                  aria-label={tr("{name}, done", { name: g.name })}
+                  className="w-full gap-1.5 bg-transparent p-0"
+                >
+                  {g.folded.map(card)}
+                </TabsList>
+              )}
+            </section>
+          );
+        })}
         {/* Under the cards, so a long list of loose terminals never pushes it out of sight. */}
         <div
           data-new-deck
           {...toNewDeck}
           data-drop={overNew || undefined}
-          className="group/new flex min-h-8 shrink-0 items-center justify-center rounded text-[12px] text-ink-2 data-[drop]:bg-[var(--selected)] data-[drop]:ring-1 data-[drop]:ring-primary"
+          className="group/new flex min-h-8 shrink-0 items-center justify-center rounded-md text-ui text-ink-2 data-[drop]:bg-[var(--glass-selected)] data-[drop]:ring-1 data-[drop]:ring-primary"
         >
           <span className="pointer-events-none hidden items-center gap-1 group-data-[drop]/new:flex">
             <Icon name="plus" size={12} />
-            New deck
+            {tr("New deck")}
           </span>
         </div>
+        {crews.isError && !crews.data && (
+          <InlineError>
+            {tr("Could not read the crews: {error}", { error: errorText(crews.error) })}
+          </InlineError>
+        )}
         {loose.length > 0 && (
-          <section aria-label="Outside the decks">
+          <section aria-label={tr("Outside the decks")}>
             <div className="flex items-center px-1 pb-0.5">
-              <h3 className="font-semibold text-[11px] text-ink-2">
-                Outside the decks <span className="font-normal tabular-nums">{loose.length}</span>
+              <h3 className="font-semibold text-xs text-ink-2">
+                {tr("Outside the decks")}{" "}
+                <span className="font-normal tabular-nums">{loose.length}</span>
               </h3>
               {ended.length > 1 && (
                 <button
                   type="button"
-                  className="btn-ghost ml-auto text-[11px]"
+                  className="btn-ghost ml-auto text-xs"
                   disabled={action.isPending}
-                  title="Finished or lost, outside the decks"
+                  title={tr("Finished or lost, outside the decks")}
                   onClick={() => closeEnded(ended.map((t) => t.id))}
                 >
-                  Close finished ({ended.length})
+                  {tr("Close finished ({n})", { n: ended.length })}
                 </button>
               )}
             </div>
@@ -720,8 +879,8 @@ export function DeckTabs({
                   <button
                     type="button"
                     data-loose={t.id}
-                    className="row min-w-0 flex-1 text-left text-[12px]"
-                    title="Open in this deck · drag it to a deck"
+                    className="row min-w-0 flex-1 text-left text-ui"
+                    title={tr("Open in this deck · drag it to a deck")}
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData(TILE_MIME, t.id);
@@ -737,8 +896,8 @@ export function DeckTabs({
                     <button
                       type="button"
                       className="btn-ghost size-6 shrink-0 justify-center p-0"
-                      aria-label={`Close ${rowText(t)}`}
-                      title="Close the terminal: it is no longer running"
+                      aria-label={tr("Close {name}", { name: rowText(t) })}
+                      title={tr("Close the terminal: it is no longer running")}
                       disabled={action.isPending}
                       onClick={() => closeEnded([t.id])}
                     >
@@ -749,8 +908,8 @@ export function DeckTabs({
               ))}
             </ul>
             {action.isError && (
-              <InlineError className="px-2 pt-1 text-[11px]">
-                Could not close: {errorText(action.error)}
+              <InlineError className="px-2 pt-1 text-xs">
+                {tr("Could not close: {error}", { error: errorText(action.error) })}
               </InlineError>
             )}
           </section>
@@ -770,15 +929,15 @@ export function DeckTabs({
       {bar}
       <div className="relative flex min-h-0 flex-1">
         {/* Below md there is no rail: not mounted, or its sources fetch for nobody. */}
-        {!narrow && rail({ body, count: views.length, waits: loudDecks })}
+        {!narrow && rail({ body, count: views.length, waits: loudDecks, add })}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {(narrow || !listShown) && (
-            <div className="flex min-h-11 shrink-0 items-center gap-1 border-line border-b bg-panel px-2 md:min-h-9">
+            <div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-glass-line bg-[var(--glass-subnav)] px-2 md:min-h-9">
               <select
-                aria-label="Active deck"
+                aria-label={tr("Active deck")}
                 value={m.id}
                 onChange={(e) => select(e.target.value)}
-                className="min-h-11 min-w-0 flex-1 bg-panel px-2 text-[12px] md:min-h-8"
+                className="min-h-11 min-w-0 flex-1 bg-transparent px-2 text-ui md:min-h-8"
               >
                 {groups.map((g) => (
                   <optgroup key={g.key} label={g.name}>
@@ -786,7 +945,7 @@ export function DeckTabs({
                       <option key={v.deck.id} value={v.deck.id}>
                         {v.icon ? `${v.icon} ` : ""}
                         {v.label}
-                        {v.count ? " · needs attention" : ""}
+                        {v.count ? tr(" · needs attention") : ""}
                       </option>
                     ))}
                   </optgroup>
@@ -799,8 +958,8 @@ export function DeckTabs({
                   <button
                     type="button"
                     className="btn-ghost shrink-0"
-                    aria-label="Deck options"
-                    title="Deck options"
+                    aria-label={tr("Deck options")}
+                    title={tr("Deck options")}
                   >
                     ⋯
                   </button>,
@@ -818,8 +977,8 @@ export function DeckTabs({
         <PopoverContent
           align="start"
           role="alertdialog"
-          aria-label="Empty deck"
-          className="w-72 text-[12px]"
+          aria-label={tr("Empty deck")}
+          className="w-72 text-ui"
           // The user may be typing in a terminal: the question never takes the focus, and a
           // terminal taking it (the one just moved mounts focused) does not dismiss it. A click
           // outside or Esc does.
@@ -829,12 +988,13 @@ export function DeckTabs({
           {emptiedView && (
             <>
               <p>
-                “{views.find((v) => v.deck.id === emptiedView.id)?.label ?? emptiedView.name}” is
-                now empty. Close it?
+                {tr("“{name}” is now empty. Close it?", {
+                  name: views.find((v) => v.deck.id === emptiedView.id)?.label ?? emptiedView.name,
+                })}
               </p>
               <div className="flex justify-end gap-2">
                 <button type="button" className="btn-ghost" onClick={() => onEmptied(null)}>
-                  Keep
+                  {tr("Keep")}
                 </button>
                 <button
                   type="button"
@@ -845,7 +1005,7 @@ export function DeckTabs({
                     close(id);
                   }}
                 >
-                  Close deck
+                  {tr("Close deck")}
                 </button>
               </div>
             </>
@@ -857,19 +1017,20 @@ export function DeckTabs({
         <PopoverContent
           align="start"
           role="alertdialog"
-          aria-label="Close deck"
-          className="w-72 text-[12px]"
+          aria-label={tr("Close deck")}
+          className="w-72 text-ui"
         >
           {closingView && (
             <>
               <p>
-                Close “{closingView.label}”? Its{" "}
-                {closingView.deck.ids.filter((id) => !isPanel(id)).length} terminals stay open,
-                under "Outside the decks".
+                {tr('Close “{name}”? Its {n} terminals stay open, under "Outside the decks".', {
+                  name: closingView.label,
+                  n: closingView.ids.filter((id) => !isPanel(id)).length,
+                })}
               </p>
               <div className="flex justify-end gap-2">
                 <button type="button" className="btn-ghost" onClick={() => setClosing(null)}>
-                  Cancel
+                  {tr("Cancel")}
                 </button>
                 <button
                   type="button"
@@ -880,7 +1041,7 @@ export function DeckTabs({
                     close(id);
                   }}
                 >
-                  Close deck
+                  {tr("Close deck")}
                 </button>
               </div>
             </>
@@ -891,7 +1052,7 @@ export function DeckTabs({
         editing={editing}
         onEditing={setEditing}
         anchor={anchor}
-        placeholder={views.find((v) => v.deck.id === editing?.id)?.label ?? "Automatic"}
+        placeholder={views.find((v) => v.deck.id === editing?.id)?.label ?? tr("Automatic")}
       />
       <BlockEditor editing={blockEditing} onEditing={setBlockEditing} anchor={blockAnchor} />
       <OrganizeBlocks
@@ -900,6 +1061,9 @@ export function DeckTabs({
         anchor={blockAnchor}
         deckLabel={(id) => views.find((v) => v.deck.id === id)?.label ?? id}
       />
+      {crewOpen && (
+        <NewCrewDialog onLaunched={(crew) => select(crew.id)} onClose={() => setCrewOpen(false)} />
+      )}
     </Tabs>
   );
 }

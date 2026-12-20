@@ -24,7 +24,7 @@ async function deleteOpen(page: Page) {
   if ((await n.getByRole("textbox", { name: "Content" }).count()) === 0)
     await n.getByRole("button", { name: "Edit" }).click();
   await n.getByRole("button", { name: "Delete", exact: true }).click();
-  await n.getByRole("button", { name: "Delete permanently" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete permanently" }).click();
 }
 
 test("a harness note reads as Markdown, read-only, and survives a reload", async ({ page }) => {

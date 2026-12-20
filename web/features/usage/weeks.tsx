@@ -1,7 +1,9 @@
-import { cn } from "cn";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
-import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { Loading } from "../../ui/report-kit.tsx";
+import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { PCT0, pct } from "./charts.tsx";
 import { Section, VERDICTS } from "./kit.tsx";
 import { useUsageWeeks } from "./queries.ts";
@@ -16,7 +18,7 @@ import {
 } from "./weeks-view.ts";
 
 // The foot of General: how the AI is used, week by week, in four lanes on one time axis: the
-// decisions Oriol makes, Log Pose's calibration, the advisor's spend they share, and Log Pose's
+// decisions the user makes, Log Pose's calibration, the advisor's spend they share, and Log Pose's
 // skill routing against the hook it replaced. Each lane says in one line how it is doing; the
 // dated changes are drawn on every chart, to see what each one did.
 
@@ -25,7 +27,7 @@ const dayText = (ms: number) =>
 const NUM = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 // A figure's value as text: a share, or a plain number.
 const valueText = (f: Figure, n: number) => (f.unit === "number" ? NUM.format(n) : pct(n));
-const NONE = { icon: "minus", text: "no verdict", className: "text-ink-2" } as const;
+const NONE = { icon: "minus", text: tx("no verdict"), className: "text-ink-2" } as const;
 const lookOf = (v: Verdict | null) => (v ? VERDICTS[v] : NONE);
 
 // `note`: what the bar's filters cannot cut, when one is on.
@@ -34,17 +36,24 @@ export function WeeklyUse({ note }: { note: string | null }) {
   return (
     <Section
       id="usage-weeks"
-      title="How you use AI, week by week"
-      hint="last 7 quota weeks · hollow point: week in progress or too little to judge · dashed line: a change"
+      title={tx("How you use AI, week by week")}
+      hint={tx(
+        "last 7 quota weeks · hollow point: week in progress or too little to judge · dashed line: a change",
+      )}
     >
       {q.isPending ? (
-        <SkeletonRows count={4} />
+        <Loading
+          count={4}
+          source={tx(
+            "the agent transcripts, router logs and Log Pose logs of the last 7 quota weeks",
+          )}
+        />
       ) : q.isError && !q.data ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : q.data ? (
         <>
           {q.isError && <StaleNotice error={q.error} onRetry={() => q.refetch()} />}
-          {note && <p className="text-[12px] text-ink-2">{note}</p>}
+          {note && <p className="text-xs text-ink-2">{note}</p>}
           <WeeksBody v={weeksView(q.data, Date.now())} />
         </>
       ) : null}
@@ -55,18 +64,18 @@ export function WeeklyUse({ note }: { note: string | null }) {
 export function WeeksBody({ v }: { v: WeeksView }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-1 text-[11px] text-ink-2">
+      <div className="flex flex-col gap-1 text-2xs text-ink-2">
         {v.marks.length > 0 && (
-          <ol aria-label="Changes" className="flex flex-wrap gap-x-4 gap-y-1">
+          <ol aria-label={tx("Changes")} className="flex flex-wrap gap-x-4 gap-y-1">
             {v.marks.map((m) => (
               <li key={m.n}>
                 <span className="mr-1 font-semibold text-[var(--accent)] tabular-nums">{m.n}</span>
-                {dayText(m.at)} · {m.label}
+                {dayText(m.at)} · <span data-i18n="server">{m.label}</span>
               </li>
             ))}
           </ol>
         )}
-        <p>Each figure and verdict reads the latest week with data.</p>
+        <p>{tx("Each figure and verdict reads the latest week with data.")}</p>
       </div>
       {v.lanes.map((lane) => (
         <LaneView key={lane.key} lane={lane} v={v} />
@@ -80,15 +89,15 @@ function LaneView({ lane, v }: { lane: Lane; v: WeeksView }) {
   return (
     <section
       aria-labelledby={`usage-lane-${lane.key}`}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border border-line px-4 pt-3 pb-4"
+      className="flex min-w-0 flex-col gap-3 border-t border-line pt-3 pb-4"
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 id={`usage-lane-${lane.key}`} className="text-[12px] font-semibold text-ink-2">
+        <h3 id={`usage-lane-${lane.key}`} className="text-xs font-semibold text-ink-2">
           {lane.title}
         </h3>
-        <span className="text-[11px] text-ink-2">{lane.who}</span>
+        <span className="text-2xs text-ink-2">{lane.who}</span>
       </header>
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px]">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-ui">
         <span
           className={cn(
             "inline-flex items-center gap-1.5 self-center font-semibold",
@@ -109,19 +118,19 @@ function LaneView({ lane, v }: { lane: Lane; v: WeeksView }) {
       )}
       {lane.missing && lane.missing.length > 0 && (
         <ul
-          aria-label="Not measurable"
+          aria-label={tx("Not measurable")}
           className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] gap-x-8 gap-y-2"
         >
           {lane.missing.map((m) => (
             <li key={m.label} className="flex min-w-0 flex-col gap-0.5">
-              <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-[12px]">
+              <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
                 <span className="text-ink-2">{m.label}</span>
-                <span className="inline-flex items-center gap-1 text-[11px] text-ink-2">
+                <span className="inline-flex items-center gap-1 text-2xs text-ink-2">
                   <Icon name="minus" size={12} />
-                  not measurable
+                  {tx("not measurable")}
                 </span>
               </span>
-              <span className="text-[11px] text-ink-2">{m.why}</span>
+              <span className="text-2xs text-ink-2">{m.why}</span>
             </li>
           ))}
         </ul>
@@ -135,18 +144,16 @@ function FigureView({ f, v }: { f: Figure; v: WeeksView }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="min-w-0 text-[12px] text-ink-2">{f.label}</span>
+        <span className="min-w-0 text-xs text-ink-2">{f.label}</span>
         <span className="flex items-baseline gap-2 tabular-nums">
-          <span className="text-[13px] font-semibold">
-            {f.now ? valueText(f, f.now.value) : "—"}
-          </span>
+          <span className="text-ui font-semibold">{f.now ? valueText(f, f.now.value) : "—"}</span>
           {f.now && f.counts && (
-            <span className="text-[11px] text-ink-2">
-              {f.now.k} of {f.now.n}
+            <span className="text-2xs text-ink-2">
+              {tx("{part} of {whole}", { part: f.now.k, whole: f.now.n })}
             </span>
           )}
           <span
-            className={cn("inline-flex items-center gap-1 self-center text-[11px]", look.className)}
+            className={cn("inline-flex items-center gap-1 self-center text-2xs", look.className)}
           >
             <Icon name={look.icon} size={12} />
             {look.text}
@@ -155,7 +162,7 @@ function FigureView({ f, v }: { f: Figure; v: WeeksView }) {
       </div>
       <WeekChart f={f} v={v} />
       {(f.lines.length > 1 || f.counts) && <Legend f={f} />}
-      <p className="text-[11px] text-ink-2">{f.sub}</p>
+      <p className="text-2xs text-ink-2">{f.sub}</p>
     </div>
   );
 }
@@ -163,7 +170,7 @@ function FigureView({ f, v }: { f: Figure; v: WeeksView }) {
 function Legend({ f }: { f: Figure }) {
   // A line named as its figure would only repeat the name above the chart.
   return (
-    <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ink-2">
+    <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-ink-2">
       {f.lines
         .filter((l) => l.label !== f.label)
         .map((l) => (
@@ -178,8 +185,8 @@ function Legend({ f }: { f: Figure }) {
         ))}
       {f.counts && (
         <span className="flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-2 w-3.5 rounded bg-ink opacity-20" />
-          95 % band
+          <span aria-hidden className="inline-block h-2 w-3.5 rounded-sm bg-ink opacity-20" />
+          {tx("95 % band")}
         </span>
       )}
     </p>
@@ -220,11 +227,14 @@ function WeekChart({ f, v }: { f: Figure; v: WeeksView }) {
     ),
   );
   const y = (n: number) => 100 - (Math.min(n, top) / top) * 100;
-  const now = f.now ? valueText(f, f.now.value) : "no data";
+  const now = f.now ? valueText(f, f.now.value) : tx("no data");
   const span = (lo: number, hi: number) => ({ top: `${y(hi)}%`, height: `${y(lo) - y(hi)}%` });
   return (
     <figure
-      aria-label={`${f.label} by week: ${now} in the latest week`}
+      aria-label={tx("{figure} by week: {value} in the latest week", {
+        figure: f.label,
+        value: now,
+      })}
       // The scale sits in a margin of its own, so no point of the last week hides under it.
       className="mt-4 mr-10 flex flex-col gap-1"
     >
@@ -264,7 +274,7 @@ function WeekChart({ f, v }: { f: Figure; v: WeeksView }) {
             className="absolute inset-x-0 border-t border-dashed border-line"
             style={{ top: `${y(g)}%` }}
           >
-            <span className="absolute -top-2 left-full pl-1.5 text-[11px] text-ink-2 tabular-nums">
+            <span className="absolute -top-2 left-full pl-1.5 text-2xs text-ink-2 tabular-nums">
               {f.unit === "number" ? NUM.format(g) : PCT0.format(g)}
             </span>
           </div>
@@ -275,7 +285,7 @@ function WeekChart({ f, v }: { f: Figure; v: WeeksView }) {
             className="absolute inset-x-0 border-t border-dashed border-ink-2"
             style={{ top: `${y(f.base.value)}%` }}
           >
-            <span className="absolute -top-4 left-1 text-[11px] text-ink-2">{f.base.label}</span>
+            <span className="absolute -top-4 left-1 text-2xs text-ink-2">{f.base.label}</span>
           </div>
         )}
         {v.marks.map((m, i) => {
@@ -296,7 +306,7 @@ function WeekChart({ f, v }: { f: Figure; v: WeeksView }) {
             >
               <span
                 className={cn(
-                  "absolute -top-4 text-[11px] font-semibold text-[var(--accent)] tabular-nums",
+                  "absolute -top-4 text-2xs font-semibold text-[var(--accent)] tabular-nums",
                   side,
                 )}
               >
@@ -329,12 +339,17 @@ function WeekChart({ f, v }: { f: Figure; v: WeeksView }) {
                 borderColor: l.color,
                 background: p.open ? "var(--bg)" : l.color,
               }}
-              title={`${dayText(v.weeks[p.week]?.from ?? p.at)} week · ${l.label}: ${valueText(f, p.value)}${f.counts ? ` (${p.k} of ${p.n})` : ""}`}
+              title={tx("{week} week · {series}: {value}{counts}", {
+                week: dayText(v.weeks[p.week]?.from ?? p.at),
+                series: l.label,
+                value: valueText(f, p.value),
+                counts: f.counts ? tx(" ({part} of {whole})", { part: p.k, whole: p.n }) : "",
+              })}
             />
           )),
         )}
       </div>
-      <div aria-hidden className="relative h-4 text-[11px] text-ink-2">
+      <div aria-hidden className="relative h-4 text-2xs text-ink-2">
         {v.weeks.map((w) => (
           <span
             key={w.from}

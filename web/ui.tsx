@@ -4,24 +4,43 @@ import { z } from "zod";
 import { useAccess } from "./access.ts";
 import { ApiError } from "./api.ts";
 import { Tip } from "./components/ui/tooltip.tsx";
+import { t } from "./i18n.ts";
 import { Icon } from "./icons.tsx";
 import { storageKey } from "./storage.ts";
 
 const PROVIDER_ERROR: Record<string, string> = {
-  jira: "Jira returned an error",
-  envs: "The environments provider failed",
+  jira: t("Jira returned an error"),
+  envs: t("The environments provider failed"),
 };
 
 const providerTitle = (error: unknown) =>
   error instanceof ApiError && error.code === "provider_error"
-    ? (PROVIDER_ERROR[error.provider ?? ""] ?? "An external service returned an error")
+    ? (PROVIDER_ERROR[error.provider ?? ""] ?? t("An external service returned an error"))
     : null;
+
+// Which provider failed (the app's words, or null) and the message as the server wrote it.
+export function errorParts(error: unknown): { title: string | null; message: string } {
+  return {
+    title: providerTitle(error),
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
 
 // An inline error line that, like ErrorState, says which provider failed.
 export function errorText(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const title = providerTitle(error);
+  const { title, message } = errorParts(error);
   return title ? `${title}: ${message}` : message;
+}
+
+// errorText as markup: only the server's message is marked as its data.
+export function ErrorLine({ error }: { error: unknown }) {
+  const { title, message } = errorParts(error);
+  return (
+    <>
+      {title && `${title}: `}
+      <span data-i18n="server">{message}</span>
+    </>
+  );
 }
 
 // `provider` names who failed when the error is a provider's message inside a good answer;
@@ -43,30 +62,33 @@ export function ErrorState({
     heading ??
     (reconnect
       ? google
-        ? "Google needs to be connected"
-        : "Jira needs to be reconnected"
+        ? t("Google needs to be connected")
+        : t("Jira needs to be reconnected")
       : ((provider && PROVIDER_ERROR[provider]) ??
         providerTitle(error) ??
-        "Could not load the data"));
+        t("Could not load the data")));
   const detail = error instanceof Error ? error.message : String(error);
   return (
     <div role="alert" className="m-4 rounded-md border border-bad/40 bg-bad/5 px-4 py-3">
       <p className="font-medium text-bad">{title}</p>
-      <p className="mt-1 break-words font-mono text-[12px] text-ink-2">{detail}</p>
+      {/* The message as the server or the provider wrote it. */}
+      <p data-i18n="server" className="mt-1 break-words font-mono text-xs text-ink-2">
+        {detail}
+      </p>
       {error instanceof ApiError && error.requestId && (
-        <p className="mt-1 select-all font-mono text-[11px] text-ink-2">
-          Request ID: {error.requestId}
+        <p className="mt-1 select-all font-mono text-2xs text-ink-2">
+          {t("Request ID: {id}", { id: error.requestId })}
         </p>
       )}
       <div className="mt-3 flex gap-2">
         {reconnect && (
           <Reconnect provider={google ? "google" : "atlassian"} className="btn btn-primary">
-            {google ? "Connect Google" : "Reconnect Jira"}
+            {google ? t("Connect Google") : t("Reconnect Jira")}
           </Reconnect>
         )}
         {onRetry && (
           <button type="button" className="btn" onClick={onRetry}>
-            Retry
+            {t("Retry")}
           </button>
         )}
       </div>
@@ -89,7 +111,7 @@ export function Reconnect({
   const access = useAccess();
   if (access.isPending) return null;
   if (access.data?.desktop === false)
-    return <span className="text-[12px] text-ink-2">Reconnect it from the Mac</span>;
+    return <span className="text-xs text-ink-2">{t("Reconnect it from the Mac")}</span>;
   return (
     <a href={`/auth/${provider}/start`} className={className}>
       {children}
@@ -119,7 +141,7 @@ export function InlineError({
 export function StaleNotice({
   error,
   onRetry,
-  children = "Could not refresh; what you see may be out of date",
+  children = t("Could not refresh; what you see may be out of date"),
   className = "",
 }: {
   error: unknown;
@@ -130,14 +152,14 @@ export function StaleNotice({
   return (
     <p
       role="alert"
-      className={`rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-[12px] text-ink ${className}`}
+      className={`rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-xs text-ink ${className}`}
     >
-      {children}: {errorText(error)}
+      {children}: <ErrorLine error={error} />
       {onRetry && (
         <>
           {" "}
           <button type="button" className="underline" onClick={onRetry}>
-            Retry
+            {t("Retry")}
           </button>
         </>
       )}
@@ -151,16 +173,18 @@ export const isOff = <T extends object>(data: T | Off): data is Off => "disabled
 
 export function DisabledState({ provider }: { provider: string }) {
   return (
-    <p className="px-4 py-3 text-[12px] text-ink-2">{provider} is turned off in this profile.</p>
+    <p className="px-4 py-3 text-xs text-ink-2">
+      {t("{provider} is turned off in this profile.", { provider })}
+    </p>
   );
 }
 
 export function SkeletonRows({ count = 6 }: { count?: number }) {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading" className="space-y-px p-2">
+    <div role="status" aria-busy="true" aria-label={t("Loading")} className="space-y-px p-2">
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-        <div key={i} className="h-9 rounded bg-line/60" />
+        <div key={i} className="h-9 rounded-sm bg-line/60" />
       ))}
     </div>
   );
@@ -174,7 +198,7 @@ export function InfoTip({ children }: { children: string }) {
       <button
         type="button"
         aria-label={children}
-        className="inline-flex size-4 shrink-0 items-center justify-center self-center rounded-sm text-ink-2 opacity-60 hover:opacity-100 focus-visible:opacity-100"
+        className="inline-flex size-6 shrink-0 items-center justify-center self-center rounded-md text-ink-2 opacity-60 hover:bg-[var(--glass-hover)] hover:opacity-100 focus-visible:opacity-100"
       >
         <Icon name="info" size={13} />
       </button>
@@ -203,10 +227,15 @@ export function GroupHead({
   return (
     <div className="flex h-7 min-w-0 shrink-0 items-center gap-2">
       {mark}
-      <Title id={id} className="truncate text-[12px] font-semibold text-ink-2">
+      {/* It truncates: a text title stays readable whole on hover. */}
+      <Title
+        id={id}
+        title={typeof title === "string" ? title : undefined}
+        className="truncate text-xs font-semibold text-ink-2"
+      >
         {title}
       </Title>
-      {count !== undefined && <span className="text-[11px] text-ink-2 tabular-nums">{count}</span>}
+      {count !== undefined && <span className="text-2xs text-ink-2 tabular-nums">{count}</span>}
       {action && <span className="ml-auto shrink-0">{action}</span>}
     </div>
   );
@@ -262,13 +291,15 @@ export function Fold({
   return (
     <button
       type="button"
-      className="grid size-5 shrink-0 place-items-center rounded text-ink-2 hover:bg-[var(--hover)] hover:text-ink"
+      className="grid size-6 shrink-0 place-items-center rounded-md text-ink-2 hover:bg-[var(--glass-hover)] hover:text-ink"
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
+      aria-label={open ? t("Collapse {label}", { label }) : t("Expand {label}", { label })}
       onClick={onToggle}
     >
-      <span className={`grid transition-transform ${open ? "rotate-90" : ""}`}>
+      <span
+        className={`grid transition-transform duration-150 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
+      >
         <Icon name="chevron" size={14} />
       </span>
     </button>
@@ -285,6 +316,7 @@ export function Block({
   nested = false,
   plain = false,
   mark,
+  data = false,
   children,
 }: {
   title: string;
@@ -302,14 +334,17 @@ export function Block({
   plain?: boolean;
   // Before the title, such as a project's colour dot.
   mark?: ReactNode;
+  // The title is data (a project's name), never translated.
+  data?: boolean;
   children: ReactNode;
 }) {
   const body = useId();
+  const head = useId();
   const [open, toggle] = useOpen(`block:${title}`, true, reveal);
   const Title = nested ? "h4" : "h3";
   return (
     <section
-      aria-label={title}
+      aria-labelledby={head}
       className={nested ? "" : plain ? "mt-3" : "border-b border-line last:border-b-0"}
     >
       <div
@@ -318,18 +353,18 @@ export function Block({
         {collapsible && <Fold open={open} onToggle={toggle} label={title} controls={body} />}
         {mark}
         <Title
+          id={head}
+          data-i18n={data ? "server" : undefined}
           className={
             plain
-              ? `font-semibold text-ink-2 ${nested ? "text-[11px]" : "text-[12px]"}`
-              : `section-title ${nested ? "text-[11px]" : ""}`
+              ? `font-semibold text-ink-2 ${nested ? "text-2xs" : "text-xs"}`
+              : `section-title ${nested ? "text-2xs" : ""}`
           }
         >
           {title}
         </Title>
-        {count !== undefined && (
-          <span className="text-[11px] text-ink-2 tabular-nums">{count}</span>
-        )}
-        {soon && <span className="pill">soon</span>}
+        {count !== undefined && <span className="text-2xs text-ink-2 tabular-nums">{count}</span>}
+        {soon && <span className="pill">{t("soon")}</span>}
         {action && <span className="ml-auto">{action}</span>}
       </div>
       {collapsible ? (
@@ -343,38 +378,24 @@ export function Block({
   );
 }
 
-// Which width splits a page into side-by-side panels; below it, one panel shows at a time.
-const SPLIT = { md: "hidden md:flex", lg: "hidden lg:flex", xl: "hidden xl:flex" } as const;
-
-// One bordered panel of a page: the home columns, the workspace's tree and pane.
-export function Panel({
-  id,
+// One image at full size in a Modal, as large as the window lets it.
+export function ImageModal({
   title,
-  hint,
-  active,
-  split,
-  children,
+  src,
+  alt,
+  onClose,
 }: {
-  id: string;
-  title: ReactNode;
-  hint?: ReactNode;
-  active: boolean;
-  split: keyof typeof SPLIT;
-  children: ReactNode;
+  title: string;
+  src: string;
+  alt: string;
+  onClose: () => void;
 }) {
   return (
-    <section
-      aria-labelledby={`col-${id}`}
-      className={`min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-panel ${active ? "flex" : SPLIT[split]}`}
-    >
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-        <h2 id={`col-${id}`} className="truncate font-semibold">
-          {title}
-        </h2>
-        {hint && <span className="truncate text-[12px] text-ink-2">{hint}</span>}
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-    </section>
+    <Modal title={title} onClose={onClose}>
+      <div className="grid place-items-center bg-bg p-2">
+        <img src={src} alt={alt} className="max-h-[70vh] max-w-full object-contain" />
+      </div>
+    </Modal>
   );
 }
 
@@ -386,10 +407,16 @@ export function Modal({
   title,
   onClose,
   children,
+  wide = false,
+  actions,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  // A dashboard of cards (the Subscriptions and PC dialogs): up to 1040px and 90 % of the height.
+  wide?: boolean;
+  // Beside the title: the tabs of a dialog with views.
+  actions?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -404,27 +431,213 @@ export function Modal({
     // biome-ignore lint/a11y/useKeyWithClickEvents: a click on the backdrop closes; Esc is the dialog's own.
     <dialog
       ref={dialog}
+      data-modal=""
       aria-label={title}
-      className="m-auto max-h-[min(720px,85vh)] w-[min(560px,calc(100vw-32px))] overflow-hidden rounded-xl border border-line bg-panel p-0 text-ink shadow-[var(--shadow-2)] backdrop:bg-[oklch(0.2_0.02_270/0.35)] open:flex open:flex-col"
+      className={`${wide ? "mx-auto mt-[5vh] mb-auto" : "m-auto"} overflow-hidden ${wide ? "max-h-[min(900px,90vh)] w-[min(1040px,calc(100vw-32px))]" : "max-h-[min(720px,85vh)] w-[min(560px,calc(100vw-32px))]"} float-glass rounded-xl border-glass-line p-0 text-ink backdrop:bg-[var(--backdrop)] open:flex open:flex-col`}
       onClose={onClose}
       onClick={(e) => e.target === dialog.current && dialog.current?.close()}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
-        <h2 className="font-semibold text-[13px]">{title}</h2>
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-glass-line pr-2 pl-4">
+        <h2 className="font-semibold text-ui">{title}</h2>
+        {actions && <div className="ml-3 min-w-0">{actions}</div>}
         <button
           type="button"
           className="btn-ghost ml-auto"
-          aria-label="Close"
-          title="Close (Esc)"
+          aria-label={t("Close")}
+          title={t("Close (Esc)")}
           onClick={() => dialog.current?.close()}
         >
           <Icon name="close" size={14} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain">{children}</div>
     </dialog>
   );
   // On the body: inside a strip that hides (a row's hover actions), an open modal would hide
   // with it and leave the page inert. Server rendering (unit tests) has no body; it stays in place.
   return typeof document === "undefined" ? modal : createPortal(modal, document.body);
+}
+
+// Glass confirmation modal replacing native window.confirm() for destructive or disruptive actions.
+export function ConfirmDialog({
+  title,
+  body,
+  confirmLabel,
+  danger = false,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  body: ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="space-y-4 p-4">
+        <p className="text-sm text-ink-2">{body}</p>
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            data-autofocus={danger ? "" : undefined}
+            className="btn"
+            onClick={onClose}
+          >
+            {t("Cancel")}
+          </button>
+          <button
+            type="button"
+            data-autofocus={danger ? undefined : ""}
+            className={`btn ${danger ? "btn-danger" : "btn-primary"}`}
+            onClick={() => {
+              onClose();
+              onConfirm();
+            }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Micro-label + tabular hero figure + optional progress bar and one-line subtitle.
+// Plain block with no outer card box so strips stay calm and scannable.
+export function KpiStat({
+  label,
+  value,
+  unit,
+  sub,
+  tone,
+  progress,
+  compact = false,
+  tip,
+  className = "",
+}: {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  sub?: ReactNode;
+  tone?: "ok" | "warn" | "bad" | "muted";
+  // 0-100 progress bar drawn cleanly under the figure (e.g. context fill).
+  progress?: number;
+  compact?: boolean;
+  tip?: string;
+  className?: string;
+}) {
+  const toneClass =
+    tone === "ok"
+      ? "text-ok"
+      : tone === "warn"
+        ? "text-warn"
+        : tone === "bad"
+          ? "text-bad"
+          : tone === "muted"
+            ? "text-ink-2"
+            : "text-ink";
+  const barTone =
+    tone === "bad"
+      ? "bg-bad"
+      : tone === "warn"
+        ? "bg-warn"
+        : tone === "ok"
+          ? "bg-ok"
+          : "bg-[var(--agent,var(--block,var(--accent)))]";
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <div className="flex items-center gap-1">
+        <span className="truncate text-caps font-semibold uppercase tracking-[0.07em] text-ink-2">
+          {label}
+        </span>
+        {tip && <InfoTip>{tip}</InfoTip>}
+      </div>
+      <div
+        className={`mt-0.5 flex items-baseline gap-1 font-medium tabular-nums leading-tight ${compact ? "text-sm" : "text-[1.375rem]"} ${toneClass}`}
+      >
+        <span className="truncate">{value}</span>
+        {unit && (
+          <span className={`${compact ? "text-2xs" : "text-xs"} font-normal text-ink-2`}>
+            {unit}
+          </span>
+        )}
+      </div>
+      {progress !== undefined && (
+        <div
+          aria-hidden="true"
+          className="mt-1.5 h-[3px] w-full max-w-24 overflow-hidden rounded-full bg-white/10"
+        >
+          <div
+            className={`h-full rounded-full ${barTone}`}
+            style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
+          />
+        </div>
+      )}
+      {sub && <p className="mt-0.5 truncate text-xs text-ink-2">{sub}</p>}
+    </div>
+  );
+}
+
+// Unified segmented control matching the top bar's `.bar-seg`/`.bar-item` capsule grammar
+// with a smooth sliding indicator pill measured on the client (B3, zero SSR mismatch).
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className = "",
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string; badge?: ReactNode }[];
+  onChange: (next: T) => void;
+  className?: string;
+}) {
+  const root = useRef<HTMLFieldSetElement>(null);
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure the sliding pill when value or options change
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const sync = () => {
+      const active = el.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+      if (!active || active.offsetWidth === 0) return;
+      setPill({ x: active.offsetLeft, w: active.offsetWidth });
+    };
+    sync();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [value, options.length]);
+  return (
+    <fieldset
+      ref={root}
+      aria-label={label}
+      data-pill={pill ? "" : undefined}
+      className={`bar-seg relative ${className}`}
+    >
+      {pill && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-[2px] bottom-[2px] left-0 rounded-[calc(var(--radius)-1px)] bg-white/[0.13] shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] transition-[transform,width] duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none"
+          style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
+        />
+      )}
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          className="bar-item relative z-[1] gap-1.5 text-xs font-medium"
+          aria-pressed={value === opt.value}
+          onClick={() => onChange(opt.value)}
+        >
+          {opt.label}
+          {opt.badge}
+        </button>
+      ))}
+    </fieldset>
+  );
 }

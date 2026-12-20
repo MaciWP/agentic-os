@@ -9,6 +9,12 @@
   transition: border-width 120ms ease-out;
 }
 
+/* Translucent live Deck terminals let the tile's smoked-glass tint show through the xterm host.
+   Scoped to `.term-glass` so opaque read-only xterms (canvas-peek.tsx) stay untouched. */
+.term-glass .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
 .xterm .xterm-scrollable-element > .xterm-scrollbar.xterm-vertical:hover > .xterm-slider,
 .xterm .xterm-scrollable-element > .xterm-scrollbar.xterm-vertical > .xterm-slider.xterm-active {
   border-width: 1px;

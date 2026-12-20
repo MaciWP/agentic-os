@@ -7,16 +7,19 @@ import { ENV_ACTION_LABEL } from "../terminals/queries.ts";
 import { terminal } from "../terminals/test-fixtures.ts";
 import {
   alerts,
+  crewAlert,
+  crewChanges,
   dismiss,
   dismissTerminals,
   jobAlert,
   newlyFinished,
   raise,
+  replace,
   restore,
   terminalAlert,
 } from "./alerts.ts";
 import { faviconSvg } from "./favicon.ts";
-import { pending, tuneFor, tuneOf } from "./signals.tsx";
+import { looked, pending, tuneFor, tuneOf } from "./signals.tsx";
 
 const job = (over: Partial<JobSummary>): JobSummary => ({
   id: "j1",
@@ -36,6 +39,23 @@ describe("alert texts", () => {
       terminal({ id: "a", agent: { ...needsYou, asks: "permission" } }),
     );
     expect(permission).toMatchObject({ kind: "asks", detail: "asks permission to continue" });
+    // Through the hook, while the agent itself works on.
+    const permit = { id: "w", tool: "Bash", lead: "", code: "ls", clipped: false, askId: "" };
+    const sub = terminalAlert(
+      terminal({
+        id: "a",
+        agent: { sessionId: "s", state: "working", permits: [{ ...permit, sub: "Explore" }] },
+      }),
+    );
+    expect(sub).toMatchObject({ kind: "asks", detail: "has a subagent asking permission" });
+    // Its own through the hook, before its state says it asks: not a subagent's.
+    const own = terminalAlert(
+      terminal({
+        id: "a",
+        agent: { sessionId: "s", state: "working", permits: [{ ...permit, sub: null }] },
+      }),
+    );
+    expect(own).toMatchObject({ kind: "asks", detail: "asks permission to continue" });
     const asks = terminalAlert(terminal({ id: "a", agent: { ...needsYou, asks: "question" } }));
     expect(asks).toMatchObject({
       key: "terminal:a",
@@ -55,6 +75,11 @@ describe("alert texts", () => {
       kind: "ended",
       tone: "warn",
       title: "api · work/repo",
+      detail: "finished",
+    });
+    // 129 is Agentic OS's own close (128 + SIGHUP), not a failure.
+    expect(terminalAlert(terminal({ ...shell, state: "exited", exitCode: 129 }))).toMatchObject({
+      tone: "warn",
       detail: "finished",
     });
     expect(terminalAlert(terminal({ ...shell, state: "exited", exitCode: 2 }))).toMatchObject({
@@ -141,6 +166,50 @@ describe("alert store", () => {
     raise([asks]);
     expect(alerts.get()).toEqual([asks]);
     expect(asks.quiet).toBeUndefined();
+  });
+});
+
+describe("crew alerts", () => {
+  afterEach(() => {
+    for (const a of alerts.get()) dismiss(a.key);
+  });
+  const crew = (id: string, waiting: number) => ({ id, name: `Crew ${id}`, waiting });
+  const keys = (l: { id: string }[]) => l.map((c) => c.id);
+
+  test("the first read is quiet; only more waiting chimes; none left dismisses", () => {
+    const first = crewChanges(null, [crew("a", 2), crew("b", 0)]);
+    expect([keys(first.loud), keys(first.quiet), first.gone]).toEqual([[], ["a"], ["crew:b"]]);
+    const seen = new Map([
+      ["a", 2],
+      ["b", 0],
+    ]);
+    // The same count read twice: nothing to chime.
+    const same = crewChanges(seen, [crew("a", 2), crew("b", 0)]);
+    expect([keys(same.loud), keys(same.quiet)]).toEqual([[], []]);
+    const more = crewChanges(seen, [crew("a", 3), crew("b", 1)]);
+    expect(keys(more.loud)).toEqual(["a", "b"]);
+    const fewer = crewChanges(new Map([["a", 3]]), [crew("a", 1)]);
+    expect([keys(fewer.loud), keys(fewer.quiet)]).toEqual([[], ["a"]]);
+    // A stopped crew leaves the list: its alert goes.
+    expect(crewChanges(new Map([["a", 1]]), []).gone).toEqual(["crew:a"]);
+  });
+
+  test("a crew's alert opens its room, ranks as asking and stays when looked at", () => {
+    const a = crewAlert(crew("a", 2));
+    expect(a).toMatchObject({ tile: "room:a", detail: "2 decisions wait for you", tone: "warn" });
+    expect(tuneFor(a)).toBe("asks");
+    raise([a]);
+    looked(a);
+    expect(alerts.get()).toEqual([a]);
+  });
+  test("a count that drops is updated where it stands, behind newer alerts", () => {
+    raise([crewAlert(crew("a", 3))]);
+    raise([crewAlert(crew("b", 1))]);
+    replace([crewAlert(crew("a", 1))]);
+    expect(alerts.get().map((x) => [x.key, x.detail, x.quiet ?? false])).toEqual([
+      ["crew:b", "1 decision waits for you", false],
+      ["crew:a", "1 decision waits for you", true],
+    ]);
   });
 });
 

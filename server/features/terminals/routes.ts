@@ -1,9 +1,11 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import type { ServerWebSocket } from "bun";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import { z } from "zod";
+import { EffortSchema, LOCAL_MODEL, ModelSchema } from "../../../shared/harness-capabilities.ts";
 import { objectiveLabel } from "../../../shared/objectives.ts";
 import { TERMINAL_KEYS } from "../../../shared/terminals.ts";
 import {
@@ -18,7 +20,9 @@ import type { Services } from "../../deps.ts";
 import { errorMessage } from "../../error-message.ts";
 import { log } from "../../log.ts";
 import { contentVersion } from "../../recovery.ts";
+import { run } from "../../run.ts";
 import { traced } from "../../telemetry/span.ts";
+import type { AttachmentStore } from "../attachments/store.ts";
 import { currentBranch } from "../git/status.ts";
 import type { GithubClient } from "../github/prs.ts";
 import type { ImageStore } from "../images/store.ts";
@@ -27,7 +31,6 @@ import { stripFrontmatter } from "../memory/sources.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { workboardActor } from "../workboard/context.ts";
 import {
-  AnswerBody,
   Auth,
   BringBody,
   ContextQuery,
@@ -36,6 +39,7 @@ import {
   Inbound,
   type PrRef,
   SendBody,
+  TextQuery,
 } from "./bodies.ts";
 import {
   type Client,
@@ -50,17 +54,21 @@ import {
   WaitBody,
 } from "./contract.ts";
 import { DraftBody } from "./drafts.ts";
-import { answerAll, interruptAll } from "./group.ts";
-import { LaunchError, listLocations } from "./harness.ts";
+import { attachmentRefusal, uploadFile } from "./files.ts";
+import { interruptAll } from "./group.ts";
+import { checkModelEffort, LaunchError, listLocations } from "./harness.ts";
 import { canResume, lostRow } from "./lost.ts";
 import { notesContext } from "./notes-prompt.ts";
-import { inputRefusal, typedPath } from "./paste-image.ts";
+import { OpenPathError, openPath } from "./open-path.ts";
+import { attachmentPath, inputRefusal, typedPath } from "./paste-image.ts";
+import { deckFor, placeOnDeck } from "./place.ts";
 import {
   BRING,
   prContext,
   reviewPrompt,
   type SavedPrompt,
   savedOnlyPrompt,
+  TEXT_TOO_LONG,
   ticketContext,
   ticketPrompt,
 } from "./ticket-prompt.ts";
@@ -79,6 +87,63 @@ async function loadSaved(memory: MemoryStore, id: string): Promise<SavedPrompt> 
   return { title: doc.title, body: doc.body };
 }
 
+// A typed text past the request's own bound reads like one past 60 KiB, never as zod's issues.
+function badText(c: Context, issues: z.core.$ZodIssue[]) {
+  if (issues.some((i) => i.code === "too_big" && i.path[0] === "text"))
+    throw new LaunchError(TEXT_TOO_LONG);
+  return c.json({ error: "bad_request", detail: issues }, 400);
+}
+
+const OpenPathBody = z.object({ target: z.string().min(1).max(4096) });
+
+// `open` hands the path to Finder or its app and returns at once.
+async function openOnMac(argv: string[]) {
+  const done = await run(argv, { timeoutMs: 10_000 });
+  if (done.code !== 0) throw new Error(`open exited with ${done.code}: ${done.stderr.trim()}`);
+}
+
+// A restart that also changes the model or the effort of a Claude session: the same session
+// resumed with them, so the change is this session's alone (`/model` in the terminal would save
+// it as the default of every new one). Only the server reads the two: the host's own body stays
+// `RestartBody`, and it starts the terminal again from the row this route has just written.
+const ModelRestartBody = RestartBody.extend({
+  model: ModelSchema.optional(),
+  effort: EffortSchema.optional(),
+});
+const PICK_REFUSAL_TEXT = {
+  not_claude: "only a Claude terminal changes its model here",
+  not_running: RESTART_REFUSAL_TEXT.not_running,
+  no_session: RESTART_REFUSAL_TEXT.no_session,
+  busy: "the agent is working or asking: the model changes when it is free",
+} as const;
+
+// Why a restart that changes the model or the effort cannot go ahead, or what its row takes.
+// The agent must be free: a restart cuts a turn, and an open question would be lost.
+function modelPick(
+  t: TerminalInfo,
+  pick: { model?: string; effort?: z.infer<typeof EffortSchema> },
+):
+  | { refused: keyof typeof PICK_REFUSAL_TEXT }
+  | { invalid: string }
+  | { model: string | null; effort: string | null } {
+  if (t.harness !== "claude") return { refused: "not_claude" };
+  if (t.state !== "running") return { refused: "not_running" };
+  if (!t.agent?.sessionId) return { refused: "no_session" };
+  if (t.agent.state !== "needs_you" || t.agent.asks || t.agent.permits?.length)
+    return { refused: "busy" };
+  const model = pick.model ?? t.model ?? null;
+  const kept = EffortSchema.safeParse(t.effort);
+  // The local model takes no effort: picking it drops the one the row had.
+  const effort = pick.effort ?? (pick.model === LOCAL_MODEL || !kept.success ? null : kept.data);
+  try {
+    checkModelEffort("claude", model ?? undefined, effort ?? undefined, t.unsandboxed === true);
+  } catch (err) {
+    if (err instanceof LaunchError) return { invalid: err.message };
+    throw err;
+  }
+  return { model, effort };
+}
+
 export function terminalRoutes(
   {
     config,
@@ -87,8 +152,19 @@ export function terminalRoutes(
     tokens,
     jira,
     drafts,
-  }: Pick<Services, "config" | "db" | "terminals" | "tokens" | "jira" | "drafts">,
-  { memory, github, images }: { memory: MemoryStore; github: GithubClient; images: ImageStore },
+    workspace,
+    crews,
+    opener,
+  }: Pick<
+    Services,
+    "config" | "db" | "terminals" | "tokens" | "jira" | "drafts" | "workspace" | "crews" | "opener"
+  >,
+  {
+    memory,
+    github,
+    images,
+    files,
+  }: { memory: MemoryStore; github: GithubClient; images: ImageStore; files: AttachmentStore },
 ) {
   const origins = configOrigins(config);
   const actor = workboardActor(terminals);
@@ -176,6 +252,13 @@ export function terminalRoutes(
           return c.json({ error: "bad_request", detail: "a shell takes no prompt" }, 400);
         if (ticket && review)
           return c.json({ error: "bad_request", detail: "a ticket or a PR, not both" }, 400);
+        if (body.data.codeMode && harness !== "claude")
+          return c.json({ error: "bad_request", detail: "only Claude runs in Code Mode" }, 400);
+        if (body.data.unsandboxed && (harness !== "claude" || model !== LOCAL_MODEL))
+          return c.json(
+            { error: "bad_request", detail: "only the local model runs in or out of a sandbox" },
+            400,
+          );
         // The prompt is built here from Jira, GitHub and the prompts folder, never taken from
         // the browser. A shell gets none.
         if (ticket && harness !== "shell" && !config.jira)
@@ -183,6 +266,12 @@ export function terminalRoutes(
         const requestFingerprint = contentVersion(JSON.stringify(body.data));
         // Only a running managed agent counts as the parent; anything else launches unparented.
         const parent = await actor(c.req.header("x-aos-agent-id")).catch(() => undefined);
+        // Checked before the launch, so an unknown Deck starts nothing.
+        const target = deckFor(workspace, (a) => crews.crewOf(a), {
+          asked: body.data.deck,
+          parent,
+        });
+        if (!target) return c.json({ error: "bad_request", detail: "no such Deck" }, 400);
         if (body.data.requestId && terminals.launchStatus) {
           const previous = await terminals.launchStatus(body.data.requestId);
           if (previous) {
@@ -191,7 +280,9 @@ export function terminalRoutes(
             if (previous.terminal) {
               // A retry after a lost answer: the first try may not have recorded the parent.
               if (parent) terminals.setParent?.(previous.terminal.id, parent);
-              return c.json({ terminal: previous.terminal }, 200);
+              // The first try may have stopped before the Deck: adding again changes nothing.
+              const deck = target.deck && placeOnDeck(workspace, target.deck, previous.terminal.id);
+              return c.json({ terminal: previous.terminal, deck: deck || null }, 200);
             }
             if (previous.state === "rejected")
               return c.json({ error: "launch_rejected", detail: previous.error ?? "" }, 400);
@@ -230,20 +321,18 @@ export function terminalRoutes(
           prompt,
           model,
           effort,
+          ...(body.data.codeMode && { codeMode: true }),
+          ...(body.data.unsandboxed && { unsandboxed: true as const }),
           cols,
           rows,
           parent,
         };
         const terminal = await terminals.create(spec);
         if (parent) terminals.setParent?.(terminal.id, parent);
-        return c.json({ terminal }, 201);
+        const deck = target.deck && placeOnDeck(workspace, target.deck, terminal.id);
+        return c.json({ terminal, deck: deck || null }, 201);
       })
       // The Canvas's group actions: each card read again before its keys go (group.ts).
-      .post("/answer", async (c) => {
-        const body = AnswerBody.safeParse(await c.req.json().catch(() => null));
-        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-        return c.json(await answerAll(terminals, body.data));
-      })
       .post("/interrupt", async (c) => {
         const body = GroupBody.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
@@ -260,33 +349,59 @@ export function terminalRoutes(
         return c.json({ token: tokens.issue(id, c.req.header("origin") ?? "") });
       })
       // Agent access (`aos`): read, type and wait without attaching, so the window stays.
+      // `format=ansi`: the visible screen in colour instead, for the Canvas's peek.
       .get("/:id/text", async (c) => {
+        const query = TextQuery.safeParse(c.req.query());
+        if (!query.success)
+          return c.json({ error: "bad_request", detail: query.error.issues }, 400);
+        if (query.data.format === "ansi") {
+          const shot = await terminals.peek(c.req.param("id"));
+          return shot ? c.json(shot) : c.json({ error: "not_found" }, 404);
+        }
         const lines = Number(c.req.query("lines") ?? READ_LINES);
         if (!Number.isInteger(lines) || lines < 1 || lines > MAX_READ_LINES)
           return c.json({ error: "bad_request", detail: `lines: 1 to ${MAX_READ_LINES}` }, 400);
         const text = await terminals.read(c.req.param("id"), lines);
         return text ? c.json(text) : c.json({ error: "not_found" }, 404);
       })
+      .post("/:id/files", (c) => uploadFile(c, c.req.param("id"), terminals, files))
       .post("/:id/send", async (c) => {
         const body = SendBody.safeParse(await c.req.json().catch(() => null));
-        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        if (!body.success) return badText(c, body.error.issues);
         const id = c.req.param("id");
         // `seq` from before the write: a wait `after` it sees the echo and the answer.
         const before = await terminals.read(id, 1);
         if (!before) return c.json({ error: "not_found" }, 404);
+        // Words for a hibernated agent wake it, and the caller sends them again: they cannot wait
+        // here for a process. A lone key or interrupt has nobody to reach and wakes nothing.
+        if (before.state === "hibernated" && (body.data.text || body.data.enter)) {
+          await terminals.resume(id);
+          return c.json({ error: "waking", detail: "it was hibernated: send again shortly" }, 409);
+        }
         if (before.state !== "running") return c.json({ error: "not_running" }, 409);
-        const { text, keys, enter, interrupt } = body.data;
+        const { keys, enter, interrupt, expectedStartedAt } = body.data;
+        // A note's images go as their files' paths, which an agent can open. Checked before
+        // anything is written, so a refused text never leaves a lone Ctrl-C behind.
+        const text = body.data.text && BRING.check(await images.notePaths(body.data.text));
         // Who typed what stays out of the log; that something was typed does not.
         log("terminals").info(
           `send ${id}: ${text ? Buffer.byteLength(text) : 0} bytes${keys ? `, ${keys.length} keys` : ""}${enter ? ", enter" : ""}${interrupt ? ", interrupt" : ""}`,
         );
+        // ponytail: move the check into the PTY host if replacement can race the final write.
+        const stale = async () =>
+          expectedStartedAt && attachmentRefusal(await terminals.get(id), expectedStartedAt);
+        const refusal = await stale();
+        if (refusal) return c.json({ error: refusal }, 409);
         let sent = true;
         if (interrupt) sent &&= await terminals.write(id, "\x03");
         if (text) sent &&= await terminals.write(id, text, { paste: true });
         for (const key of keys ?? []) sent &&= await terminals.write(id, TERMINAL_KEYS[key]);
         if (enter) {
           if (text) await Bun.sleep(ENTER_DELAY_MS);
-          sent &&= await terminals.write(id, "\r");
+          const late = sent && (await stale());
+          if (late) return c.json({ error: text ? "partial_send" : late }, 409);
+          if (sent && !(await terminals.write(id, "\r")))
+            return c.json({ error: text ? "partial_send" : "not_running" }, 409);
         }
         return sent ? c.json({ sent, seq: before.seq }) : c.json({ error: "not_running" }, 409);
       })
@@ -298,7 +413,7 @@ export function terminalRoutes(
       // one sent with Enter, so only an agent waiting for its next message takes it.
       .post("/:id/bring", async (c) => {
         const body = BringBody.safeParse(await c.req.json().catch(() => null));
-        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        if (!body.success) return badText(c, body.error.issues);
         const id = c.req.param("id");
         const t = await terminals.get(id);
         if (!t) return c.json({ error: "not_found" }, 404);
@@ -307,7 +422,24 @@ export function terminalRoutes(
         const agent = t.harness !== "shell";
         let text: string;
         let enter = false;
-        if ("prompt" in body.data) {
+        if ("attachments" in body.data) {
+          const { attachments, startedAt, lastInputAt } = body.data;
+          const refusal = attachmentRefusal(t, startedAt);
+          if (refusal) return c.json({ error: refusal }, 409);
+          const paths: string[] = [];
+          for (const ref of attachments) {
+            if (ref.startsWith("file:")) paths.push(await files.resolve(id, ref));
+            else paths.push(...(await images.forTerminal([ref])));
+          }
+          const shell = config.terminals.shell;
+          text = BRING.check(
+            paths.map((path) => attachmentPath(path, !agent, process.platform, shell)).join(" "),
+          );
+          const current = await terminals.get(id);
+          const changed = attachmentRefusal(current, startedAt);
+          if (changed || (current?.lastInputAt ?? null) !== lastInputAt)
+            return c.json({ error: changed ?? "file_changed" }, 409);
+        } else if ("prompt" in body.data) {
           const refusal = promptRefusal(t);
           if (refusal) return c.json({ error: refusal, detail: PROMPT_REFUSAL_TEXT[refusal] }, 409);
           const saved = stripFrontmatter((await loadSaved(memory, body.data.prompt)).body).trim();
@@ -322,7 +454,7 @@ export function terminalRoutes(
         } else if ("text" in body.data) {
           const refusal = promptRefusal(t);
           if (refusal) return c.json({ error: refusal, detail: PROMPT_REFUSAL_TEXT[refusal] }, 409);
-          text = BRING.check(body.data.text);
+          text = BRING.check(await images.notePaths(body.data.text));
           enter = true;
         } else if ("images" in body.data) {
           // Several paths on one line, as a Finder drag of several files types them.
@@ -400,6 +532,28 @@ export function terminalRoutes(
         proc.unref();
         return c.json({ opened: true });
       })
+      // A path the terminal's output points at, opened on the Mac (open-path.ts): relative to
+      // the folder the server knows for it; only revealed when it could run, or when the
+      // terminal's program is sandboxed.
+      .post("/:id/open-path", async (c) => {
+        const body = OpenPathBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        const t = await terminals.get(c.req.param("id"));
+        if (!t) return c.json({ error: "not_found" }, 404);
+        const contained = t.harness === "claude" && t.model === LOCAL_MODEL && !t.unsandboxed;
+        try {
+          return c.json(
+            await openPath(
+              body.data.target,
+              { cwd: t.cwd, home: homedir(), contained },
+              opener ?? openOnMac,
+            ),
+          );
+        } catch (err) {
+          if (!(err instanceof OpenPathError)) throw err;
+          return c.json({ error: err.code }, err.code === "path_not_found" ? 404 : 409);
+        }
+      })
       // The images in the draft of the Claude session running in this terminal, from its hud
       // mod: only that terminal's own session may set them.
       .post("/:id/drafts", async (c) => {
@@ -432,14 +586,43 @@ export function terminalRoutes(
         if (!(await terminals.get(id))) return c.json({ error: "not_found" }, 404);
         return c.json({ stopping: await terminals.stop(id) });
       })
+      // Stops an agent at rest to free its memory; it stays in the list and wakes with `resume`.
+      // False for what cannot come back (a shell, an agent with no session yet).
+      .post("/:id/hibernate", async (c) => {
+        const id = c.req.param("id");
+        if (!(await terminals.get(id))) return c.json({ error: "not_found" }, 404);
+        return c.json({ hibernating: await terminals.hibernate(id) });
+      })
       .post("/:id/resume", async (c) => {
         const terminal = await terminals.resume(c.req.param("id"));
         return terminal ? c.json({ terminal }) : c.json({ error: "not_found" }, 404);
       })
       .post("/:id/restart", async (c) => {
-        const body = RestartBody.safeParse(await c.req.json().catch(() => ({})));
+        const body = ModelRestartBody.safeParse(await c.req.json().catch(() => ({})));
         if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
-        const result = await terminals.restart(c.req.param("id"), body.data);
+        const id = c.req.param("id");
+        const { model, effort, ...opts } = body.data;
+        // What the row held before a pick, put back when the restart does not happen: a pick
+        // left there would apply unsaid at the next wake or restart.
+        let before: { model: string | null; effort: string | null } | undefined;
+        if (model !== undefined || effort !== undefined) {
+          const t = await terminals.get(id);
+          if (!t) return c.json({ error: "not_found" }, 404);
+          const pick = modelPick(t, { model, effort });
+          if ("refused" in pick)
+            return c.json({ error: pick.refused, detail: PICK_REFUSAL_TEXT[pick.refused] }, 409);
+          if ("invalid" in pick) return c.json({ error: "bad_request", detail: pick.invalid }, 400);
+          if (!terminals.setLaunch) return c.json({ error: "unsupported" }, 501);
+          // Before the restart: the host reads the row to start the terminal again.
+          before = { model: t.model ?? null, effort: t.effort ?? null };
+          terminals.setLaunch(id, pick);
+        }
+        const undo = () => before && terminals.setLaunch?.(id, before);
+        const result = await terminals.restart(id, opts).catch((err) => {
+          undo();
+          throw err;
+        });
+        if (!result || "refused" in result) undo();
         if (!result) return c.json({ error: "not_found" }, 404);
         if ("refused" in result)
           return c.json(

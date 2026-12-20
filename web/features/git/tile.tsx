@@ -1,10 +1,11 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { typingIn } from "../../keys.ts";
+import { type HeaderDrag, PanelTile, TileHeader } from "../../ui/panel-tile.tsx";
 import { ErrorState, InlineError, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { findNode, useProjects } from "../projects/queries.ts";
 import { TERM_ICON } from "../terminals/panel.tsx";
-import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
 import { type Pick, picks, resolvePick } from "./changes.ts";
 import { type DiffMode, DiffView, storedMode } from "./diff-view.tsx";
 import { type GitStatus, gitErrorText, useGitAction, useGitStatus } from "./queries.ts";
@@ -100,13 +101,7 @@ export function GitView({
   }, [none]);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the tile's own list and diff
-    <div
-      ref={root}
-      tabIndex={-1}
-      onKeyDown={onKey}
-      className="@container flex h-full min-h-0 flex-col bg-panel text-ink outline-none"
-    >
+    <PanelTile ref={root} tabIndex={-1} onKeyDown={onKey} className="@container">
       <TileHeader
         lead={lead}
         harness="git"
@@ -115,12 +110,14 @@ export function GitView({
         title={location ?? ""}
         drag={drag}
       >
-        <span className="hidden text-white/45 @[40rem]:inline">j/k file · n/p hunk · s stage</span>
+        <span className="hidden text-white/45 @[40rem]:inline">
+          {tx("j/k file · n/p hunk · s stage")}
+        </span>
         <button
           type="button"
           className={`${TERM_ICON} disabled:opacity-40`}
-          aria-label="Refresh"
-          title="Read the git status again"
+          aria-label={tx("Refresh")}
+          title={tx("Read the git status again")}
           disabled={!location || status.isFetching}
           onClick={() => void status.refetch()}
         >
@@ -129,17 +126,18 @@ export function GitView({
         {actions}
       </TileHeader>
       {!location ? (
-        <p className="px-4 py-3 text-[12px] text-ink-2">
-          This tile does not say which checkout it is for: remove it and open it again from a
-          project.
+        <p className="px-4 py-3 text-xs text-ink-2">
+          {tx(
+            "This tile does not say which checkout it is for: remove it and open it again from a project.",
+          )}
         </p>
       ) : status.isPending ? (
         <SkeletonRows count={4} />
       ) : status.isError && !status.data ? (
         <ErrorState error={status.error} onRetry={() => status.refetch()} />
       ) : !s ? (
-        <p className="px-4 py-3 text-[12px] text-ink-2">
-          Not a git repo: there is no status to show.
+        <p className="px-4 py-3 text-xs text-ink-2">
+          {tx("Not a git repo: there is no status to show.")}
         </p>
       ) : (
         <>
@@ -153,15 +151,15 @@ export function GitView({
           )}
           <div className="flex min-h-0 flex-1 @[44rem]:grid @[44rem]:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]">
             <aside
-              aria-label={`Source control of ${label}`}
-              className={`min-h-0 min-w-0 flex-1 border-line bg-panel @[44rem]:block @[44rem]:border-r ${
+              aria-label={tx("Source control of {label}", { label: label ?? "" })}
+              className={`min-h-0 min-w-0 flex-1 border-glass-line bg-[var(--glass-surface-subtle)] @[44rem]:block @[44rem]:border-r ${
                 reading ? "hidden" : "block"
               }`}
             >
               <SourceControl location={location} s={s} pick={pick} onPick={choose} />
             </aside>
-            <main
-              className={`min-h-0 min-w-0 flex-1 flex-col bg-bg @[44rem]:flex ${
+            <div
+              className={`min-h-0 min-w-0 flex-1 flex-col @[44rem]:flex ${
                 reading ? "flex" : "hidden"
               }`}
             >
@@ -173,10 +171,10 @@ export function GitView({
                 <span className="inline-flex rotate-180">
                   <Icon name="chevron" size={12} />
                 </span>
-                Files
+                {tx("Files")}
               </button>
               {act.error && (
-                <InlineError className="border-b border-line px-3 py-2 text-[12px]">
+                <InlineError className="border-b border-glass-line px-3 py-2 text-xs">
                   {gitErrorText(act.error)}
                 </InlineError>
               )}
@@ -191,14 +189,14 @@ export function GitView({
                   poll
                 />
               ) : (
-                <p className="px-4 py-3 text-[12px] text-ink-2">
-                  No changes: the working tree is clean.
+                <p className="px-4 py-3 text-xs text-ink-2">
+                  {tx("No changes: the working tree is clean.")}
                 </p>
               )}
-            </main>
+            </div>
           </div>
         </>
       )}
-    </div>
+    </PanelTile>
   );
 }

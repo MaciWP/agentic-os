@@ -2,6 +2,10 @@ import type { MiddlewareHandler } from "hono";
 import { isRemoteRequest } from "./remote-access.ts";
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+// A file's raw bytes (features/terminals/files.ts), on this server or relayed to a worker. No
+// browser sends this type cross-site without a CORS preflight, which nothing here answers, so
+// it guards writes as JSON does; any other route still wants JSON.
+const BYTES_ROUTE = /^\/api\/(?:machines\/[^/]+\/)?terminals\/[^/]+\/files$/;
 
 // The app's own name. Browsers resolve every *.localhost to the loopback without asking DNS
 // (RFC 6761), so it cannot be rebound to another machine; it is matched exactly, never as a
@@ -13,7 +17,8 @@ export const LOCAL_NAMES = ["localhost", "127.0.0.1", APP_HOST] as const;
 export const servedPorts = (port: number, devPort: number, production: boolean) =>
   production ? [port] : [port, devPort];
 
-// Blocks DNS rebinding (Host), cross-site writes (Origin) and form posts (JSON Content-Type).
+// Blocks DNS rebinding (Host), cross-site writes (Origin) and form posts (JSON Content-Type, or
+// raw bytes on the one upload route).
 // The remote name is accepted only on a request the remote ingress authenticated: reaching
 // this port directly with that Host and Origin proves no identity.
 export function localGuard(ports: number[], remoteOrigin?: string): MiddlewareHandler {
@@ -31,8 +36,12 @@ export function localGuard(ports: number[], remoteOrigin?: string): MiddlewareHa
       if (!origins.has(origin) && !(viaIngress && origin === remote.origin)) {
         return c.json({ error: "forbidden_origin" }, 403);
       }
-      const type = c.req.header("content-type") ?? "";
-      if (!type.toLowerCase().startsWith("application/json")) {
+      const type = (c.req.header("content-type") ?? "").toLowerCase();
+      const bytes =
+        c.req.method === "POST" &&
+        type === "application/octet-stream" &&
+        BYTES_ROUTE.test(c.req.path);
+      if (!type.startsWith("application/json") && !bytes) {
         return c.json({ error: "json_required" }, 415);
       }
     }

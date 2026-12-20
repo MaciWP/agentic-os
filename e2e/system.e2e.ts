@@ -1,12 +1,11 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
-import { origin, removeTerminals } from "./helpers.ts";
+import { openSystemDialog, origin, removeTerminals } from "./helpers.ts";
 
 const run = promisify(execFile);
 
-// The top bar's system indicator and the sleep guard: a running shell shows in the indicator
-// and its panel, and the server holds a caffeinate exactly while the shell runs. Only meant
+// The status bar's system groups and the sleep guard: a running shell shows in the PC dialog, and the server holds a caffeinate exactly while the shell runs. Only meant
 // for the isolated server (scripts/e2e-isolated.ts), whose PTY host starts with no terminals.
 
 // The pid listening on the server's port, then the caffeinate processes it started.
@@ -25,7 +24,7 @@ async function serverCaffeinates(): Promise<string[]> {
     .filter((l) => l.startsWith(`${pid.trim()} `) && l.includes("caffeinate"));
 }
 
-test("a running shell shows in the indicator and keeps the Mac awake until it stops", async ({
+test("a running shell shows in the PC dialog and keeps the Mac awake until it stops", async ({
   page,
 }) => {
   const api = (path: string, method = "POST", data: unknown = {}) =>
@@ -54,26 +53,24 @@ test("a running shell shows in the indicator and keeps the Mac awake until it st
       .toEqual([expect.stringMatching(/caffeinate -i -s -w \d+$/)]);
 
     await page.goto("/");
-    const indicator = page.getByRole("button", { name: "System usage" });
-    const line = indicator.locator("[title]").first();
-    await expect(line).toHaveAttribute("title", /^[1-9]\d* term\. running · .+ % CPU · /);
-    await expect(line).toHaveAttribute(
-      "title",
-      /Claude (\d+ %|renewed|no data).* · Codex (\d+ %|renewed|no data).* · Grok no data/,
-    );
+    const subs = page.getByRole("list", { name: "Subscriptions" });
+    await expect(subs.getByRole("button", { name: /^Claude: / })).toBeVisible();
+    await expect(subs.getByRole("button", { name: /^Codex: / })).toBeVisible();
+    await expect(subs.getByRole("button", { name: "Grok: no reading" })).toBeVisible();
 
-    await indicator.click();
-    const panel = page.getByRole("dialog");
-    await expect(panel).toContainText(/Running terminals \(\d+\)/);
-    // A process scan is reused for 4 s and the panel polls every 5 s: a shell started just
-    // after another page warmed the scan shows its use up to about 9 s later.
-    await expect(panel.getByRole("button", { name: /Shell/ }).last()).toContainText(/% CPU/, {
-      timeout: 15_000,
+    const panel = await openSystemDialog(page, "Computer");
+    await panel.getByText(/Running terminals \(\d+\)/).click();
+    // A process scan is reused for 4 s and the panel polls every 15 s (SYSTEM_POLL_MS): a shell
+    // started just after another page warmed the scan shows its use up to about 19 s later.
+    await expect(panel.locator(`[data-terminal="${terminal.id}"]`)).toContainText(/% CPU/, {
+      timeout: 25_000,
     });
     await expect(panel).toContainText("PTY host");
     await expect(panel.getByText("PTY host").locator("..")).not.toContainText("not found");
-    await expect(panel).toContainText("Codex subscription");
     await expect(panel).toContainText("The Mac will not sleep");
+    await panel.getByRole("button", { name: "Subscriptions", exact: true }).click();
+    const subsDialog = page.getByRole("dialog", { name: "System" });
+    await expect(subsDialog.getByRole("region", { name: "Codex", exact: true })).toBeVisible();
   } finally {
     await removeTerminals(page.request, [terminal.id]);
   }
@@ -99,8 +96,7 @@ test("Do not lock the screen holds the display for its time and Remove frees it"
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
-    await page.getByRole("button", { name: "System usage" }).click();
-    const panel = page.getByRole("dialog");
+    const panel = await openSystemDialog(page, "Computer");
     await expect(panel).toContainText("The screen locks by itself");
 
     await panel.getByRole("button", { name: "1 h", exact: true }).click();
@@ -129,8 +125,8 @@ test("Do not lock the screen holds the display for its time and Remove frees it"
 test("Restart everything without the supervisor is refused and nothing stops", async ({ page }) => {
   const before = ((await (await page.request.get("/api/health")).json()) as { pid: number }).pid;
   await page.goto("/");
-  await page.getByRole("button", { name: "System usage" }).click();
-  await page.getByRole("button", { name: "Restart…" }).click();
+  const pc = await openSystemDialog(page, "Computer");
+  await pc.getByRole("button", { name: "Restart…" }).click();
   const dialog = page.getByRole("dialog", { name: "Restart Agentic OS" });
   // A modal opened from something that hides (here the whole header) must not hide with it:
   // an invisible modal dialog leaves the page inert. The env bin's hover strip did that.

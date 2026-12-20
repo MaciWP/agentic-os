@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import { GoalTitle, type Task } from "../../../shared/objectives.ts";
@@ -6,7 +5,9 @@ import { type ChipKind, parseTask } from "../../../shared/task-parse.ts";
 import { useAccess } from "../../access.ts";
 import { ApiError } from "../../api.ts";
 import { clockTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LANGUAGE, LOCALE } from "../../locale.ts";
 import { ErrorState, errorText, GroupHead, InlineError, SkeletonRows } from "../../ui.tsx";
 import { useObjectiveActions, useTasks } from "../objectives/queries.ts";
@@ -75,7 +76,7 @@ export function TodayList({
 
   return (
     <section
-      aria-label="Today"
+      aria-label={tx("Today")}
       className={cn(
         "flex flex-col gap-1 rounded-lg px-4 pt-4 pb-6 outline-2 -outline-offset-4 outline-transparent",
         // With the agenda in it, "Today" takes the column's height for the day by the clock;
@@ -100,14 +101,14 @@ export function TodayList({
         run(act.create(taskFromMail(JSON.parse(raw))));
       }}
     >
-      {error && <InlineError className="px-1 text-[12px]">{error}</InlineError>}
+      {error && <InlineError className="px-1 text-xs">{error}</InlineError>}
 
       {agenda && <Agenda day={day} mailOf={mailOf} onNote={onNote} />}
 
-      <section aria-label="Tasks" className="flex flex-col gap-1">
+      <section aria-label={tx("Tasks")} className="flex flex-col gap-1">
         <GroupHead
           as="h2"
-          title="Tasks"
+          title={tx("Tasks")}
           count={current.filter((r) => !isDone(r.task, day)).length}
         />
         {/* relative: what is drawn out of flow (sr-only) stays inside the list, not the page. */}
@@ -117,7 +118,7 @@ export function TodayList({
           ) : tasks.isError ? (
             <ErrorState error={tasks.error} onRetry={() => tasks.refetch()} />
           ) : current.length === 0 ? (
-            <Quiet>Nothing for today.</Quiet>
+            <Quiet>{tx("Nothing for today.")}</Quiet>
           ) : (
             <TaskOrder rows={current} day={day} mailOf={mailOf} run={run} onTick={tick} />
           )}
@@ -130,14 +131,14 @@ export function TodayList({
           />
           {done.length > 0 && (
             <details className="group/done mt-2">
-              <summary className="flex h-7 cursor-pointer list-none items-center gap-2 rounded-md text-[12px] font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+              <summary className="flex h-7 cursor-pointer list-none items-center gap-2 rounded-md text-xs font-semibold text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
                 <Icon
                   name="chevron"
                   size={14}
                   className="transition-transform duration-150 ease-out group-open/done:rotate-90"
                 />
-                Done
-                <span className="font-normal text-[11px] tabular-nums">{done.length}</span>
+                {tx("Done", { ctx: "tasks" })}
+                <span className="font-normal text-2xs tabular-nums">{done.length}</span>
               </summary>
               <ol className="flex flex-col">
                 {done.map((r) => (
@@ -197,23 +198,23 @@ export function Agenda({
 
   // Takes the height its column has left; the line fits its hours into it.
   return (
-    <section aria-label="Agenda" className="mb-3 flex flex-1 flex-col gap-1">
+    <section aria-label={tx("Agenda")} className="mb-3 flex flex-1 flex-col gap-1">
       {/* Counted once every calendar answered: a calendar reading or failing is not 0. */}
       <GroupHead
         as="h2"
-        title="Agenda"
+        title={tx("Agenda")}
         count={known ? timed.filter((r) => r.kind === "meeting").length : undefined}
       />
-      {error && <InlineError className="px-1 text-[12px]">{error}</InlineError>}
+      {error && <InlineError className="px-1 text-xs">{error}</InlineError>}
       <CalendarState name="Google" q={google} />
       <CalendarState name="Outlook" q={outlook} grantable />
       {sync.isError && (
-        <InlineError className="px-1 text-[12px]">
-          Could not save the meetings: {errorText(sync.error)}
+        <InlineError className="px-1 text-xs">
+          {tx("Could not save the meetings: {error}", { error: errorText(sync.error) })}
         </InlineError>
       )}
       {allDay.length > 0 && (
-        <ol aria-label="All day" className="flex flex-col">
+        <ol aria-label={tx("All day")} className="flex flex-col">
           {allDay.map((r) => (
             <MeetingItem
               key={r.key}
@@ -436,7 +437,7 @@ function Timeline({
               {h.minute < plan.to && !nearNow(h.top) && (
                 <span
                   className={cn(
-                    "absolute top-0 left-0 -translate-y-1/2 pr-2 text-right text-[11px] whitespace-nowrap text-ink-2 tabular-nums",
+                    "absolute top-0 left-0 -translate-y-1/2 pr-2 text-right text-2xs whitespace-nowrap text-ink-2 tabular-nums",
                     LABEL_W,
                   )}
                 >
@@ -455,7 +456,7 @@ function Timeline({
             />
           ))}
           {/* In time order, each later block drawn over an earlier one it reaches. */}
-          <ol aria-label="The day by the clock" className="absolute inset-0 left-14">
+          <ol aria-label={tx("The day by the clock")} className="absolute inset-0 left-14">
             {placed.map((p) => {
               const r = byKey.get(p.key);
               if (!r) return null;
@@ -492,7 +493,7 @@ function Timeline({
                   crosses a block filled with the same accent. */}
               <span
                 className={cn(
-                  "absolute left-0 -translate-y-1/2 bg-bg pr-2 text-right text-[11px] font-medium whitespace-nowrap text-primary tabular-nums",
+                  "absolute left-0 -translate-y-1/2 rounded-sm bg-[var(--glass-sticky)] px-1 pr-2 text-right text-2xs font-medium whitespace-nowrap text-primary tabular-nums",
                   LABEL_W,
                 )}
               >
@@ -506,8 +507,8 @@ function Timeline({
         </div>
       </div>
       {rest.length > 0 && (
-        <section aria-label="At the same time" className="flex shrink-0 flex-col">
-          <GroupHead title="At the same time" count={rest.length} />
+        <section aria-label={tx("At the same time")} className="flex shrink-0 flex-col">
+          <GroupHead title={tx("At the same time")} count={rest.length} />
           <ol className="flex flex-col">
             {rest.map((p) => {
               const r = byKey.get(p.key);
@@ -550,26 +551,29 @@ function CalendarState({
   if (!q.isError && q.data !== undefined && needsGrant) setNeedsGrant(false);
   if (!q.isPending && !q.isError && !needsGrant) return null;
   return (
-    <div className="flex flex-col gap-1 px-1 text-[12px]">
+    <div className="flex flex-col gap-1 px-1 text-xs">
       {q.isError ? (
         <InlineError as="div" className="flex items-center gap-2">
           <span className="min-w-0 flex-1">
-            {name}:{" "}
-            {code === "reconnect_required"
-              ? "not connected"
-              : (macTitle(q.error) ?? errorText(q.error))}
+            {tx("{name}: {problem}", {
+              name,
+              problem:
+                code === "reconnect_required"
+                  ? tx("not connected")
+                  : (macTitle(q.error) ?? errorText(q.error)),
+            })}
           </span>
           <button
             type="button"
-            className="btn-ghost shrink-0 text-[12px] text-ink"
+            className="btn-ghost shrink-0 text-xs text-ink"
             onClick={() => q.refetch()}
           >
-            Retry
+            {tx("Retry")}
           </button>
         </InlineError>
       ) : (
         // As tall as the error line with its Retry, so what sits under it does not move.
-        <p className="flex h-6 items-center text-ink-2">{name}: reading…</p>
+        <p className="flex h-6 items-center text-ink-2">{tx("{name}: reading…", { name })}</p>
       )}
       {needsGrant && <GrantCalendar onGranted={() => q.refetch()} />}
     </div>
@@ -600,22 +604,22 @@ function GrantCalendar({ onGranted }: { onGranted: () => void }) {
     <p className="flex flex-wrap items-center gap-2 text-ink-2">
       <button
         type="button"
-        className="btn shrink-0 text-[12px]"
+        className="btn shrink-0 text-xs"
         disabled={remote || state === "asking"}
         onClick={ask}
       >
-        {state === "asking" ? "Waiting for macOS…" : "Give permission"}
+        {state === "asking" ? tx("Waiting for macOS…") : tx("Give permission")}
       </button>
       <span className="min-w-0 flex-1">
         {remote
-          ? "Given from the Mac: the macOS prompt appears on its screen."
+          ? tx("Given from the Mac: the macOS prompt appears on its screen.")
           : error !== null
-            ? `Could not ask for permission: ${errorText(error)}`
+            ? tx("Could not ask for permission: {error}", { error: errorText(error) })
             : state === "settings"
-              ? "Settings opened: tick AgenticMac in Calendars and come back here."
+              ? tx("Settings opened: tick AgenticMac in Calendars and come back here.")
               : state === "refused"
-                ? "macOS did not give permission."
-                : "macOS will ask on the Mac whether AgenticMac may read your calendars."}
+                ? tx("macOS did not give permission.")
+                : tx("macOS will ask on the Mac whether AgenticMac may read your calendars.")}
       </span>
     </p>
   );
@@ -637,12 +641,12 @@ function AddTask({
   const parsed = text.trim() ? parseTask(text, new Date(), drop, LANGUAGE) : null;
   return (
     <form
-      className="flex shrink-0 flex-col gap-1 bg-bg lg:sticky lg:bottom-0 lg:z-10 lg:py-1"
+      className="flex shrink-0 flex-col gap-1 border-t border-glass-line bg-[var(--glass-sticky)] pt-1.5 lg:sticky lg:bottom-0 lg:z-[var(--z-sticky)] lg:py-1.5"
       onSubmit={(e) => {
         e.preventDefault();
         if (!parsed) return;
         const title = GoalTitle.safeParse(parsed.title);
-        if (!title.success) return setError("Write the task: up to 200 characters.");
+        if (!title.success) return setError(tx("Write the task: up to 200 characters."));
         setError(null);
         onAdd({
           title: title.data,
@@ -659,20 +663,20 @@ function AddTask({
       }}
     >
       <input
-        aria-label="New task"
-        placeholder="Add… (tomorrow 4pm, friday, urgent, ABC-12)"
+        aria-label={tx("New task")}
+        placeholder={tx("Add… (tomorrow 4pm, friday, urgent, ABC-12)")}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[13px] placeholder:text-ink-2"
+        className="glass-input h-8 w-full px-2.5 text-ui placeholder:text-ink-2"
       />
       {parsed && parsed.chips.length > 0 && (
-        <ul aria-label="Read from the task" className="flex flex-wrap gap-1 px-1">
+        <ul aria-label={tx("Read from the task")} className="flex flex-wrap gap-1 px-1">
           {parsed.chips.map((c) => (
             <li key={c.kind}>
               <button
                 type="button"
-                className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-2 hover:text-ink"
-                aria-label={`Remove ${c.label}`}
+                className="inline-flex items-center gap-1 rounded-full border border-glass-line px-2 py-0.5 text-2xs text-ink-2 hover:text-ink"
+                aria-label={tx("Remove {chip}", { chip: c.label })}
                 onClick={() => setDrop((d) => new Set([...d, c.kind]))}
               >
                 {c.label} <span aria-hidden>×</span>
@@ -681,7 +685,7 @@ function AddTask({
           ))}
         </ul>
       )}
-      {error && <InlineError className="px-1 text-[12px]">{error}</InlineError>}
+      {error && <InlineError className="px-1 text-xs">{error}</InlineError>}
     </form>
   );
 }
@@ -693,11 +697,11 @@ function timeOf(r: MeetingRow, day: Day) {
     Date.parse(r.start) >= Date.parse(day.from) && clockAt(day, wallMinutes(r.start, day));
   const to = Date.parse(r.end) <= Date.parse(day.to) && clockAt(day, wallMinutes(r.end, day));
   return r.allDay || (!from && !to)
-    ? "All day"
+    ? tx("All day")
     : !from
-      ? `Until ${to}`
+      ? tx("Until {time}", { time: String(to) })
       : !to
-        ? `From ${from}`
+        ? tx("From {time}", { time: from })
         : `${from}–${to}`;
 }
 
@@ -707,10 +711,9 @@ function joinOf(r: MeetingRow): Join | null {
   return r.event?.link ? { href: r.event.link, meet: false } : null;
 }
 
-// A meeting on the line, as a calendar draws it: filled with the accent and written in its
-// contrast ink, the title first and its time after it (under it when the block is tall);
-// live, it is ringed; closed, it keeps only an accent edge on the panel, struck through, in
-// the second ink (4.5:1). No actions on it: a click or Enter opens its note, which holds Join,
+// A meeting on the line, as a calendar draws it: a faint ink tint with a line around it, in
+// ink, the title first and its time after it (under it when the block is tall); live, it is
+// ringed; closed, it keeps only the line on the panel, struck through, in the second ink (4.5:1). No actions on it: a click or Enter opens its note, which holds Join,
 // Close and Reopen. Not saved yet (the sync has not answered), it opens nothing and says so.
 function MeetingBlock({
   r,
@@ -729,20 +732,32 @@ function MeetingBlock({
   const now = Date.now();
   const live = Date.parse(r.start) <= now && now < Date.parse(r.end);
   const closed = r.meeting?.closedAt != null;
-  const title = r.title ?? "(untitled)";
+  const title = r.title ?? tx("(untitled)");
   const time = timeOf(r, day);
-  const name = [title, time, SOURCE_NAME[r.source], live && "now", closed && "closed"]
+  const name = [
+    title,
+    time,
+    SOURCE_NAME[r.source],
+    live && tx("now"),
+    closed && tx("closed", { ctx: "meeting" }),
+  ]
     .filter(Boolean)
     .join(", ");
   const look = cn(
-    "flex size-full min-w-0 overflow-hidden rounded px-2 text-left text-[12px] leading-4",
+    "flex size-full min-w-0 overflow-hidden rounded-md px-2 text-left text-xs leading-4",
     px >= STACKED_PX ? "flex-col py-1" : "items-start gap-1.5 py-px",
-    closed ? "border border-primary bg-panel text-ink-2" : "bg-primary text-[var(--on-accent)]",
+    "border border-[var(--border-hairline)]",
+    closed ? "bg-white/[0.03] text-ink-2" : "bg-[var(--glass-selected)] text-ink",
     live && "ring-2 ring-ink/70",
   );
   const body = (
     <>
-      <span className={cn("truncate font-semibold", closed && "line-through")}>{title}</span>
+      <span
+        data-i18n={r.title ? "server" : undefined}
+        className={cn("truncate font-semibold", closed && "line-through")}
+      >
+        {title}
+      </span>
       <span className={cn("shrink-0 whitespace-nowrap tabular-nums", !closed && "opacity-80")}>
         {time}
       </span>
@@ -751,8 +766,10 @@ function MeetingBlock({
   return (
     <li style={style}>
       {onOpen ? (
+        // Its name is the event's own title, read as the calendar gives it.
         <button
           type="button"
+          data-i18n={r.title ? "server" : undefined}
           aria-label={name}
           title={name}
           onClick={onOpen}
@@ -760,13 +777,16 @@ function MeetingBlock({
             look,
             closed
               ? "hover:bg-[var(--hover)]"
-              : "hover:bg-[color-mix(in_oklab,var(--accent)_88%,var(--ink))]",
+              : "hover:bg-[color-mix(in_oklab,var(--ink)_18%,var(--panel))]",
           )}
         >
           {body}
         </button>
       ) : (
-        <div title={`${name}. Its note opens once the meeting is saved.`} className={look}>
+        <div
+          title={tx("{name}. Its note opens once the meeting is saved.", { name })}
+          className={look}
+        >
           {body}
         </div>
       )}
@@ -791,7 +811,7 @@ function MeetingItem({
   const live = !r.allDay && Date.parse(r.start) <= now && now < Date.parse(r.end);
   const closed = r.meeting?.closedAt != null;
   const join = r.event?.meet ?? r.event?.link ?? null;
-  const title = r.title ?? "(untitled)";
+  const title = r.title ?? tx("(untitled)");
   return (
     <li
       className={cn(
@@ -799,16 +819,20 @@ function MeetingItem({
         closed && "opacity-55",
       )}
     >
-      <span className="flex h-6 shrink-0 items-center text-[12px] whitespace-nowrap text-ink-2 tabular-nums">
+      <span className="flex h-6 shrink-0 items-center text-xs whitespace-nowrap text-ink-2 tabular-nums">
         {timeOf(r, day)}
       </span>
-      <span className="flex h-6 min-w-0 flex-1 items-center" title={title}>
-        <span className={cn("truncate text-[13px]", closed && "line-through")}>{title}</span>
+      <span
+        data-i18n={r.title ? "server" : undefined}
+        className="flex h-6 min-w-0 flex-1 items-center"
+        title={title}
+      >
+        <span className={cn("truncate text-sm", closed && "line-through")}>{title}</span>
       </span>
       {live && (
-        <span className="flex h-6 items-center text-[11px] font-medium text-primary">now</span>
+        <span className="flex h-6 items-center text-2xs font-medium text-primary">{tx("now")}</span>
       )}
-      <span className="flex h-6 shrink-0 items-center text-[11px] text-ink-2">
+      <span className="flex h-6 shrink-0 items-center text-2xs text-ink-2">
         {SOURCE_NAME[r.source]}
       </span>
       {join && (
@@ -816,10 +840,10 @@ function MeetingItem({
           href={join}
           target="_blank"
           rel="noreferrer"
-          className="btn-ghost shrink-0 text-[12px]"
-          aria-label={`Open ${title}`}
+          className="btn-ghost shrink-0 text-xs"
+          aria-label={tx("Open {title}", { title })}
         >
-          {r.event?.meet ? "Join" : "Open"}
+          {r.event?.meet ? tx("Join") : tx("Open")}
         </a>
       )}
       {r.meeting && (

@@ -53,6 +53,7 @@ export function JiraStatus({
 }) {
   return (
     <span
+      data-i18n="server"
       className={`inline-flex min-w-0 items-center gap-1.5 ${className}`.trim()}
       title={status.name}
     >

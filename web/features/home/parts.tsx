@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { TerminalKind } from "../../../server/features/terminals/contract.ts";
 import { relativeTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { deckSearch } from "../terminals/decks.ts";
-import { shortPath } from "../terminals/panel.tsx";
+import { AGENT_STATE, shortPath } from "../terminals/panel.tsx";
 import { HARNESS_LABEL, nodeKey, terminalLabel } from "../terminals/queries.ts";
 import { statusColor } from "../tickets/icons.tsx";
 import type { Source } from "./data.ts";
@@ -15,6 +16,8 @@ export type Shown = {
   // Who: a harness (its colour and name), a repo#number or a ticket key.
   harness: TerminalKind | null;
   who: string;
+  // `who` is a terminal's own name (server data), not a label the app writes.
+  named?: boolean;
   // What: the ticket summary, the PR title, where an agent runs.
   title: string;
   // The state in the source's own word, and the colour that goes with the word.
@@ -56,9 +59,14 @@ export function show(item: InboxItem | NeedItem): Shown {
       return {
         harness: t.harness,
         who: terminalLabel(t),
+        named: t.name != null,
         title: shortPath(t.cwd),
         state: item.label,
-        tone: urgency ? URGENCY_TONE[urgency] : item.label === "working" ? "ok" : "muted",
+        tone: urgency
+          ? URGENCY_TONE[urgency]
+          : item.label === AGENT_STATE.working.label
+            ? "ok"
+            : "muted",
         ticket: t.ticket,
         when: t.endedAt ?? t.lastOutputAt ?? t.startedAt,
       };
@@ -69,7 +77,11 @@ export function show(item: InboxItem | NeedItem): Shown {
         who: HARNESS_LABEL[item.s.harness],
         title: item.s.name ?? shortPath(item.s.cwd),
         state: item.label,
-        tone: urgency ? URGENCY_TONE[urgency] : item.label === "working" ? "ok" : "muted",
+        tone: urgency
+          ? URGENCY_TONE[urgency]
+          : item.label === AGENT_STATE.working.label
+            ? "ok"
+            : "muted",
         ticket: null,
         when: item.s.updatedAt ?? item.s.startedAt,
       };
@@ -78,7 +90,12 @@ export function show(item: InboxItem | NeedItem): Shown {
         harness: null,
         who: `${item.pr.repo.split("/").pop()}#${item.pr.number}`,
         title: item.pr.title,
-        state: item.pr.kind === "review" ? "review requested" : item.pr.draft ? "draft" : "yours",
+        state:
+          item.pr.kind === "review"
+            ? tx("review requested")
+            : item.pr.draft
+              ? tx("draft")
+              : tx("yours"),
         tone: urgency ? URGENCY_TONE[urgency] : "muted",
         ticket: null,
         when: item.pr.updatedAt,
@@ -110,10 +127,10 @@ export function ItemAction(props: ActionProps) {
   const text =
     label ??
     (item.kind === "pr" && item.pr.kind === "review"
-      ? "Review"
+      ? tx("Review")
       : item.kind === "outside"
-        ? "See"
-        : "Open");
+        ? tx("See")
+        : tx("Open"));
   switch (item.kind) {
     case "agent":
       return (
@@ -121,7 +138,11 @@ export function ItemAction(props: ActionProps) {
           to="/terminals"
           search={deckSearch({ node: nodeKey(item.t), t: item.t.id })}
           className={className}
-          aria-label={`${text} in the Deck: ${s.who} in ${s.title}`}
+          aria-label={tx("{text} in the Deck: {who} in {title}", {
+            text,
+            who: s.who,
+            title: s.title,
+          })}
         >
           {text}
         </Link>
@@ -131,7 +152,11 @@ export function ItemAction(props: ActionProps) {
         <Link
           to="/agents"
           className={className}
-          aria-label={`${text} in Agents: ${s.who} in ${s.title}`}
+          aria-label={tx("{text} in Agents: {who} in {title}", {
+            text,
+            who: s.who,
+            title: s.title,
+          })}
         >
           {text}
         </Link>
@@ -143,7 +168,7 @@ export function ItemAction(props: ActionProps) {
           target="_blank"
           rel="noreferrer"
           className={className}
-          aria-label={`${text} in GitHub: ${s.who}`}
+          aria-label={tx("{text} in GitHub: {who}", { text, who: s.who })}
         >
           {text}
         </a>
@@ -154,7 +179,7 @@ export function ItemAction(props: ActionProps) {
           to="/tickets/$key"
           params={{ key: item.ticket.key }}
           className={className}
-          aria-label={`${text} ${s.who}`}
+          aria-label={tx("{text} {key}", { text, key: s.who })}
         >
           {text}
         </Link>
@@ -170,6 +195,7 @@ export function Who({ s }: { s: Shown }) {
       // A named terminal can carry a sentence: the chip is bounded and yields first when tight.
       // A bare harness name is a word that never gets cut.
       <span
+        data-i18n={s.named ? "server" : undefined}
         className={`harness-chip max-w-[22ch] ${BARE_NAMES.has(s.who) ? "shrink-0" : "min-w-0"}`}
         data-harness={s.harness}
         title={s.who}
@@ -181,7 +207,8 @@ export function Who({ s }: { s: Shown }) {
   const hash = s.who.lastIndexOf("#");
   return (
     <span
-      className="flex min-w-0 shrink font-mono text-[12px] text-ink-2 tabular-nums"
+      data-i18n="server"
+      className="flex min-w-0 shrink font-mono text-xs text-ink-2 tabular-nums"
       title={s.who}
     >
       <span className="truncate">{hash > 0 ? s.who.slice(0, hash) : s.who}</span>
@@ -191,7 +218,7 @@ export function Who({ s }: { s: Shown }) {
 }
 
 export const SOURCE_WORD: Record<Source["id"], string> = {
-  agents: "the agents",
-  prs: "the GitHub PRs",
-  tickets: "the Jira tickets",
+  agents: tx("the agents"),
+  prs: tx("the GitHub PRs"),
+  tickets: tx("the Jira tickets"),
 };

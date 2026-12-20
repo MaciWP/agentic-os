@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { openDb } from "../../db.ts";
-import { BRIDGED, deliveryText, HELD, Messenger, UNREAD } from "./messages.ts";
+import { ASLEEP, BRIDGED, deliveryText, HELD, LOST, Messenger, UNREAD } from "./messages.ts";
 import { CoordinationStore } from "./store.ts";
 
 test("concurrent messages serialize text/enter and duplicate requests never type twice", async () => {
@@ -260,4 +260,90 @@ test("the delivered text asks for a reply only when the message wants one", () =
   const text = deliveryText({ id: "m1", from: "a", to: "b", text: "He terminado US16." });
   expect(text).toContain("Reply only if the message asks for one: ");
   expect(text).toContain("message reply m1 --agent b --text-file <file>.");
+});
+
+test("a message to a lost agent waits for it to come back", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "working" });
+  r.t.state = "lost";
+  const messenger = new Messenger(store, r.target, 0);
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.deliver(m.id);
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: LOST });
+  r.t.state = "running";
+  await messenger.resume();
+  expect(store.getMessage(m.id)).toMatchObject({ status: "delivered", error: null });
+});
+
+test("a message to a hibernated agent wakes it once and is delivered when it is up", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "needs_you" });
+  r.t.state = "hibernated";
+  const woken: string[] = [];
+  const target = {
+    ...r.target,
+    resume: async (id: string) => {
+      woken.push(id);
+    },
+  };
+  const messenger = new Messenger(store, target, 0);
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.deliver(m.id);
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: ASLEEP });
+  expect(woken).toEqual(["b"]);
+  expect(r.writes).toEqual([]);
+  r.t.state = "running";
+  await messenger.resume();
+  expect(store.getMessage(m.id)).toMatchObject({ status: "delivered", error: null });
+});
+
+test("a hibernated agent that is still waking is woken once, however often its message is tried", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "needs_you" });
+  r.t.state = "hibernated";
+  let woken = 0;
+  const target = {
+    ...r.target,
+    resume: () => {
+      woken++;
+      return new Promise<unknown>(() => {});
+    },
+  };
+  const messenger = new Messenger(store, target, 0);
+  const m = store.message("a", { requestId: "1", to: "b", text: "Hello" });
+  await messenger.deliver(m.id);
+  for (let i = 0; i < 5; i++) await messenger.resume();
+  await Bun.sleep(20);
+  expect(woken).toBe(1);
+  expect(store.getMessage(m.id)).toMatchObject({ status: "pending", error: ASLEEP });
+  expect(r.writes).toEqual([]);
+});
+
+test("a room copy says who must answer and lists what came without a turn", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "working" });
+  const room = { crew: "c1", post: "p9", name: "Docs", fromRole: "web" };
+  const messenger = new Messenger(store, r.target, 0, undefined, {
+    roomPrefix: () => ({ audience: "To you: answer it.", digest: ["- p1 @api: @web **Done.**"] }),
+  });
+  const m = store.roomMessage("t2", { requestId: "1", to: "b", text: "@api **Go.**" }, room);
+  await messenger.deliver(m.id);
+  expect(r.writes[0]).toContain(
+    "for your information (do not answer them):\n- p1 @api: @web **Done.**\n\nTo you: answer it.\n@api **Go.**",
+  );
+  expect(r.writes[0]).toContain(messenger.text(store.getMessage(m.id)));
+});
+
+test("Codex's queue gets the room prefix too", async () => {
+  const store = new CoordinationStore(openDb(":memory:"));
+  const r = recipient({ state: "idle", sessionId: "thread-1" }, "codex");
+  const queued: string[] = [];
+  const messenger = new Messenger(store, r.target, 0, undefined, {
+    codexQueue: async (_thread, text) => Boolean(queued.push(text)),
+    roomPrefix: () => ({ audience: "To you: answer it.", digest: [] }),
+  });
+  const room = { crew: "c1", post: "p9", name: "Docs", fromRole: "web" };
+  const m = store.roomMessage("t2", { requestId: "1", to: "b", text: "@api go" }, room);
+  await messenger.deliver(m.id);
+  expect(queued[0]).toContain("To you: answer it.\n@api go");
 });

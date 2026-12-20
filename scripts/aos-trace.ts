@@ -117,7 +117,14 @@ export async function trace(
         if (a.by !== undefined && a.by !== "total" && a.by !== "p95")
           throw new Error("--by takes total or p95");
         const byTotal = a.by === "total";
-        const rows = slowest(db, from, 25, byTotal ? "total" : "p95");
+        // Memory gauges are MB, not times (server/telemetry/index.ts sampleMemory).
+        const rows = slowest(
+          db,
+          from,
+          25,
+          byTotal ? "total" : "p95",
+          (r) => !r.key.endsWith(" MB"),
+        );
         print(rows, () => {
           const line = (r: (typeof rows)[number]) =>
             `${r.key} · ${byTotal ? `${ms(r.total)} in all · ` : ""}p50 ${ms(r.p50)} p95 ${ms(r.p95)} max ${ms(r.max)} · ${r.n} calls${r.errors ? `, ${r.errors} failed` : ""}${r.trace ? ` · trace ${r.trace}` : ""}`;

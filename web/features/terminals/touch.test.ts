@@ -1,12 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { envFor } from "../../../shared/harness-capabilities.ts";
-import {
-  CLAUDE_WHEEL_LINES,
-  dropBrokenMouseReports,
-  GESTURE_CHANGE,
-  placeTouchGestures,
-} from "./touch.ts";
+import { dropBrokenMouseReports, GESTURE_CHANGE, placeTouchGestures } from "./touch.ts";
 
 test("a wheel report with no position is dropped; typed text and valid reports go through", () => {
   const broken = "\x1b[<65;NaN;NaNM";
@@ -36,26 +30,6 @@ test("a gesture step with no position gets the last touch's; one with a position
   const after = step();
   el.dispatchEvent(after);
   expect(after.clientX).toBeUndefined();
-});
-
-test("a program that moves several lines per wheel report gets the finger's travel divided", () => {
-  const el = new EventTarget() as HTMLElement;
-  let lines = CLAUDE_WHEEL_LINES;
-  const stop = placeTouchGestures(el, () => lines);
-  const step = (translationY: number) =>
-    Object.assign(new Event(GESTURE_CHANGE), { translationY }) as Event & { translationY: number };
-  const claude = step(-120);
-  el.dispatchEvent(claude);
-  expect(claude.translationY).toBe(-20);
-  lines = 1;
-  const shell = step(-120);
-  el.dispatchEvent(shell);
-  expect(shell.translationY).toBe(-120);
-  stop();
-});
-
-test("Claude's wheel speed here is the one its terminals are launched with", () => {
-  expect(envFor("claude").CLAUDE_CODE_SCROLL_SPEED).toBe(String(CLAUDE_WHEEL_LINES));
 });
 
 test("the pinned xterm still names its gesture step so, and its glide still has no position", () => {

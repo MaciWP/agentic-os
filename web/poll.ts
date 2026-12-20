@@ -1,7 +1,7 @@
-// A query's refetchInterval that backs off while its last read failed: a server or a worker
-// that is down is asked `slowBy` times less often, and the normal pace comes back with the
-// first answer.
-export const pollEvery =
-  (ms: number, slowBy = 6) =>
-  (query: { state: { status: string } }) =>
-    query.state.status === "error" ? ms * slowBy : ms;
+// A read that failed is asked `slowBy` times less often: a server or a worker that is down is not
+// hammered, and the normal pace comes back with the first answer.
+export const backoff = (ms: number, failed: boolean, slowBy = 6) => (failed ? ms * slowBy : ms);
+
+// The same rule as a query's refetchInterval.
+export const pollEvery = (ms: number, slowBy?: number) => (query: { state: { status: string } }) =>
+  backoff(ms, query.state.status === "error", slowBy);

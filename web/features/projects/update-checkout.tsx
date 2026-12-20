@@ -1,8 +1,10 @@
 import { type ReactNode, useState } from "react";
 import type { TerminalInside } from "../../../shared/contracts.ts";
+import { isOpen } from "../../../shared/host-contract.ts";
 import { ApiError } from "../../api.ts";
 import { Tip } from "../../components/ui/tooltip.tsx";
 import { plural } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { InlineError, Modal } from "../../ui.tsx";
 import {
@@ -29,17 +31,21 @@ export function UpdateCheckout({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Tip label={`Brings ${branch ?? "this checkout"} to the latest of its upstream`}>
+      <Tip
+        label={tx("Brings {branch} to the latest of its upstream", {
+          branch: branch ?? tx("this checkout"),
+        })}
+      >
         <button
           type="button"
-          className="btn-ghost gap-1 text-[11px]"
+          className="btn-ghost gap-1 text-2xs"
           // Keeps the row's hover strip shown while the modal is open (tree-node.tsx).
           data-open={open || undefined}
-          aria-label={`Update ${label}`}
+          aria-label={tx("Update {label}", { label })}
           onClick={() => setOpen(true)}
         >
           <Icon name="down" size={10} />
-          {branch ? `Update ${branch}` : "Update"}
+          {branch ? tx("Update {label}", { label: branch }) : tx("Update")}
         </button>
       </Tip>
       {open && <UpdateDialog location={location} label={label} onClose={() => setOpen(false)} />}
@@ -75,7 +81,7 @@ export function UpdateDialog({
   const err = pull.error;
   const refusal = err instanceof ApiError ? err.reason : null;
   // The ones open here now, plus any the server named since: confirming covers them all.
-  const here = live.filter((t) => t.state === "running" && t.location === location).map(insideOf);
+  const here = live.filter((t) => isOpen(t.state) && t.location === location).map(insideOf);
   const named = err instanceof ApiError ? err.terminals : [];
   const terminals: TerminalInside[] = [
     ...here,
@@ -87,21 +93,26 @@ export function UpdateDialog({
 
   if (done) {
     return (
-      <Modal title={`Update ${label}`} onClose={onClose}>
-        <div className="space-y-3 px-4 py-3 text-[12px]">
+      <Modal title={tx("Update {label}", { label })} onClose={onClose}>
+        <div className="space-y-3 px-4 py-3 text-xs">
           <p role="status" className="font-medium">
             {done.result === "updated"
-              ? `${done.branch} advanced ${plural(done.commits, "commit", "commits")}: ${short(done.from)} → ${short(done.to)}.`
-              : `${done.branch} was already up to date with its upstream.`}
+              ? tx("{branch} advanced {commits}: {from} → {to}.", {
+                  branch: done.branch,
+                  commits: plural(done.commits, "commit", "commits"),
+                  from: short(done.from),
+                  to: short(done.to),
+                })
+              : tx("{branch} was already up to date with its upstream.", { branch: done.branch })}
           </p>
           {submoduleText(done.submodules) && (
             <p className={done.submodules?.error ? "text-bad" : "text-ink-2"}>
-              Submodules: {submoduleText(done.submodules)}
+              {tx("Submodules: {text}", { text: submoduleText(done.submodules) ?? "" })}
             </p>
           )}
           <div className="flex justify-end border-t border-line pt-3">
             <button type="button" className="btn btn-primary" data-autofocus onClick={onClose}>
-              Close
+              {tx("Close")}
             </button>
           </div>
         </div>
@@ -110,38 +121,57 @@ export function UpdateDialog({
   }
 
   return (
-    <Modal title={`Update ${label}`} onClose={onClose}>
-      <div className="space-y-3 px-4 py-3 text-[12px]">
-        <Section title="What it does">
+    <Modal title={tx("Update {label}", { label })} onClose={onClose}>
+      <div className="space-y-3 px-4 py-3 text-xs">
+        <Section title={tx("What it does")}>
           {status.isPending ? (
-            <p>Reading the checkout…</p>
+            <p>{tx("Reading the checkout…")}</p>
           ) : status.isError ? (
-            <InlineError>Could not read the checkout: {gitErrorText(status.error)}</InlineError>
+            <InlineError>
+              {tx("Could not read the checkout: {error}", { error: gitErrorText(status.error) })}
+            </InlineError>
           ) : s?.upstream ? (
             <>
               <p>
                 <span className="font-mono text-ink">{s.branch}</span> →{" "}
                 <span className="font-mono text-ink">{s.upstream}</span>
-                {s.behind ? ` · ${plural(s.behind, "commit", "commits")} behind` : ""}
-                {s.ahead ? ` · ${plural(s.ahead, "commit", "commits")} of yours not pushed` : ""}
+                {s.behind
+                  ? tx(" · {commits} behind", { commits: plural(s.behind, "commit", "commits") })
+                  : ""}
+                {s.ahead
+                  ? tx(" · {commits} of yours not pushed", {
+                      commits: plural(s.ahead, "commit", "commits"),
+                    })
+                  : ""}
               </p>
               <p>
-                It fetches first, so the count may grow. Fast-forward only: it never merges or
-                rebases{s.ahead ? ", so with commits of yours it stops" : ""}. Submodules follow.
+                {tx(
+                  "It fetches first, so the count may grow. Fast-forward only: it never merges or rebases",
+                )}
+                {s.ahead ? tx(", so with commits of yours it stops") : ""}
+                {tx(". Submodules follow.")}
               </p>
             </>
           ) : (
             <p>
               {s?.branch
-                ? `${s.branch} does not track a remote branch: there is nothing to update.`
-                : "Detached HEAD: there is no branch to update."}
+                ? tx("{branch} does not track a remote branch: there is nothing to update.", {
+                    branch: s.branch,
+                  })
+                : tx("Detached HEAD: there is no branch to update.")}
             </p>
           )}
         </Section>
         {s && s.files.length > 0 && (
-          <Section title={`Your changes · ${s.files.length}${s.truncated ? "+" : ""}`}>
-            <p>They stay. If the update touches one of these files, git stops and says which.</p>
-            <ul className="max-h-32 overflow-auto font-mono text-[11px]">
+          <Section
+            title={tx("Your changes · {n}", {
+              n: `${s.files.length}${s.truncated ? "+" : ""}`,
+            })}
+          >
+            <p>
+              {tx("They stay. If the update touches one of these files, git stops and says which.")}
+            </p>
+            <ul className="max-h-32 overflow-auto font-mono text-2xs">
               {s.files.map((f) => (
                 <li key={f.path} className="truncate">
                   {f.path}
@@ -151,8 +181,8 @@ export function UpdateDialog({
           </Section>
         )}
         {terminals.length > 0 && (
-          <Section title={`Open here · ${terminals.length}`}>
-            <p>They keep running; the files under them change.</p>
+          <Section title={tx("Open here · {n}", { n: terminals.length })}>
+            <p>{tx("They keep running; the files under them change.")}</p>
             <TerminalList terminals={terminals} />
           </Section>
         )}
@@ -160,8 +190,10 @@ export function UpdateDialog({
           <div role="alert" className="space-y-2 rounded-md border border-bad/40 bg-bad/5 p-2">
             <p className="text-bad">
               {refusal === "terminal_inside"
-                ? "The server found another terminal in this checkout: it is in the list now. Confirm again."
-                : `Not updated: ${gitErrorText(err)}`}
+                ? tx(
+                    "The server found another terminal in this checkout: it is in the list now. Confirm again.",
+                  )
+                : tx("Not updated: {error}", { error: gitErrorText(err) })}
             </p>
             {refusal === "stale_lock" && (
               <button
@@ -170,17 +202,19 @@ export function UpdateDialog({
                 disabled={busy}
                 onClick={() => unlock.mutate(undefined, { onSuccess: run })}
               >
-                Remove the stale lock and try again
+                {tx("Remove the stale lock and try again")}
               </button>
             )}
             {unlock.error && (
-              <p className="text-bad">Lock not removed: {gitErrorText(unlock.error)}</p>
+              <p className="text-bad">
+                {tx("Lock not removed: {error}", { error: gitErrorText(unlock.error) })}
+              </p>
             )}
           </div>
         )}
         <div className="flex justify-end gap-2 border-t border-line pt-3">
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            {tx("Cancel")}
           </button>
           <button
             type="button"
@@ -189,7 +223,7 @@ export function UpdateDialog({
             disabled={busy || (s !== null && !s.upstream)}
             onClick={run}
           >
-            {busy ? "Updating…" : terminals.length > 0 ? "Update anyway" : "Update"}
+            {busy ? tx("Updating…") : terminals.length > 0 ? tx("Update anyway") : tx("Update")}
           </button>
         </div>
       </div>

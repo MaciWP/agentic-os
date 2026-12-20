@@ -7,6 +7,7 @@ import {
   type HostFile,
   LaunchStatus,
   type RunEnvRequest,
+  ScreenAnsi,
   ScreenText,
   TerminalRecord,
   WaitResult,
@@ -124,6 +125,10 @@ export class HostClient implements Terminals {
     return this.call(ScreenText, "GET", `${path(id)}/text?lines=${lines}`);
   }
 
+  peek(id: string): Promise<ScreenAnsi | undefined> {
+    return this.call(ScreenAnsi, "GET", `${path(id)}/screen`);
+  }
+
   // 404: the terminal is gone, so nothing was written.
   async write(id: string, data: string, opts: { paste?: PasteMode } = {}): Promise<boolean> {
     return (await this.call(z.boolean(), "POST", `${path(id)}/input`, { data, ...opts })) ?? false;
@@ -141,6 +146,12 @@ export class HostClient implements Terminals {
 
   async rename(id: string, name: string | null): Promise<boolean> {
     return found(await this.call(z.boolean(), "POST", `${path(id)}/name`, { name }));
+  }
+
+  async hibernate(id: string, quietMs = 0): Promise<boolean> {
+    return (
+      (await this.call(z.boolean(), "POST", `${path(id)}/hibernate?quietMs=${quietMs}`)) ?? false
+    );
   }
 
   resume(id: string): Promise<TerminalInfo | undefined> {

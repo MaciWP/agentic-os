@@ -9,6 +9,8 @@ import { machineUrl } from "./machine.ts";
 export const api = hc<AppType>("/", {
   fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(machineUrl(String(input)), init),
 });
+// The hub's own API, whatever machine the tab works on.
+export const hubApi = hc<AppType>("/");
 
 // Provider errors must surface as errors, never as empty data.
 export class ApiError extends Error {
@@ -88,6 +90,16 @@ export async function mutate<T>(
     method,
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+  });
+  return (await unwrap(res)) as T;
+}
+
+// A file's raw bytes, on the one route the local guard takes them on (server/local-guard.ts).
+export async function mutateBytes<T>(path: string, bytes: Blob): Promise<T> {
+  const res = await fetch(machineUrl(path), {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: bytes,
   });
   return (await unwrap(res)) as T;
 }

@@ -1,0 +1,12 @@
+{
+  "paths": ["web/features/observe/"],
+  "routes": ["/observe"],
+  "roots": ["main", "body header > nav + div"],
+  "ready": "#observe-left-over",
+  "done": true,
+  "allow": {
+    "web/features/observe/view.ts: Poneglyph": "proper name",
+    "web/features/observe/view.ts: Agentic OS": "proper name",
+    "web/features/observe/page.tsx: Codex": "proper name"
+  }
+}

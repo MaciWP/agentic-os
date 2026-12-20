@@ -159,3 +159,86 @@ describe("GET /api/system/logs", () => {
     expect((await get("?lines=abc")).status).toBe(400);
   });
 });
+
+describe("POST /api/system/orphans/:pid/stop", () => {
+  const root = mkdtempSync(join(tmpdir(), "aos-orphan-routes-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const app = createApp({
+    config: ConfigSchema.parse({ repos: [] }),
+    db: openDb(":memory:"),
+    terminals: { subscribe: () => () => {}, list: () => [] } as unknown as Terminals,
+    tokens: new AttachTokens(),
+    memoryRoots: { home: join(root, "home"), dataDir: join(root, "data"), repos: [] },
+    pastesDir: join(root, "pastes"),
+  });
+
+  // It signals a process: another site, another host or a form post never reaches it.
+  test("passes local-guard before it reads a process", async () => {
+    const stop = (headers: Record<string, string>) =>
+      app.request(`/api/system/orphans/${process.pid}/stop`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ startedAt: new Date().toISOString() }),
+      });
+    const json = { "content-type": "application/json" };
+    expect((await stop({ ...json, host: HOST, origin: "http://evil.example" })).status).toBe(403);
+    expect((await stop({ ...json, host: "evil.example", origin: ORIGIN })).status).toBe(403);
+    expect((await stop({ host: HOST, origin: ORIGIN, "content-type": "text/plain" })).status).toBe(
+      415,
+    );
+  });
+});
+
+describe("the memory guard in the system routes", () => {
+  const root = mkdtempSync(join(tmpdir(), "aos-guard-routes-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const one = {
+    key: "120:2026-12-07T00:00:00.000Z",
+    label: "claude app 1a2b3c4d: bun",
+    terminal: null,
+    pausedAt: "2026-12-07T01:00:00.000Z",
+    mb: 1500,
+    owner: null,
+    procs: [{ pid: 120, startedAt: "2026-12-07T00:00:00.000Z" }],
+    told: false,
+  };
+  let list = [one];
+  let resumed = 0;
+  const app = createApp({
+    config: ConfigSchema.parse({ repos: [] }),
+    db: openDb(":memory:"),
+    terminals: { subscribe: () => () => {}, list: () => [] } as unknown as Terminals,
+    tokens: new AttachTokens(),
+    memoryRoots: { home: join(root, "home"), dataDir: join(root, "data"), repos: [] },
+    pastesDir: join(root, "pastes"),
+    memoryGuard: {
+      paused: () => list,
+      resume: async () => {
+        resumed++;
+        list = [];
+      },
+    },
+  });
+  const post = (origin = ORIGIN) =>
+    app.request("/api/system/memory/resume", {
+      method: "POST",
+      headers: { host: HOST, origin, "content-type": "application/json" },
+      body: "{}",
+    });
+
+  test("the snapshot lists what is paused, by name and size only", async () => {
+    const res = await app.request("/api/system", { headers: { host: HOST } });
+    expect((await res.json()).paused).toEqual([
+      { key: one.key, label: one.label, mb: 1500, pausedAt: one.pausedAt },
+    ]);
+  });
+
+  test("Resume runs everything again, and another origin is refused", async () => {
+    expect((await post("http://evil.example")).status).toBe(403);
+    expect(resumed).toBe(0);
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ paused: 0 });
+    expect(resumed).toBe(1);
+  });
+});

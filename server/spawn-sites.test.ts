@@ -11,6 +11,10 @@ import { join } from "node:path";
 const LONG_LIVED: Record<string, { spawns: number; reason: string }> = {
   "server/host/launch.ts": { spawns: 1, reason: "the PTY host, which outlives the server" },
   "server/features/terminals/pty.ts": { spawns: 1, reason: "a terminal's process, for its life" },
+  "server/features/terminals/sandbox.ts": {
+    spawns: 1,
+    reason: "the sandbox proxy, kept for the PTY host's life",
+  },
   "server/features/system/keep-awake.ts": {
     spawns: 1,
     reason: "caffeinate, held while agents work",
@@ -46,6 +50,11 @@ const LONG_LIVED: Record<string, { spawns: number; reason: string }> = {
   "server/features/terminals/routes.ts": {
     spawns: 1,
     reason: "opens the user's editor, which stays open after the request",
+  },
+  "server/features/system/plan-usage.ts": {
+    spawns: 1,
+    reason:
+      "codex app-server's JSON-RPC, a conversation over stdin run() cannot hold; killed by group",
   },
   "server/ps-session.ts": {
     spawns: 1,

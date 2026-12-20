@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { DictationKeys } from "../voice/hotkey.ts";
 import { type Dictation, useDictation, useVoice } from "../voice/use-dictation.ts";
-import { draftTranscriptions } from "./composer.tsx";
+import { draftTranscriptions } from "./drafts.ts";
 
 // Dictation on the Canvas: hold ⌃⌘ with the pointer on an agent's card (or the focus in it),
 // or press Dictate on an open card. The card is pinned when the recording starts, so the text
@@ -17,7 +18,13 @@ export function useCanvasVoice(target: () => string | null) {
   const [notice, setNotice] = useState("");
   // Started by holding the keys (released to stop) or by the button (pressed again).
   const [held, setHeld] = useState(false);
-  const dictation = useDictation(pinned ?? "", () => {}, setNotice, draftTranscriptions);
+  const dictation = useDictation(
+    pinned ?? "",
+    () => {},
+    setNotice,
+    draftTranscriptions,
+    () => setNotice(tr("The field had closed when the text came back: it is in the card's draft.")),
+  );
   // What the key listener, added once, reads: the latest of each.
   const latest = useRef({ dictation, configured, target });
   latest.current = { dictation, configured, target };
@@ -90,9 +97,9 @@ export function VoiceStatus({
     return notice ? (
       <p
         role="alert"
-        className="absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1 text-[12px] text-bad shadow-sm"
+        className="float-glass absolute top-3 left-1/2 z-[var(--z-tile-overlay)] -translate-x-1/2 rounded-lg px-2.5 py-1 text-xs text-bad"
       >
-        Dictation: {notice}.
+        {tr("Dictation: {notice}.", { notice })}
       </p>
     ) : null;
   const recording = dictation.phase === "recording";
@@ -100,12 +107,17 @@ export function VoiceStatus({
     <p
       role="status"
       data-dictation={dictation.phase}
-      className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1 text-[12px] shadow-sm"
+      className="float-glass absolute top-3 left-1/2 z-[var(--z-tile-overlay)] flex -translate-x-1/2 items-center gap-2 rounded-lg px-2.5 py-1 text-xs"
     >
       <Icon name="mic" size={13} className={recording ? "text-bad" : "text-ink-2"} />
       {recording
-        ? `Dictating to ${name}: ${held ? "release" : "press Stop dictation"} to add it to the draft, Esc discards it`
-        : `Transcribing for ${name}…`}
+        ? held
+          ? tr("Dictating to {name}: release to add it to the draft, Esc discards it", { name })
+          : tr(
+              "Dictating to {name}: press Stop dictation to add it to the draft, Esc discards it",
+              { name },
+            )
+        : tr("Transcribing for {name}…", { name })}
     </p>
   );
 }

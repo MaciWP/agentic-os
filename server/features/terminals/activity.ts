@@ -18,13 +18,15 @@ export const MUTE_MS = 1000;
 // message sent: a shell prints nothing; claude 43–78 bytes in a window from its status line
 // (it redraws every 10 s); codex was only seen at its update dialog (0 bytes), so its value
 // is unverified. grok redraws 27–51 KB per window while it waits, so its output says nothing
-// and it has no activity (null).
+// and it has no activity (null). agy and freehand are not measured yet: null until they are.
 export const IDLE_BYTES: Record<TerminalKind, number | null> = {
   shell: 0,
   env: 0,
   claude: 1024,
   codex: 1024,
   grok: null,
+  agy: null,
+  freehand: null,
 };
 
 export type Clock = { now(): number; every(ms: number, run: () => void): () => void };

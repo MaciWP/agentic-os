@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { t } from "../../i18n.ts";
 import { storageKey } from "../../storage.ts";
 import { isOff } from "../../ui.tsx";
-import { SEGMENT } from "../terminals/deck-rail.tsx";
 import { useProjects } from "./queries.ts";
 import { PrsList, TicketsList, usePrRows, useSourceTickets } from "./sources.tsx";
 import { ProjectsTree } from "./tree.tsx";
@@ -37,29 +37,30 @@ export function RailSources({ node }: { node?: string }) {
     prs: prs.q.data && !isOff(prs.q.data) ? prs.prs.length : undefined,
   };
   const names: Record<RailSource, string> = {
-    projects: "Projects",
-    tickets: "Tickets",
-    prs: "PRs",
+    projects: t("Projects"),
+    tickets: t("Tickets"),
+    prs: t("PRs"),
   };
   return (
     <section aria-label={names[tab]} className="flex min-h-0 flex-col border-line border-t pt-3">
-      <fieldset aria-label="Rail sources" className="flex shrink-0 items-center gap-0.5 px-2">
+      {/* One group, the top bar's look, at 14px (the titles were too small). */}
+      <fieldset aria-label={t("Rail sources")} className="bar-seg mx-2 flex">
         {RAIL_SOURCES.map((s) => (
           <button
             key={s}
             type="button"
             aria-pressed={tab === s}
-            className={SEGMENT}
+            className="bar-item min-w-0 flex-1 gap-1.5 px-1.5 text-sm aria-pressed:font-semibold"
             onClick={() => show(s)}
           >
-            {names[s]}
+            <span className="truncate">{names[s]}</span>
             {counts[s] !== undefined && (
-              <span className="font-normal text-[11px] text-ink-2 tabular-nums">{counts[s]}</span>
+              <span className="font-normal text-ink-2 text-xs tabular-nums">{counts[s]}</span>
             )}
           </button>
         ))}
       </fieldset>
-      <div className="min-h-0 flex-1 overflow-y-auto pt-2">
+      <div className="mt-1.5 min-h-0 flex-1 overflow-y-auto">
         {tab === "projects" ? (
           <ProjectsTree selected={{ node }} />
         ) : tab === "tickets" ? (

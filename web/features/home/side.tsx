@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { clockTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import {
   DisabledState,
@@ -82,28 +83,28 @@ export function Since({ day, data }: { day: Day; data: InboxData }) {
         ? since.at + 60_000
         : since.at;
   return (
-    <section aria-label="Since the day was closed" className="flex flex-col gap-1">
+    <section aria-label={tx("Since the day was closed")} className="flex flex-col gap-1">
       <GroupHead
         as="h2"
         // A close not read yet, or not readable, is never shown as midnight.
         title={
           since.isPending
-            ? "Since …"
+            ? tx("Since …")
             : since.error != null
-              ? "Since —"
-              : `Since ${sinceText(since.at, day)}`
+              ? tx("Since —")
+              : tx("Since {time}", { time: sinceText(since.at, day) })
         }
         action={
           !since.isPending && !since.closed && !since.error ? (
-            <span className="text-[11px] text-ink-2">No close recorded</span>
+            <span className="text-2xs text-ink-2">{tx("No close recorded")}</span>
           ) : undefined
         }
       />
       {since.error != null && (
-        <InlineError className="flex items-center gap-2 px-1 text-[12px]">
-          Could not read when the day was closed: {errorText(since.error)}
-          <button type="button" className="btn-ghost text-[12px] text-ink" onClick={since.retry}>
-            Retry
+        <InlineError className="flex items-center gap-2 px-1 text-xs">
+          {tx("Could not read when the day was closed: {error}", { error: errorText(since.error) })}
+          <button type="button" className="btn-ghost text-xs text-ink" onClick={since.retry}>
+            {tx("Retry")}
           </button>
         </InlineError>
       )}
@@ -135,7 +136,7 @@ function Card({
   return (
     <section
       aria-label={title}
-      className={`flex min-w-0 flex-col rounded-md border border-line bg-panel px-3 pt-0.5 pb-2 ${wide ? "col-span-2" : ""}`}
+      className={`flex min-w-0 flex-col rounded-lg border border-[var(--border-subtle)] bg-white/[0.025] px-3 py-2 ${wide ? "col-span-2" : ""}`}
     >
       <GroupHead title={title} action={action} />
       <div className={`flex min-w-0 flex-col ${wide ? "" : "min-h-16"}`}>{children}</div>
@@ -145,14 +146,16 @@ function Card({
 
 // A card's quiet line, a size under a section's (`Quiet`).
 const Hint = ({ children }: { children: ReactNode }) => (
-  <p className="text-[12px] text-ink-2">{children}</p>
+  <p className="text-xs text-ink-2">{children}</p>
 );
 
 // A big figure and its word, the one number a card is about.
 const Figure = ({ n, word }: { n: number; word: string }) => (
   <p className="flex items-baseline gap-1.5">
-    <span className="text-[18px] font-semibold tabular-nums">{n}</span>
-    <span className="text-[12px] text-ink-2">{word}</span>
+    <span className="text-[1.375rem] leading-tight font-medium tracking-[-0.015em] tabular-nums">
+      {n}
+    </span>
+    <span className="text-xs text-ink-2">{word}</span>
   </p>
 );
 
@@ -182,22 +185,22 @@ function AgentsCard({ data, edge }: { data: InboxData; edge: Edge }) {
   // done.
   const counts = [
     waitWords(waitCount(data.terminals, waiting)),
-    ended.length > 0 && `${ended.length} idle`,
+    ended.length > 0 && tx("{n} idle", { n: ended.length }),
   ]
     .filter(Boolean)
     .join(" · ");
   return (
     <Card
-      title="Agents"
+      title={tx("Agents")}
       wide
-      action={counts && <span className="text-[11px] text-ink-2 tabular-nums">{counts}</span>}
+      action={counts && <span className="text-2xs text-ink-2 tabular-nums">{counts}</span>}
     >
       {source?.state === "loading" && all.length === 0 ? (
-        <Hint>Reading the agents…</Hint>
+        <Hint>{tx("Reading the agents…")}</Hint>
       ) : source?.state === "error" && all.length === 0 ? (
-        <InlineError className="text-[12px]">The agents could not be read.</InlineError>
+        <InlineError className="text-xs">{tx("The agents could not be read.")}</InlineError>
       ) : all.length === 0 ? (
-        <Hint>No agent needs you.</Hint>
+        <Hint>{tx("No agent needs you.")}</Hint>
       ) : (
         <ol className="flex flex-col">
           {all.slice(0, ROWS).map((w) => (
@@ -206,8 +209,8 @@ function AgentsCard({ data, edge }: { data: InboxData; edge: Edge }) {
         </ol>
       )}
       {all.length > ROWS && (
-        <Link to="/terminals" className="btn-ghost self-start text-[12px]">
-          {all.length - ROWS} more in the Deck
+        <Link to="/terminals" className="btn-ghost self-start text-xs">
+          {tx("{n} more in the Deck", { n: all.length - ROWS })}
         </Link>
       )}
     </Card>
@@ -224,21 +227,21 @@ function AgentRow({ w }: { w: Wait }) {
       ? (t.agent?.question ?? phase.label)
       : kind === "failed"
         ? (t.error ?? phase.label)
-        : (t.agent?.lastMessage ?? "finished its turn");
+        : (t.agent?.lastMessage ?? tx("finished its turn"));
   return (
-    <li className="flex min-h-7 items-center gap-2 text-[13px]">
+    <li className="flex min-h-7 items-center gap-2 text-ui">
       <Who s={show(item)} />
       <span
         className={`min-w-0 flex-1 truncate ${kind === "asks" ? "" : "text-ink-2"}`}
-        title={kind === "failed" ? `Failed: ${text}` : text}
+        title={kind === "failed" ? tx("Failed: {text}", { text }) : text}
       >
-        {kind === "failed" && <span className="text-bad">Failed: </span>}
+        {kind === "failed" && <span className="text-bad">{tx("Failed:")} </span>}
         {text}
       </span>
       <ItemAction
         item={item}
-        className="btn-ghost shrink-0 text-[12px] text-ink"
-        label={kind === "asks" ? "Reply" : kind === "failed" ? "See error" : "Open"}
+        className="btn-ghost shrink-0 text-xs text-ink"
+        label={kind === "asks" ? tx("Reply") : kind === "failed" ? tx("See error") : tx("Open")}
       />
     </li>
   );
@@ -250,12 +253,12 @@ function MailCard({ edge }: { edge: Edge }) {
   const gmail = useMail();
   const reads = [
     {
-      name: "Work",
+      name: tx("Work"),
       q: outlook,
       items: outlook.data && !isOff(outlook.data) ? outlook.data.messages.map(fromOutlook) : null,
     },
     {
-      name: "Personal",
+      name: tx("Personal"),
       q: gmail,
       items: gmail.data && !isOff(gmail.data) ? gmail.data.threads.map(fromGmail) : null,
     },
@@ -269,23 +272,23 @@ function MailCard({ edge }: { edge: Edge }) {
       unread
         .filter((m) => typeof edge === "number" && Date.parse(m.at) >= edge)
         .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-        .map((m) => m.from || "(no sender)"),
+        .map((m) => m.from || tx("(no sender)")),
     ),
   ];
   return (
-    <Card title="Mail">
+    <Card title={tx("Mail")}>
       {pending ? (
-        <Hint>Reading the inboxes…</Hint>
+        <Hint>{tx("Reading the inboxes…")}</Hint>
       ) : failed.length === reads.length ? (
-        <InlineError className="text-[12px]">The mail could not be read.</InlineError>
+        <InlineError className="text-xs">{tx("The mail could not be read.")}</InlineError>
       ) : (
         <>
-          <Figure n={unread.length} word="unread" />
+          <Figure n={unread.length} word={tx("unread")} />
           {/* Who wrote since the close: nothing said while the close is not known. */}
           {typeof edge !== "number" ? null : senders.length === 0 ? (
-            <p className="text-[12px] text-ink-2">Nothing new</p>
+            <p className="text-xs text-ink-2">{tx("Nothing new")}</p>
           ) : (
-            <p className="flex min-w-0 gap-1 text-[12px] text-ink-2">
+            <p className="flex min-w-0 gap-1 text-xs text-ink-2">
               <span className="min-w-0 truncate" title={senders.join(", ")}>
                 {senders.slice(0, 2).join(", ")}
               </span>
@@ -293,7 +296,9 @@ function MailCard({ edge }: { edge: Edge }) {
             </p>
           )}
           {failed.length > 0 && (
-            <InlineError className="text-[12px]">{failed.join(", ")} could not be read</InlineError>
+            <InlineError className="text-xs">
+              {tx("{failed} could not be read", { failed: failed.join(", ") })}
+            </InlineError>
           )}
         </>
       )}
@@ -306,28 +311,29 @@ function NotesCard({ edge }: { edge: Edge }) {
   const docs = useSourcesDocs(["notes", "memory", ...HARNESS_SOURCES]);
   const changed = docs.docs.filter((d) => typeof edge === "number" && d.mtime >= edge);
   return (
-    <Card title="Notes">
+    <Card title={tx("Notes")}>
       {edge === "reading" || (docs.isPending && !docs.hasData) ? (
-        <Hint>Reading the notes…</Hint>
+        <Hint>{tx("Reading the notes…")}</Hint>
       ) : edge === "failed" ? (
-        <Hint>Not counted: the close could not be read.</Hint>
+        <Hint>{tx("Not counted: the close could not be read.")}</Hint>
       ) : docs.error && !docs.hasData ? (
-        <InlineError className="flex items-center gap-1 text-[12px]">
-          The notes could not be read.
-          <button type="button" className="btn-ghost text-[12px] text-ink" onClick={docs.refetch}>
-            Retry
+        <InlineError className="flex items-center gap-1 text-xs">
+          {tx("The notes could not be read.")}
+          <button type="button" className="btn-ghost text-xs text-ink" onClick={docs.refetch}>
+            {tx("Retry")}
           </button>
         </InlineError>
       ) : (
         <>
-          <Figure n={changed.length} word="changed" />
+          <Figure n={changed.length} word={tx("changed")} />
           <ol className="flex min-w-0 flex-col">
             {changed.slice(0, 2).map((d) => (
               <li key={d.id} className="min-w-0">
                 <Link
                   to="/docs"
                   search={{ id: d.id }}
-                  className="block truncate text-[12px] text-ink-2 hover:text-ink hover:underline"
+                  data-i18n="server"
+                  className="block truncate text-xs text-ink-2 hover:text-ink hover:underline"
                   title={d.title}
                 >
                   {d.title}
@@ -361,15 +367,15 @@ export function MyTickets({ data, onLanes }: { data: InboxData; onLanes: () => v
     ]),
   );
   return (
-    <section aria-label="My tickets" className="flex flex-col gap-1">
+    <section aria-label={tx("My tickets")} className="flex flex-col gap-1">
       <GroupHead
         as="h2"
-        title="My tickets"
+        title={tx("My tickets")}
         // Counted only from a list read: a list reading or failing is not 0.
         count={error === null && q.data && !isOff(q.data) ? rows.length : undefined}
         action={
-          <button type="button" className="btn-ghost text-[12px]" onClick={onLanes}>
-            Ticket by ticket
+          <button type="button" className="btn-ghost text-xs" onClick={onLanes}>
+            {tx("Ticket by ticket")}
           </button>
         }
       />
@@ -380,7 +386,7 @@ export function MyTickets({ data, onLanes }: { data: InboxData; onLanes: () => v
       ) : q.data && isOff(q.data) ? (
         <DisabledState provider="Jira" />
       ) : rows.length === 0 ? (
-        <Quiet>No open tickets assigned.</Quiet>
+        <Quiet>{tx("No open tickets assigned.")}</Quiet>
       ) : (
         <ol className="flex flex-col">
           {rows.map((t) => {
@@ -388,15 +394,18 @@ export function MyTickets({ data, onLanes }: { data: InboxData; onLanes: () => v
             return (
               <li
                 key={t.key}
-                className="flex h-7 items-center gap-2 rounded-md px-1 text-[13px] hover:bg-[var(--hover)]"
+                className="flex h-7 items-center gap-2 rounded-md px-1 text-ui hover:bg-[var(--glass-hover)]"
               >
-                <span className="shrink-0 font-mono text-[12px] text-ink-2">{t.key}</span>
-                <span className="min-w-0 flex-1 truncate" title={t.summary}>
+                <span data-i18n="server" className="shrink-0 font-mono text-xs text-ink-2">
+                  {t.key}
+                </span>
+                <span data-i18n="server" className="min-w-0 flex-1 truncate" title={t.summary}>
                   {t.summary}
                 </span>
                 {/* A long status gives way before the row's action, whole in its title. */}
                 <span
-                  className="max-w-[40%] min-w-0 truncate text-[11px] text-ink-2"
+                  data-i18n="server"
+                  className="max-w-[40%] min-w-0 truncate text-2xs text-ink-2"
                   title={t.status.name}
                 >
                   {t.status.name}
@@ -405,10 +414,10 @@ export function MyTickets({ data, onLanes }: { data: InboxData; onLanes: () => v
                   <Link
                     to="/tickets/$key"
                     params={{ key: t.key }}
-                    className="btn-ghost shrink-0 text-[12px]"
-                    aria-label={`Open ${t.key}`}
+                    className="btn-ghost shrink-0 text-xs"
+                    aria-label={tx("Open {key}", { key: t.key })}
                   >
-                    Open
+                    {tx("Open")}
                   </Link>
                 ) : (
                   <span className="flex shrink-0 items-center gap-1">
@@ -417,8 +426,11 @@ export function MyTickets({ data, onLanes }: { data: InboxData; onLanes: () => v
                         key={a.id}
                         to="/terminals"
                         search={deckSearch({ node: nodeKey(a), t: a.id })}
-                        className="grid size-6 place-items-center rounded-[5px] hover:bg-[var(--selected)]"
-                        aria-label={`${HARNESS_LABEL[a.harness]} on ${t.key}: open in the Deck`}
+                        className="grid size-6 place-items-center rounded-[5px] hover:bg-[var(--glass-selected)]"
+                        aria-label={tx("{harness} on {key}: open in the Deck", {
+                          harness: HARNESS_LABEL[a.harness],
+                          key: t.key,
+                        })}
                         title={`${HARNESS_LABEL[a.harness]} · ${phaseOf(a).label}`}
                       >
                         <span className="harness-dot" data-harness={a.harness} />
@@ -440,19 +452,19 @@ export function Reviews({ data }: { data: InboxData }) {
   const cases = casesOf(data).filter((c) => c.item.kind === "pr" && c.level === "review");
   if (cases.length === 0) return null;
   return (
-    <section aria-label="Reviews" className="flex flex-col gap-1">
-      <GroupHead as="h2" title="Reviews" count={cases.length} />
+    <section aria-label={tx("Reviews")} className="flex flex-col gap-1">
+      <GroupHead as="h2" title={tx("Reviews")} count={cases.length} />
       <ol className="flex flex-col">
         {cases.map((c) => (
           <li
             key={c.id}
-            className="flex h-7 items-center gap-2 rounded-md px-1 text-[13px] hover:bg-[var(--hover)]"
+            className="flex h-7 items-center gap-2 rounded-md px-1 text-ui hover:bg-[var(--glass-hover)]"
           >
             <Who s={c.s} />
-            <span className="min-w-0 flex-1 truncate" title={c.s.title}>
+            <span data-i18n="server" className="min-w-0 flex-1 truncate" title={c.s.title}>
               {c.s.title}
             </span>
-            <Action c={c} className="btn-ghost text-[12px] text-ink" />
+            <Action c={c} className="btn-ghost text-xs text-ink" />
           </li>
         ))}
       </ol>

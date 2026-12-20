@@ -1,15 +1,8 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { commit, git, throwawayParent } from "./fixture.ts";
-import {
-  noClippedControls,
-  origin,
-  removeTerminals,
-  rowMore,
-  rowPlus,
-  treeRow,
-} from "./helpers.ts";
+import { origin, removeTerminals, rowMore, rowPlus, shoot, treeRow } from "./helpers.ts";
 
 // Adds and removes worktrees, so only on a throwaway checkout: the profile under test lists
 // a repo with id "wt" whose localPath is AOS_E2E_WT_FIXTURE, under the system temp folder,
@@ -30,18 +23,6 @@ function rebuild(work: string) {
   git(work, "push", "-q", "-u", "origin", "main");
   // A clone of an empty origin has no origin/HEAD; the app never sets it by itself.
   git(work, "remote", "set-head", "origin", "main");
-}
-
-async function shoot(page: Page, name: string) {
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await noClippedControls(page);
-    for (const scheme of ["dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${EVIDENCE}/${name}-${width}-${scheme}.png` });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
 }
 
 test.describe("native worktrees", () => {
@@ -82,7 +63,7 @@ test.describe("native worktrees", () => {
       "refs/remotes/origin/main",
     );
     await form.getByRole("combobox", { name: "Branch" }).fill("feat/e2e");
-    await shoot(page, "new");
+    await shoot(page, EVIDENCE, "new");
     await form.getByRole("button", { name: "Create worktree" }).click();
 
     // The app marks the new node in the tree; git has the worktree where the profile says, on
@@ -136,7 +117,7 @@ test.describe("native worktrees", () => {
       await expect(strip.getByRole("alert")).toHaveText(
         "Could not remove it: It has ignored files that would be deleted with it: .env.",
       );
-      await shoot(page, "remove-ignored");
+      await shoot(page, EVIDENCE, "remove-ignored");
       await strip.getByRole("button", { name: "Remove anyway" }).click();
 
       // Back on the repo, marked; the folder is gone and the branch stays.

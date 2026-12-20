@@ -3,6 +3,7 @@ import type { MailThread, OutlookInbox } from "../../../shared/mail-inbox.ts";
 import type { Meeting, MeetingSync } from "../../../shared/meetings.ts";
 import type { NewGoal, Task } from "../../../shared/objectives.ts";
 import { parseTask } from "../../../shared/task-parse.ts";
+import { t as tx } from "../../i18n.ts";
 import { LANGUAGE } from "../../locale.ts";
 
 // "Today", the center of Home, as plain data: the day's meetings and timed tasks by the clock,
@@ -27,7 +28,7 @@ export function carried(createdAt: string, dayFrom: string) {
   const created = new Date(createdAt);
   const midnight = new Date(created.getFullYear(), created.getMonth(), created.getDate());
   const days = Math.round((Date.parse(dayFrom) - midnight.getTime()) / DAY_MS);
-  return days <= 0 ? null : days === 1 ? "since yesterday" : `for ${days} days`;
+  return days <= 0 ? null : days === 1 ? tx("since yesterday") : tx("for {n} days", { n: days });
 }
 
 // How many days past its due day a task is, by local dates.
@@ -228,7 +229,7 @@ export const fromGmail = (t: MailThread): MailItem => ({
 // What a mail dragged to "Today" (or its "Task" button) becomes: its subject read by the same
 // rules as a typed task, linked to the mail so a second drop makes nothing new.
 export function taskFromMail(m: Pick<MailItem, "account" | "key" | "subject">, now = new Date()) {
-  const subject = (m.subject ?? "").trim() || "(no subject)";
+  const subject = (m.subject ?? "").trim() || tx("(no subject)");
   const p = parseTask(subject.slice(0, 200), now, undefined, LANGUAGE);
   const goal: NewGoal = {
     title: p.title.slice(0, 200),

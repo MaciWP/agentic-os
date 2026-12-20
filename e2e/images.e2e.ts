@@ -197,8 +197,10 @@ test.describe("image history", () => {
     await expect(view.locator(".xterm-helper-textarea")).toBeFocused();
     mkdirSync(EVIDENCE, { recursive: true });
     await page.screenshot({ path: `${EVIDENCE}/pasted.png` });
-    // The status goes after a few seconds: its way to the history is taken first.
-    await status.getByRole("button", { name: "View in the history" }).click();
+    // The status goes after a few seconds: its way to the history is taken first. The button
+    // sits beside the live region, not in it, so a screen reader hears no button names.
+    await expect(status.getByRole("button")).toHaveCount(0);
+    await view.getByRole("button", { name: "View in the history" }).click();
     expect(brought).toHaveLength(1);
     await expect.poll(() => pasted(since)).toBe(1);
     const marked = panel.getByRole("button", { pressed: true }).and(panel.locator("[data-thumb]"));
@@ -232,9 +234,7 @@ test.describe("image history", () => {
     await clearLine(page, view);
   });
 
-  test("an image file dropped from the system is typed; other files are refused, and nothing opens", async ({
-    page,
-  }) => {
+  test("a file dropped on the second tile inserts only there, without Enter", async ({ page }) => {
     await page.goto(`/terminals?ids=${ids.join(",")}`);
     const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
@@ -247,14 +247,21 @@ test.describe("image history", () => {
     await clearLine(page, tiles.nth(1));
     const pdf = { name: "report.pdf", type: "application/pdf", b64: btoa("%PDF-1.4") };
     expect(await dropFiles(screen, [pdf])).toBe(true);
-    await expect(tiles.nth(1).getByRole("alert")).toContainText(
-      "Only PNG, JPEG, GIF or WebP images are pasted",
-    );
-    expect(brought).toHaveLength(1);
+    const rows = tiles.nth(1).locator(".xterm-rows");
+    await expect(rows).toContainText("report.pdf");
+    await expect(tiles.first().locator(".xterm-rows")).not.toContainText("report.pdf");
+    expect(brought).toHaveLength(2);
+    expect(brought[1]).toContain(`/api/terminals/${ids[1]}/bring`);
+    // The line is still editable. A deliberate prefix and Enter prove the bytes are readable.
+    await tiles.nth(1).locator(".xterm-helper-textarea").focus();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("cat ");
+    await page.keyboard.press("Enter");
+    await expect(rows).toContainText("%PDF-1.4");
     // Dropped where nothing takes files, the page keeps it from replacing the app.
     expect(await dropFiles(page.locator("header").first(), [image])).toBe(true);
     await expect(page).toHaveURL(/\/terminals/);
-    expect(brought).toHaveLength(1);
+    expect(brought).toHaveLength(2);
   });
 
   test("the history shows an image large and deletes a pasted one; a folder's stays", async ({
@@ -355,7 +362,10 @@ test.describe("image history", () => {
     await page.keyboard.press("ControlOrMeta+Shift+V");
     const panel = page.getByRole("dialog", { name: "Recent images" });
     await expect(panel).toHaveAttribute("data-picker", "app");
-    await expect(panel.getByRole("button", { name: /^Paste/ })).toHaveCount(0);
+    // No paste action (image-grid.tsx); a pasted image's thumbnail reads "Pasted, …".
+    await expect(
+      panel.getByRole("button", { name: /^(Paste this|Paste \(\d+\)|Pasting…)$/ }),
+    ).toHaveCount(0);
     // The panel hangs from the header's right end over the top of the right tile: its lower
     // part still takes the drop.
     await expect(panel).toBeVisible();

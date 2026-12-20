@@ -3,13 +3,16 @@ import { origin, removeTerminals, resetWorkspace, workspaceIntent } from "./help
 
 // Several cards at once on the Canvas: a lasso with Shift or S picks them, the count is heard,
 // a prompt goes only to the free agents after a question in the page that names who is skipped,
-// numbered groups come back after a reload and N twice brings one into sight, and agents with
-// the same ask are answered together with the ask card's keys, the menu in sight. Real shells shown as agents; nothing reaches a program
-// (the sends are fixtures). Runs under e2e:isolated.
+// numbered groups come back after a reload and N twice brings one into sight, and what agents
+// ask through their hook is answered with clicks and digits, one by one (together, when they
+// ask the same, in decisions.e2e.ts). Real shells shown as agents; nothing reaches a program (the sends and the asks
+// are fixtures: page.route). Runs under e2e:isolated.
+// Tall enough that the fitted Canvas reads its grown decision cards up close (not far away).
+test.use({ viewport: { width: 1440, height: 1100 } });
 const headers = { origin, "content-type": "application/json" };
 const ids: string[] = [];
 let brought: { id: string; body: unknown }[] = [];
-let answered: unknown[] = [];
+let answered: { id: string; body: unknown }[] = [];
 
 test.beforeAll(async ({ request }) => {
   for (let n = 0; n < 3; n++) {
@@ -34,12 +37,41 @@ test.afterEach(async ({ page }) => {
 
 const card = (page: Page, id: string) => page.locator(`[data-card="${id}"]`);
 const QUESTION = "Which database?";
-// The whole ask (every question with its options), as doing.ts names it.
-const ASK_KEY = "db-postgres-sqlite";
 const MENU = "Which database?\n❯ 1. Postgres\n  2. SQLite";
+const DB = {
+  question: QUESTION,
+  header: "DB",
+  multiSelect: false,
+  options: [
+    { label: "Postgres", description: "The one in production." },
+    { label: "SQLite", description: "" },
+  ],
+};
+const FRUIT = {
+  question: "Which fruit?",
+  header: "",
+  multiSelect: true,
+  options: [
+    { label: "Apple", description: "" },
+    { label: "Plum", description: "" },
+  ],
+};
+// What each agent's hook brings (shared/agent-asks.ts), by the test's case: the same question
+// for both, two different asks (a multiple choice in two steps, and the question), a plan, or
+// a turn that ended on a question in prose.
+type Case = "free" | "asks" | "steps" | "plan" | "decision";
+const DECISION = "Which first: **the route** or the tests?";
+const askOf = (c: Case, id: string, n: number) =>
+  c === "asks"
+    ? { kind: "question", id: `ask-${id}`, key: "db", questions: [DB] }
+    : c === "steps"
+      ? n === 0
+        ? { kind: "question", id: `ask-${id}`, key: "steps", questions: [FRUIT, DB] }
+        : { kind: "question", id: `ask-${id}`, key: "db", questions: [DB] }
+      : { kind: "plan", id: `ask-${id}`, key: "p", plan: "# Plan\n\n1. Add the route." };
 
-// The first two terminals read as Claude agents (free, or asking QUESTION); the third stays a shell.
-async function open(page: Page, agent: "free" | "asks") {
+// The first two terminals read as Claude agents (free, or asking); the third stays a shell.
+async function open(page: Page, agent: Case) {
   brought = [];
   answered = [];
   await page.route("**/api/terminals", async (route) => {
@@ -52,13 +84,20 @@ async function open(page: Page, agent: "free" | "asks") {
       t.agent =
         agent === "free"
           ? { sessionId: `s-${t.id}`, state: "needs_you" }
-          : {
-              sessionId: `s-${t.id}`,
-              state: "needs_you",
-              asks: "question",
-              question: QUESTION,
-              askKey: ASK_KEY,
-            };
+          : agent === "decision"
+            ? {
+                sessionId: `s-${t.id}`,
+                state: "needs_you",
+                asks: "question",
+                ask: { kind: "decision" },
+                lastMessage: DECISION,
+              }
+            : {
+                sessionId: `s-${t.id}`,
+                state: "needs_you",
+                asks: "question",
+                ask: askOf(agent, String(t.id), ids.indexOf(String(t.id))),
+              };
     }
     return route.fulfill({ response: res, json: body });
   });
@@ -70,10 +109,13 @@ async function open(page: Page, agent: "free" | "asks") {
   await page.route(/\/api\/terminals\/[^/]+\/text$/, (route) =>
     route.fulfill({ json: { text: MENU, seq: 1, state: "running" } }),
   );
-  await page.route("**/api/terminals/answer", (route) => {
-    const body = route.request().postDataJSON() as { ids: string[] };
-    answered.push(body);
-    return route.fulfill({ json: { sent: body.ids, skipped: [] } });
+  // The second agent's ask was answered in its terminal first: the page hears 409.
+  await page.route(/\/api\/agent-asks\/[^/]+\/answer$/, (route) => {
+    const id = decodeURIComponent(route.request().url().split("/").at(-2) ?? "");
+    answered.push({ id, body: route.request().postDataJSON() });
+    return id === `ask-${ids[1]}`
+      ? route.fulfill({ status: 409, json: { error: "ask_gone", detail: "answered" } })
+      : route.fulfill({ json: { ok: true } });
   });
   await page.goto("/terminals?deck=deck-1&view=canvas");
   await expect(page.locator("[data-card]")).toHaveCount(3);
@@ -176,23 +218,77 @@ test("S picks by keys, Alt+N keeps a group and N picks it again after a reload",
   await expect(card(page, ids[0] ?? "")).toBeFocused();
 });
 
-test("agents asking the same question are answered together with the ask card's keys", async ({
+test("a deciding card answers its agent: a digit picks, a multiple choice takes Other, steps send once", async ({
   page,
 }) => {
-  await open(page, "asks");
-  const panel = page.getByRole("region", { name: "Same questions" });
-  await expect(panel).toContainText("2 agents ask");
-  await expect(panel.getByRole("figure")).toContainText("❯ 1. Postgres");
-  await panel.getByRole("button", { name: "Add ↓" }).click();
-  await panel.getByRole("button", { name: "Add Enter" }).click();
-  // Cancel keeps the keys built, and the focus on the button that asked.
-  await panel.getByRole("button", { name: "Answer all" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
-  await expect(panel.getByRole("button", { name: "Answer all" })).toBeFocused();
-  await panel.getByRole("button", { name: "Answer all" }).click();
-  const ask = page.getByRole("alertdialog");
-  await expect(ask).toContainText("Press ↓ Enter in 2 agents");
-  await ask.getByRole("button", { name: "Answer all" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Answered 2." })).toBeVisible();
-  expect(answered).toEqual([{ ids: [ids[0], ids[1]], askKey: ASK_KEY, keys: ["down", "enter"] }]);
+  await open(page, "steps");
+  // The second agent's question alone: Tab from its card reaches its options, a digit picks.
+  await card(page, ids[1] ?? "").focus();
+  const second = page.locator(`[data-controls="${ids[1]}"]`);
+  await expect(second).toContainText(QUESTION);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Digit2");
+  await expect(second.getByRole("alert")).toHaveText("Already answered in the terminal.");
+  expect(answered).toEqual([{ id: `ask-${ids[1]}`, body: { answers: { [QUESTION]: "SQLite" } } }]);
+
+  // The first asks two: picks and the user's own words, then the second step.
+  answered = [];
+  await card(page, ids[0] ?? "").focus();
+  const first = page.locator(`[data-controls="${ids[0]}"]`);
+  await expect(first).toContainText("1 of 2");
+  await first.getByRole("button", { name: "Apple" }).click();
+  await expect(first.getByRole("button", { name: "Apple" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await first.getByRole("button", { name: "Other…" }).click();
+  await first.getByRole("textbox", { name: /Your own answer/ }).fill("Kiwi");
+  await first.getByRole("button", { name: "Next" }).click();
+  await expect(first).toContainText("2 of 2");
+  expect(answered).toEqual([]);
+  await first.getByRole("button", { name: /Postgres/ }).click();
+  await expect
+    .poll(() => answered)
+    .toEqual([
+      {
+        id: `ask-${ids[0]}`,
+        body: { answers: { "Which fruit?": "Apple, Kiwi", [QUESTION]: "Postgres" } },
+      },
+    ]);
+});
+
+test("a plan is approved or sent back on its card, in the dialog's own words", async ({ page }) => {
+  await open(page, "plan");
+  // The same plan asked by both: each card answers its own until "Answer all" is pressed.
+  await expect(page.getByRole("region", { name: "Same questions" })).toHaveCount(0);
+  await card(page, ids[0] ?? "").focus();
+  const own = page.locator(`[data-controls="${ids[0]}"]`);
+  // The plan reads as the Markdown it is.
+  await expect(own.getByRole("listitem").filter({ hasText: "Add the route." })).toBeVisible();
+  await expect(own.getByRole("button", { name: "Yes, and bypass permissions" })).toBeVisible();
+  await own.getByRole("button", { name: "No, keep planning…" }).click();
+  await own.getByRole("textbox", { name: "What to change in the plan" }).fill("Add tests.");
+  await own.getByRole("button", { name: "Send back" }).click();
+  await expect
+    .poll(() => answered)
+    .toEqual([{ id: `ask-${ids[0]}`, body: { approve: false, message: "Add tests." } }]);
+  // Sent: the focus goes on to the other decision's first answer.
+  await expect(
+    page
+      .locator(`[data-controls="${ids[1]}"]`)
+      .getByRole("button", { name: "Yes, and bypass permissions" }),
+  ).toBeFocused();
+});
+
+test("a turn that ended on a question in prose is answered by writing", async ({ page }) => {
+  await open(page, "decision");
+  await card(page, ids[0] ?? "").focus();
+  const own = page.locator(`[data-controls="${ids[0]}"]`);
+  // The message it ended on, as Markdown, and a line to answer it; no options, no keys.
+  await expect(own.locator("strong", { hasText: "the route" })).toBeVisible();
+  await expect(own.getByRole("button", { name: "Other…" })).toHaveCount(0);
+  const line = own.getByRole("textbox", { name: /^Prompt for / });
+  await line.fill("The route first.");
+  await line.press("Enter");
+  await expect.poll(() => brought).toEqual([{ id: ids[0], body: { text: "The route first." } }]);
 });

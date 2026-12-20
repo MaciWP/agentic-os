@@ -82,8 +82,10 @@ describe("LaunchAgent", () => {
     for (const p of LAUNCH_PRESETS) {
       expect(HARNESS_CAPABILITIES[p.harness].interactive).toContain(p.effort);
       if (p.model !== undefined) expect(ModelSchema.safeParse(p.model).success).toBe(true);
-      // Codex and Grok model names change too often to hard-code: those keep their own.
-      if (p.harness !== "claude") expect(p.model).toBeUndefined();
+      // Codex and Grok model names change too often to hard-code: those keep their own, and
+      // FreeHand's `claude` names its provider, not a model.
+      if (p.harness === "freehand") expect([undefined, "claude"]).toContain(p.model);
+      else if (p.harness !== "claude") expect(p.model).toBeUndefined();
     }
   });
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t as tx } from "../../i18n.ts";
 import { currentMachine, switchMachine } from "../../machine.ts";
 import { InlineError } from "../../ui.tsx";
 import { useMachines } from "./queries.ts";
@@ -16,19 +17,20 @@ export function MachineSwitch() {
   if (machines.length === 0 && !currentMachine) return null;
   const here = machines.find((m) => m.id === currentMachine && !m.online);
   const options = [
-    { id: "", label: "Mac", online: true, title: "This Mac" },
+    { id: "", label: "Mac", online: true, title: tx("This Mac") },
     ...machines.map((m) => ({
       id: m.id,
       label: m.label,
       online: m.online,
       title: m.online
         ? `${m.label} · ${m.ms} ms`
-        : `${m.label} is not responding: ${m.error ?? ""}`,
+        : tx("{machine} is not responding: {error}", { machine: m.label, error: m.error ?? "" }),
     })),
   ];
   return (
-    <fieldset className="flex shrink-0 items-center gap-0.5 rounded-md border border-line p-0.5">
-      <legend className="sr-only">Machine</legend>
+    // The top bar's group.
+    <fieldset className="bar-seg">
+      <legend className="sr-only">{tx("Machine")}</legend>
       {options.map((o) => (
         <button
           key={o.id || "hub"}
@@ -36,7 +38,7 @@ export function MachineSwitch() {
           title={o.title}
           aria-pressed={o.id === currentMachine}
           onClick={() => switchMachine(o.id)}
-          className="flex items-center gap-1.5 rounded px-2 py-0.5 text-[12px] text-ink-2 aria-pressed:bg-[var(--selected)] aria-pressed:text-ink"
+          className="bar-item gap-1.5 px-2 text-xs"
         >
           <span aria-hidden className={`size-1.5 rounded-full ${o.online ? "bg-ok" : "bg-bad"}`} />
           {o.label}
@@ -45,7 +47,7 @@ export function MachineSwitch() {
       {here?.error && (
         <span
           title={here.error}
-          className="min-w-0 max-w-[40vw] truncate px-1 text-[12px] md:max-w-[18rem]"
+          className="min-w-0 max-w-[40vw] truncate px-1 text-xs md:max-w-[18rem]"
         >
           <InlineError as="span">{here.error}</InlineError>
         </span>
@@ -54,11 +56,11 @@ export function MachineSwitch() {
         <button
           key={`update-${m.id}`}
           type="button"
-          title={`${m.label} does not have this Mac’s code`}
+          title={tx("{machine} does not have this Mac’s code", { machine: m.label })}
           onClick={() => setUpdating(m)}
-          className="rounded px-2 py-0.5 text-[12px] text-warn"
+          className="bar-item px-2 text-xs"
         >
-          Update {m.label}
+          {tx("Update {machine}", { machine: m.label })}
         </button>
       ))}
       {updating && <UpdateDialog machine={updating} onClose={() => setUpdating(null)} />}

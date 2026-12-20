@@ -1,8 +1,10 @@
-import { cn } from "cn";
 import { type ReactNode, useState } from "react";
 import { ApiError } from "../../api.ts";
-import { plural, relativeTime } from "../../format.ts";
+import { relativeTime } from "../../format.ts";
+import { plural, t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
+import { LOCALE } from "../../locale.ts";
 import { Quiet, Section } from "../today/parts.tsx";
 import { MAIL_DRAG, type MailItem } from "./today-model.ts";
 
@@ -15,14 +17,14 @@ import { MAIL_DRAG, type MailItem } from "./today-model.ts";
 // What AgenticMac's reasons mean to the user (server/features/mac/run.ts): a closed Mail or a
 // missing grant is something to fix, never an empty inbox.
 const MAC_TITLE: Record<string, string> = {
-  mail_closed: "Open Mail to read Outlook",
-  not_granted: "AgenticMac needs permission in Privacy and Security",
-  denied: "macOS has denied AgenticMac access",
-  no_exchange: "There is no Exchange account in Internet Accounts",
-  no_inbox: "Mail cannot find the Exchange inbox",
-  not_installed: "AgenticMac is missing: run bun run mac:build",
-  timeout: "Mail did not respond in time",
-  not_found: "That mail is no longer in the inbox",
+  mail_closed: t("Open Mail to read Outlook"),
+  not_granted: t("AgenticMac needs permission in Privacy and Security"),
+  denied: t("macOS has denied AgenticMac access"),
+  no_exchange: t("There is no Exchange account in Internet Accounts"),
+  no_inbox: t("Mail cannot find the Exchange inbox"),
+  not_installed: t("AgenticMac is missing: run bun run mac:build"),
+  timeout: t("Mail did not respond in time"),
+  not_found: t("That mail is no longer in the inbox"),
 };
 export const macTitle = (error: unknown) =>
   error instanceof ApiError ? MAC_TITLE[error.code] : undefined;
@@ -74,8 +76,10 @@ export function MailColumn<T>({
           <button
             type="button"
             className="btn-ghost"
-            aria-label={q.isFetching ? `Reading ${label}…` : `Read ${label} again`}
-            title={q.isFetching ? "Reading…" : "Read the inbox again"}
+            aria-label={
+              q.isFetching ? t("Reading {label}…", { label }) : t("Read {label} again", { label })
+            }
+            title={q.isFetching ? t("Reading…") : t("Read the inbox again")}
             disabled={q.isFetching}
             onClick={() => q.refetch()}
           >
@@ -86,10 +90,18 @@ export function MailColumn<T>({
         }
         count={(d) => {
           const { items, total } = read(d);
-          if (!all) return `${items.filter((m) => m.unread).length} unread of ${total}`;
+          if (!all)
+            return t("{unread} unread of {total}", {
+              unread: items.filter((m) => m.unread).length,
+              total,
+            });
           return items.length < total
-            ? `${items.length} of ${total}`
-            : plural(total, "mail", "mails");
+            ? t("{shown} of {total}", { shown: items.length, total })
+            : plural(
+                total,
+                { one: "{n} mail", other: "{n} mails" },
+                { n: total.toLocaleString(LOCALE) },
+              );
         }}
       >
         {(d) => {
@@ -98,20 +110,22 @@ export function MailColumn<T>({
           const more = (
             <button
               type="button"
-              className="btn-ghost self-start text-[12px]"
+              className="btn-ghost self-start text-xs"
               aria-expanded={all}
               onClick={() => setAll(!all)}
             >
-              {all ? `Unread ${label.toLowerCase()} mail only` : `All ${label.toLowerCase()} mail`}
+              {all
+                ? t("Unread {label} mail only", { label: label.toLowerCase() })
+                : t("All {label} mail", { label: label.toLowerCase() })}
             </button>
           );
-          if (items.length === 0) return <Quiet>The inbox is empty.</Quiet>;
+          if (items.length === 0) return <Quiet>{t("The inbox is empty.")}</Quiet>;
           // The list scrolls on its own; the toggle stays under it, always in view.
           return (
             <>
               <div className="relative flex flex-col lg:min-h-0 lg:overflow-y-auto">
                 {shown.length === 0 ? (
-                  <Quiet>No unread mail.</Quiet>
+                  <Quiet>{t("No unread mail.")}</Quiet>
                 ) : (
                   <ol className="flex flex-col">
                     {shown.map((m) => (
@@ -153,7 +167,7 @@ function MailRow({
   onOpen: (m: MailItem) => void;
   onTask: (m: MailItem) => void;
 }) {
-  const subject = m.subject ?? "(no subject)";
+  const subject = m.subject ?? t("(no subject)");
   return (
     <li
       draggable
@@ -166,8 +180,8 @@ function MailRow({
         e.dataTransfer.setData("text/plain", subject);
       }}
       className={cn(
-        "group flex items-start gap-1 rounded-md hover:bg-[var(--selected)]",
-        open && "bg-[var(--selected)]",
+        "group flex items-start gap-1 rounded-md hover:bg-[var(--glass-hover)]",
+        open && "bg-[var(--glass-selected)]",
       )}
     >
       <button
@@ -177,35 +191,42 @@ function MailRow({
         onClick={() => onOpen(m)}
         className="flex min-w-0 flex-1 flex-col px-2 py-1 text-left"
       >
-        <span className="flex w-full items-center gap-2 text-[13px]">
+        <span className="flex w-full items-center gap-2 text-sm">
           {m.unread && <span className="size-1.5 shrink-0 rounded-full bg-primary" />}
-          <span className={cn("min-w-0 flex-1 truncate", m.unread && "font-semibold")}>
-            {m.from || "(no sender)"}
+          <span
+            data-i18n={m.from ? "server" : undefined}
+            className={cn("min-w-0 flex-1 truncate", m.unread && "font-semibold")}
+          >
+            {m.from || t("(no sender)")}
           </span>
           {m.flagged && (
             <span className="text-warn">
               <span aria-hidden>★</span>
-              <span className="sr-only">Flagged</span>
+              <span className="sr-only">{t("Flagged")}</span>
             </span>
           )}
-          <span className="shrink-0 text-[11px] text-ink-2 tabular-nums">
+          <span className="shrink-0 text-2xs text-ink-2 tabular-nums">
             {relativeTime(m.at, now)}
           </span>
         </span>
-        <span className="w-full truncate text-[12px]" title={subject}>
+        <span
+          data-i18n={m.subject ? "server" : undefined}
+          className="w-full truncate text-xs"
+          title={subject}
+        >
           {subject}
         </span>
       </button>
       {linked ? (
-        <span className="shrink-0 px-2 py-1.5 text-[11px] text-ink-2">In Today</span>
+        <span className="shrink-0 px-2 py-1.5 text-2xs text-ink-2">{t("In Today")}</span>
       ) : (
         <button
           type="button"
-          className="btn-ghost mt-1 shrink-0 px-1.5 text-[11px] group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0"
-          aria-label={`Create task: ${subject}`}
+          className="btn-ghost mt-1 shrink-0 px-1.5 text-2xs group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0"
+          aria-label={t("Create task: {subject}", { subject })}
           onClick={() => onTask(m)}
         >
-          Task
+          {t("Task")}
         </button>
       )}
     </li>

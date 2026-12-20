@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AddResult } from "../../../server/features/projects/native.ts";
 import { type EnvState, envState } from "../../../shared/envs.ts";
 import { api, mutate, serverCachedQuery, unwrap } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { useGitWrite } from "../git/queries.ts";
 import { nodeKey, type TerminalInfo } from "../terminals/queries.ts";
 
@@ -124,7 +125,7 @@ export function findNode(
   // Once Agentic OS is a repo, the "app" location is that repo's main checkout.
   if (location === "app" && p.app.location !== "app") return findNode(p, p.app.location);
   if (location === "app") return { label: p.app.label, kind: "app", canLaunch: true };
-  if (location === "scratch") return { label: "Free folder", kind: "scratch", canLaunch: true };
+  if (location === "scratch") return { label: tx("Free folder"), kind: "scratch", canLaunch: true };
   for (const e of p.envs.items) {
     if (`env:${e.name}` === location) return { label: e.name, kind: "env", canLaunch: !e.problem };
     for (const c of e.checkouts)

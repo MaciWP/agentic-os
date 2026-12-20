@@ -17,6 +17,21 @@ import type { Terminals } from "../terminals/contract.ts";
 export const AWAKE_ENV = "AOS_SUPERVISOR_AWAKE";
 export const remoteHold = (pid: number) => ["/usr/bin/caffeinate", "-s", "-w", String(pid)];
 
+// Why the Mac may sleep under a crew launched now, from what `pmset -g batt` names as the power
+// source and the local hour; null when nothing says so. On battery no hold keeps a closed lid from
+// sleeping the Mac. A Mac on power in the evening may be unplugged and closed later, and its
+// crews then run only in the short wakes macOS takes: so a launch in the evening or at night is
+// reminded even on power.
+const ASLEEP =
+  "with the lid closed it sleeps whatever the app holds, and agents then work only in the short wakes macOS takes";
+export function sleepRisk(pmsetBatt: string, hour: number): string | null {
+  if (pmsetBatt.includes("'Battery Power'"))
+    return `The Mac is on battery: ${ASLEEP}. Plug it in for this crew to work through.`;
+  if (pmsetBatt.includes("'AC Power'") && (hour >= 17 || hour < 6))
+    return `The Mac is on power now. Once unplugged, ${ASLEEP}. Leave it plugged in for this crew to work through the night.`;
+  return null;
+}
+
 export type Holder = { kill(): void };
 export type Spawn = (argv: string[]) => Holder;
 

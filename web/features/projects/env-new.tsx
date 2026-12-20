@@ -1,18 +1,21 @@
 import { type FormEvent, useState } from "react";
 import { ENV_NAME, ISSUE_KEY } from "../../../shared/envs.ts";
+import { t } from "../../i18n.ts";
 import type { useStartJob } from "./env-jobs.ts";
 
 // Why "New environment" cannot start yet, in the words the form shows; null when it can. The
 // server checks the same rules: without this the button stayed off, or answered a bare 400.
 export function newEnvProblem(key: string, name: string, picked: string[], taken: string[]) {
-  if (!key) return "Enter the ticket key, e.g. ABC-123.";
+  if (!key) return t("Enter the ticket key, e.g. ABC-123.");
   if (!ISSUE_KEY.test(key))
-    return `“${key}” is not a ticket key: letters, a hyphen and a number, e.g. ABC-123.`;
-  if (!name) return "Enter a name for the environment.";
+    return t("“{key}” is not a ticket key: letters, a hyphen and a number, e.g. ABC-123.", { key });
+  if (!name) return t("Enter a name for the environment.");
   if (!ENV_NAME.test(name))
-    return "The name only allows lowercase letters, numbers, dots, hyphens and underscores, and starts with a letter or number.";
-  if (taken.includes(name)) return `There is already an environment “${name}”.`;
-  if (picked.length === 0) return "Pick at least one repo.";
+    return t(
+      "The name only allows lowercase letters, numbers, dots, hyphens and underscores, and starts with a letter or number.",
+    );
+  if (taken.includes(name)) return t("There is already an environment “{name}”.", { name });
+  if (picked.length === 0) return t("Pick at least one repo.");
   return null;
 }
 
@@ -39,10 +42,10 @@ export function NewEnvForm({
       void jobs.start({ action: "create", name: envName, repos: picked, branch: key });
   };
   return (
-    <form onSubmit={submit} aria-label="New environment" className="space-y-2 text-[12px]">
+    <form onSubmit={submit} aria-label={t("New environment")} className="space-y-2 text-xs">
       <div className="flex flex-wrap gap-2">
         <label className="min-w-0 flex-1 basis-40 text-ink-2">
-          Ticket (branch feature/&lt;key&gt;)
+          {t("Ticket (branch feature/<key>)")}
           <input
             className="btn mt-1 w-full font-mono"
             value={ticket}
@@ -53,7 +56,7 @@ export function NewEnvForm({
           />
         </label>
         <label className="min-w-0 flex-1 basis-40 text-ink-2">
-          Name
+          {t("Name")}
           <input
             className="btn mt-1 w-full font-mono"
             value={envName}
@@ -65,7 +68,7 @@ export function NewEnvForm({
         </label>
       </div>
       <fieldset>
-        <legend className="text-ink-2">Repos</legend>
+        <legend className="text-ink-2">{t("Repos")}</legend>
         <div className="mt-1 flex flex-wrap gap-3">
           {repos.map((r) => (
             <label key={r} className="flex items-center gap-1.5">
@@ -87,10 +90,10 @@ export function NewEnvForm({
         disabled={Boolean(problem) || jobs.pending}
         aria-describedby="new-env-why"
       >
-        Create environment
+        {t("Create environment")}
       </button>
       <p id="new-env-why" className="text-ink-2">
-        {problem ?? "Takes a few minutes; progress shows below."}
+        {problem ?? t("Takes a few minutes; progress shows below.")}
       </p>
     </form>
   );

@@ -16,9 +16,13 @@ import { join } from "node:path";
 import { openDb } from "../../db.ts";
 import type { TerminalInfo } from "../terminals/contract.ts";
 import {
+  agyLog,
+  agyStreamed,
+  claimFreehand,
   claudeSession,
   codexRollouts,
   codexState,
+  freehandSessions,
   grokSessions,
   lsofOpenFiles,
   parseLsof,
@@ -215,7 +219,8 @@ const ID_A = "01a1155a-fb5b-7c41-880f-64920d3a6235";
 const ID_B = "01a1155c-c8e5-7cf3-bf30-66ac8ead999f";
 const ID_C = "01a113ac-bd7a-7c23-947a-769bee3e6cd6";
 
-function tracker(list: TerminalInfo[], open = new Map<number, string[]>()) {
+// `reuseMs` 0: every read asks for the open files, as the tests that move a rollout expect.
+function tracker(list: TerminalInfo[], open = new Map<number, string[]>(), reuseMs = 0) {
   const db = openDb(":memory:");
   for (const t of list)
     db.query(
@@ -223,10 +228,15 @@ function tracker(list: TerminalInfo[], open = new Map<number, string[]>()) {
     ).run(t.id, t.harness, t.cwd, t.startedAt);
   const inner = { list: async () => list, subscribe: () => () => {} };
   const sessions: string[] = [];
+  let reads = 0;
   const agents = new AgentTracker(inner, {
     home,
     db,
-    openFiles: async () => open,
+    openFiles: async () => {
+      reads++;
+      return new Map(open);
+    },
+    openFilesEveryMs: reuseMs,
     onSession: (t, id) => sessions.push(`${t.id}:${id}`),
   });
   let notified = 0;
@@ -237,7 +247,7 @@ function tracker(list: TerminalInfo[], open = new Map<number, string[]>()) {
         "SELECT session_id FROM terminal_sessions WHERE id = ?",
       )
       .get(id)?.session_id;
-  return { agents, notified: () => notified, sessionId, sessions };
+  return { agents, db, notified: () => notified, reads: () => reads, sessionId, sessions };
 }
 
 describe("AgentTracker", () => {
@@ -259,6 +269,52 @@ describe("AgentTracker", () => {
     expect(notified()).toBe(2);
     // Each new session is reported once, for the objectives to file it.
     expect(sessions).toEqual(["t1:s-101", "t1:s-new"]);
+  });
+
+  test("a hibernated agent still waits for the user; once woken it is unread until its new process is seen", async () => {
+    claudeFile(101, { status: "idle" });
+    const list = [term({})];
+    const { agents } = tracker(list);
+    await agents.kick(true);
+    const agent = () => agents.decorate(list[0] as TerminalInfo).agent;
+    expect(agent()).toEqual({ sessionId: "s-101", state: "needs_you" });
+    list[0] = term({ state: "hibernated", pid: null });
+    await agents.kick(false);
+    expect(agent()).toEqual({ sessionId: "s-101", state: "needs_you" });
+    // Woken: a new process whose session file is not written yet. Nothing is pasted to it.
+    list[0] = term({ pid: 202 });
+    await agents.kick(false);
+    expect(agent()).toBeNull();
+    claudeFile(202, { status: "idle", sessionId: "s-101" });
+    await agents.kick(false);
+    expect(agent()).toEqual({ sessionId: "s-101", state: "needs_you" });
+  });
+
+  test("an agent hibernated by hand mid-turn no longer counts as working", async () => {
+    claudeFile(101, { status: "busy" });
+    const list = [term({})];
+    const { agents } = tracker(list);
+    await agents.kick(true);
+    const agent = () => agents.decorate(list[0] as TerminalInfo).agent;
+    expect(agent()?.state).toBe("working");
+    list[0] = term({ state: "hibernated", pid: null });
+    await agents.kick(false);
+    expect(agent()).toMatchObject({ sessionId: "s-101", state: "needs_you" });
+    expect(agent()).not.toHaveProperty("tool");
+  });
+
+  test("a Claude at work is read again on a timer, for the tool it runs now; an idle one is not", async () => {
+    claudeFile(101, { status: "busy" });
+    const list = [term({})];
+    const { agents } = tracker(list);
+    await agents.kick(true);
+    expect(agents.polls()).toBe(true);
+    claudeFile(101, { status: "idle" });
+    await agents.kick(false);
+    expect(agents.polls()).toBe(false);
+    list[0] = term({ harness: "codex" });
+    await agents.kick(true);
+    expect(agents.polls()).toBe(true);
   });
 
   test("an ended agent keeps its session id and has no state; a shell has no agent", async () => {
@@ -311,17 +367,36 @@ describe("AgentTracker", () => {
     const { agents, sessionId } = tracker([t], open);
     await agents.kick(true);
     expect(sessionId("t1")).toBe(ID_B);
+    expect(agents.rolloutPath("t1")).toBe(b);
+    expect(agents.rolloutPath("none")).toBeNull();
     // Several open: the one already known stays, not the oldest.
     open.set(101, [a, b]);
     await agents.kick(false);
     expect(sessionId("t1")).toBe(ID_B);
+    // Sub-agents write their own rollouts: no single file to judge idleness by.
+    expect(agents.rolloutPath("t1")).toBeNull();
+    // Sub-agents write their own rollouts: no single file to judge idleness by.
+    expect(agents.rolloutPath("t1")).toBeNull();
     open.set(101, [a]);
     await agents.kick(false);
     expect(sessionId("t1")).toBe(ID_A);
+    expect(agents.rolloutPath("t1")).toBe(a);
+    expect(agents.rolloutPath("t1")).toBe(a);
     // Nothing open for a moment: the last one seen stays.
     open.set(101, []);
     await agents.kick(false);
     expect(agents.decorate(t).agent?.sessionId).toBe(ID_A);
+  });
+
+  test("a timer's read reuses Codex's open files for a while; a host change reads them again", async () => {
+    const b = rollout(`2026-10-07T09-56-04-${ID_B}`, {});
+    const { agents, reads } = tracker([term({ harness: "codex" })], new Map([[101, [b]]]), 60_000);
+    await agents.kick(true);
+    await agents.kick(false);
+    await agents.kick(false);
+    expect(reads()).toBe(1);
+    await agents.kick(true);
+    expect(reads()).toBe(2);
   });
 
   test("withAgents adds the agent to what the list and get return", async () => {
@@ -359,6 +434,22 @@ describe("what an agent works on", () => {
     expect(doing.prompt?.endsWith("…")).toBe(true);
   });
 
+  test("Claude: the name given with /rename is the title, over Claude's own, and a plugin's prompt loses its header", async () => {
+    const path = transcript("s-named", [
+      { type: "custom-title", customTitle: "old name" },
+      { type: "ai-title", aiTitle: "Claude's guess" },
+      {
+        type: "last-prompt",
+        lastPrompt: "The handoff plugin sent a message: Retomando «Parser de facturas»",
+      },
+      { type: "custom-title", customTitle: "Parser de facturas" },
+      { type: "ai-title", aiTitle: "a newer guess" },
+    ]);
+    const doing = await claudeDoing(path);
+    expect(doing.title).toBe("Parser de facturas");
+    expect(doing.prompt).toBe("Retomando «Parser de facturas»");
+  });
+
   test("Claude: a transcript without the records, or none at all, says nothing", async () => {
     expect(await claudeDoing(transcript("s-2", [{ type: "user" }]))).toEqual({});
     expect(await claudeDoing(join(home, "missing.jsonl"))).toEqual({});
@@ -380,6 +471,12 @@ describe("what an agent works on", () => {
       `${JSON.stringify({ type: "event_msg", payload: { type: "task_started" } })}\n`,
     );
     expect(await codexDoing(path)).toEqual({ prompt: "second ask" });
+    // Another session's message names it by what it says, never by its envelope.
+    appendFileSync(
+      path,
+      `${user("[Agentic OS message 3c1e4ab9 from 2f5d4870]\nFix the handoff.\n\nReply only if the message asks for one: aos message reply 3c1e4ab9 --text-file <file>.")}\n`,
+    );
+    expect(await codexDoing(path)).toEqual({ prompt: "Fix the handoff." });
   });
 
   test("the tracker adds them to a Claude terminal, and an ended one keeps them", async () => {
@@ -470,12 +567,17 @@ describe("a turn that waits on the user's decision", () => {
     claudeFile(101, { status: "idle" });
     await agents.kick(true);
     const agent = () => agents.decorate(list[0] as TerminalInfo).agent;
-    expect(agent()).toMatchObject({ state: "needs_you", asks: "question" });
+    expect(agent()).toMatchObject({
+      state: "needs_you",
+      asks: "question",
+      ask: { kind: "decision" },
+    });
     expect(agent()).not.toHaveProperty("decides");
     claudeFile(101, { status: "busy" });
     await agents.kick(true);
     expect(agent()?.state).toBe("working");
     expect(agent()).not.toHaveProperty("asks");
+    expect(agent()).not.toHaveProperty("ask");
   });
 });
 
@@ -514,32 +616,6 @@ describe("what the agent last said and asks", () => {
     expect(long.lastMessage).toHaveLength(MESSAGE_CHARS);
   });
 
-  test("Claude: the same ask has the same askKey; other options make another", async () => {
-    const withOptions = (...labels: string[]) => ({
-      type: "assistant",
-      message: {
-        content: [
-          {
-            type: "tool_use",
-            name: "AskUserQuestion",
-            input: {
-              questions: [
-                { question: "Which DB?", header: "h", options: labels.map((label) => ({ label })) },
-              ],
-            },
-          },
-        ],
-      },
-    });
-    const one = await claudeDoing(transcript("k-1", [withOptions("Postgres", "SQLite")]));
-    const two = await claudeDoing(transcript("k-2", [withOptions("Postgres", "SQLite")]));
-    const other = await claudeDoing(transcript("k-3", [withOptions("Postgres", "MySQL")]));
-    expect(one.askKey).toBeString();
-    expect(two.askKey).toBe(one.askKey ?? "");
-    expect(other.question).toBe(one.question ?? "");
-    expect(other.askKey).not.toBe(one.askKey ?? "");
-  });
-
   test("Claude: an AskUserQuestion with no answer after it is the open question", async () => {
     const open = await claudeDoing(
       transcript("q-1", [text("Look at this."), ask("Go on?", "And L2?")]),
@@ -549,6 +625,44 @@ describe("what the agent last said and asks", () => {
     expect(done.question).toBeUndefined();
     const pending = await claudeDoing(transcript("q-3", [ask("Before?"), answer, ask("Now?")]));
     expect(pending.question).toBe("Now?");
+  });
+
+  test("Claude: the newest call with no result after it is the tool it runs now", async () => {
+    const use = (name: string, input: unknown) => ({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "x", name, input }] },
+    });
+    const now = (records: Record<string, unknown>[], id: string) =>
+      claudeDoing(transcript(id, records)).then((d) => d.tool);
+    expect(await now([text("Testing."), use("Bash", { command: "bun   test\nweb" })], "u-1")).toBe(
+      "Bash: bun test web",
+    );
+    expect(await now([use("Edit", { file_path: "/r/web/canvas.tsx" })], "u-2")).toBe(
+      "Edit: canvas.tsx",
+    );
+    expect(await now([use("TodoWrite", { todos: [] })], "u-3")).toBe("TodoWrite");
+    // Answered, or followed by its words: nothing runs.
+    expect(await now([use("Bash", { command: "ls" }), answer], "u-4")).toBeUndefined();
+    expect(
+      await now([use("Bash", { command: "ls" }), answer, text("Listed.")], "u-5"),
+    ).toBeUndefined();
+    // An older call that never got a result is not the one running.
+    expect(await now([use("Read", { file_path: "/a" }), text("Then.")], "u-6")).toBeUndefined();
+    // Parallel calls: one answered, the other still runs.
+    const call = (id: string, command: string) => ({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id, name: "Bash", input: { command } }] },
+    });
+    const result = (id: string) => ({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: id }] },
+    });
+    expect(await now([call("a", "sleep 9"), call("b", "ls"), result("b")], "u-7")).toBe(
+      "Bash: sleep 9",
+    );
+    expect(
+      await now([call("a", "sleep 9"), call("b", "ls"), result("b"), result("a")], "u-8"),
+    ).toBeUndefined();
   });
 
   test("Codex: the agent's message at the end of its last turn", async () => {
@@ -606,6 +720,8 @@ describe("what the agent last said and asks", () => {
     claudeFile(101, { status: "waiting", waitingFor: "input needed" });
     await agents.kick(true);
     expect(agent()).toMatchObject({ asks: "question", question: "Delete the branch?" });
+    // A dialog, not a decision in prose.
+    expect(agent()).not.toHaveProperty("ask");
     claudeFile(101, { status: "waiting", waitingFor: "permission prompt" });
     await agents.kick(true);
     expect(agent()).toMatchObject({ asks: "permission", lastMessage: "Asking you." });
@@ -613,5 +729,171 @@ describe("what the agent last said and asks", () => {
     list[0] = term({ state: "exited", pid: null });
     await agents.kick(true);
     expect(agent()).toMatchObject({ state: null, lastMessage: "Asking you." });
+  });
+});
+
+describe("agy's session", () => {
+  const stamp = (ms: number) => {
+    const d = new Date(ms);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `cli-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.log`;
+  };
+  const id1 = "3ae99637-95b1-4ba8-adaf-0cb93a329ba4";
+  const id2 = "352defae-f1d1-4dcc-8f5b-353443282d2b";
+  const line = (id: string) =>
+    `I1208 18:15:49.813109     483 conversation_manager.go:1604] Streaming conversation ${id}\n`;
+
+  test("is the last conversation its own log streams, not one of a later process's log", async () => {
+    const dir = join(home, ".gemini", "antigravity-cli", "log");
+    mkdirSync(dir, { recursive: true });
+    const own = join(dir, stamp(START - 1_000));
+    const later = join(dir, stamp(START + 120_000));
+    // Another agy started 2 s after it, whose log it holds once; its own it holds three times.
+    const sibling = join(dir, stamp(START + 2_000));
+    writeFileSync(own, `boot\n${line(id1)}noise\n${line(id2)}tail\n`);
+    writeFileSync(later, line("00000000-0000-4000-8000-000000000000"));
+    const files = [later, own, sibling, own, "/elsewhere/cli.log", own];
+    expect(agyLog(home, files, START)).toBe(own);
+    expect(agyLog(home, [later, "/elsewhere/cli.log"], START)).toBeNull();
+    expect(await agyStreamed(own)).toBe(id2);
+    // No conversation yet: it waits for the first prompt.
+    writeFileSync(own, "boot\n");
+    expect(await agyStreamed(own)).toBeNull();
+  });
+
+  test("the tracker records the conversation of a running agy terminal, and a new one it opens", async () => {
+    const dir = join(home, ".gemini", "antigravity-cli", "log");
+    mkdirSync(dir, { recursive: true });
+    const own = join(dir, stamp(START - 1_000));
+    writeFileSync(own, "boot\n");
+    const t = term({ harness: "agy", pid: 404 });
+    const { agents, sessionId, sessions } = tracker([t], new Map([[404, [own, own]]]));
+    await agents.kick(true);
+    expect(agents.decorate(t).agent).toEqual({ sessionId: null, state: null });
+    writeFileSync(own, `boot\n${line(id1)}`);
+    await agents.kick(true);
+    expect(agents.decorate(t).agent).toEqual({ sessionId: id1, state: null });
+    expect(sessionId("t1")).toBe(id1);
+    // /new or a resume inside agy streams another one.
+    writeFileSync(own, `boot\n${line(id1)}${line(id2)}`);
+    await agents.kick(true);
+    expect(sessionId("t1")).toBe(id2);
+    expect(sessions).toEqual([`t1:${id1}`, `t1:${id2}`]);
+  });
+});
+
+describe("FreeHand's session", () => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  const fid = (ms: number, hex: string) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${hex}`;
+  };
+  const write = (id: string, cwd = "/w", interactive = true) => {
+    const dir = join(home, ".freehand", "sessions", id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "session.json"), JSON.stringify({ id, cwd, interactive }));
+  };
+  const s = (id: string, at: number, cwd = "/w") => ({ id, cwd, at });
+
+  test("the sessions read are the interactive ones started since then, oldest first", async () => {
+    const a = fid(START + 2_000, "aaaaaa");
+    const b = fid(START + 60_000, "bbbbbb");
+    write(b);
+    write(a, "/other");
+    write(fid(START + 3_000, "cccccc"), "/w", false);
+    write(fid(START - 120_000, "dddddd"));
+    // A folder whose record names another id is not that session.
+    write(fid(START + 4_000, "eeeeee"));
+    writeFileSync(
+      join(home, ".freehand", "sessions", fid(START + 4_000, "eeeeee"), "session.json"),
+      JSON.stringify({ id: "x", cwd: "/w", interactive: true }),
+    );
+    const found = await freehandSessions(home, START - 10_000);
+    expect(found.map((f) => [f.id, f.cwd])).toEqual([
+      [a, "/other"],
+      [b, "/w"],
+    ]);
+    rmSync(join(home, ".freehand"), { recursive: true });
+    expect(await freehandSessions(home, 0)).toEqual([]);
+  });
+
+  test("each session goes to one terminal, and only a terminal alone in its folder follows /new", () => {
+    const t = (id: string, startedMs: number, known: string | null = null, cwd = "/w") => ({
+      id,
+      cwd,
+      startedMs,
+      known,
+    });
+    const before = s("old", START - 60_000);
+    const first = s("s1", START + 2_000);
+    const second = s("s2", START + 62_000);
+    // A terminal started later takes its own; the earlier one then takes the one left.
+    expect(claimFreehand([t("a", START), t("b", START + 60_000)], [before, first, second])).toEqual(
+      new Map([
+        ["a", "s1"],
+        ["b", "s2"],
+      ]),
+    );
+    // Two started 3 s apart: the later one never takes the session the earlier one made first.
+    expect(claimFreehand([t("a", START), t("b", START + 3_000)], [first])).toEqual(
+      new Map([
+        ["a", "s1"],
+        ["b", null],
+      ]),
+    );
+    // Alone in its folder it follows /new, and never goes back to the one it left.
+    expect(claimFreehand([t("a", START, "s1")], [first, second])).toEqual(new Map([["a", "s2"]]));
+    expect(claimFreehand([t("a", START, "s2")], [first, second])).toEqual(new Map([["a", "s2"]]));
+    // With another FreeHand terminal in its folder it keeps the one it has.
+    expect(claimFreehand([t("a", START, "s1"), t("b", START + 60_000)], [first, second])).toEqual(
+      new Map([
+        ["a", "s1"],
+        ["b", "s2"],
+      ]),
+    );
+    // A resumed terminal keeps its session; none started before it, nor in another folder.
+    expect(
+      claimFreehand([t("a", START, "old"), t("c", START, null, "/x")], [before, first]),
+    ).toEqual(
+      new Map([
+        ["a", "s1"],
+        ["c", null],
+      ]),
+    );
+  });
+
+  test("the tracker records a FreeHand terminal's session, a /new, and a resume's after a restart", async () => {
+    const t = term({ harness: "freehand", pid: 505 });
+    const { agents, sessionId, sessions } = tracker([t]);
+    await agents.kick(true);
+    expect(agents.decorate(t).agent).toEqual({ sessionId: null, state: null });
+    const one = fid(START + 2_000, "a5b242");
+    write(one);
+    await agents.kick(true);
+    expect(agents.decorate(t).agent).toEqual({ sessionId: one, state: null });
+    expect(sessionId("t1")).toBe(one);
+    const two = fid(START + 30_000, "b5b242");
+    write(two);
+    await agents.kick(true);
+    expect(sessionId("t1")).toBe(two);
+    expect(sessions).toEqual([`t1:${one}`, `t1:${two}`]);
+    // A new server knows a resumed terminal by its row, and never gives it the session of an
+    // ended terminal of its folder; a /new of its own it still follows.
+    const resumed = term({ id: "t2", harness: "freehand", pid: 506 });
+    const again = tracker([resumed]);
+    const kept = fid(START - 3_600_000, "c5b242");
+    again.db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = 't2'").run(kept);
+    again.db
+      .query(
+        "INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, session_id) VALUES ('t0', 'freehand', 'app', '/w', 'exited', ?, ?)",
+      )
+      .run(new Date(START).toISOString(), two);
+    rmSync(join(home, ".freehand", "sessions", one), { recursive: true });
+    await again.agents.kick(true);
+    expect(again.agents.decorate(resumed).agent?.sessionId).toBe(kept);
+    const own = fid(START + 90_000, "d5b242");
+    write(own);
+    await again.agents.kick(true);
+    expect(again.sessionId("t2")).toBe(own);
   });
 });

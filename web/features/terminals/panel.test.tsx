@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { renderWith } from "../../test-render.tsx";
 import {
   countKinds,
-  goesAhead,
+  PhasePill,
   phaseOf,
   rowText,
   standingLabel,
   standingOf,
   standingRank,
+  subagentAsks,
   TerminalMarks,
   terminalHover,
   terminalState,
@@ -56,12 +57,60 @@ describe("TerminalMarks", () => {
       [agent({ state: "needs_you" }), "turn", "done"],
       [terminal({ harness: "shell" }), "running", "running"],
       [terminal({ state: "exited", exitCode: 0 }), "exited", "closed"],
+      [terminal({ state: "exited", exitCode: 129 }), "exited", "closed"],
       [terminal({ state: "exited", exitCode: 2 }), "failed", "exited with code 2"],
       [terminal({ state: "failed" }), "failed", "error"],
       [terminal({ state: "lost" }), "failed", "lost"],
     ];
     for (const [t, key, label] of cases) expect(phaseOf(t)).toMatchObject({ key, label });
-    expect(new Set(cases.map(([t]) => phaseOf(t).color)).size).toBe(6);
+    // Closed shares the error's red; its words tell them apart.
+    expect(phaseOf(terminal({ state: "exited" })).color).toBe(
+      phaseOf(terminal({ state: "failed" })).color,
+    );
+    expect(new Set(cases.map(([t]) => phaseOf(t).color)).size).toBe(5);
+  });
+
+  test("a permission through the hook waits on the user, also a subagent's while the agent works", async () => {
+    const permit = (sub: string | null) => ({
+      id: "w",
+      tool: "Bash",
+      lead: "Run the tests",
+      code: "bun test",
+      clipped: false,
+      sub,
+      askId: "",
+    });
+    const sub = agent({ permits: [permit("Explore")] });
+    expect(phaseOf(sub)).toMatchObject({ key: "asks", label: "subagent asks permission" });
+    // Its own, before its state says so, or with a subagent's beside it: plainly a permission.
+    expect(phaseOf(agent({ permits: [permit(null), permit("Explore")] })).label).toBe(
+      "asks permission",
+    );
+    expect(
+      phaseOf(agent({ state: "needs_you", asks: "permission", permits: [permit("Explore")] }))
+        .label,
+    ).toBe("asks permission");
+    // Its own question with a subagent's permission beside it: still its question.
+    expect(
+      phaseOf(agent({ state: "needs_you", asks: "question", permits: [permit("Explore")] })),
+    ).toMatchObject({ key: "asks", label: "question" });
+    // Its pill follows: "Asks you", not "Permission", while its own question leads.
+    const both = agent({ state: "needs_you", asks: "question", permits: [permit("Explore")] });
+    expect(await renderWith(<PhasePill t={both} needsYou />)).not.toContain("Permission");
+    expect(subagentAsks(sub)).toBe(true);
+    expect(subagentAsks(agent({ permits: [permit(null), permit("Explore")] }))).toBe(false);
+    expect(phaseOf(agent({ permits: [] })).key).toBe("working");
+    // A terminal that ended keeps its end, whatever its agent last said.
+    expect(phaseOf(terminal({ state: "exited", exitCode: 0, agent: sub.agent })).key).toBe(
+      "exited",
+    );
+    // The chip names it, in the header and for a screen reader on a narrow one.
+    const html = await renderWith(<PhasePill t={sub} needsYou />);
+    expect(html).toContain('data-wait="asks"');
+    expect(html).toContain("Permission");
+    expect(html).not.toContain("Question");
+    const question = agent({ state: "needs_you", asks: "question" });
+    expect(await renderWith(<PhasePill t={question} needsYou />)).toContain("Question");
   });
 
   test("a terminal that needs the user pulses a few times; an ended one says so in words", async () => {
@@ -156,17 +205,21 @@ describe("waitWords", () => {
   });
 });
 
-describe("goesAhead", () => {
-  test("asks only while a turn runs, and a no stops it", () => {
-    const asked: string[] = [];
-    const answer = (yes: boolean) => (m: string) => {
-      asked.push(m);
-      return yes;
-    };
-    expect(goesAhead(false, "stop the agent", answer(false))).toBe(true);
-    expect(asked).toEqual([]);
-    expect(goesAhead(true, "stop the agent", answer(false))).toBe(false);
-    expect(goesAhead(true, "restart", answer(true))).toBe(true);
-    expect(asked).toEqual(["Cut the turn and stop the agent?", "Cut the turn and restart?"]);
+describe("a hibernated agent", () => {
+  const asleep = terminal({
+    id: "h",
+    harness: "claude",
+    state: "hibernated",
+    agent: { sessionId: "s", state: "needs_you" },
+  });
+  test("has its own quiet phase, and stands where an ended turn stands: it waits, it is no error", () => {
+    expect(phaseOf(asleep)).toMatchObject({ key: "hibernated", label: "hibernated", icon: null });
+    expect(standingOf(asleep, new Set())).toEqual({ group: "waits", kind: "turn", seen: true });
+    expect(standingOf(asleep, new Set(["h"]))).toEqual({
+      group: "waits",
+      kind: "turn",
+      seen: false,
+    });
+    expect(standingLabel(asleep, new Set())).toBe("hibernated");
   });
 });

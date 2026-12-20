@@ -1,4 +1,5 @@
 import { Fragment, type MouseEvent, useLayoutEffect, useMemo, useRef } from "react";
+import { t as tx } from "../../i18n.ts";
 import type { Token } from "./highlight.ts";
 import { wordAt } from "./nav.ts";
 
@@ -76,7 +77,7 @@ export function CodeViewer({
       aria-label={label}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus so the keyboard can scroll it
       tabIndex={0}
-      className="min-h-0 flex-1 overflow-auto bg-bg font-mono text-[12px] leading-5 [tab-size:4] focus-visible:-outline-offset-2"
+      className="min-h-0 flex-1 overflow-auto bg-bg font-mono text-xs leading-5 [tab-size:4] focus-visible:-outline-offset-2"
     >
       <div className="flex min-h-full w-max min-w-full">
         <pre
@@ -89,7 +90,7 @@ export function CodeViewer({
         <pre
           data-code-text
           className="relative flex-1 py-2 pr-6 pl-3 text-ink"
-          title="⌘/Ctrl+click a name: go to its definition"
+          title={tx("⌘/Ctrl+click a name: go to its definition")}
           onClick={onClick}
         >
           {line !== null && line <= lines.length && (

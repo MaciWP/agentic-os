@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { LaunchStatus } from "../../../server/features/terminals/contract.ts";
 import { unwrap } from "../../api.ts";
+import { t as tr } from "../../i18n.ts";
 import { machineUrl } from "../../machine.ts";
 import { forgetLaunch, pendingLaunches } from "./queries.ts";
 
@@ -16,11 +17,12 @@ export function LaunchRecovery() {
   }, []);
   if (!items.length) return null;
   return (
-    <details className="shrink-0 border-b border-line bg-panel px-3 py-2 text-[12px]">
-      <summary>Launches pending confirmation ({items.length})</summary>
+    <details className="shrink-0 border-b border-line bg-panel px-3 py-2 text-xs">
+      <summary>{tr("Launches pending confirmation ({n})", { n: items.length })}</summary>
       <p>
-        Check whether the terminal exists before preparing another attempt. Repeating the original
-        button keeps the same request.
+        {tr(
+          "Check whether the terminal exists before preparing another attempt. Repeating the original button keeps the same request.",
+        )}
       </p>
       {items.map((item) => (
         <div key={item.id} className="flex flex-wrap items-center gap-2 py-1">
@@ -34,28 +36,30 @@ export function LaunchRecovery() {
                 .then((result) =>
                   setChecked((s) => ({ ...s, [item.id]: result as LaunchStatus | null })),
                 )
-                .catch(() => setError("Could not check the launch."));
+                .catch(() => setError(tr("Could not check the launch.")));
             }}
           >
-            Check status
+            {tr("Check status")}
           </button>
           {item.id in checked && (
             <>
               <span>
                 {checked[item.id]?.state === "pending"
-                  ? "In progress"
+                  ? tr("In progress")
                   : checked[item.id]?.state === "finished"
-                    ? "Terminal registered"
+                    ? tr("Terminal registered")
                     : checked[item.id]?.state === "rejected"
-                      ? `Rejected without starting anything: ${checked[item.id]?.error}`
-                      : "No confirmed result: check the terminals list"}
+                      ? tr("Rejected without starting anything: {error}", {
+                          error: String(checked[item.id]?.error),
+                        })
+                      : tr("No confirmed result: check the terminals list")}
               </span>
               {checked[item.id]?.terminal && (
                 <a
                   href={`/terminals?t=${encodeURIComponent(checked[item.id]?.terminal?.id ?? "")}`}
                   className="text-primary"
                 >
-                  Open terminal
+                  {tr("Open terminal")}
                 </a>
               )}
               {checked[item.id]?.state !== "pending" && (
@@ -67,7 +71,7 @@ export function LaunchRecovery() {
                     setItems(read());
                   }}
                 >
-                  Prepare a new attempt
+                  {tr("Prepare a new attempt")}
                 </button>
               )}
             </>

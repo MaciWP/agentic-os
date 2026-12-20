@@ -10,6 +10,59 @@ const NOT_HERE = {
   detail: "this machine does not run local AI (ai.engine in config.json)",
 } as const;
 
+type Part = { type?: unknown; tool_name?: unknown; content?: unknown };
+
+// A tool search answers with `tool_reference` parts inside a tool result. The template raises
+// on any part type it does not know, and the part stays in the history, so every later turn of
+// that terminal would fail: say the same thing as text. Returns whether a part changed.
+function referencesAsText(parts: unknown): boolean {
+  if (!Array.isArray(parts)) return false;
+  let changed = false;
+  for (const [i, part] of (parts as Part[]).entries()) {
+    if (typeof part !== "object" || part === null) continue;
+    if (part.type === "tool_reference") {
+      parts[i] = { type: "text", text: `Tool loaded: ${String(part.tool_name)}` };
+      changed = true;
+    } else if (part.type === "tool_result" && referencesAsText(part.content)) {
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// Rewrites what the local model's chat template cannot take into what it can, so a terminal
+// never dies on a vocabulary difference. The template takes low, high and xhigh; Claude Code
+// sends "medium" for some of its tiers, which becomes the closest level. Anything else goes
+// through.
+function templateSafe(body: ArrayBuffer): ArrayBuffer {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return body;
+  }
+  if (typeof parsed !== "object" || parsed === null) return body;
+  const request = parsed as {
+    output_config?: { effort?: string };
+    reasoning_effort?: string;
+    messages?: unknown;
+  };
+  let changed = false;
+  if (request.output_config?.effort === "medium") {
+    request.output_config = { ...request.output_config, effort: "high" };
+    changed = true;
+  }
+  if (request.reasoning_effort === "medium") {
+    request.reasoning_effort = "high";
+    changed = true;
+  }
+  for (const message of Array.isArray(request.messages) ? (request.messages as Part[]) : []) {
+    if (typeof message === "object" && message !== null && referencesAsText(message.content))
+      changed = true;
+  }
+  return changed ? new TextEncoder().encode(JSON.stringify(request)).buffer : body;
+}
+
 function failed(c: Context, err: unknown) {
   const code = err instanceof AiError ? err.code : "ai_unavailable";
   return c.json({ error: code, detail: errorMessage(err) }, code === "ai_game_mode" ? 409 : 503);
@@ -56,7 +109,7 @@ export function aiRoutes(engine: AiEngine | null, machine: string | null) {
           return await engine.forward(path, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: await c.req.arrayBuffer(),
+            body: templateSafe(await c.req.arrayBuffer()),
             signal: c.req.raw.signal,
           });
         } catch (err) {

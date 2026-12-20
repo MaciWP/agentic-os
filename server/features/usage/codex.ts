@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { jsonOrNull } from "../../json.ts";
 import { clip, n, type Parsed } from "./parsed.ts";
+import { codexTurn } from "./spans.ts";
 
 const CodexTokens = z.looseObject({
   input_tokens: n,
@@ -54,7 +55,8 @@ const codexWanted = (line: string) =>
   line.includes('"token_usage_record"') ||
   line.includes('"token_count"') ||
   line.includes('"function_call"') ||
-  line.includes('"custom_tool_call"');
+  line.includes('"custom_tool_call"') ||
+  line.includes('"task_complete"');
 
 export function codexLines(lines: string[], state: CodexState): Parsed {
   const out: Parsed = { usage: [], events: [], drop: [], checks: [] };
@@ -114,6 +116,13 @@ export function codexLines(lines: string[], state: CodexState): Parsed {
           model: clip(state.model || "unknown"),
           ...codexTokens(total),
         });
+    } else if (type === "event_msg" && payload.type === "task_complete") {
+      const turn = codexTurn(payload, at, {
+        sessionId: state.sessionId,
+        cwd: where.cwd,
+        branch: where.branch,
+      });
+      if (turn) out.spans = [...(out.spans ?? []), turn];
     } else if (type === "response_item") {
       const call = ToolCall.safeParse(payload);
       const id = call.success ? (call.data.call_id ?? call.data.id) : undefined;

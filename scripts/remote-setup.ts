@@ -13,7 +13,7 @@ import {
   tailscaleExec,
   tunnelStep,
 } from "../server/tailscale.ts";
-import { RemoteConfig } from "../shared/access.ts";
+import { httpsPort, RemoteConfig } from "../shared/access.ts";
 
 async function main() {
   const command = process.argv[2] ?? "diagnose";
@@ -37,7 +37,11 @@ async function main() {
     // The App Store build connects through its app; start it in the background if it is closed.
     // Windows runs Tailscale as a service, already up.
     if (process.platform === "darwin") Bun.spawnSync(["open", "-g", "-a", "Tailscale"]);
-    const ports = { local: config.port, remote: config.remote.port };
+    const ports = {
+      local: config.port,
+      remote: config.remote.port,
+      https: httpsPort(config.remote.origin),
+    };
     const done = new Set<string>();
     for (const deadline = Date.now() + 60_000; Date.now() < deadline; await Bun.sleep(2000)) {
       const { BackendState } = Status.pick({ BackendState: true }).parse(
@@ -57,8 +61,8 @@ async function main() {
         console.log("Connecting Tailscale...");
         await exec(["up", "--timeout=30s"], 40_000);
       } else {
-        console.log(`Restoring the Serve route to 127.0.0.1:${ports.remote}...`);
-        await exec(serveArgs(ports.remote));
+        console.log(`Restoring the Serve route on :${ports.https} to 127.0.0.1:${ports.remote}...`);
+        await exec(serveArgs(ports));
       }
     }
     throw new Error("Tailscale did not reach a working tunnel in 60 s.");
@@ -120,7 +124,7 @@ async function main() {
   });
   writeFileSync(
     join(out, "activation.txt"),
-    `Review config.proposed.json before installing it as ${join(DATA_DIR, "config.json")}.\nThen restart the server (system panel, Restart the server): terminals keep running.\nServe command (private, NOT Funnel):\n${JSON.stringify(bin)} serve --bg --https=443 http://127.0.0.1:${remote.port}\nURL: ${remote.origin}\nVerify with docs/remote-workspace.md before using it unattended.\n`,
+    `Review config.proposed.json before installing it as ${join(DATA_DIR, "config.json")}.\nThen restart the server (system panel, Restart the server): terminals keep running.\nServe command (private, NOT Funnel):\n${[JSON.stringify(bin), ...serveArgs({ remote: remote.port, https: httpsPort(remote.origin) })].join(" ")}\nURL: ${remote.origin}\nVerify with docs/remote-workspace.md before using it unattended.\n`,
     { flag: "wx", mode: 0o600 },
   );
   console.log(`Prepared ${out}. Nothing was activated.`);

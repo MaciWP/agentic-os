@@ -75,12 +75,14 @@ describe("grid state", () => {
     expect(codeLocation(id)).toBe("env:e1/front");
     expect(codeLocation(gitTile("app"))).toBeNull();
     expect(isPanel(id)).toBe(true);
-    expect([id, gitTile("a"), jobTile("e"), "a1"].map(tileKind)).toEqual([
+    expect([id, gitTile("a"), jobTile("e"), "room:c1", "a1"].map(tileKind)).toEqual([
       "code",
       "git",
       "job",
+      "room",
       "terminal",
     ]);
+    expect(isPanel("room:c1")).toBe(true);
   });
 
   test("a tile is added once, and never to a full grid", () => {

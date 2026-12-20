@@ -1,20 +1,16 @@
-import { cn } from "cn";
 import { useState } from "react";
 import { MessageRecord } from "../../../shared/coordination.ts";
 import { relativeTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, GroupHead, InfoTip, InlineError, SkeletonRows } from "../../ui.tsx";
 import { HARNESS_LABEL } from "../terminals/queries.ts";
 import { Party, partyHarness, partyName } from "./parts.tsx";
-import {
-  field,
-  groupThreads,
-  replyTarget,
-  type Summary,
-  useCoordAction,
-  useMessage,
-} from "./queries.ts";
+import { groupThreads, replyTarget, type Summary, useCoordAction, useMessage } from "./queries.ts";
+
+const FIELD = "glass-input w-full min-w-0 px-3 py-2 text-ui";
 
 // Messages between the user and the agents, by thread: the threads on the left, the open one as
 // bubbles in the sender's colour, and the send form at its foot.
@@ -24,15 +20,15 @@ type Status = Message["status"];
 
 // A delivery state as a shape and a colour; its word is in `title` and for screen readers.
 const STATUS: Record<Status, { label: string; icon: IconName; tone: string }> = {
-  pending: { label: "Pending", icon: "minus", tone: "text-ink-2" },
-  delivering: { label: "Delivering", icon: "spinner", tone: "text-ink-2" },
-  delivered: { label: "Delivered", icon: "check", tone: "text-ok" },
-  answered: { label: "Answered", icon: "done", tone: "text-ok" },
-  failed: { label: "Failed", icon: "bad", tone: "text-bad" },
-  uncertain: { label: "Delivery uncertain", icon: "warning", tone: "text-warn" },
+  pending: { label: tx("Pending"), icon: "minus", tone: "text-ink-2" },
+  delivering: { label: tx("Delivering"), icon: "spinner", tone: "text-ink-2" },
+  delivered: { label: tx("Delivered"), icon: "check", tone: "text-ok" },
+  answered: { label: tx("Answered", { ctx: "status" }), icon: "done", tone: "text-ok" },
+  failed: { label: tx("Failed"), icon: "bad", tone: "text-bad" },
+  uncertain: { label: tx("Delivery uncertain"), icon: "warning", tone: "text-warn" },
 };
 
-function StatusMark({ status }: { status: Status }) {
+export function StatusMark({ status }: { status: Status }) {
   const s = STATUS[status];
   return (
     <span className={cn("inline-flex shrink-0", s.tone)} title={s.label}>
@@ -54,17 +50,21 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
   const now = Date.now();
   return (
     <div className="grid min-h-0 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <section aria-label="Threads" className="flex min-w-0 flex-col gap-1">
+      <section aria-label={tx("Threads")} className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center gap-1">
           <GroupHead
             as="h2"
-            title={agent ? `Messages · ${partyName(data.agents, agent)}` : "Messages"}
+            title={
+              agent
+                ? tx("Messages · {name}", { name: partyName(data.agents, agent) })
+                : tx("Messages")
+            }
             count={threads.length}
           />
           <InfoTip>
-            Delivered means written to the terminal. Answered means an answer is recorded. An
-            uncertain delivery needs a manual check. A message is pasted into the harness without
-            interrupting it.
+            {tx(
+              "Delivered means written to the terminal. Answered means an answer is recorded. An uncertain delivery needs a manual check. A message is pasted into the harness without interrupting it.",
+            )}
           </InfoTip>
           <button
             type="button"
@@ -72,10 +72,10 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
             aria-pressed={composing || threads.length === 0}
             onClick={() => compose(true)}
           >
-            New message
+            {tx("New message")}
           </button>
         </div>
-        {threads.length === 0 && <p className="text-[12px] text-ink-2">No messages yet.</p>}
+        {threads.length === 0 && <p className="text-xs text-ink-2">{tx("No messages yet.")}</p>}
         <ul className="flex flex-col gap-0.5">
           {threads.map((t) => {
             const parties = [...new Set(t.messages.flatMap((m) => [m.from, m.to]))].filter(
@@ -86,8 +86,8 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
                 <button
                   type="button"
                   className={cn(
-                    "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--hover)]",
-                    t.id === open?.id && "bg-[var(--selected)]",
+                    "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-[var(--glass-hover)]",
+                    t.id === open?.id && "bg-[var(--glass-selected)]",
                   )}
                   aria-pressed={t.id === open?.id}
                   onClick={() => {
@@ -95,20 +95,20 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
                     compose(false);
                   }}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5 text-[12px]">
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs">
                     {parties.slice(0, 2).map((id) => (
                       <Party key={id} agents={data.agents} id={id} />
                     ))}
                     {parties.length > 2 && (
                       <span className="text-ink-2">+{parties.length - 2}</span>
                     )}
-                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[11px] text-ink-2 tabular-nums">
+                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-2xs text-ink-2 tabular-nums">
                       {t.messages.length > 1 && t.messages.length}
                       <StatusMark status={t.last.status} />
                       {relativeTime(t.last.createdAt, now)}
                     </span>
                   </span>
-                  <span className="truncate text-[12px] text-ink-2">{t.last.preview}</span>
+                  <span className="truncate text-xs text-ink-2">{t.last.preview}</span>
                 </button>
               </li>
             );
@@ -116,11 +116,11 @@ export function Messages({ data, agent }: { data: Summary; agent?: string }) {
         </ul>
       </section>
       <section
-        aria-label={open ? "Thread" : "Send message"}
+        aria-label={open ? tx("Thread") : tx("Send message")}
         className="flex min-w-0 flex-col gap-3"
       >
         {open && (
-          <ol aria-label="Messages in the thread" className="flex flex-col gap-3">
+          <ol aria-label={tx("Messages in the thread")} className="flex flex-col gap-3">
             {open.messages.map((m) => (
               <Bubble key={m.id} m={m} data={data} now={now} />
             ))}
@@ -148,10 +148,10 @@ function Bubble({ m, data, now }: { m: Message; data: Summary; now: number }) {
     <li
       className={cn("flex max-w-[80%] flex-col gap-1", mine ? "self-end items-end" : "self-start")}
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-2">
+      <span className="flex min-w-0 items-center gap-1.5 text-2xs text-ink-2">
         <Party agents={data.agents} id={m.from} />
         <span aria-hidden>→</span>
-        <span className="sr-only">to</span>
+        <span className="sr-only">{tx("to")}</span>
         <Party agents={data.agents} id={m.to} />
         <time
           dateTime={m.createdAt}
@@ -164,25 +164,21 @@ function Bubble({ m, data, now }: { m: Message; data: Summary; now: number }) {
       </span>
       <div
         data-harness={partyHarness(data.agents, m.from)}
-        className="min-w-0 rounded-lg border border-[color-mix(in_oklab,var(--h,var(--ink-2))_35%,var(--line))] bg-[color-mix(in_oklab,var(--h,var(--ink-2))_12%,var(--panel))] px-3 py-2 text-[13px] break-words whitespace-pre-wrap"
+        className="min-w-0 rounded-lg border border-[color-mix(in_oklab,var(--h,var(--ink-2))_30%,var(--glass-line))] bg-[color-mix(in_oklab,var(--h,var(--ink-2))_12%,var(--surface-card))] px-3 py-2 text-ui break-words whitespace-pre-wrap"
       >
         {full ? <FullText id={m.id} /> : m.preview}
         {!full && m.preview.length >= PREVIEW && (
-          <button
-            type="button"
-            className="btn-ghost ml-1 text-[12px]"
-            onClick={() => setFull(true)}
-          >
-            Show all
+          <button type="button" className="btn-ghost ml-1 text-xs" onClick={() => setFull(true)}>
+            {tx("Show all")}
           </button>
         )}
       </div>
       {/* A pending message's note says why it waits, not that it failed. */}
       {m.error &&
         (m.status === "pending" ? (
-          <p className="text-[12px] text-ink-2">{m.error}</p>
+          <p className="text-xs text-ink-2">{m.error}</p>
         ) : (
-          <InlineError className="text-[12px]">{m.error}</InlineError>
+          <InlineError className="text-xs">{m.error}</InlineError>
         ))}
     </li>
   );
@@ -215,8 +211,8 @@ function Compose({
   const running = data.agents.filter((a) => a.state === "running");
   return (
     <form
-      aria-label="Send message"
-      className="flex flex-col gap-3 rounded-md border border-line p-3"
+      aria-label={tx("Send message")}
+      className="surface-card flex flex-col gap-3 p-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -235,18 +231,20 @@ function Compose({
         );
       }}
     >
-      {!thread && <h3 className="text-[13px] font-semibold">Send message</h3>}
-      <label className="block text-[12px] text-ink-2">
-        Recipient
+      {!thread && <h3 className="text-ui font-semibold">{tx("Send message")}</h3>}
+      <label className="block text-xs text-ink-2">
+        {tx("Recipient")}
         <select
           value={recipient}
           onChange={(e) => setRecipient(e.target.value)}
           required
-          className={`${field} mt-1 text-ink`}
+          className={`${FIELD} mt-1 text-ink`}
         >
-          <option value="">Select a harness</option>
+          <option value="">{tx("Select a harness")}</option>
           {recipient && !running.some((a) => a.id === recipient) && (
-            <option value={recipient}>{partyName(data.agents, recipient)} · not running</option>
+            <option value={recipient}>
+              {tx("{name} · not running", { name: partyName(data.agents, recipient) })}
+            </option>
           )}
           {running.map((a) => (
             <option key={a.id} value={a.id}>
@@ -256,21 +254,21 @@ function Compose({
           ))}
         </select>
       </label>
-      <label className="block text-[12px] text-ink-2">
-        Message
+      <label className="block text-xs text-ink-2">
+        {tx("Message")}
         <textarea
           name="text"
           required
           maxLength={12000}
           rows={thread ? 3 : 5}
-          className={`${field} mt-1 text-ink`}
+          className={`${FIELD} mt-1 text-ink`}
         />
       </label>
       {thread && (
-        <p className="text-[12px] text-ink-2">
+        <p className="text-xs text-ink-2">
           {replyTo
-            ? "Replies in this thread."
-            : "Starts a new thread; only messages to you take replies."}
+            ? tx("Replies in this thread.")
+            : tx("Starts a new thread; only messages to you take replies.")}
         </p>
       )}
       {action.isError && <ErrorState error={action.error} />}
@@ -279,7 +277,7 @@ function Compose({
         className="btn btn-primary self-start"
         disabled={action.isPending || !recipient}
       >
-        {replyTo ? "Reply" : "Send"}
+        {replyTo ? tx("Reply") : tx("Send")}
       </button>
     </form>
   );

@@ -1,5 +1,7 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { TerminalKey } from "../../../shared/terminals.ts";
+import { useEscape } from "../../hooks/use-escape.ts";
+import { t } from "../../i18n.ts";
 import type { Dictation } from "../voice/use-dictation.ts";
 import { AskCard } from "./ask-card.tsx";
 import { Composer } from "./composer.tsx";
@@ -20,8 +22,7 @@ const PHONE_KEYS: [string, TerminalKey][] = [
 ];
 
 export type MenuItem = { label: string; onSelect?: () => void; href?: string; danger?: boolean };
-const ROW =
-  "flex min-h-11 w-full items-center rounded-md px-3 text-left text-[14px] hover:bg-white/10";
+const ROW = "flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm hover:bg-white/10";
 
 // The terminal's actions on a phone; a false one is not offered.
 export function terminalMenu(o: {
@@ -33,21 +34,23 @@ export function terminalMenu(o: {
   onMessage: false | (() => void);
   onRename: false | (() => void);
   onRestart: false | (() => void);
+  onHibernate: false | (() => void);
   onStop: false | (() => void);
 }): (MenuItem | false)[] {
   return [
     o.reading !== null && {
-      label: o.reading ? "View terminal" : "Read",
+      label: o.reading ? t("View terminal") : t("Read"),
       onSelect: () => o.onView(o.reading ? "terminal" : "read"),
     },
-    o.onMessage && { label: "Message to the agent", onSelect: o.onMessage },
-    o.onRename && { label: "Rename", onSelect: o.onRename },
+    o.onMessage && { label: t("Message to the agent"), onSelect: o.onMessage },
+    o.onRename && { label: t("Rename"), onSelect: o.onRename },
     o.agent && {
-      label: "Messages and reservations",
+      label: t("Messages and reservations"),
       href: `/agents?s=messages&a=${encodeURIComponent(o.id)}`,
     },
-    o.onRestart && { label: "Restart", onSelect: o.onRestart },
-    o.onStop && { label: "Stop", danger: true, onSelect: o.onStop },
+    o.onRestart && { label: t("Restart"), onSelect: o.onRestart },
+    o.onHibernate && { label: t("Hibernate"), onSelect: o.onHibernate },
+    o.onStop && { label: t("Stop"), danger: true, onSelect: o.onStop },
   ];
 }
 
@@ -66,12 +69,21 @@ export function PhoneMenu({
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Dismissed, the menu unmounts: focus goes back to its button, never to <body>. A chosen row
+  // leaves focus where its action takes it.
+  const dismiss = () => {
+    close();
+    trigger.current?.focus();
+  };
+  useEscape(dismiss, open);
   return (
     <div className="relative shrink-0">
       <button
+        ref={trigger}
         type="button"
-        className={`${TERM_ICON} size-10 text-[18px]`}
-        aria-label="More actions"
+        className={`${TERM_ICON} size-10 text-lg`}
+        aria-label={t("More actions")}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -81,13 +93,13 @@ export function PhoneMenu({
         <>
           <button
             type="button"
-            aria-label="Close the menu"
+            aria-label={t("Close the menu")}
             className="fixed inset-0 z-30 cursor-default bg-black/30"
-            onClick={close}
+            onClick={dismiss}
           />
           <div
             role="menu"
-            className="absolute top-full right-0 z-40 mt-1 flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-lg border border-white/15 bg-term-bar p-1 shadow-lg"
+            className="float-glass absolute top-full right-0 z-[var(--z-popover)] mt-1 flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-lg p-1"
           >
             {items.map(
               (item) =>
@@ -119,12 +131,12 @@ export function PhoneMenu({
                   </button>
                 )),
             )}
-            <div className="flex min-h-11 items-center gap-1 px-3 text-[14px]">
-              <span className="flex-1">Text size</span>
+            <div className="flex min-h-11 items-center gap-1 px-3 text-sm">
+              <span className="flex-1">{t("Text size")}</span>
               <button
                 type="button"
                 className="btn min-h-10 min-w-10"
-                aria-label="Smaller text"
+                aria-label={t("Smaller text")}
                 disabled={font <= FONT.min}
                 onClick={() => onFont(font - 1)}
               >
@@ -133,7 +145,7 @@ export function PhoneMenu({
               <button
                 type="button"
                 className="btn min-h-10 min-w-10"
-                aria-label="Larger text"
+                aria-label={t("Larger text")}
                 disabled={font >= FONT.max}
                 onClick={() => onFont(font + 1)}
               >
@@ -141,7 +153,7 @@ export function PhoneMenu({
               </button>
             </div>
             {actions && (
-              <div className="flex gap-1 border-t border-white/10 px-2 pt-1 *:size-11">
+              <div className="flex gap-1 border-t border-term-line px-2 pt-1 *:size-11">
                 {actions}
               </div>
             )}
@@ -184,14 +196,14 @@ export function PhoneDock({
     // biome-ignore lint/a11y/noStaticElementInteractions: it only watches where the focus is; the controls inside are the interaction
     <div
       data-touch-dock
-      className="shrink-0 border-t border-white/10 bg-term-bg"
+      className="shrink-0 border-t border-term-line bg-term-bg"
       onFocus={(e) => setTyping(e.target.matches("textarea, input"))}
       onBlur={() => setTyping(false)}
     >
       {asks && enabled && <AskCard id={id} press={press} />}
       {keysShown && !typing && (
         <fieldset
-          aria-label="Terminal keys"
+          aria-label={t("Terminal keys")}
           className="flex min-w-0 gap-1 overflow-x-auto px-2 pt-2"
         >
           {PHONE_KEYS.map(([label, key]) => (
@@ -209,7 +221,7 @@ export function PhoneDock({
         </fieldset>
       )}
       {keyNotice && (
-        <p role="status" className="px-2 pt-1 text-[12px]">
+        <p role="status" className="px-2 pt-1 text-xs">
           {keyNotice}
         </p>
       )}
@@ -219,7 +231,7 @@ export function PhoneDock({
           enabled={enabled}
           extra={
             <button type="button" className="btn min-h-11 shrink-0" onClick={onType}>
-              Type
+              {t("Type", { ctx: "verb" })}
             </button>
           }
         />

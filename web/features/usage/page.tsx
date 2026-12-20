@@ -1,8 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { t as tx } from "../../i18n.ts";
+import { reduced } from "../../motion.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
-import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { Loading } from "../../ui/report-kit.tsx";
+import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { HarnessUse, Hooks } from "./breakdown.tsx";
 import { EffortPanel, SpendStats } from "./effort.tsx";
 import { goalsOf, healthFaults, offByTab } from "./goals.ts";
@@ -63,7 +66,9 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   useEffect(() => {
     if (reveal === 0) return;
     const id = requestAnimationFrame(() =>
-      document.getElementById("usage-tickets")?.scrollIntoView({ behavior: "smooth" }),
+      document
+        .getElementById("usage-tickets")
+        ?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth" }),
     );
     return () => cancelAnimationFrame(id);
   }, [reveal]);
@@ -77,7 +82,10 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   // Every tab but General reads the period's report: loading, failed, or kept with a warning.
   const report = (body: (r: UsageReport) => ReactNode) =>
     usage.isPending ? (
-      <SkeletonRows count={6} />
+      <Loading
+        count={6}
+        source={tx("the agent transcripts, router logs and Log Pose logs for this period")}
+      />
     ) : usage.isError && !data ? (
       <ErrorState error={usage.error} onRetry={() => usage.refetch()} />
     ) : data ? (
@@ -90,7 +98,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageBar>
-        <PageTitle>Usage</PageTitle>
+        <PageTitle>{tx("Usage")}</PageTitle>
         <UsageFilters search={search} go={go} />
       </PageBar>
       <Tabs
@@ -100,7 +108,7 @@ export function UsagePage({ search }: { search: UsageSearch }) {
       >
         <UsageTabList marks={marks} />
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="px-4 pt-5 pb-16 md:px-8 xl:px-10">
+          <div className="mx-auto w-full max-w-[90rem] px-4 pt-5 pb-16 md:px-8 xl:px-10">
             <Panel tab="general">
               <GeneralPeriod search={search} onTicket={onChartTicket} />
               <WeeklyUse note={notSplitBy(f, null)} />
@@ -129,7 +137,11 @@ export function UsagePage({ search }: { search: UsageSearch }) {
               {report((r) => (
                 <>
                   <Router r={r.router} pose={r.logPose ?? null} />
-                  <Section id="usage-skills" title="Skills" hint="share of spend with a skill">
+                  <Section
+                    id="usage-skills"
+                    title={tx("Skills")}
+                    hint={tx("share of spend with a skill")}
+                  >
                     <SkillReach r={r} />
                   </Section>
                 </>
@@ -181,9 +193,9 @@ function SpendTab({
       <SpendStats r={r} L={L} />
       <Section
         id="usage-tickets"
-        title="Tickets"
-        hint="pick one to see its whole story"
-        why="if a ticket spikes, open its story and see what made it dearer"
+        title={tx("Tickets")}
+        hint={tx("pick one to see its whole story")}
+        why={tx("if a ticket spikes, open its story and see what made it dearer")}
       >
         <TicketLedger
           L={L}
@@ -212,12 +224,12 @@ function HealthTab({ r, now }: { r: UsageReport; now: number }) {
     <>
       <HealthStats r={r} />
       <Hooks r={r} />
-      <Section id="usage-sources" title="Where these figures come from">
+      <Section id="usage-sources" title={tx("Where these figures come from")}>
         <Meta r={r} now={now} />
         <PriceNote L={L} r={r} />
         <IngestNote errors={r.ingest.errors} />
         {r.router && r.router.errors.length > 0 && (
-          <Note tone="bad" title="Could not read a router log">
+          <Note tone="bad" title={tx("Could not read a router log")}>
             <span className="font-mono">{r.router.errors.join(" · ")}</span>
           </Note>
         )}
@@ -237,8 +249,8 @@ function Panel({
   children: ReactNode;
 }) {
   return (
-    <TabsContent value={tab} className="flex min-w-0 flex-col gap-3 text-[13px]">
-      {note && <p className="text-[12px] text-ink-2">{note}</p>}
+    <TabsContent value={tab} className="flex min-w-0 flex-col gap-3 text-ui">
+      {note && <p className="text-xs text-ink-2">{note}</p>}
       <div className="flex min-w-0 flex-col gap-10">{children}</div>
     </TabsContent>
   );

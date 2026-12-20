@@ -13,6 +13,8 @@ export const DATA_DIR = resolve(
     join(import.meta.dir, "..", "data", ...(process.env.NODE_ENV === "development" ? ["dev"] : [])),
 );
 export const APP_ROOT = resolve(import.meta.dir, "..");
+// The agents' CLI, as prompts and hooks name it.
+export const AOS_BIN = join(APP_ROOT, "bin", "aos");
 
 // Not "." or "..": those would rewrite the API path the token is sent to.
 const GITHUB_NAME = /^(?!\.{1,2}$)[A-Za-z0-9_.-]+$/;
@@ -98,12 +100,26 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
             .array(z.string().regex(/^[\w.-]+@[\w.-]+$/))
             .max(50)
             .default([]),
+          // Minutes an agent waits for the user, with nothing running under it, before its
+          // process is stopped to free its memory (terminals/hibernate.ts); it wakes when typed
+          // to or messaged. 60 is the prompt cache's life, so waking costs no cached tokens.
+          // 0 never hibernates.
+          hibernateAfterMin: z.number().int().min(0).max(1440).default(60),
           // Absolute paths only: the server's PATH is never used to find what runs in a PTY.
           bins: z
             .object({
               claude: localBin("claude"),
               codex: localBin("codex"),
               grok: localBin("grok"),
+              // Optional off macOS: added after the others, so a config written before it
+              // (the Windows worker's) still parses.
+              agy: (mac
+                ? absolute.default(agentDefault("agy"))
+                : absolute.optional()) as z.ZodOptional<typeof absolute>,
+              // FreeHand runs on macOS and Linux only (Windows through WSL2), 0.1.3.
+              freehand: (mac
+                ? absolute.default(agentDefault("freehand"))
+                : absolute.optional()) as z.ZodOptional<typeof absolute>,
             })
             .prefault({}),
         })
@@ -122,6 +138,13 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
               model: absolute,
               // The MTP drafter: faster answers, one request at a time.
               draft: absolute.optional(),
+              // The model's own built-in MTP layer instead of a separate drafter (Qwen4).
+              mtp: z.boolean().default(false),
+              // A tensor kept in system RAM, not VRAM: Qwen4's per-layer embedding table.
+              cpuTensor: z
+                .string()
+                .regex(/^[a-z0-9_.]{1,64}$/)
+                .optional(),
               // A chat template that accepts Claude Code's mid-conversation system notes.
               template: absolute.optional(),
               port: z.number().int().min(1024).max(65535).default(8090),
@@ -131,6 +154,9 @@ export function hostSections(platform: NodeJS.Platform = process.platform) {
               reasoningBudget: z.number().int().min(-1).max(65536).default(-1),
               // The model leaves the GPU after this long without a request.
               idleMinutes: z.number().int().min(1).max(240).default(15),
+            })
+            .refine((e) => !(e.draft && e.mtp), {
+              message: "draft and mtp are two drafters; set one",
             })
             .optional(),
         })
@@ -175,9 +201,21 @@ export function checkHostBins(
     if (!path) continue;
     if (platform === "win32" && !path.toLowerCase().endsWith(".exe"))
       problems.push(`${key}: ${path} is not an .exe`);
-    else if (!exists(path)) problems.push(`${key}: ${path} does not exist`);
+    else if (!exists(path)) problems.push(`${key}: ${path} does not exist${storeHint(path)}`);
   }
   return problems;
+}
+
+// A Microsoft Store app lives in a folder named after its version, which its next update
+// deletes (PowerShell 7 broke the PC's worker that way). Its alias keeps one path, written
+// out in full: config.json does not expand %LOCALAPPDATA%.
+const STORE_PACKAGE = /\\WindowsApps\\[^\\]+_\d+(?:\.\d+)+_[^\\]*\\(?:.*\\)?([^\\]+\.exe)$/i;
+function storeHint(path: string): string {
+  const exe = STORE_PACKAGE.exec(path)?.[1];
+  const local = process.env.LOCALAPPDATA ?? "%LOCALAPPDATA%";
+  return exe
+    ? ` (a Microsoft Store update moved it: use the alias ${local}\\Microsoft\\WindowsApps\\${exe})`
+    : "";
 }
 
 // Reads config.json with `schema`; development points the app at the dev API port.

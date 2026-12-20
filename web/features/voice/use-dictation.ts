@@ -2,9 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MAX_DICTATION_SECONDS } from "../../../shared/voice.ts";
 import { ApiError, api, mutate, unwrap } from "../../api.ts";
+import { t as tr } from "../../i18n.ts";
 import { isMacClient } from "../../keys.ts";
 import { errorText } from "../../ui.tsx";
+import { sendTo } from "../terminals/queries.ts";
 import { audioGraph, type Recording, startRecording } from "./capture.ts";
+import { fieldAtFocus } from "./field-target.ts";
 import { createPendingStore, type PendingStore } from "./pending.ts";
 
 export type DictationPhase = "idle" | "recording" | "transcribing";
@@ -46,17 +49,18 @@ const base64 = (pcm: Int16Array) => {
 
 export function voiceErrorText(err: unknown): string {
   if (err instanceof ApiError && err.code === "voice_not_configured")
-    return "dictation is not configured: add voice.model to config.json";
-  if (err instanceof ApiError && err.code === "too_large") return "the dictation is too long";
+    return tr("dictation is not configured: add voice.model to config.json");
+  if (err instanceof ApiError && err.code === "too_large") return tr("the dictation is too long");
+  if (err instanceof ApiError && err.code === "waking")
+    return tr("the agent was hibernated and is waking: send again in a moment");
   if (err instanceof ApiError && (err.code === "not_running" || err.code === "not_found"))
-    return "the terminal is no longer running";
+    return tr("the terminal is no longer running");
   return errorText(err);
 }
 
 const transcriptions = createPendingStore({
   transcribe,
-  send: (terminal, text) =>
-    mutate(`/api/terminals/${encodeURIComponent(terminal)}/send`, "POST", { text }),
+  send: (terminal, text) => sendTo(terminal, { text }),
   message: voiceErrorText,
 });
 
@@ -66,12 +70,15 @@ const transcriptions = createPendingStore({
 // user prefers to wait a moment for the whole. The wait outlives the view (pending.ts): leaving
 // the terminal drops a recording, never a transcription. A cancel, or a newer dictation, drops
 // the answer still on its way. `store` says where the text goes: the terminal, or a store of
-// the caller's (the phone's composer draft, which the user reads before sending).
+// the caller's (the phone's composer draft, which the user reads before sending). Released with
+// the focus in a card's own field (field-target.ts), the text goes to that field instead;
+// `onMissed` says when the field was gone by then and the text went the usual way.
 export function useDictation(
   terminal: string,
   onText: (text: string) => void,
   onError: (message: string) => void,
   store: PendingStore = transcriptions,
+  onMissed?: () => void,
 ) {
   const [recordingPhase, setPhase] = useState<"idle" | "recording">("idle");
   const read = () => store.get(terminal);
@@ -92,13 +99,15 @@ export function useDictation(
   const run = useRef(0);
   const started = useRef(0);
   const mounted = useRef(true);
-  const callbacks = useRef({ onText, onError });
-  callbacks.current = { onText, onError };
+  const callbacks = useRef({ onText, onError, onMissed });
+  callbacks.current = { onText, onError, onMissed };
 
   const stop = async () => {
     const pending = recording.current;
     if (!pending) return;
     recording.current = null;
+    // Where the focus is at the release, before anything waits.
+    const field = fieldAtFocus(terminal);
     const id = run.current;
     let take: ReturnType<Recording["stop"]>;
     try {
@@ -120,14 +129,23 @@ export function useDictation(
       callbacks.current.onError(message);
     };
     if (seconds < MIN_SECONDS) return fail("too_short", tooShort());
-    if (!pcm) return fail("silent", "nothing was heard; check the microphone");
+    if (!pcm) return fail("silent", tr("nothing was heard; check the microphone"));
     const released = performance.now();
-    const done = store.transcribe(terminal, pcm);
+    // Set by `to` when the text comes back: the closure assigns it, so the cast keeps the type.
+    let into = null as "field" | "missed" | null;
+    const to =
+      field &&
+      ((text: string) => {
+        into = field(text) ? "field" : "missed";
+        return into === "field";
+      });
+    const done = store.transcribe(terminal, pcm, to ?? undefined);
     setPhase("idle");
     const result = await done;
     if (result.outcome === "done") {
       report("done", seconds, { ...mic, waitMs: Math.round(performance.now() - released) });
-      if (result.text && mounted.current) callbacks.current.onText(result.text);
+      if (into === "missed") callbacks.current.onMissed?.();
+      if (result.text && into !== "field" && mounted.current) callbacks.current.onText(result.text);
     } else if (result.outcome === "failed")
       report("failed", seconds, { ...mic, detail: result.message });
   };
@@ -210,4 +228,6 @@ export type Dictation = ReturnType<typeof useDictation>;
 
 // Too short to transcribe: what to do instead, with the keys this keyboard has.
 export const tooShort = (mac = isMacClient()) =>
-  `the recording was too short; ${mac ? "hold ⌃⌘ while you speak" : "speak a little longer before stopping"}`;
+  mac
+    ? tr("the recording was too short; hold ⌃⌘ while you speak")
+    : tr("the recording was too short; speak a little longer before stopping");

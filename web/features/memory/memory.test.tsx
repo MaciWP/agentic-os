@@ -142,7 +142,9 @@ describe("Notes desk", () => {
       ]),
       failQuery(["memory", "docs", "notes"], { docs: notes }, "disk gone"),
     );
-    expect(kept).toContain("Could not refresh; what you see may be out of date: disk gone");
+    expect(kept).toContain(
+      'Could not refresh; what you see may be out of date: <span data-i18n="server">disk gone</span>',
+    );
     expect(kept).toContain(">Edit<");
     expect(kept).toContain("Export");
     // Never read at all: nothing to keep, so the error takes the page.

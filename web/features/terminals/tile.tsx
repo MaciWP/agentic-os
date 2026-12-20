@@ -13,13 +13,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { roomCrew } from "../../../shared/crews.ts";
 import { CrashBoundary } from "../../crash.tsx";
+import { t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { useRise } from "../../motion.ts";
-import { SkeletonRows } from "../../ui.tsx";
+import { ConfirmDialog, errorText, SkeletonRows } from "../../ui.tsx";
 import { ObjectiveChip } from "../objectives/chip.tsx";
 import { JobView } from "../projects/job-tile.tsx";
 import { findNode, type Projects, useProjects } from "../projects/queries.ts";
+import { agentStyle, agentTone, useAgentTones } from "./agent-tone.ts";
 import { seen, useNeedsYou } from "./attention.tsx";
 import { BRING_MIME, type BringItem, bringBlocked, decodeBring, PROMPT_MIME } from "./bring.ts";
 import { deckTitle, useDecks } from "./decks.ts";
@@ -30,6 +33,7 @@ import {
   isCode,
   isJob,
   isRec,
+  isRoom,
   jobEnv,
   MAX_TILES,
   recId,
@@ -38,9 +42,16 @@ import {
   type TileKind,
   tileKind,
 } from "./grid-state.ts";
+import { usePhone } from "./mobile.tsx";
 import { phaseOf, shortPath, TERM_ICON } from "./panel.tsx";
 import { useDeck } from "./place.ts";
-import { openTerminalWindow, type TerminalInfo, terminalLabel, useTerminals } from "./queries.ts";
+import {
+  openTerminalWindow,
+  type TerminalInfo,
+  terminalLabel,
+  useCloseTerminal,
+  useTerminals,
+} from "./queries.ts";
 import { TurnReplies } from "./turn-replies.tsx";
 
 // One tile of the Deck and what names it: the terminal, git or job view inside its own crash
@@ -52,32 +63,41 @@ const TerminalView = lazy(() => import("./window.tsx").then((m) => ({ default: m
 const GitView = lazy(() => import("../git/tile.tsx").then((m) => ({ default: m.GitView })));
 const RecView = lazy(() => import("../transcripts/tile.tsx").then((m) => ({ default: m.RecView })));
 const CodeView = lazy(() => import("../code/tile.tsx").then((m) => ({ default: m.CodeView })));
-const NO_BRING = "this panel takes no tickets or PRs";
+const RoomView = lazy(() =>
+  import("../crews/room-tile.tsx").then((m) => ({ default: m.RoomView })),
+);
+const NO_BRING = tr("this panel takes no tickets or PRs");
 
 export const tileName = (t: TerminalInfo | undefined) =>
-  t ? `${terminalLabel(t)} in ${shortPath(t.cwd)}` : "Terminal";
+  t ? tr("{name} in {path}", { name: terminalLabel(t), path: shortPath(t.cwd) }) : tr("Terminal");
 
 // A panel tile by what it shows: a checkout's git or code by its name in the tree, an env's
 // output by the env, a recorded meeting as such.
 export function panelName(p: Projects | undefined, id: string) {
-  if (isJob(id)) return `Output of ${jobEnv(id) ?? "an environment"}`;
-  if (isRec(id)) return "Recorded meeting";
+  if (isJob(id)) return tr("Output of {env}", { env: jobEnv(id) ?? tr("an environment") });
+  if (isRec(id)) return tr("Recorded meeting");
+  if (isRoom(id)) return tr("Crew room");
   const location = isCode(id) ? codeLocation(id) : gitLocation(id);
-  const name = (location && p && findNode(p, location)?.label) || location || "a checkout";
-  return `${isCode(id) ? "Code" : "Git"} of ${name}`;
+  const name = (location && p && findNode(p, location)?.label) || location || tr("a checkout");
+  return isCode(id) ? tr("Code of {name}", { name }) : tr("Git of {name}", { name });
 }
 
 // Below 30rem (480px: still two tiles side by side next to the rail and a node at 1280) the
 // Deck drops its layout and stacks the tiles in reading order; the container query decides it as the browser lays out, with no measure.
 const NARROW_FLOW = "@max-[30rem]:!static @max-[30rem]:!h-auto @max-[30rem]:!w-auto";
 
+// The header a double click maximizes from (panel-tile.tsx, window.tsx), and what in it keeps
+// its own double click.
+const TILE_HEADER = '[data-part="tile-header"]';
+const NOT_ON_HEADER = 'button, a, input, select, textarea, [data-part="title"]';
+
 // What a tile dropped on another does, and the part of that tile it will take.
 const DROP_TEXT: Record<Side | "center", string> = {
-  left: "Drop on the left",
-  right: "Drop on the right",
-  top: "Drop above",
-  bottom: "Drop below",
-  center: "Drop to swap them",
+  left: tr("Drop on the left"),
+  right: tr("Drop on the right"),
+  top: tr("Drop above"),
+  bottom: tr("Drop below"),
+  center: tr("Drop to swap them"),
 };
 const DROP_AREA: Record<Side | "center", string> = {
   left: "inset-y-0 left-0 w-1/2",
@@ -93,10 +113,11 @@ export const tileBoundary = (view: TileKind, node: ReactNode) => (
     what={
       {
         git: "Git",
-        job: "The output",
-        code: "The code",
-        rec: "The meeting",
-        terminal: "The terminal",
+        job: tr("The output"),
+        code: tr("The code"),
+        room: tr("The room"),
+        rec: tr("The meeting"),
+        terminal: tr("The terminal"),
       }[view]
     }
   >
@@ -116,6 +137,7 @@ export function Tile({
   dragging,
   style,
   onMax,
+  onActive,
   onRemove,
   onOpen,
   onBring,
@@ -131,7 +153,10 @@ export function Tile({
   dragging: string | null;
   style?: CSSProperties;
   onMax: () => void;
-  onRemove: () => void;
+  // The tile took the focus or a pointer press: the Deck's ⌘K tile commands act on it.
+  onActive?: () => void;
+  // Absent for a tile its Deck must keep: a crew's room in the crew's own Deck.
+  onRemove?: () => void;
   onOpen: (t: TerminalInfo) => void;
   onBring: (item: BringItem) => void;
   onDrop: (tile: string, side: Side | "center") => void;
@@ -139,6 +164,7 @@ export function Tile({
   // Absent while the tile shows alone: there is nowhere to move it.
   onDrag?: (moving: boolean) => void;
 }) {
+  const tones = useAgentTones();
   const all = useTerminals().data?.terminals ?? [];
   const info = all.find((t) => t.id === id);
   const view = tileKind(id);
@@ -181,26 +207,30 @@ export function Tile({
   const deck = useDeck();
   const what = {
     git: "Git",
-    job: "output",
-    code: "code",
-    rec: "meeting",
-    terminal: "terminal",
+    job: tr("output", { ctx: "tile" }),
+    code: tr("code", { ctx: "tile" }),
+    rec: tr("meeting", { ctx: "tile" }),
+    room: tr("room", { ctx: "tile" }),
+    terminal: tr("terminal", { ctx: "tile" }),
   }[view];
+  // Chromium cancels a drag whose dragstart changes what lies under the pointer, and the Docks
+  // that the move state draws cover the headers of the top row; so the state lands on the next
+  // task, and dragend queues behind it to keep the order.
   const drag = onDrag && {
     onDragStart: (e: DragEvent<HTMLElement>) => {
       e.dataTransfer.setData(TILE_MIME, id);
       e.dataTransfer.effectAllowed = "move";
-      onDrag(true);
+      setTimeout(() => onDrag(true));
     },
-    onDragEnd: () => onDrag(false),
+    onDragEnd: () => setTimeout(() => onDrag(false)),
   };
   const lead =
     n > 0 ? (
       <button
         type="button"
         className="tile-num"
-        aria-label={`Move ${what} ${n}`}
-        title="Drag the header to move it; ← → swap its place"
+        aria-label={tr("Move {what} {n}", { what, n })}
+        title={tr("Drag the header to move it; ← → swap its place")}
         onKeyDown={(e) => {
           const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
           if (!step) return;
@@ -211,37 +241,90 @@ export function Tile({
         {n}
       </button>
     ) : (
-      <span className="tile-num" title="Outside the grid: the deck is full">
+      <span className="tile-num" title={tr("Outside the grid: the deck is full")}>
         ·
       </span>
     );
-  const maxButton = (
+  // A desktop maximizes with a double click on the header or from ⌘K; "Back to the grid" stays
+  // in sight while maximized. The phone's menu keeps Maximize, Move and the separate window.
+  const phone = usePhone();
+  const maxButton = (maximized || phone) && (
     <button
       type="button"
       className={TERM_ICON}
-      aria-label={maximized ? "Back to the grid" : "Maximize"}
-      title={maximized ? "Back to the grid" : "Maximize"}
+      aria-label={maximized ? tr("Back to the grid") : tr("Maximize")}
+      title={maximized ? tr("Back to the grid") : tr("Maximize")}
       onClick={onMax}
     >
       <Icon name={maximized ? "restore" : "maximize"} size={14} />
     </button>
   );
-  const removeButton = (
-    <button
-      type="button"
-      className={TERM_ICON}
-      aria-label={`Remove ${name} from the grid`}
-      title={panel ? "Remove from the grid" : "Remove from the grid (keeps running)"}
-      onClick={onRemove}
-    >
-      <Icon name="close" size={14} />
-    </button>
-  );
+  // A panel's × takes it off the grid. A terminal's closes it for good, after one question:
+  // stopped if it runs, freed, and off the Deck. Taking it off the grid and leaving it running
+  // is ⌘K's (tile-commands.ts). A failure keeps the tile and says why.
+  const close = useCloseTerminal();
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const [askClose, setAskClose] = useState<{ ask: string; running: boolean } | null>(null);
+  const runClose = (running: boolean) => {
+    if (!onRemove) return;
+    setCloseError(null);
+    close.mutate(
+      { id, running },
+      {
+        onSuccess: onRemove,
+        onError: (err) => setCloseError(tr("Could not close: {error}", { error: errorText(err) })),
+      },
+    );
+  };
+  const closeTerminal = () => {
+    if (!info || !onRemove) return;
+    const running = info.state === "running";
+    const ask =
+      running && info.agent?.state === "working"
+        ? tr("Cut the turn and close {name}? The agent stops and the terminal is removed.", {
+            name,
+          })
+        : running
+          ? tr("Close {name}? It stops and the terminal is removed.", { name })
+          : tr("Close {name}? The terminal is removed.", { name });
+    setAskClose({ ask, running });
+  };
+  const removeButton =
+    onRemove &&
+    (panel || !info ? (
+      <button
+        type="button"
+        className={TERM_ICON}
+        aria-label={tr("Remove {name} from the grid", { name })}
+        title={tr("Remove from the grid")}
+        onClick={onRemove}
+      >
+        <Icon name="close" size={14} />
+      </button>
+    ) : (
+      <button
+        type="button"
+        className={`${TERM_ICON} hover:text-bad`}
+        aria-label={tr("Close {name}", { name })}
+        title={tr("Close: stops it and removes the terminal")}
+        disabled={close.isPending}
+        onClick={closeTerminal}
+      >
+        <Icon name="close" size={14} />
+      </button>
+    ));
   return (
     <section
       aria-label={name}
       data-harness={
-        { git: "git", job: "env", code: "code", rec: "rec", terminal: info?.harness }[view]
+        {
+          git: "git",
+          job: "env",
+          code: "code",
+          rec: "rec",
+          room: "room",
+          terminal: info?.harness,
+        }[view]
       }
       {...(view === "git"
         ? { "data-git-tile": gitLocation(id) ?? "" }
@@ -251,17 +334,40 @@ export function Tile({
             ? { "data-code-tile": codeLocation(id) ?? "" }
             : view === "rec"
               ? { "data-rec-tile": recId(id) ?? "" }
-              : { "data-terminal-id": id })}
+              : view === "room"
+                ? { "data-room-tile": roomCrew(id) ?? "" }
+                : { "data-terminal-id": id })}
       style={
         view === "terminal" && info
-          ? ({ ...style, "--phase": phaseOf(info).color } as CSSProperties)
+          ? ({
+              ...style,
+              "--phase": phaseOf(info).color,
+              // The agent's own hue (agent-tone.ts), read by the parts it tints while the tile
+              // has the focus: the Terminal/Read button, the question's frame, the composer's ring.
+              ...agentStyle(agentTone(info, tones)),
+            } as CSSProperties)
           : style
       }
-      onPointerDownCapture={() => seen(id)}
-      onFocusCapture={() => seen(id)}
-      className={`tile group/tile ${NARROW_FLOW} relative min-h-0 overflow-hidden ${
-        over ? (refused ? "border-bad" : "border-primary ring-2 ring-primary") : ""
-      }`}
+      onPointerDownCapture={() => {
+        seen(id);
+        onActive?.();
+      }}
+      onFocusCapture={() => {
+        seen(id);
+        onActive?.();
+      }}
+      // A double click on the tile's own header maximizes it, or brings it back to the grid;
+      // never on its controls, its title (which renames) or a header the body draws (a diff's).
+      onDoubleClick={(e) => {
+        const at = e.target as Element;
+        const header = at.closest?.(TILE_HEADER);
+        if (!header || !e.currentTarget.contains(header)) return;
+        if (at.closest(NOT_ON_HEADER)) return;
+        window.getSelection()?.removeAllRanges();
+        onMax();
+      }}
+      data-drop={over ? (refused ? "refused" : "ok") : undefined}
+      className={`tile group/tile ${NARROW_FLOW} relative min-h-0 overflow-hidden`}
       onDragEnterCapture={(e) => {
         const k = kind(e);
         if (!k) return;
@@ -344,6 +450,18 @@ export function Tile({
                 </>
               }
             />
+          ) : view === "room" ? (
+            <RoomView
+              crew={roomCrew(id)}
+              drag={drag}
+              lead={lead}
+              actions={
+                <>
+                  {maxButton}
+                  {removeButton}
+                </>
+              }
+            />
           ) : view === "job" ? (
             <JobView
               env={jobEnv(id)}
@@ -360,7 +478,9 @@ export function Tile({
             <TerminalView
               id={id}
               autoFocus={false}
+              maximized={maximized}
               onOpen={onOpen}
+              onGone={onRemove}
               focusSeq={focusSeq}
               drag={drag}
               lead={lead}
@@ -368,21 +488,28 @@ export function Tile({
                 info && (
                   <TurnReplies
                     t={info}
-                    className={`absolute top-2 right-3 z-[5] max-w-[calc(100%-1.5rem)] transition-opacity duration-120 ease-out focus-within:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100 ${needsYou ? "" : "opacity-0"}`}
+                    className="absolute top-2 right-3 z-[5] max-w-[calc(100%-1.5rem)]"
+                    // The pills cover the screen's top right: in sight while the turn is unseen,
+                    // else on hover or focus (always on touch). The "⋯" stays in sight.
+                    pillsClassName={
+                      needsYou
+                        ? ""
+                        : "opacity-0 transition-opacity duration-120 ease-out group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100"
+                    }
                   />
                 )
               }
               actions={
                 <>
                   {info && info.harness !== "env" && <ObjectiveChip t={info} />}
-                  {workspace.decks.length > 1 && (
+                  {phone && workspace.decks.length > 1 && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button
                           type="button"
                           className={TERM_ICON}
-                          aria-label="Move to another deck"
-                          title="Move to another deck"
+                          aria-label={tr("Move to another deck")}
+                          title={tr("Move to another deck")}
                         >
                           <Icon name="deck" size={14} />
                         </button>
@@ -397,21 +524,23 @@ export function Tile({
                               onSelect={() => deck?.move?.(id, m.id)}
                             >
                               {deckTitle(m, all)}
-                              {m.ids.length >= MAX_TILES ? " · full" : ""}
+                              {m.ids.length >= MAX_TILES ? tr(" · full") : ""}
                             </DropdownMenuItem>
                           ))}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}
-                  <button
-                    type="button"
-                    className={TERM_ICON}
-                    aria-label="Separate window"
-                    title="Separate window"
-                    onClick={() => openTerminalWindow(id)}
-                  >
-                    <Icon name="external" size={14} />
-                  </button>
+                  {phone && (
+                    <button
+                      type="button"
+                      className={TERM_ICON}
+                      aria-label={tr("Separate window")}
+                      title={tr("Separate window")}
+                      onClick={() => openTerminalWindow(id)}
+                    >
+                      <Icon name="external" size={14} />
+                    </button>
+                  )}
                 </>
               }
               pinned={
@@ -424,14 +553,33 @@ export function Tile({
           )}
         </Suspense>,
       )}
-      {/* Waiting for the user (attention.tsx): a blinking ring in its phase's colour (a question
-          amber, a finished turn green, a failure red) until the tile is clicked or focused. */}
+      {closeError && (
+        // Under the header, over the screen, as the view's own notices look.
+        <div
+          role="alert"
+          className="absolute inset-x-0 top-9 z-[6] flex items-center gap-3 bg-term-error px-3 py-1.5 text-xs"
+        >
+          <span className="min-w-0 flex-1">{closeError}</span>
+          <button
+            type="button"
+            className={TERM_ICON}
+            aria-label={tr("Dismiss notice")}
+            onClick={() => setCloseError(null)}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+      )}
+      {/* Waiting for the user (attention.tsx): a halo in its phase's colour (a question amber, a
+          finished turn green, a failure red), blinking three times, until the tile is clicked or
+          focused. It follows the tile's corners (a square ring vanished in them); the
+          light outside is the tile's own (tokens.css `.tile:has(> [data-part=attention])`). */}
       {needsYou && (
         <div
           key={rise}
           aria-hidden
           data-part="attention"
-          className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_0_2px_var(--phase,var(--warn))] motion-safe:animate-attention"
+          className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] shadow-[inset_0_0_0_2px_var(--phase,var(--warn)),inset_0_0_28px_color-mix(in_oklab,var(--phase,var(--warn))_14%,transparent)] motion-safe:animate-attention"
         />
       )}
       {over === "bring" || over === "prompt" ? (
@@ -439,12 +587,12 @@ export function Tile({
           aria-hidden
           className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-black/30"
         >
-          <span className="rounded-md bg-panel px-3 py-1.5 font-medium text-[13px] text-ink shadow-lg">
+          <span className="float-glass rounded-md px-3 py-1.5 font-medium text-ui text-ink">
             {refused
-              ? `Cannot: ${blocked}`
+              ? tr("Cannot: {reason}", { reason: String(blocked) })
               : over === "prompt"
-                ? "Drop to send here"
-                : "Drop to bring here"}
+                ? tr("Drop to send here")
+                : tr("Drop to bring here")}
           </span>
         </div>
       ) : (
@@ -453,12 +601,22 @@ export function Tile({
             <div
               className={`absolute ${DROP_AREA[over]} grid place-items-center bg-primary/25 ring-2 ring-primary ring-inset`}
             >
-              <span className="rounded-md bg-panel px-3 py-1.5 font-medium text-[13px] text-ink shadow-lg">
+              <span className="float-glass rounded-md px-3 py-1.5 font-medium text-ui text-ink">
                 {DROP_TEXT[over]}
               </span>
             </div>
           </div>
         )
+      )}
+      {askClose && (
+        <ConfirmDialog
+          title={tr("Close terminal")}
+          body={askClose.ask}
+          confirmLabel={tr("Close terminal")}
+          danger
+          onConfirm={() => runClose(askClose.running)}
+          onClose={() => setAskClose(null)}
+        />
       )}
     </section>
   );

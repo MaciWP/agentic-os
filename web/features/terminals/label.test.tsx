@@ -13,6 +13,10 @@ describe("terminal label", () => {
 
   test("a Claude on the PC's model says so; an old host's record without a model does not", () => {
     expect(kindLabel(terminal({ harness: "claude", model: "local" }))).toBe("Local Claude");
+    // Launched outside the sandbox: every place that names it says so.
+    expect(kindLabel(terminal({ harness: "claude", model: "local", unsandboxed: true }))).toBe(
+      "Local Claude, no sandbox",
+    );
     expect(kindLabel(terminal({ harness: "claude", model: "opus" }))).toBe("Claude");
     expect(kindLabel(terminal({ harness: "claude" }))).toBe("Claude");
   });

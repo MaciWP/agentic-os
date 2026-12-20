@@ -1,15 +1,9 @@
 import { expect, test } from "@playwright/test";
-import {
-  appNode,
-  currentDeck,
-  noClippedControls,
-  projectsOf,
-  resetWorkspace,
-  rowPlus,
-} from "./helpers.ts";
+import { currentDeck, noClippedControls, repoNode, resetWorkspace, rowPlus } from "./helpers.ts";
+import { REPO_GIT } from "./repos.ts";
 
-// Notes on the app checkout's diff: they live in the page's storage, so the checkout itself is
-// never touched. Evidence holds company data.
+// Notes on the seeded throwaway repo's diff: they live in the page's storage, so the checkout
+// itself is never touched. Evidence holds company data.
 const EVIDENCE = "data/evidence/notes";
 
 test.beforeEach(async ({ request }) => resetWorkspace(request));
@@ -18,14 +12,13 @@ test("a note on a line or a range stays after a reload, counts on its file and w
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/projects?node=app&tab=git");
-  await expect.poll(async () => (await currentDeck(page))?.node).toBe("app");
-  const p = await projectsOf(page);
-  const { name: appName, location } = await appNode(page);
+  await page.goto(`/projects?node=${REPO_GIT}&tab=git`);
+  await expect.poll(async () => (await currentDeck(page))?.node).toBe(REPO_GIT);
+  const { name: appName, location } = await repoNode(page, REPO_GIT);
   await (await rowPlus(page, location, appName, "Git")).click();
   await expect
     .poll(async () => (await currentDeck(page))?.ids)
-    .toContain(`git:${encodeURIComponent(p.app.location)}`);
+    .toContain(`git:${encodeURIComponent(REPO_GIT)}`);
   const tile = page.getByRole("region", { name: `Git of ${appName}` });
   const rows = tile.locator("[data-pick]");
   await expect(rows.first()).toBeVisible();

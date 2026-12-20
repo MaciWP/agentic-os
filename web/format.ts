@@ -13,8 +13,8 @@ const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ["hour", 3600],
   ["minute", 60],
 ];
-// "2 min ago" sits inside English text, so its words stay English whatever the language.
-const rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "auto", style: "short" });
+// "2 min ago" follows the language, as the sentences around it do.
+const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto", style: "short" });
 
 export function relativeTime(iso: string, now = Date.now()): string {
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
@@ -45,6 +45,9 @@ export function msText(ms: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-// "340 KB", "1.2 MB": a file's size.
+// "340 KiB", "1,2 MiB": a file's size, in the units the limits are written in, the number in
+// the locale's digits and a space that never breaks from its unit.
 export const byteSize = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+  bytes >= 1024 * 1024
+    ? `${oneDecimal.format(bytes / 1024 / 1024)}\u00A0MiB`
+    : `${Math.ceil(bytes / 1024)}\u00A0KiB`;

@@ -1,9 +1,7 @@
 import {
-  type CSSProperties,
   type FocusEvent,
   Fragment,
   type KeyboardEvent,
-  memo,
   type PointerEvent,
   useCallback,
   useEffect,
@@ -12,22 +10,34 @@ import {
   useRef,
   useState,
 } from "react";
+import { Tip } from "@/components/ui/tooltip";
+
 import type { CanvasNote } from "../../../shared/notes.ts";
 import type { CanvasPoint } from "../../../shared/workspace.ts";
 import { errorDetail } from "../../api.ts";
-import { relativeTime } from "../../format.ts";
+import { plural, t as tr } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { isNextKey, typingIn } from "../../keys.ts";
-import { hidden, reduced } from "../../motion.ts";
 import { useStore } from "../../store.ts";
 import { alerts } from "../alerts/alerts.ts";
 import { looked } from "../alerts/signals.tsx";
-import { useCoordination } from "../coordination/queries.ts";
+import { useCrews } from "../crews/queries.ts";
 import { useDeckCommands, useLaunchHere } from "../palette/palette.tsx";
-import { ProjectTag } from "../projects/project-tag.tsx";
+import { useGiveAgentTones } from "./agent-tone.ts";
 import { arrowFocus } from "./arrow-focus.ts";
-import { camera, cameraTarget, focusOn, follow, following } from "./canvas-camera.ts";
-import { CardControls, EdgeMarkers } from "./canvas-controls.tsx";
+import { pruneDrafts } from "./ask-panel.tsx";
+import {
+  camera,
+  cameraTarget,
+  canvasRow,
+  focusOn,
+  follow,
+  following,
+  moveCamera,
+} from "./canvas-camera.ts";
+import { Card, Frame, focusCard } from "./canvas-card.tsx";
+import { CardControls, EdgeMarkers, FOCUSABLE } from "./canvas-controls.tsx";
+import { DecisionBody } from "./canvas-decision.tsx";
 import {
   ARROWS,
   arrangeAll,
@@ -43,8 +53,8 @@ import {
   snapped,
   undoLast,
 } from "./canvas-drag.ts";
-import { EXPANDED, ExpandedCard } from "./canvas-expanded.tsx";
-import { GroupBar, SameQuestions } from "./canvas-group.tsx";
+import { ExpandedCard, openSize } from "./canvas-expanded.tsx";
+import { GroupBar } from "./canvas-group.tsx";
 import {
   type Landing,
   type LaunchSeed,
@@ -57,19 +67,24 @@ import {
   around,
   type Camera,
   type CanvasBand,
-  type CanvasLayout,
   canvasLayout,
   clampZoom,
-  type Detail,
   detailAt,
-  fit,
+  fitBox,
+  fitReadable,
   keepInView,
+  keepPlace,
   NOTE,
+  nearestMiddle,
   offscreen,
+  panelAt,
   reveal,
+  rowFor,
+  wheelPixels,
+  wheelZoom,
   zoomAt,
 } from "./canvas-layout.ts";
-import { CanvasLinks, TRIP_MS, type Trip } from "./canvas-links.tsx";
+import { CanvasLinks, Legend, useLinks } from "./canvas-links.tsx";
 import { NewNoteDialog, NoteCard } from "./canvas-note.tsx";
 import {
   awaitFirst,
@@ -82,6 +97,7 @@ import {
   useNoteActions,
   useNotes,
 } from "./canvas-notes.ts";
+import { useCardPanel } from "./canvas-panel.ts";
 import {
   canvasGroups,
   clearSelection,
@@ -96,41 +112,24 @@ import {
 } from "./canvas-selection.ts";
 import { useCanvasVoice, VoiceStatus } from "./canvas-voice.tsx";
 import { useSettled } from "./canvas-wait.ts";
+import { decides, decisionList, nextAfter, stepFrom } from "./decisions.ts";
 import { byBlock } from "./deck-blocks.ts";
-import { DeckStatus, type DeckSummary, PlanBar, planText } from "./deck-view.tsx";
+import { type DeckSummary, withCrewWaits } from "./deck-view.tsx";
 import { readDecks, type Workspace } from "./decks.ts";
 import { isPanel } from "./grid-state.ts";
 import { sendPrompt } from "./group-send.ts";
 import { LaunchDialog } from "./launch-dialog.tsx";
-import { HarnessLogo } from "./logos.tsx";
-import {
-  phaseOf,
-  rowText,
-  shortPath,
-  standingOf,
-  WAIT_KINDS,
-  WaitPill,
-  waitColor,
-  waitCount,
-} from "./panel.tsx";
-import { kindLabel, type TerminalInfo } from "./queries.ts";
-import { arrivals, type Edge, kinOf, relations, type Seen } from "./relations.ts";
-import { TurnReplies } from "./turn-replies.tsx";
+import { rowText, shortPath, WAIT_KINDS, waitCount } from "./panel.tsx";
+import { kindLabel, type TerminalInfo, useTerminals } from "./queries.ts";
+import { kinOf } from "./relations.ts";
 
 const STEP = 1.25;
 // The same group number twice within this many ms brings the group into sight.
 const AGAIN_MS = 500;
 
-const FRAME_REST =
-  "border-[color-mix(in_oklab,var(--line)_80%,transparent)] bg-[color-mix(in_oklab,var(--panel)_70%,transparent)]";
-const FRAME_WAITS =
-  "border-[color-mix(in_oklab,var(--kc)_55%,transparent)] bg-[color-mix(in_oklab,var(--kc)_9%,var(--panel))] data-[wait=turn]:border-[color-mix(in_oklab,var(--kc)_35%,transparent)] data-[wait=turn]:bg-[color-mix(in_oklab,var(--kc)_4%,var(--panel))]";
-const CARD_REST = "border-line bg-[var(--panel)]";
-const CARD_WAITS =
-  "border-[color-mix(in_oklab,var(--kc)_65%,transparent)] bg-[color-mix(in_oklab,var(--kc)_10%,var(--panel))]";
-
 // Every terminal of every Deck as a card on one canvas: a band per block, a frame per Deck.
-// Drag the background to move, ⌘ or a pinch with the wheel to zoom, ⇧1 to fit everything.
+// Drag the background to move, ⌘ or a pinch with the wheel to zoom, ⇧1 to fit everything, ⇧2
+// the selection (or the focused card), ⇧0 to 100 %.
 // The cards are text, never live terminals: a page holds only so many.
 export function Canvas({
   summaries,
@@ -149,20 +148,50 @@ export function Canvas({
 }) {
   const bands = byBlock(summaries, workspace);
   const byId = new Map(terminals.map((t) => [t.id, t]));
+  const crewsRead = useCrews();
+  // A new agent takes its hue the first time a browser shows it, here as on the rail.
+  useGiveAgentTones(crewsRead.data, terminals);
+  // The agents that wait on the user's decision. Each card grows to answer there once
+  // the wait has lasted the Canvas's margin, or at once when its hook brought what it asks;
+  // it shrinks as soon as the agent carries on.
+  const decidingKey = terminals
+    .filter(decides)
+    .map((t) => t.id)
+    .join("\n");
+  const deciding = useMemo(
+    () => new Set(decidingKey ? decidingKey.split("\n") : []),
+    [decidingKey],
+  );
+  const decidedLong = useSettled(deciding);
+  const grownKey = [...deciding]
+    .filter((id) => decidedLong.has(id) || byId.get(id)?.agent?.ask !== undefined)
+    .sort()
+    .join("\n");
+  const grown = useMemo(() => new Set(grownKey ? grownKey.split("\n") : []), [grownKey]);
   const input: CanvasBand[] = bands.map((b) => ({
     key: b.key,
-    decks: b.items.map((v) => ({
-      id: v.deck.id,
-      cards: v.deck.ids.filter((id) => !isPanel(id) && byId.has(id)),
-      ...(v.deck.at && { at: v.deck.at }),
-      ...(v.deck.pos && { pos: v.deck.pos }),
-    })),
+    decks: b.items.map((v) => {
+      const cards = v.deck.ids.filter((id) => !isPanel(id) && byId.has(id));
+      const wide = cards.filter((id) => grown.has(id));
+      return {
+        id: v.deck.id,
+        cards,
+        ...(v.deck.at && { at: v.deck.at }),
+        ...(v.deck.pos && { pos: v.deck.pos }),
+        ...(wide.length && { wide }),
+      };
+    }),
   }));
   // The same shape keeps the same layout object, so a card whose place did not change keeps
   // its rect and is not drawn again (Card is memoised).
   const shape = JSON.stringify(input);
+  // The bands wrap at the room the Canvas had when it first opened in this tab, or when it was
+  // last arranged, never on a resize, which would move every card under the pointer.
+  // ponytail: kept per tab, not with the arrangement; save it in the workspace if another device
+  // or a reload should keep a wider row.
+  const row = useStore(canvasRow);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `shape` is `input`, serialised.
-  const placed = useMemo(() => canvasLayout(input), [shape]);
+  const placed = useMemo(() => canvasLayout(input, row ?? undefined), [shape, row]);
   // A card or a frame being moved shows where it would land; everything else keeps its rect.
   const [dragging, setDragging] = useState<Drag | null>(null);
   const layout = useMemo(() => shifted(placed, dragging), [placed, dragging]);
@@ -204,8 +233,11 @@ export function Canvas({
       );
       const parent = k.parent && byId.get(k.parent);
       const text = [
-        k.runs > 0 && `Runs ${k.runs}${off.length ? `, ${off.length} off canvas` : ""}`,
-        parent && `from ${rowText(parent)}`,
+        k.runs > 0 &&
+          (off.length
+            ? tr("Runs {n}, {off} off canvas", { n: k.runs, off: off.length })
+            : tr("Runs {n}", { n: k.runs })),
+        parent && tr("from {name}", { name: rowText(parent) }),
       ]
         .filter(Boolean)
         .join(" · ");
@@ -216,10 +248,10 @@ export function Canvas({
   const viewport = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const kept = useStore(camera);
-  const view = kept ?? fit(layout, size);
+  const view = kept ?? fitReadable(layout, size);
   // What the native listeners read: the camera in effect now.
-  const now = useRef({ view, layout, size });
-  now.current = { view, layout, size };
+  const now = useRef({ view, layout, size, grown });
+  now.current = { view, layout, size, grown };
 
   // The cards picked for the group bar: only those on the Canvas count.
   const selectedIds = useStore(selection);
@@ -229,7 +261,7 @@ export function Canvas({
   if (fill && !selectedIds.size) setFill(null);
   const nameOf = (id: string) => {
     const t = byId.get(id);
-    return t ? rowText(t) : "a terminal no longer here";
+    return t ? rowText(t) : tr("a terminal no longer here");
   };
   // A card that left the Canvas leaves the selection too, so no action reaches it unseen.
   useEffect(() => {
@@ -248,10 +280,7 @@ export function Canvas({
     const onCard =
       document.activeElement instanceof HTMLElement && document.activeElement.dataset.card;
     clearSelection();
-    if (first && !onCard)
-      viewport.current
-        ?.querySelector<HTMLElement>(`[data-card="${CSS.escape(first)}"]`)
-        ?.focus({ preventScroll: true });
+    if (first && !onCard) focusCard(first, viewport.current);
   };
   // A lasso being drawn, in the viewport's pixels.
   const [lasso, setLasso] = useState<{
@@ -264,7 +293,7 @@ export function Canvas({
     const ids = (canvasGroups.get()[n] ?? []).filter((id) => rects.has(id));
     if (!ids.length)
       return setMoveNotice(
-        `Group ${n} has no card on the Canvas: Alt+${n} keeps the selection as group ${n}.`,
+        tr("Group {n} has no card on the Canvas: Alt+{n} keeps the selection as group {n}.", { n }),
       );
     selectOnly(ids);
     setMoveNotice("");
@@ -272,26 +301,35 @@ export function Canvas({
     lastPick.current = { n, at: performance.now() };
     const box = around(ids.flatMap((id) => rects.get(id) ?? []));
     if (!again || !box) return;
-    follow(null);
-    camera.set(keepInView(view, box, size));
+    moveCamera(keepInView(view, box, size));
   };
   const keepAs = (n: GroupKey) => {
     if (!picked.length)
-      return setMoveNotice("Pick cards first: a lasso with Shift, or S on a card.");
+      return setMoveNotice(tr("Pick cards first: a lasso with Shift, or S on a card."));
     const kept = keepGroup(
       n,
       picked.map((t) => t.id),
     );
     setMoveNotice(
       kept
-        ? `Group ${n} holds ${picked.length} ${picked.length === 1 ? "card" : "cards"}: press ${n} to pick it again.`
-        : `Group ${n} holds them until the page reloads: the browser did not keep it.`,
+        ? plural(
+            picked.length,
+            {
+              one: "Group {g} holds {n} card: press {g} to pick it again.",
+              other: "Group {g} holds {n} cards: press {g} to pick it again.",
+            },
+            { g: n },
+          )
+        : tr("Group {n} holds them until the page reloads: the browser did not keep it.", { n }),
     );
   };
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el) return;
-    const read = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const read = () => {
+      setSize({ w: el.clientWidth, h: el.clientHeight });
+      if (el.clientWidth > 0 && canvasRow.get() === null) canvasRow.set(rowFor(el.clientWidth));
+    };
     read();
     const observer = new ResizeObserver(read);
     observer.observe(el);
@@ -303,16 +341,19 @@ export function Canvas({
     const el = viewport.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
-      // What scrolls inside an open card or a card's controls scrolls there; a pinch still zooms.
-      if (!e.ctrlKey && !e.metaKey && (e.target as HTMLElement).closest("[data-no-pan]")) return;
+      // What scrolls inside an open card or a card's controls scrolls there, and a decision's
+      // answer while it has more to show; a pinch still zooms.
+      const at = e.target as HTMLElement;
+      if (!e.ctrlKey && !e.metaKey && (at.closest("[data-no-pan]") || scrollsUnder(at))) return;
       e.preventDefault();
-      follow(null);
       const c = now.current.view;
       const r = el.getBoundingClientRect();
-      camera.set(
+      const dx = wheelPixels(e.deltaX, e.deltaMode, r.width);
+      const dy = wheelPixels(e.deltaY, e.deltaMode, r.height);
+      moveCamera(
         e.ctrlKey || e.metaKey
-          ? zoomAt(c, c.z * Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top)
-          : { ...c, x: c.x - e.deltaX, y: c.y - e.deltaY },
+          ? zoomAt(c, c.z * wheelZoom(dy), e.clientX - r.left, e.clientY - r.top)
+          : { ...c, x: c.x - dx, y: c.y - dy },
       );
     };
     el.addEventListener("wheel", wheel, { passive: false });
@@ -321,12 +362,20 @@ export function Canvas({
 
   // The user's own moves of the camera: each ends a follow.
   const zoomBy = (factor: number) => {
-    follow(null);
-    camera.set(zoomAt(view, clampZoom(view.z * factor), size.w / 2, size.h / 2));
+    moveCamera(zoomAt(view, clampZoom(view.z * factor), size.w / 2, size.h / 2));
   };
+  // Every card in sight (⇧1), even below 1:1; the Canvas opens at 1:1 instead (fitReadable).
   const fitAll = () => {
-    follow(null);
-    camera.set(null);
+    const box = around(layout.frames);
+    if (box) moveCamera(fitBox(box, size));
+  };
+  // The selection, else the focused card, else the one whose panel is open.
+  const fitPicked = () => {
+    const one = (document.activeElement as HTMLElement | null)?.dataset.card ?? panel.open?.id;
+    const ids = picked.length ? picked.map((t) => t.id) : one ? [one] : [];
+    const box = around(ids.flatMap((id) => rects.get(id) ?? []));
+    if (box) moveCamera(fitBox(box, size));
+    else setMoveNotice(tr("Nothing to fit: select cards or focus one first."));
   };
   const rectOf = (el: HTMLElement) => {
     const id = el.dataset.card ?? el.dataset.frame;
@@ -348,16 +397,25 @@ export function Canvas({
     const next = reveal(view, el.dataset.frame ? { ...r, h: 36 } : r, size);
     // Moving the camera to another card ends a follow; a card already in sight keeps it.
     if (next === view) return;
-    follow(null);
-    camera.set(next);
+    moveCamera(next);
   };
   const keys = (e: KeyboardEvent<HTMLElement>) => {
     // What is typed into a card's field is the field's, never a zoom or a move. A dialog the
-    // Canvas opens sits in a portal: its keys reach here through React, and are its own.
-    if (typingIn(e.target) || !e.currentTarget.contains(e.target as Node)) return;
+    // Canvas opens sits in a portal: its keys reach here through React, and are its own. A key
+    // a control inside already took (an option's digit, the changes' J and K) is its own too.
+    if (e.defaultPrevented || typingIn(e.target) || !e.currentTarget.contains(e.target as Node))
+      return;
     if (e.shiftKey && e.code === "Digit1") {
       e.preventDefault();
       return fitAll();
+    }
+    if (e.shiftKey && e.code === "Digit2") {
+      e.preventDefault();
+      return fitPicked();
+    }
+    if (e.shiftKey && e.code === "Digit0") {
+      e.preventDefault();
+      return moveCamera(zoomAt(view, 1, size.w / 2, size.h / 2));
     }
     // Esc closes the open card first (its focus may be back on the card it covers), then
     // ends a follow.
@@ -373,7 +431,44 @@ export function Canvas({
       e.preventDefault();
       return clearPicked();
     }
+    // Last, the open panel: a focused card always has one, so it would take every first Esc.
+    if (e.key === "Escape" && panel.open) {
+      e.preventDefault();
+      return panel.close();
+    }
     const plain = !e.metaKey && !e.ctrlKey && !e.shiftKey;
+    // Tab from a card goes into its panel, which sits apart, after the canvas: to its text
+    // field when it has one (the prompt line), else to its first control.
+    const cardId = (e.target as HTMLElement).dataset.card;
+    if (e.key === "Tab" && plain && !e.altKey && cardId) {
+      const box = viewport.current?.querySelector(`[data-controls="${CSS.escape(cardId)}"]`);
+      const first =
+        box?.querySelector<HTMLElement>("input, textarea") ??
+        box?.querySelector<HTMLElement>(FOCUSABLE);
+      if (first) {
+        e.preventDefault();
+        return first.focus({ preventScroll: true });
+      }
+    }
+    // J and K: the next or the previous decision, newest first, from the one the focus is on.
+    const k = e.key;
+    if (
+      plain &&
+      !e.altKey &&
+      (k === "j" || k === "k") &&
+      !(e.target as HTMLElement).closest("[data-expanded]")
+    ) {
+      e.preventDefault();
+      if (!asking.length) return setMoveNotice(tr("Nothing waits on your decision."));
+      const on = (e.target as HTMLElement).closest<HTMLElement>("[data-card],[data-controls]");
+      const id = stepFrom(
+        asking,
+        on?.dataset.card ?? on?.dataset.controls ?? null,
+        k === "j" ? 1 : -1,
+      );
+      if (id) toDecision(id);
+      return;
+    }
     // S on a focused card puts it in the selection or takes it out (Space opens it).
     if (
       plain &&
@@ -510,10 +605,13 @@ export function Canvas({
       .then(async ({ sent, skipped }) => {
         if (!sent.length)
           return setMoveNotice(
-            `Not sent to ${nameOf(card.id)}: ${skipped[0]?.reason ?? "the terminal no longer exists"}.`,
+            tr("Not sent to {name}: {reason}.", {
+              name: nameOf(card.id),
+              reason: skipped[0]?.reason ?? tr("the terminal no longer exists"),
+            }),
           );
         await noteActions.remove(note.id);
-        setMoveNotice(`Note sent to ${nameOf(card.id)}.`);
+        setMoveNotice(tr("Note sent to {name}.", { name: nameOf(card.id) }));
       })
       .catch(failed);
   };
@@ -539,7 +637,7 @@ export function Canvas({
     done(true);
     noteActions
       .summarize(id, { id: crypto.randomUUID(), ...place })
-      .then(() => setMoveNotice(`The summary of ${nameOf(id)} is a note now.`))
+      .then(() => setMoveNotice(tr("The summary of {name} is a note now.", { name: nameOf(id) })))
       .catch(failed)
       .finally(() => done(false));
   };
@@ -577,8 +675,7 @@ export function Canvas({
     }
     const d = drag.current;
     if (!d) return;
-    follow(null);
-    camera.set({ ...d.from, x: d.from.x + e.clientX - d.x, y: d.from.y + e.clientY - d.y });
+    moveCamera({ ...d.from, x: d.from.x + e.clientX - d.x, y: d.from.y + e.clientY - d.y });
   };
 
   // During a move by pointer no key opens what is being moved, and Esc cancels it: back where
@@ -613,17 +710,18 @@ export function Canvas({
   // off screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the size is read through `now`; it is listed to run again once known.
   useEffect(() => {
-    const { view: c, layout: l, size: s } = now.current;
+    const { view: c, layout: l, size: s, grown: g } = now.current;
     if (!target || s.w === 0) return;
     const r = l.cards.find((card) => card.id === target);
-    if (r) {
-      follow(null);
-      camera.set(reveal(c, r, s));
+    if (r && g.has(target)) {
+      // A decision: whole in sight and the keyboard on its answer.
+      moveCamera(fitBox(r, s));
+      answerNext.current = target;
+    } else if (r) {
+      moveCamera(reveal(c, r, s));
       // The keyboard lands on it too, so Enter opens it and Tab reaches its controls.
-      viewport.current
-        ?.querySelector<HTMLElement>(`[data-card="${CSS.escape(target)}"]`)
-        ?.focus({ preventScroll: true });
-    } else setMoveNotice(`${nameOf(target)} is not on the Canvas.`);
+      focusCard(target, viewport.current);
+    } else setMoveNotice(tr("{name} is not on the Canvas.", { name: nameOf(target) }));
     cameraTarget.set(null);
   }, [target, size.w, size.h]);
   // Following a card: the camera keeps it and the cards it launched in sight, zooming out
@@ -642,6 +740,86 @@ export function Canvas({
     camera.set(keepInView(c, box, s));
   }, [followed, placed, links.edges, size.w, size.h]);
 
+  // A card that grows or shrinks never moves what the user looks at. The card the focus
+  // is on (else the one nearest the middle) keeps its place on screen; a fitted camera stays
+  // at the fit it had, and keeps it until ⇧1. Not while a card is dragged or followed.
+  const lastIn = useRef<string | null>(null);
+  // Whether the focus was on the Canvas when the layout last changed: only then is it put back.
+  const focusWasIn = useRef(false);
+  const before = useRef({ placed, grownKey });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the grown set changes `placed`; the rest is read through refs.
+  useLayoutEffect(() => {
+    const prev = before.current;
+    before.current = { placed, grownKey };
+    const wasIn = focusWasIn.current;
+    focusWasIn.current = !!viewport.current?.contains(document.activeElement);
+    if (prev.grownKey === grownKey || prev.placed === placed) return;
+    // A jump to a card that shrank meanwhile is dropped: it has no answer to focus.
+    if (answerNext.current && !grown.has(answerNext.current)) answerNext.current = null;
+    // A card shrunk under the focus: back to its head, or the Canvas keys go dead.
+    const focusAt = document.activeElement;
+    if (wasIn && (!focusAt || focusAt === document.body) && lastIn.current) {
+      focusCard(lastIn.current, viewport.current);
+      focusWasIn.current = true;
+    }
+    const s = now.current.size;
+    if (s.w === 0 || grab.current?.moved || following.get()) return;
+    const c = camera.get() ?? fitReadable(prev.placed, s);
+    const on = viewport.current?.contains(document.activeElement) ? lastIn.current : null;
+    const was =
+      prev.placed.cards.find((r) => r.id === on) ?? nearestMiddle(prev.placed.cards, c, s);
+    const is = was && placed.cards.find((r) => r.id === was.id);
+    camera.set(was && is ? keepPlace(c, was, is) : c);
+  }, [placed]);
+
+  // The decisions on the Canvas, newest first, and those asking the very same.
+  // Answers half given that no ask needs any more go, by the whole list (every Mesa), once read.
+  const everyTerminal = useTerminals().data?.terminals;
+  useEffect(() => {
+    if (everyTerminal) pruneDrafts(everyTerminal);
+  }, [everyTerminal]);
+  const asking = useMemo(() => {
+    const on = new Set(placed.cards.map((c) => c.id));
+    return decisionList(terminals).filter((t) => grown.has(t.id) && on.has(t.id));
+  }, [terminals, grown, placed]);
+  const groups = useMemo(() => sameQuestions(asking), [asking]);
+  // A jump to a decision (J, K, ⌘⇧., an answer sent, «Answer here»): its card whole in sight,
+  // never past 1:1, and the keyboard on its first answer once it is drawn.
+  const answerNext = useRef<string | null>(null);
+  const toDecision = (id: string) => {
+    const r = rects.get(id);
+    if (!r) return;
+    moveCamera(fitBox(r, size));
+    // A card opened in its place shows no answer to land on.
+    if (id !== expanded) answerNext.current = id;
+  };
+  useEffect(() => {
+    const id = answerNext.current;
+    const box = id && viewport.current?.querySelector(`[data-controls="${CSS.escape(id)}"]`);
+    if (!box) return;
+    answerNext.current = null;
+    const first =
+      box.querySelector<HTMLElement>("ol button, input, textarea") ??
+      box.querySelector<HTMLElement>(FOCUSABLE);
+    first?.focus({ preventScroll: true });
+  });
+  // Answered (or answered meanwhile in its terminal): on to the next one, none of those the
+  // answer reached; with none left, back to its card.
+  const sentFrom = (id: string, gone?: readonly string[]) => {
+    const next = nextAfter(asking, id, new Set(gone ?? [id]));
+    if (next) toDecision(next);
+    else focusCard(id, viewport.current);
+  };
+  // Stable for the memoised decision cards: the camera re-renders the Canvas every frame.
+  const decide = useRef({ toDecision, sentFrom, nameOf });
+  decide.current = { toDecision, sentFrom, nameOf };
+  const onDecided = useCallback(
+    (id: string, gone?: readonly string[]) => decide.current.sentFrom(id, gone),
+    [],
+  );
+  const onHere = useCallback((id: string) => decide.current.toDecision(id), []);
+  const nameOfStable = useCallback((id: string) => decide.current.nameOf(id), []);
+
   // A stable callback for the memoised cards: the parent's may change every render.
   const open = useRef(onOpen);
   open.current = onOpen;
@@ -656,6 +834,9 @@ export function Canvas({
   // shows its controls.
   const [hovered, setHovered] = useState<string | null>(null);
   const [focusedIn, setFocusedIn] = useState<string | null>(null);
+  // The one card panel open: the focus in a panel keeps it; then the card the pointer rests on;
+  // then the card the focus is on. Never while a card opens in its place or moves.
+  const panel = useCardPanel();
 
   // Dictation goes to the agent's card under the pointer, else the one the focus is in.
   const pointer = useRef({ hovered, focusedIn, byId });
@@ -666,14 +847,15 @@ export function Canvas({
     return t && (t.harness === "claude" || t.harness === "codex") ? t.id : null;
   });
 
-  // The card opened in its place (Space), brought into sight at its open size.
+  // The card opened in its place (Space, a double click or a tap), brought into sight at its open size.
   const [expanded, setExpanded] = useState<string | null>(null);
   const expand = useCallback((id: string) => {
     const { view: c, layout: l, size: s } = now.current;
     const r = l.cards.find((card) => card.id === id);
     if (!r) return;
     setExpanded(id);
-    const next = reveal(c, { x: r.x, y: r.y, w: EXPANDED.w / c.z, h: EXPANDED.h / c.z }, s);
+    const box = openSize(s);
+    const next = reveal(c, { x: r.x, y: r.y, w: box.w / c.z, h: box.h / c.z }, s);
     // Like any move of the camera by hand: it ends a follow, or the follow would pull it back.
     if (next === c) return;
     // Opening the followed card itself keeps the follow.
@@ -687,11 +869,17 @@ export function Canvas({
     if (step) commit(step);
   };
   const anyPlaced = workspace.decks.some((m) => m.at || m.pos);
+  // Arranging also wraps the bands at the room the Canvas has now; ⌘Z does not undo that.
+  const rewrap = size.w > 0 && rowFor(size.w) !== row;
   const arrange = () => {
+    if (rewrap) canvasRow.set(rowFor(size.w));
     const step = arrangeAll(readDecks());
-    if (!step) return setMoveNotice("Nothing to arrange: no Deck or card was moved by hand.");
-    setMoveNotice("");
-    commit(step);
+    if (!step && !rewrap)
+      return setMoveNotice(tr("Nothing to arrange: no Deck or card was moved by hand."));
+    setMoveNotice(
+      rewrap ? tr("The bands now wrap at this window's width (⌘Z does not undo that).") : "",
+    );
+    if (step) commit(step);
   };
   // ⌘Z (Ctrl+Z on the PC) undoes this tab's last move on the Canvas, unless it was moved since.
   useEffect(() => {
@@ -703,9 +891,9 @@ export function Canvas({
       const done = undoLast();
       setMoveNotice(
         done === "moved"
-          ? "It was moved since, here or on another device: nothing was undone."
+          ? tr("It was moved since, here or on another device: nothing was undone.")
           : done === "full"
-            ? "The Deck it came from is full now: nothing was undone."
+            ? tr("The Deck it came from is full now: nothing was undone.")
             : "",
       );
     };
@@ -719,7 +907,7 @@ export function Canvas({
   }, [expanded, placed]);
   const collapse = (id: string) => {
     setExpanded(null);
-    viewport.current?.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`)?.focus();
+    focusCard(id, viewport.current);
   };
 
   // ⌘⇧. on the Canvas moves the camera to the newest waiting card instead of leaving the
@@ -738,48 +926,55 @@ export function Canvas({
   useDeckCommands("canvas", [
     {
       key: "canvas:next",
-      label: "Go to the newest waiting card",
+      label: tr("Go to the newest waiting card"),
       hint: "Canvas",
       icon: "compass",
       run: () => goNewest(layout.cards),
     },
     {
       key: "canvas:fit",
-      label: "Fit the Canvas",
+      label: tr("Fit the Canvas"),
       hint: "⇧1",
       icon: "maximize",
       run: fitAll,
     },
     {
+      key: "canvas:fit-selected",
+      label: tr("Fit the selected cards"),
+      hint: "⇧2",
+      icon: "maximize",
+      run: fitPicked,
+    },
+    {
       key: "canvas:arrange",
-      label: "Arrange the Canvas (undo with ⌘Z / Ctrl+Z)",
+      label: tr("Arrange the Canvas (undo with ⌘Z / Ctrl+Z)"),
       icon: "grid",
       run: arrange,
     },
     {
       key: "canvas:launch",
-      label: "Launch an agent here",
-      hint: "Canvas: in the Deck in the middle of the view, or a new one",
+      label: tr("Launch an agent here"),
+      hint: tr("Canvas: in the Deck in the middle of the view, or a new one"),
       icon: "agents",
       run: () => launchAt({}, toCanvas({ x: size.w / 2, y: size.h / 2 })),
     },
     {
       key: "canvas:note",
-      label: "Add a note here",
-      hint: "Canvas: in the middle of the view",
+      label: tr("Add a note here"),
+      hint: tr("Canvas: in the middle of the view"),
       icon: "plus",
       run: () => setNoting(toCanvas({ x: size.w / 2, y: size.h / 2 })),
     },
     {
       key: "canvas:prompt-selected",
-      label: "Prompt the selected cards",
+      label: tr("Prompt the selected cards"),
       hint: picked.length ? `${picked.length} selected` : "Canvas",
       icon: "agents",
       run: () => {
         if (!picked.length)
-          return setMoveNotice("Pick cards first: a lasso with Shift, or S on a card.");
+          return setMoveNotice(tr("Pick cards first: a lasso with Shift, or S on a card."));
         if (!promptLine.current)
-          return setMoveNotice("Answer the group bar's open question first.");
+          return setMoveNotice(tr("Answer the group bar's open question first."));
         // After the palette closes: until then its modal dialog keeps the focus, and on closing
         // it gives the focus back to what had it.
         requestAnimationFrame(() => promptLine.current?.focus());
@@ -787,11 +982,11 @@ export function Canvas({
     },
     {
       key: "canvas:follow",
-      label: "Follow the focused card and the agents it launches",
+      label: tr("Follow the focused card and the agents it launches"),
       hint: "Canvas",
       icon: "route",
       run: () => {
-        if (!focusedIn) return setMoveNotice("Focus a card first, then follow it.");
+        if (!focusedIn) return setMoveNotice(tr("Focus a card first, then follow it."));
         follow(focusedIn);
       },
     },
@@ -802,7 +997,7 @@ export function Canvas({
         ? [
             {
               key: `canvas:go:${c.id}`,
-              label: `Go to ${rowText(t)} on the Canvas`,
+              label: tr("Go to {name} on the Canvas", { name: rowText(t) }),
               hint: kindLabel(t),
               icon: "compass" as const,
               run: () => focusOn(c.id),
@@ -812,24 +1007,42 @@ export function Canvas({
     }),
   ]);
 
+  const crewWaits = new Map((crewsRead.data ?? []).map((c) => [c.id, c]));
   const dictatedTo = byId.get(voice.pinned ?? "");
   const detail = detailAt(view.z);
+  // Far away a decision shows only its question: the focus in its answer goes back to its head.
+  useEffect(() => {
+    if (detail === "far" && document.activeElement === document.body && lastIn.current)
+      focusCard(lastIn.current, viewport.current);
+  }, [detail]);
   // A Deck's frame marks a wait only past the margin too, like its cards.
+  // Its terminals include a crew's members (`v.ids`), and a crew's decisions add to its asks.
   const summaryOf = new Map(
     summaries.map((v) => {
       const waits = waitCount(
-        v.deck.ids.flatMap((id) => byId.get(id) ?? []),
+        v.ids.flatMap((id) => byId.get(id) ?? []),
         settled,
       );
-      return [v.deck.id, { ...v, waits, loud: WAIT_KINDS.find((k) => waits[k] > 0) ?? null }];
+      return [
+        v.deck.id,
+        withCrewWaits(
+          { ...v, waits, loud: WAIT_KINDS.find((k) => waits[k] > 0) ?? null },
+          crewWaits.get(v.deck.id),
+        ),
+      ];
     }),
   );
   const bandOf = new Map(bands.map((b) => [b.key, b]));
   const cardsOf = Map.groupBy(layout.cards, (c) => c.deck);
+  // A card that decides carries its answer: no panel for it.
+  const panelId =
+    expanded || dragging || !panel.open || grown.has(panel.open.id) ? null : panel.open.id;
+  const panelT = panelId ? byId.get(panelId) : undefined;
+  const panelRect = panelId ? rects.get(panelId) : undefined;
   return (
     <section
       ref={viewport}
-      aria-label="Deck canvas"
+      aria-label={tr("Deck canvas")}
       // A press on the background keeps the focus here, so the Canvas keys still answer.
       tabIndex={-1}
       data-detail={detail}
@@ -860,7 +1073,8 @@ export function Canvas({
         e.preventDefault();
         setDropping(false);
         const seed = seedOf(e.dataTransfer);
-        if (!seed) return setMoveNotice("Only a ticket, a PR or a project's place launches here.");
+        if (!seed)
+          return setMoveNotice(tr("Only a ticket, a PR or a project's place launches here."));
         const r = e.currentTarget.getBoundingClientRect();
         launchAt(seed, toCanvas({ x: e.clientX - r.left, y: e.clientY - r.top }));
       }}
@@ -942,31 +1156,31 @@ export function Canvas({
               {(cardsOf.get(f.id) ?? []).map((c) => {
                 const t = byId.get(c.id);
                 if (!t) return null;
-                // Its controls: with the focus in it at any zoom; near, also under the pointer, and
-                // for an asking card in sight once its wait is past the margin. Further out a
-                // pointer passing by would open them over the cards around.
                 const open = c.id === expanded;
-                const controls =
-                  !open &&
-                  (c.id === focusedIn ||
-                    (detail === "near" &&
-                      (c.id === hovered ||
-                        (phaseOf(t).key === "asks" &&
-                          settled.has(c.id) &&
-                          onScreen(view, c, size)))));
                 return (
-                  // No box of its own: the card and its controls are placed in the canvas. It holds
+                  // No box of its own: the card and its open view are placed in the canvas. It holds
                   // them together, so moving from one to the other is not leaving.
-                  // biome-ignore lint/a11y/noStaticElementInteractions: it only tracks where the pointer and focus are; the card's button and its controls are the interactive parts.
+                  // biome-ignore lint/a11y/noStaticElementInteractions: it only tracks where the pointer and focus are; the card's button and its open view are the interactive parts.
                   <div
                     key={c.id}
                     className="contents"
-                    onPointerEnter={() => setHovered(c.id)}
-                    onPointerLeave={() => setHovered((h) => (h === c.id ? null : h))}
-                    onFocus={() => setFocusedIn(c.id)}
+                    onPointerEnter={() => {
+                      setHovered(c.id);
+                      panel.enter(c.id);
+                    }}
+                    onPointerLeave={() => {
+                      setHovered((h) => (h === c.id ? null : h));
+                      panel.leave();
+                    }}
+                    onFocus={() => {
+                      lastIn.current = c.id;
+                      setFocusedIn(c.id);
+                      panel.focus(c.id);
+                    }}
                     onBlur={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-                        setFocusedIn((f) => (f === c.id ? null : f));
+                      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                      setFocusedIn((f) => (f === c.id ? null : f));
+                      panel.blur(c.id, e.relatedTarget);
                     }}
                   >
                     <Card
@@ -980,25 +1194,30 @@ export function Canvas({
                       place={placeOf.get(t.id)?.label ?? shortPath(t.cwd)}
                       kin={kin.get(t.id) ?? ""}
                       selected={selectedIds.has(t.id)}
+                      deciding={grown.has(t.id)}
                       onHot={links.setHot}
                       onOpen={openDeck}
                       onExpand={expand}
                     />
-                    {controls && (
-                      <CardControls
+                    {grown.has(t.id) && !open && (
+                      <DecisionBody
                         t={t}
                         rect={c}
-                        z={view.z}
-                        noteSummary={{
-                          busy: summarizingIds.has(t.id),
-                          ask: () => summarizeAgent(t.id),
-                        }}
+                        detail={detail}
+                        group={groups.find((g) => g.members.some((m) => m.id === t.id))}
+                        nameOf={nameOfStable}
+                        deckId={v.deck.id}
+                        onOpen={openDeck}
+                        onSent={onDecided}
+                        onHere={onHere}
+                        live={hovered === t.id || focusedIn === t.id}
                       />
                     )}
                     {open && (
                       <ExpandedCard
                         t={t}
                         rect={c}
+                        box={openSize(size)}
                         z={view.z}
                         following={followed === c.id}
                         voice={voice}
@@ -1026,8 +1245,7 @@ export function Canvas({
                 onStep={(p) => {
                   const next = reveal(view, { ...p, w: NOTE.w, h: NOTE.h }, size);
                   if (next === view) return;
-                  follow(null);
-                  camera.set(next);
+                  moveCamera(next);
                 }}
                 onEdit={(note, text) => noteActions.edit(note.id, text)}
                 onRemove={(note) => {
@@ -1036,7 +1254,7 @@ export function Canvas({
                     .remove(note.id)
                     .then(() =>
                       setNotice({
-                        text: "Note deleted.",
+                        text: tr("Note deleted."),
                         // The same id: a create of what was there is the same note again.
                         undo: () => {
                           const { id, deck, x, y, text } = note;
@@ -1067,12 +1285,32 @@ export function Canvas({
           size={{ w: layout.w, h: layout.h }}
         />
       </div>
+      {panelT && panelRect && !Object.values(offscreen(view, [panelRect], size)).flat().length && (
+        <CardControls
+          key={panelT.id}
+          t={panelT}
+          place={panelAt(view, panelRect, size, layout.cards)}
+          hold={{
+            onPointerEnter: panel.keep,
+            onPointerLeave: panel.leave,
+            onFocus: () => panel.focus(panelT.id),
+            onBlur: (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                panel.blur(panelT.id, e.relatedTarget);
+            },
+          }}
+          noteSummary={{
+            busy: summarizingIds.has(panelT.id),
+            ask: () => summarizeAgent(panelT.id),
+          }}
+        />
+      )}
       {links.edges.some((e) => rects.has(e.from) && rects.has(e.to)) && <Legend />}
       <EdgeMarkers off={off} />
       {lasso && (
         <div
           aria-hidden
-          className="pointer-events-none absolute z-20 rounded border border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]"
+          className="pointer-events-none absolute z-20 rounded-sm border border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]"
           style={{
             left: Math.min(lasso.a.x, lasso.b.x),
             top: Math.min(lasso.a.y, lasso.b.y),
@@ -1083,9 +1321,9 @@ export function Canvas({
       )}
       <p aria-live="polite" className="sr-only">
         {picked.length
-          ? `${picked.length} selected`
+          ? tr("{n} selected", { n: picked.length })
           : everPicked.current
-            ? "Selection cleared"
+            ? tr("Selection cleared")
             : ""}
       </p>
       {picked.length > 0 && (
@@ -1103,16 +1341,12 @@ export function Canvas({
           onClear={clearPicked}
         />
       )}
-      <SameQuestions
-        groups={sameQuestions(terminals.filter((t) => rects.has(t.id)))}
-        nameOf={nameOf}
-      />
       {dropping && (
         <p
           aria-hidden
-          className="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-xl border-2 border-dashed border-[var(--accent)] text-[13px] text-ink-2"
+          className="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-xl border-2 border-dashed border-[var(--accent)] text-ui text-ink-2"
         >
-          Drop on a Deck or on the background to launch an agent there
+          {tr("Drop on a Deck or on the background to launch an agent there")}
         </p>
       )}
       {launching && (
@@ -1142,7 +1376,7 @@ export function Canvas({
       )}
       {moveNotice && (
         // Only the words are announced; the buttons sit beside them, outside the alert.
-        <div className="absolute top-12 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1 text-[12px] shadow-sm">
+        <div className="float-glass absolute top-12 left-1/2 z-[var(--z-tile-overlay)] flex -translate-x-1/2 items-center gap-2 rounded-lg px-2.5 py-1 text-xs">
           <p role="alert">{moveNotice}</p>
           {notice.undo && (
             <button
@@ -1153,11 +1387,11 @@ export function Canvas({
                 setMoveNotice("");
               }}
             >
-              Undo
+              {tr("Undo")}
             </button>
           )}
           <button type="button" className="btn-ghost h-6 px-2" onClick={() => setMoveNotice("")}>
-            Dismiss
+            {tr("Dismiss")}
           </button>
         </div>
       )}
@@ -1165,147 +1399,95 @@ export function Canvas({
         dictation={voice.dictation}
         notice={voice.notice}
         held={voice.held}
-        name={dictatedTo ? rowText(dictatedTo) : "the card"}
+        name={dictatedTo ? rowText(dictatedTo) : tr("the card")}
       />
       {followed && byId.has(followed) && (
         <div
           role="status"
-          className="absolute top-3 left-3 z-20 flex items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--panel)] py-1 pr-1 pl-2.5 text-[12px] shadow-sm"
+          className="float-glass absolute top-3 left-3 z-[var(--z-tile-overlay)] flex items-center gap-2 rounded-lg border-[var(--accent)] py-1 pr-1 pl-2.5 text-xs"
         >
           <span>
-            Following <b className="font-medium">{rowText(byId.get(followed) as TerminalInfo)}</b>
+            {tr("Following")}{" "}
+            <b className="font-medium">{rowText(byId.get(followed) as TerminalInfo)}</b>
           </span>
           <button type="button" className="btn-ghost h-6 px-2" onClick={() => follow(null)}>
-            Stop <kbd className="text-[11px] text-ink-2">Esc</kbd>
+            {tr("Stop")} <kbd className="text-2xs text-ink-2">Esc</kbd>
           </button>
         </div>
       )}
       <button
         type="button"
-        className="btn absolute right-3 bottom-12 h-7 px-2 text-[12px] shadow-sm"
+        className="btn absolute right-3 bottom-12 h-7 px-2 text-xs shadow-sm"
         onClick={() => setNoting(toCanvas({ x: size.w / 2, y: size.h / 2 }))}
       >
-        Add note
+        {tr("Add note")}
       </button>
       <fieldset
-        aria-label="Canvas zoom"
-        className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-lg border border-line bg-[var(--panel)] p-0.5 text-[12px] shadow-sm"
+        aria-label={tr("Canvas zoom")}
+        className="float-glass absolute right-3 bottom-3 flex items-center gap-0.5 rounded-lg p-0.5 text-xs"
       >
-        <button
-          type="button"
-          className="btn-ghost size-7 justify-center p-0"
-          aria-label="Zoom out"
-          title="Zoom out (−)"
-          onClick={() => zoomBy(1 / STEP)}
-        >
-          <Icon name="minus" size={14} />
-        </button>
+        <Tip label={tr("Zoom out (−)")}>
+          <button
+            type="button"
+            className="btn-ghost size-7 justify-center p-0"
+            aria-label={tr("Zoom out")}
+            aria-keyshortcuts="-"
+            onClick={() => zoomBy(1 / STEP)}
+          >
+            <Icon name="minus" size={14} />
+          </button>
+        </Tip>
         <output aria-live="off" className="w-11 text-center text-ink-2 tabular-nums">
           {Math.round(view.z * 100)} %
         </output>
-        <button
-          type="button"
-          className="btn-ghost size-7 justify-center p-0"
-          aria-label="Zoom in"
-          title="Zoom in (+)"
-          onClick={() => zoomBy(STEP)}
-        >
-          <Icon name="plus" size={14} />
-        </button>
+        <Tip label={tr("Zoom in (+)")}>
+          <button
+            type="button"
+            className="btn-ghost size-7 justify-center p-0"
+            aria-label={tr("Zoom in")}
+            aria-keyshortcuts="Plus ="
+            onClick={() => zoomBy(STEP)}
+          >
+            <Icon name="plus" size={14} />
+          </button>
+        </Tip>
         <button type="button" className="btn-ghost h-7 gap-1.5 px-2" onClick={fitAll}>
-          Fit
-          <kbd className="text-[11px] text-ink-2">⇧1</kbd>
+          {tr("Fit")}
+          <kbd className="text-2xs text-ink-2">⇧1</kbd>
         </button>
-        <button
-          type="button"
-          className="btn-ghost h-7 px-2 aria-disabled:cursor-default aria-disabled:opacity-50"
-          title="Give every Deck and card back to the Canvas's own layout (⌘Z / Ctrl+Z undoes it)"
-          aria-disabled={!anyPlaced}
-          onClick={() => {
-            if (anyPlaced) arrange();
-          }}
+        <Tip
+          label={tr(
+            "Give every Deck and card back to the Canvas's own layout (⌘Z / Ctrl+Z undoes it), and wrap the bands at this window's width",
+          )}
         >
-          Arrange
-        </button>
+          <button
+            type="button"
+            className="btn-ghost h-7 px-2 aria-disabled:cursor-default aria-disabled:opacity-50"
+            aria-disabled={!anyPlaced && !rewrap}
+            onClick={() => {
+              if (anyPlaced || rewrap) arrange();
+            }}
+          >
+            {tr("Arrange")}
+          </button>
+        </Tip>
       </fieldset>
     </section>
   );
 }
 
-// A Deck's frame around its cards; its title opens the Deck.
-function Frame({
-  v,
-  rect,
-  detail,
-  open,
-  onOpen,
-}: {
-  v: DeckSummary;
-  rect: CanvasLayout["frames"][number];
-  detail: Detail;
-  open: boolean;
-  onOpen: (deck: string) => void;
-}) {
-  const panels = v.deck.ids.filter(isPanel).length;
-  const empty = !v.deck.ids.some((id) => !isPanel(id));
-  return (
-    <div
-      data-wait={v.loud ?? undefined}
-      style={{
-        left: rect.x,
-        top: rect.y,
-        width: rect.w,
-        height: rect.h,
-        ...(v.loud && ({ "--kc": waitColor(v.loud) } as CSSProperties)),
-      }}
-      className={`absolute rounded-[14px] border ${v.loud ? FRAME_WAITS : FRAME_REST} ${open ? "ring-2 ring-[var(--accent)]" : ""}`}
-    >
-      <button
-        type="button"
-        data-frame={v.deck.id}
-        aria-current={open || undefined}
-        aria-keyshortcuts={MOVE_KEYS}
-        title={[v.hover, planText(v.plan)].filter(Boolean).join("\n")}
-        onClick={() => onOpen(v.deck.id)}
-        className="flex h-9 w-full min-w-0 items-center gap-1.5 rounded-t-[14px] px-3 text-left hover:bg-[var(--hover)]"
-        style={detail === "far" ? { fontSize: 26, height: 36 } : undefined}
-      >
-        {v.icon && <span aria-hidden>{v.icon}</span>}
-        {v.badge && <span className="pill h-4 shrink-0 px-1 font-mono text-[10px]">{v.badge}</span>}
-        <span className={`min-w-0 truncate font-semibold ${detail === "far" ? "" : "text-[13px]"}`}>
-          {v.text || v.label}
-        </span>
-        {detail !== "far" && v.project && <ProjectTag name={v.project} className="max-w-32" />}
-        {detail !== "far" && <DeckStatus v={v} wide />}
-        {detail !== "far" && panels > 0 && (
-          <span className="shrink-0 text-[11px] text-ink-2">
-            +{panels} {panels === 1 ? "panel" : "panels"}
-          </span>
-        )}
-      </button>
-      {detail !== "far" && (
-        <PlanBar plan={v.plan} harness={v.planBy} className="mx-3 w-[calc(100%-24px)]" />
-      )}
-      {empty && (
-        <p
-          className="px-3 pt-2 text-[12px] text-ink-2"
-          style={detail === "far" ? { fontSize: 22 } : undefined}
-        >
-          No terminals
-        </p>
-      )}
-    </div>
-  );
-}
-
-// The keys that move a focused card or frame, as aria-keyshortcuts names them.
-const MOVE_KEYS = Object.keys(ARROWS)
-  .map((k) => `Shift+${k}`)
-  .join(" ");
-
 // What the Canvas leaves to a control inside it: a press there clicks or selects text.
 const NO_PAN =
   "button,input,textarea,select,[contenteditable]:not([contenteditable=false]),[data-no-pan]";
+
+// The wheel over a decision's answer scrolls it, or a box in it, while there is more to show.
+function scrollsUnder(el: HTMLElement) {
+  const root = el.closest("[data-scrolls]");
+  for (let n: HTMLElement | null = el; root && n; n = n === root ? null : n.parentElement)
+    if (n.scrollHeight > n.clientHeight + 1 && getComputedStyle(n).overflowY !== "visible")
+      return true;
+  return false;
+}
 
 // The newest alert about a card on the Canvas: the camera goes there and the alert counts as
 // looked at (as "Next" does elsewhere), so the next press reaches the next one. False when
@@ -1316,241 +1498,4 @@ function goNewest(cards: readonly { id: string }[]): boolean {
   focusOn(a.terminal);
   looked(a);
   return true;
-}
-
-// Whether any of a card lies in the viewport.
-const onScreen = (
-  c: Camera,
-  r: { id: string; x: number; y: number; w: number; h: number },
-  size: { w: number; h: number },
-) => !Object.values(offscreen(c, [r], size)).some((ids) => ids.length > 0);
-
-// A terminal as a card. Far: its harness and name, big enough to read. Mid: also where it
-// stands, its task and its last words. Near: also what it asks and where it works.
-// Memoised: the camera moves every frame of a drag, and a card that did not change is not
-// drawn again. Its props are plain values or stable callbacks for that.
-const Card = memo(function Card({
-  t,
-  deckId,
-  deckLabel,
-  rect,
-  detail,
-  waits,
-  settled,
-  place,
-  kin,
-  selected,
-  onHot,
-  onOpen,
-  onExpand,
-}: {
-  t: TerminalInfo;
-  deckId: string;
-  deckLabel: string;
-  rect: CanvasLayout["cards"][number];
-  detail: Detail;
-  // In the waiting list: a turn nobody has looked at yet.
-  waits: boolean;
-  // Waiting for longer than the Canvas's margin: only then is it marked.
-  settled: boolean;
-  place: string;
-  // Its lines in words ("Runs 3 · from Lead"): the lines are never the only way to know.
-  kin: string;
-  // In the selection the group bar acts on.
-  selected: boolean;
-  onHot: (id: string | null) => void;
-  onOpen: (deck: string, tile?: string) => void;
-  onExpand: (id: string) => void;
-}) {
-  const phase = phaseOf(t);
-  // Space opens the card in its place; Enter and a click still open its Deck. A button clicks
-  // on Space's keyup, so both halves are taken, and a click with no pointer after a Space is
-  // the browser's, not the user's.
-  const spaced = useRef(false);
-  const s = standingOf(t, waits);
-  const loud = settled && s.group === "waits" && !s.seen ? s.kind : null;
-  const name = rowText(t);
-  const task = t.agent?.title && t.agent.title !== name ? t.agent.title : t.agent?.prompt;
-  const at = t.lastOutputAt ?? t.endedAt ?? t.startedAt;
-  return (
-    // The replies sit beside the card's button, never inside it: a button holds no buttons.
-    <div
-      data-wait={loud ?? undefined}
-      style={{
-        left: rect.x,
-        top: rect.y,
-        width: rect.w,
-        height: rect.h,
-        ...(loud && ({ "--kc": waitColor(loud) } as CSSProperties)),
-      }}
-      className={`absolute overflow-hidden rounded-[10px] border shadow-[0_1px_2px_rgb(0_0_0/0.12)] hover:border-[var(--accent)] ${loud ? CARD_WAITS : CARD_REST} ${selected ? "outline-2 outline-offset-2 outline-[var(--accent)]" : ""}`}
-    >
-      <button
-        type="button"
-        data-card={t.id}
-        aria-keyshortcuts={`Enter Space S ${MOVE_KEYS}`}
-        onPointerEnter={() => onHot(t.id)}
-        onPointerLeave={() => onHot(null)}
-        onFocus={() => onHot(t.id)}
-        onBlur={() => onHot(null)}
-        aria-label={[name, kindLabel(t), phase.label, kin, deckLabel, selected && "selected"]
-          .filter(Boolean)
-          .join(" · ")}
-        title={[name, `${kindLabel(t)} · ${phase.label}`, kin, place, planText(t.plan)]
-          .filter(Boolean)
-          .join("\n")}
-        onKeyDown={(e) => {
-          if (e.key !== " " || e.target !== e.currentTarget) return;
-          e.preventDefault();
-          spaced.current = true;
-          // The keyup lands in the open card, which takes the focus: listened for on the
-          // window. The browser's click, if any, comes right after it; an Enter later is not it.
-          window.addEventListener(
-            "keyup",
-            () =>
-              setTimeout(() => {
-                spaced.current = false;
-              }),
-            { once: true, capture: true },
-          );
-          onExpand(t.id);
-        }}
-        onClick={(e) => {
-          if (e.detail === 0 && spaced.current) {
-            spaced.current = false;
-            return;
-          }
-          onOpen(deckId, t.id);
-        }}
-        className="flex size-full flex-col gap-1 rounded-[9px] p-2.5 text-left"
-      >
-        {detail === "far" ? (
-          <span className="flex min-w-0 flex-1 items-center gap-3">
-            <HarnessLogo kind={t.harness} size={40} />
-            <span className="line-clamp-2 min-w-0 font-semibold text-[26px] leading-tight">
-              {name}
-            </span>
-          </span>
-        ) : (
-          <>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <HarnessLogo kind={t.harness} size={13} />
-              <span className="min-w-0 truncate font-medium text-[13px]">{name}</span>
-              <span className="ml-auto shrink-0">
-                {loud ? (
-                  <WaitPill kind={loud} wide />
-                ) : (
-                  <span className={`text-[11px] ${phase.text}`}>{phase.label}</span>
-                )}
-              </span>
-            </span>
-            {detail === "near" && t.agent?.question ? (
-              <span className="line-clamp-3 text-[12px] text-warn leading-snug">
-                {t.agent.question}
-              </span>
-            ) : (
-              <>
-                {task && <span className="truncate text-[12px] text-ink-2">{task}</span>}
-                {t.agent?.lastMessage && (
-                  <span className="line-clamp-2 font-mono text-[11px] text-ink/80 leading-snug">
-                    ❯ {t.agent.lastMessage}
-                  </span>
-                )}
-              </>
-            )}
-            <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[11px] text-ink-2">
-              {kin && (
-                <span data-kin className="min-w-0 truncate text-ink">
-                  {kin}
-                </span>
-              )}
-              {detail === "near" && <span className="min-w-0 truncate">{place}</span>}
-              <span className="ml-auto shrink-0">{at ? relativeTime(at) : ""}</span>
-            </span>
-            <PlanBar plan={t.plan} harness={t.harness} />
-          </>
-        )}
-      </button>
-      {/* Near, a finished turn takes its reply here, over the card's foot. */}
-      {detail === "near" && (
-        <TurnReplies
-          t={t}
-          limit={2}
-          className="absolute inset-x-0 bottom-0 bg-inherit px-2 pt-1 pb-2"
-        />
-      )}
-    </div>
-  );
-});
-
-const MAX_TRIPS = 6;
-const STAGGER_MS = 80;
-
-// The Canvas's lines and what moves on them: edges from launches and messages, the card the
-// pointer or focus is on, and the messages travelling now (relations.ts, arrivals). Nothing
-// travels while the page is hidden; with reduced motion a message lights its line instead.
-function useLinks(terminals: TerminalInfo[], shown: ReadonlySet<string>) {
-  const messages = useCoordination().data?.messages;
-  const edges: Edge[] = useMemo(() => relations(terminals, messages ?? []), [terminals, messages]);
-  const [hot, setHot] = useState<string | null>(null);
-  const [trips, setTrips] = useState<Trip[]>([]);
-  const [flash, setFlash] = useState<ReadonlySet<string>>(new Set());
-  const seen = useRef<Seen | null>(null);
-  // The cards on the canvas now, read when a message arrives, not a reason to re-read them.
-  const onCanvas = useRef(shown);
-  onCanvas.current = shown;
-  useEffect(() => {
-    if (!messages) return;
-    const next = arrivals(seen.current, messages);
-    seen.current = next.seen;
-    if (!next.travel.length || hidden()) return;
-    // Oldest first, so a burst plays in the order it was sent.
-    // Only between two cards on the canvas: a dot with no line would hold a place forever.
-    const go = next.travel
-      .toReversed()
-      .filter((m) => onCanvas.current.has(m.from) && onCanvas.current.has(m.to))
-      .slice(-MAX_TRIPS);
-    if (reduced()) {
-      const keys = go.flatMap((m) => [`${m.from} ${m.to}`, `${m.to} ${m.from}`]);
-      setFlash(new Set(keys));
-      return;
-    }
-    setTrips((now) =>
-      [
-        ...now,
-        ...go.map((m, i) => ({ key: m.id, from: m.from, to: m.to, delay: i * STAGGER_MS })),
-      ].slice(-MAX_TRIPS),
-    );
-  }, [messages]);
-  // Its own effect: a status change re-reads the messages within TRIP_MS and must not keep it lit.
-  useEffect(() => {
-    if (!flash.size) return;
-    const off = setTimeout(() => setFlash(new Set()), TRIP_MS);
-    return () => clearTimeout(off);
-  }, [flash]);
-  const tripEnd = (key: string) => setTrips((now) => now.filter((t) => t.key !== key));
-  return { edges, hot, setHot, trips, tripEnd, flash };
-}
-
-// What the two lines mean, beside the zoom; only when a line shows.
-function Legend() {
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-lg border border-line bg-[var(--panel)] px-2.5 py-1.5 text-[11px] text-ink-2 shadow-sm"
-    >
-      <span className="flex items-center gap-1.5">
-        <svg width="18" height="6" aria-hidden>
-          <path d="M0 3 H18" stroke="var(--ink-2)" strokeWidth="1.5" />
-        </svg>
-        launched
-      </span>
-      <span className="flex items-center gap-1.5">
-        <svg width="18" height="6" aria-hidden>
-          <path d="M0 3 H18" stroke="var(--ink-2)" strokeWidth="1" strokeDasharray="4 4" />
-        </svg>
-        messages
-      </span>
-    </div>
-  );
 }

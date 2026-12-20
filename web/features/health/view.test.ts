@@ -6,6 +6,7 @@ import {
   LOOP_BAD_MS,
   LOOP_WARN_MS,
   loopTone,
+  loudChange,
   providerRows,
   spaceTone,
   totalsOf,
@@ -14,7 +15,7 @@ import {
 const connection = (over: Partial<Connection> = {}): Connection => ({
   provider: "github",
   status: "connected",
-  account: "oriol",
+  account: "octocat",
   detail: null,
   ...over,
 });
@@ -28,6 +29,7 @@ const machine = (over: Partial<MachineStatus> = {}): MachineStatus => ({
   error: null,
   version: null,
   tailscale: null,
+  waitingSignIn: false,
   ...over,
 });
 
@@ -108,5 +110,14 @@ describe("providerRows", () => {
     expect(current).toMatchObject({ state: "ok", word: "Current" });
     // A warning is not a provider that is down.
     expect(downCount([stale as never])).toBe(0);
+  });
+});
+
+describe("loud change", () => {
+  test("only a rise past 200 % is told in amber", () => {
+    expect(loudChange(100, 300)).toBe(false);
+    expect(loudChange(100, 301)).toBe(true);
+    expect(loudChange(60, 150)).toBe(false);
+    expect(loudChange(0, 500)).toBe(false);
   });
 });

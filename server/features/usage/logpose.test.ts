@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "../../db.ts";
@@ -209,6 +209,15 @@ describe("log pose", () => {
     const h = await home({});
     mkdirSync(join(h, ".cache", "poneglyph", "log-pose", "bad.jsonl"));
     expect((await readLogPose(h)).errors.length).toBe(1);
+  });
+
+  test("since skips the files last written before it", async () => {
+    const h = await home({ old: [], fresh: [] });
+    const dir = join(h, ".cache", "poneglyph", "log-pose");
+    utimesSync(join(dir, "old.jsonl"), new Date(1_000_000), new Date(1_000_000));
+    const sids = (logs: { files: { sid: string }[] }) => logs.files.map((f) => f.sid);
+    expect(sids(await readLogPose(h))).toEqual(["fresh", "old"]);
+    expect(sids(await readLogPose(h, 2_000_000))).toEqual(["fresh"]);
   });
 
   test("effort calls: the main session's Claude calls only, inside the window", () => {

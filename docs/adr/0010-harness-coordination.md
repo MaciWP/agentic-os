@@ -18,7 +18,8 @@ A terminal created by a running managed agent (its `x-aos-agent-id`, which `aos 
 is that agent's worker: it also receives `AOS_PARENT_ID` and `PONEGLYPH_CRITIC_GATE=0`, so
 Poneglyph's Log Pose skips `dev-workflow` and `changes-verify` and its critic gate stays off for it.
 The parent rides the host wire (`LaunchSpec.parent`, protocol 11) and `parent_id`, so a resumed
-worker keeps both variables.
+worker keeps both variables. The worker joins its parent's Deck (the one its tile is in, else
+its crew's), or the Deck `aos create --deck <id>` names; with neither it waits outside the decks.
 
 Identity is attribution, not authentication: ADR 0004's local single-user trust
 boundary remains. Any process running as the OS user can impersonate local clients.
@@ -45,7 +46,11 @@ location. Absolute paths, traversal, directories, metadata paths, escaping or da
 symlinks are refused. SQLite immediate transactions claim the entire set or none.
 The owner or human can release; releases retain an audit entry. A confirmed terminal
 exit releases reservations. A lost session or changed generation leaves them orphaned
-and exclusive. Human reservations persist until explicit release. These are
+and exclusive. An owner that comes back as a new generation takes them over in two
+cases only: it woke from hibernation, or ps shows no process left that carries its
+`AOS_AGENT_ID` from before its current leader (outside the leader's tree, started before
+it). Without that proof they stay orphaned. Human reservations persist until explicit
+release. These are
 cooperative reservations, not filesystem locks.
 
 ## Consultation lifecycle

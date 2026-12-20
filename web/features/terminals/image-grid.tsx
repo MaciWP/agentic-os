@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { ImageItem, SourceState } from "../../../server/features/images/store.ts";
 import { MAX_BRING_IMAGES } from "../../../shared/terminals.ts";
 import { useAccess } from "../../access.ts";
 import { ApiError, api, unwrap } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { captureShortcut, shortcut } from "../../keys.ts";
 import { pollEvery } from "../../poll.ts";
@@ -17,6 +18,7 @@ import {
   carriesFiles,
   deleteImage,
   encodeBring,
+  fileLimits,
   grantCapture,
   imagesIn,
   pasteProblem,
@@ -48,26 +50,39 @@ function useImages(open: boolean) {
   });
 }
 
-const SHOW = { all: "All", pasted: "Pasted", captured: "Screenshots", folder: "Folder" } as const;
+const SHOW = {
+  all: tx("All", { ctx: "images" }),
+  pasted: tx("Pasted", { ctx: "image" }),
+  captured: tx("Screenshots"),
+  folder: tx("Folder", { ctx: "image" }),
+} as const;
 const SOURCE_NAME: Record<SourceState["source"], string> = {
-  pasted: "Pasted images",
-  captured: "Screenshots",
-  folder: "Screenshots folder",
+  pasted: tx("Pasted images"),
+  captured: tx("Screenshots"),
+  note: tx("Note images"),
+  folder: tx("Screenshots folder"),
 };
 type Show = keyof typeof SHOW;
 const FOLDER_STATE: Record<Exclude<SourceState["state"], "ok">, string> = {
-  missing: "does not exist",
-  denied: "the system does not let it be read; give the server permission in the privacy settings",
-  error: "could not be read",
+  missing: tx("does not exist"),
+  denied: tx(
+    "the system does not let it be read; give the server permission in the privacy settings",
+  ),
+  error: tx("could not be read"),
 };
 // What keeps ⌃⌘4 from working; denied has its own line, with the grant.
 const HOTKEY_PROBLEM: Record<string, string> = {
-  taken: `macOS does not allow ${captureShortcut(true)}: another app has those keys`,
-  not_installed: `${captureShortcut(true)} does not work: AgenticCapture.app is missing ("bun run mac:build AgenticCapture")`,
-  not_inherited: `macOS did not allow capturing with ${captureShortcut(true)}`,
-  failed: `The ${captureShortcut(true)} shortcut has stopped`,
+  taken: tx("macOS does not allow {keys}: another app has those keys", {
+    keys: captureShortcut(true),
+  }),
+  not_installed: tx(
+    '{keys} does not work: AgenticCapture.app is missing ("bun run mac:build AgenticCapture")',
+    { keys: captureShortcut(true) },
+  ),
+  not_inherited: tx("macOS did not allow capturing with {keys}", { keys: captureShortcut(true) }),
+  failed: tx("The {keys} shortcut has stopped", { keys: captureShortcut(true) }),
 };
-const SKELETON = "aspect-[4/3] rounded bg-white/5 motion-safe:animate-pulse";
+const SKELETON = "aspect-[4/3] rounded-sm bg-white/5 motion-safe:animate-pulse";
 // A delete asks twice; the first press is forgotten after this long.
 const ARMED_MS = 4000;
 
@@ -80,6 +95,8 @@ export function ImageGrid({
   preview = null,
   onPreview = () => {},
   onCapture,
+  onPick,
+  onFiles,
   close,
 }: {
   id: string | null;
@@ -92,9 +109,13 @@ export function ImageGrid({
   onPreview?: (image: string | null) => void;
   // A terminal's history: Capture closes it and types the capture into the terminal.
   onCapture?: () => void;
+  // A box's history (attachments.tsx): Attach hands the marked ids over instead of pasting.
+  onPick?: (ids: string[]) => void;
+  onFiles?: (files: File[]) => void;
   close: () => void;
 }) {
   const desktop = useAccess().data?.desktop;
+  const limitsId = useId();
   // On the Mac the system tool selects a zone; elsewhere the browser shoots this device.
   const capturable = desktop || canCaptureHere();
   // A capture refused for want of Screen Recording: the grant is offered.
@@ -123,11 +144,12 @@ export function ImageGrid({
       if ("item" in shot) {
         void client.invalidateQueries({ queryKey: ["images"] });
         setMarked((marks) => markAll(marks, [shot.item.id]));
-      } else if ("clipboard" in shot) setHint("Crop the area and press Ctrl+V in the terminal.");
+      } else if ("clipboard" in shot)
+        setHint(tx("Crop the area and press Ctrl+V in the terminal."));
     },
     onError: (err) => {
       setDenied(err instanceof ApiError && err.code === "capture_denied");
-      setMessage(`Could not capture: ${bringErrorText(err)}.`);
+      setMessage(tx("Could not capture: {error}.", { error: bringErrorText(err) }));
     },
   });
   const grant = useMutation({
@@ -138,16 +160,20 @@ export function ImageGrid({
       void client.invalidateQueries({ queryKey: ["images"] });
       setHint(
         granted
-          ? "Permission granted: you can capture now."
-          : "Turn on AgenticCapture in System Settings › Privacy & Security › Screen Recording and press Grant permission again.",
+          ? tx("Permission granted: you can capture now.")
+          : tx(
+              "Turn on AgenticCapture in System Settings › Privacy & Security › Screen Recording and press Grant permission again.",
+            ),
       );
     },
-    onError: (err) => setMessage(`Could not ask for permission: ${bringErrorText(err)}.`),
+    onError: (err) =>
+      setMessage(tx("Could not ask for permission: {error}.", { error: bringErrorText(err) })),
   });
   const send = useMutation({
     mutationFn: (ids: string[]) => bringTo(id ?? "", { images: ids }),
     onSuccess: close,
-    onError: (err) => setMessage(`Could not paste them: ${bringErrorText(err)}.`),
+    onError: (err) =>
+      setMessage(tx("Could not paste them: {error}.", { error: bringErrorText(err) })),
   });
   const remove = useMutation({
     // One already gone is as good as deleted.
@@ -177,12 +203,18 @@ export function ImageGrid({
       void client.invalidateQueries({ queryKey: ["images"] });
       setMarked((marks) => marks.filter((m) => m !== image));
     },
-    onError: (err) => setMessage(`Could not delete it: ${bringErrorText(err)}.`),
+    onError: (err) =>
+      setMessage(tx("Could not delete it: {error}.", { error: bringErrorText(err) })),
   });
   const paste = (ids: string[]) => {
     if (ids.length === 0 || blocked || send.isPending) return;
+    if (onPick) {
+      onPick(ids);
+      close();
+      return;
+    }
     if (!id) {
-      setMessage("Drag the images to a terminal to paste them.");
+      setMessage(tx("Drag the images to a terminal to paste them."));
       return;
     }
     setMessage(null);
@@ -214,7 +246,7 @@ export function ImageGrid({
   // Images from this device, chosen or dropped: kept, then marked first.
   const keep = async (files: File[], others = 0) => {
     setMessage(
-      others ? "Only PNG, JPEG, GIF or WebP images are saved; the rest were left out." : null,
+      others ? tx("Only PNG, JPEG, GIF or WebP images are saved; the rest were left out.") : null,
     );
     if (files.length === 0) return;
     setSaving((n) => n + 1);
@@ -231,14 +263,16 @@ export function ImageGrid({
   const toggle = (image: string) => {
     setArmed(null);
     const next = toggleMark(marked, image);
-    setMessage(next ? null : `At most ${MAX_BRING_IMAGES} images at a time.`);
+    setMessage(next ? null : tx("At most {max} images at a time.", { max: MAX_BRING_IMAGES }));
     if (next) setMarked(next);
   };
   // A pasted or captured image goes on the second press; a folder's image is the user's and
   // stays.
   const erase = (item: ImageItem) => {
     if (item.source === "folder") {
-      setMessage("Only pasted or captured images are deleted; the ones in the folder are yours.");
+      setMessage(
+        tx("Only pasted or captured images are deleted; the ones in the folder are yours."),
+      );
       return;
     }
     if (armed !== item.id) return setArmed(item.id);
@@ -286,6 +320,7 @@ export function ImageGrid({
   }, [preview, previewed, images.data, onPreview]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLFieldSetElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const thumbs = [...(grid.current?.querySelectorAll<HTMLElement>("[data-thumb]") ?? [])];
     const at = thumbs.indexOf(document.activeElement as HTMLElement);
     const focused = at >= 0 ? shown[at] : undefined;
@@ -314,7 +349,7 @@ export function ImageGrid({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop target only; "Upload…" does the same from the keyboard
     <div
-      className={`flex min-w-0 flex-col gap-2 rounded ${over ? "ring-2 ring-term-accent" : ""}`}
+      className={`flex min-w-0 flex-col gap-2 rounded-sm ${over ? "ring-2 ring-term-accent" : ""}`}
       onDragOver={(e) => {
         if (!carriesFiles(e.dataTransfer)) return;
         e.preventDefault();
@@ -335,16 +370,16 @@ export function ImageGrid({
       }}
     >
       <div className="flex items-center gap-2">
-        <span className="shrink-0 font-semibold">Recent images</span>
+        <span className="shrink-0 font-semibold">{tx("Recent images")}</span>
         {sources.length > 1 && (
-          <fieldset className="m-0 flex min-w-0 gap-0.5 border-0 p-0" aria-label="Source">
+          <fieldset className="m-0 flex min-w-0 gap-0.5 border-0 p-0" aria-label={tx("Source")}>
             {(Object.keys(SHOW) as Show[]).map((key) => (
               <button
                 key={key}
                 type="button"
                 aria-pressed={show === key}
-                className={`rounded px-1.5 py-0.5 text-[11px] ${
-                  show === key ? "bg-white/15 text-white" : "text-white/60 hover:bg-white/10"
+                className={`rounded-sm px-1.5 py-0.5 text-2xs ${
+                  show === key ? "bg-white/15 text-white" : "text-ink-2 hover:bg-[var(--hover)]"
                 }`}
                 onClick={() => {
                   setShow(key);
@@ -357,41 +392,41 @@ export function ImageGrid({
           </fieldset>
         )}
         <span className="flex-1" />
-        <button type="button" className={TERM_ICON} aria-label="Close" onClick={close}>
+        <button type="button" className={TERM_ICON} aria-label={tx("Close")} onClick={close}>
           <Icon name="close" size={12} />
         </button>
       </div>
       {failing.map((s) => (
-        <p key={s.source} role="status" className="text-[11px] text-warn" title={s.detail ?? ""}>
+        <p key={s.source} role="status" className="text-2xs text-warn" title={s.detail ?? ""}>
           {SOURCE_NAME[s.source]} <span className="font-mono">{s.dir}</span>:{" "}
           {FOLDER_STATE[s.state as Exclude<SourceState["state"], "ok">]}.
         </p>
       ))}
       {clipboard?.state === "failed" && (
-        <p role="status" className="text-[11px] text-warn" title={clipboard.detail ?? ""}>
-          The clipboard watcher has stopped: {clipboard.detail}.
+        <p role="status" className="text-2xs text-warn" title={clipboard.detail ?? ""}>
+          {tx("The clipboard watcher has stopped: {detail}.", { detail: clipboard.detail ?? "" })}
         </p>
       )}
       {(denied || hotkey === "denied") && (
-        <p role="status" className="flex items-center gap-2 text-[11px] text-warn">
+        <p role="status" className="flex items-center gap-2 text-2xs text-warn">
           <span className="min-w-0 flex-1">
-            To capture, AgenticCapture needs the Screen Recording permission.
+            {tx("To capture, AgenticCapture needs the Screen Recording permission.")}
           </span>
           <button
             type="button"
-            className="shrink-0 rounded px-2 py-0.5 font-medium text-white/85 ring-1 ring-white/20 hover:bg-white/10 disabled:opacity-40"
+            className="shrink-0 rounded-sm px-2 py-0.5 font-medium text-term-ink ring-1 ring-white/20 hover:bg-[var(--hover)] disabled:opacity-40"
             disabled={grant.isPending}
             onClick={() => {
               setHint(null);
               grant.mutate();
             }}
           >
-            {grant.isPending ? "Asking…" : "Grant permission"}
+            {grant.isPending ? tx("Asking…") : tx("Grant permission")}
           </button>
         </p>
       )}
       {hotkey && HOTKEY_PROBLEM[hotkey] && (
-        <p role="status" className="text-[11px] text-warn" title={hotkeyDetail ?? ""}>
+        <p role="status" className="text-2xs text-warn" title={hotkeyDetail ?? ""}>
           {HOTKEY_PROBLEM[hotkey]}
           {(hotkey === "failed" || hotkey === "not_inherited") && hotkeyDetail
             ? `: ${hotkeyDetail}`
@@ -400,10 +435,10 @@ export function ImageGrid({
         </p>
       )}
       {images.isError && (
-        <InlineError className="text-[11px]">
-          Could not read the history: {errorText(images.error)}.{" "}
+        <InlineError className="text-2xs">
+          {tx("Could not read the history: {error}.", { error: errorText(images.error) })}{" "}
           <button type="button" className="underline" onClick={() => void images.refetch()}>
-            Retry
+            {tx("Retry")}
           </button>
         </InlineError>
       )}
@@ -429,8 +464,8 @@ export function ImageGrid({
           ref={grid}
           aria-label={
             id
-              ? "Thumbnails: Space marks, Enter pastes, P enlarges, Delete deletes"
-              : "Thumbnails: Space marks, P enlarges, Delete deletes"
+              ? tx("Thumbnails: Space marks, Enter pastes, P enlarges, Delete deletes")
+              : tx("Thumbnails: Space marks, P enlarges, Delete deletes")
           }
           tabIndex={-1}
           onKeyDown={onKeyDown}
@@ -439,9 +474,9 @@ export function ImageGrid({
           {uploading && (
             <div
               role="status"
-              className="grid aspect-[4/3] place-items-center rounded border border-white/15 text-[11px] text-white/60"
+              className="grid aspect-[4/3] place-items-center rounded-sm border border-white/15 text-2xs text-ink-2"
             >
-              Saving…
+              {tx("Saving…")}
             </div>
           )}
           {images.isPending
@@ -464,37 +499,68 @@ export function ImageGrid({
         </fieldset>
       )}
       {!images.isPending && shown.length === 0 && !uploading && (
-        <p className="text-white/60">
+        <p className="text-ink-2">
           {items.length === 0
-            ? `No images yet. Paste one with ${shortcut("V")}, capture an area with ${captureShortcut()} or drop it here.`
-            : "No images from this source."}
+            ? tx(
+                "No images yet. Paste one with {paste}, capture an area with {capture} or drop it here.",
+                {
+                  paste: shortcut("V"),
+                  capture: captureShortcut(),
+                },
+              )
+            : tx("No images from this source.")}
         </p>
       )}
       {hint && (
-        <p role="status" className="text-[11px] text-white/70">
+        <p role="status" className="text-2xs text-white/70">
           {hint}
         </p>
       )}
       {(message || notice || blocked) && (
-        <InlineError className="text-[11px]">
-          {message ?? notice ?? `This terminal takes no images: ${blocked}.`}
+        <InlineError className="text-2xs">
+          {message ?? notice ?? tx("This terminal takes no images: {why}.", { why: blocked ?? "" })}
         </InlineError>
       )}
-      <div className="flex items-center gap-2 border-white/10 border-t pt-2 text-[11px] text-white/55">
+      {onFiles && (
+        <div className="flex items-center gap-2 text-xs">
+          <label className="btn shrink-0 cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--block,var(--accent))]">
+            {tx("Attach files…")}
+            <input
+              type="file"
+              className="sr-only"
+              multiple
+              aria-describedby={limitsId}
+              disabled={!!blocked}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (files.length) {
+                  close();
+                  onFiles(files);
+                }
+              }}
+            />
+          </label>
+          <span id={limitsId} className="text-ink-2">
+            {fileLimits()}
+          </span>
+        </div>
+      )}
+      <div className="flex items-center gap-2 border-term-line border-t pt-2 text-2xs text-ink-2">
         <span className="min-w-0 flex-1">
-          Drag a thumbnail to any terminal.
-          {clipboard?.state === "watching" && " Every image you copy is saved."}
+          {tx("Drag a thumbnail to any terminal.")}
+          {clipboard?.state === "watching" && tx(" Every image you copy is saved.")}
         </span>
         <label
-          className="cursor-pointer rounded px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-white/10"
-          title="Upload images from this device; they are marked in the history"
+          className="cursor-pointer rounded-sm px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
+          title={tx("Upload images from this device; they are marked in the history")}
         >
-          Upload…
+          {tx("Upload…")}
           <input
             type="file"
             multiple
             accept="image/png,image/jpeg,image/webp,image/gif"
-            aria-label="Upload image"
+            aria-label={tx("Upload image")}
             className="sr-only"
             onChange={(e) => {
               const files = [...(e.target.files ?? [])];
@@ -505,12 +571,14 @@ export function ImageGrid({
         </label>
         <button
           type="button"
-          className="rounded px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-white/10 disabled:opacity-40"
+          className="rounded-sm px-2 py-1 font-medium text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)] disabled:opacity-40"
           title={`${
-            desktop ? "Select an area of the screen" : "Choose the screen or window of this machine"
+            desktop
+              ? tx("Select an area of the screen")
+              : tx("Choose the screen or window of this machine")
           } (${captureShortcut()}${
-            hotkey === "ready" || hotkey === "capturing" ? " in any app" : " in a terminal"
-          }); ${onCapture ? "it is pasted in this terminal" : "it is marked in the history"}`}
+            hotkey === "ready" || hotkey === "capturing" ? tx(" in any app") : tx(" in a terminal")
+          }); ${onCapture ? tx("it is pasted in this terminal") : tx("it is marked in the history")}`}
           disabled={!capturable || shoot.isPending}
           onClick={() => {
             setMessage(null);
@@ -520,26 +588,36 @@ export function ImageGrid({
             onCapture();
           }}
         >
-          {!capturable ? "No capture here" : shoot.isPending ? "Capturing…" : "Capture"}
+          {!capturable ? tx("No capture here") : shoot.isPending ? tx("Capturing…") : tx("Capture")}
         </button>
-        {id && (
+        {(id || onPick) && (
           <button
             type="button"
-            className="rounded bg-term-accent px-2 py-1 font-medium text-white disabled:opacity-40"
+            className="rounded-sm bg-term-accent px-2 py-1 font-medium text-[var(--on-accent)] disabled:opacity-40"
             disabled={(marked.length === 0 && !previewed) || Boolean(blocked) || send.isPending}
             onClick={() => paste(marked.length ? marked : previewed ? [previewed.id] : [])}
           >
             {send.isPending
-              ? "Pasting…"
+              ? tx("Pasting…")
               : marked.length === 0 && previewed
-                ? "Paste this"
-                : `Paste (${marked.length})`}
+                ? onPick
+                  ? tx("Attach this")
+                  : tx("Paste this")
+                : onPick
+                  ? tx("Attach ({n})", { n: marked.length })
+                  : tx("Paste ({n})", { n: marked.length })}
           </button>
         )}
       </div>
-      <p className="text-[10.5px] text-white/40 pointer-coarse:hidden">
-        {id ? "Click or Space marks · Enter pastes · " : "Click or Space marks · "}P or double click
-        enlarges · Delete deletes a pasted or captured one · drop images from your computer here
+      <p className="text-2xs text-white/40 pointer-coarse:hidden">
+        {onPick
+          ? tx("Click or Space marks · Enter attaches · ")
+          : id
+            ? tx("Click or Space marks · Enter pastes · ")
+            : tx("Click or Space marks · ")}
+        {tx(
+          "P or double click enlarges · Delete deletes a pasted or captured one · drop images from your computer here",
+        )}
       </p>
     </div>
   );

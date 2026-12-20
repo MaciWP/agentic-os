@@ -1,0 +1,16 @@
+{
+  "agentic-os-one-server-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun ../scripts/harness/guard.ts --host agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

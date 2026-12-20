@@ -1,5 +1,6 @@
 import type { RouterReport } from "../../../server/features/usage/router.ts";
 import type { Coverage, LogPoseView } from "../../../server/features/usage/types.ts";
+import { t } from "../../i18n.ts";
 import { share } from "./charts.tsx";
 import { fitShare } from "./judge.tsx";
 import { ALL, amountOf, unitOf } from "./ledger.ts";
@@ -62,7 +63,7 @@ export const coverageOf = (c: Coverage | null) =>
 
 // Hits and misses of Log Pose's own runs, against the hook's last four weeks before it: the
 // weekly chart's figures. A period with no Log Pose run has nothing to compare, so no goal.
-const NO_MOD: Target = { text: "no goal: no Log Pose run in this period" };
+const NO_MOD: Target = { text: t("no goal: no Log Pose run in this period") };
 export function routerVerdicts(v: LogPoseView | null | undefined) {
   const m = v && v.mod.runs > 0 ? v.mod : null;
   const b = m ? v?.baseline : null;
@@ -71,7 +72,7 @@ export function routerVerdicts(v: LogPoseView | null | undefined) {
       value: m ? ratio(m.accepted, m.suggested) : null,
       n: m?.suggested,
       target: m
-        ? withBase(TARGETS.accepted, b ? ratio(b.accepted, b.suggested) : null, "the hook's")
+        ? withBase(TARGETS.accepted, b ? ratio(b.accepted, b.suggested) : null, t("the hook's"))
         : NO_MOD,
       counts: m ? ([m.accepted, m.suggested] as const) : null,
     },
@@ -79,7 +80,7 @@ export function routerVerdicts(v: LogPoseView | null | undefined) {
       value: m ? ratio(m.missed, m.loads) : null,
       n: m?.loads,
       target: m
-        ? withBase(TARGETS.missed, b ? ratio(b.missed, b.loads) : null, "the hook's")
+        ? withBase(TARGETS.missed, b ? ratio(b.missed, b.loads) : null, t("the hook's"))
         : NO_MOD,
       counts: m ? ([m.missed, m.loads] as const) : null,
     },
@@ -115,19 +116,19 @@ export type GoalKey = keyof typeof TARGETS;
 
 // Where each goal's card lives, and its name as a noun.
 export const GOALS: { key: GoalKey; label: string; tab: UsageTab }[] = [
-  { key: "coverage", label: "Coverage", tab: "general" },
-  { key: "advisorShare", label: "Advisor share", tab: "spend" },
-  { key: "overrides", label: "Opus level fixes", tab: "logpose" },
-  { key: "effortFit", label: "Effort hit rate", tab: "logpose" },
-  { key: "gaugeFollowed", label: "Gauge followed", tab: "logpose" },
-  { key: "gaugeFit", label: "Gauge well set", tab: "logpose" },
-  { key: "fixesRight", label: "Dictation fixes", tab: "logpose" },
-  { key: "accepted", label: "Hit rate", tab: "router" },
-  { key: "missed", label: "Missed skills", tab: "router" },
-  { key: "delivered", label: "Notes on time", tab: "router" },
-  { key: "failed", label: "Router failures", tab: "health" },
-  { key: "cacheBreaks", label: "Cache breaks", tab: "health" },
-  { key: "hookFailures", label: "Hook failures", tab: "health" },
+  { key: "coverage", label: t("Coverage"), tab: "general" },
+  { key: "advisorShare", label: t("Advisor share"), tab: "spend" },
+  { key: "overrides", label: t("Opus level fixes"), tab: "logpose" },
+  { key: "effortFit", label: t("Effort hit rate"), tab: "logpose" },
+  { key: "gaugeFollowed", label: t("Gauge followed"), tab: "logpose" },
+  { key: "gaugeFit", label: t("Gauge well set"), tab: "logpose" },
+  { key: "fixesRight", label: t("Dictation fixes"), tab: "logpose" },
+  { key: "accepted", label: t("Hit rate"), tab: "router" },
+  { key: "missed", label: t("Missed skills"), tab: "router" },
+  { key: "delivered", label: t("Notes on time"), tab: "router" },
+  { key: "failed", label: t("Router failures"), tab: "health" },
+  { key: "cacheBreaks", label: t("Cache breaks"), tab: "health" },
+  { key: "hookFailures", label: t("Hook failures"), tab: "health" },
 ];
 
 export type Goal = {

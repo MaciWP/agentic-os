@@ -2,7 +2,11 @@ import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { Attempt, Consultation, Participant } from "../../../shared/coordination.ts";
-import { HARNESS_CAPABILITIES, PERMISSIONS } from "../../../shared/harness-capabilities.ts";
+import {
+  AGENT_HARNESSES,
+  HARNESS_CAPABILITIES,
+  PERMISSIONS,
+} from "../../../shared/harness-capabilities.ts";
 import type { HostConfig } from "../../config-host.ts";
 import { killTree, run } from "../../run.ts";
 import { CoordinationError } from "./store.ts";
@@ -20,6 +24,14 @@ const REQUIRED = {
   ],
   codex: ["--ignore-user-config", "--ignore-rules", "--ephemeral", "--sandbox", "--json"],
   grok: [],
+  agy: [],
+  freehand: [],
+};
+// Harnesses with no consultation (PERMISSIONS' consult is null), and why.
+const UNVERIFIED: Partial<Record<Participant["harness"], string>> = {
+  grok: "Grok: final-output and isolated read-only contracts are not verified for this adapter.",
+  agy: "Antigravity: it loads the user's MCP servers and hooks, and no flag keeps them out.",
+  freehand: "FreeHand: it has no read-only mode and runs commands without asking.",
 };
 // What a consultation keeps of the login environment: where its CLI and the user's home are
 // (its credentials and the Keychain), locale, temp dir, proxy and certificates, and its own
@@ -52,6 +64,8 @@ const HARNESS_ENV: Record<Participant["harness"], string[]> = {
   ],
   codex: ["OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_HOME"],
   grok: [],
+  agy: [],
+  freehand: [],
 };
 function consultationEnv(
   harness: Participant["harness"],
@@ -67,14 +81,12 @@ function consultationEnv(
 
 export async function capabilities(config: HostConfig, env: Record<string, string>) {
   return Promise.all(
-    (["claude", "codex", "grok"] as const).map(async (harness) => {
+    AGENT_HARNESSES.map(async (harness) => {
       const bin = config.terminals.bins[harness];
-      let reason: string | null = null;
-      if (harness === "grok")
-        reason =
-          "Grok: final-output and isolated read-only contracts are not verified for this adapter.";
-      else if (!bin) reason = "Harness executable is not configured.";
-      else {
+      let reason: string | null = UNVERIFIED[harness] ?? null;
+      // A harness without a consultation has no CLI help to inspect.
+      if (reason === null && !bin) reason = "Harness executable is not configured.";
+      else if (reason === null && bin) {
         try {
           // Help inspects the installed CLI; it never starts a model session.
           const help = await run([bin, ...(harness === "codex" ? ["exec"] : []), "--help"], {

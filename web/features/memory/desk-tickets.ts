@@ -1,3 +1,4 @@
+import { t as tx } from "../../i18n.ts";
 import { isOff } from "../../ui.tsx";
 import type { TicketRow } from "../tickets/groups.ts";
 import { useConnections, useTeamTickets, useTickets } from "../tickets/queries.ts";
@@ -41,12 +42,12 @@ export function useTk(): Tk {
   // Until both lists are read, a missing key may be a teammate's ticket that did not arrive.
   const absent =
     mine.data && team.data
-      ? "not among your tickets"
+      ? tx("not among your tickets")
       : team.isError
-        ? "no team data from Jira"
+        ? tx("no team data from Jira")
         : mine.isError
-          ? "no data from Jira"
-          : "reading Jira…";
+          ? tx("no data from Jira")
+          : tx("reading Jira…");
   return { of: (k) => byKey.get(k), in: (x) => ticketsIn(x, projects), projects, jira, absent };
 }
 

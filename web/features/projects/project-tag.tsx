@@ -26,13 +26,12 @@ export function ProjectIcon({ name, children }: { name: string; children: ReactN
   );
 }
 
-// A project's name as a tag in its colour: on a Deck's card, its Mosaic cell and its Canvas
-// region.
+// A project's name as a tag in its colour: on a Deck's card and its Canvas region.
 export function ProjectTag({ name, className = "" }: { name: string; className?: string }) {
   return (
     <span
       data-project-color={useProjectColor(name)}
-      className={`project-tag truncate rounded px-1 font-sans text-[10px] uppercase tracking-wide ${className}`}
+      className={`project-tag truncate rounded-sm px-1 font-sans text-[0.6875rem] ${className}`}
     >
       {name}
     </span>

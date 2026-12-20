@@ -1,4 +1,13 @@
 import type { HistoryRow, PeriodRow, UsagePeriod } from "../../../server/features/usage/types.ts";
+import {
+  MIN_PROJECTION_HOURS,
+  PACE_HOURS,
+  type Path,
+  paceRest,
+  profileRest,
+  weeksBySlot,
+} from "../../../shared/projection.ts";
+import { t } from "../../i18n.ts";
 
 // What the period panel draws, from the rows the server sends: the filters, the colour of each
 // series, the running totals hour by hour, the pace and where it ends. Pure, so it is tested
@@ -20,10 +29,6 @@ export type Filters = {
 // Series past these share "Other": the palette has five validated slots.
 export const SLOTS = 5;
 export const OTHER = "\0other";
-// Under this many hours the pace is noise, and no projection is drawn.
-export const MIN_PROJECTION_HOURS = 6;
-const PACE_HOURS = 24;
-const HOUR = 3_600_000;
 
 export const amount = (r: PeriodRow, unit: Unit) => (unit === "money" ? (r.cost ?? 0) : r.tokens);
 
@@ -36,12 +41,16 @@ export function seriesOf(r: PeriodRow, by: ColorBy): string {
 }
 
 export function seriesLabel(key: string, goals: Record<string, string>): string {
-  if (key === OTHER) return "Other";
+  if (key === OTHER) return t("Other");
   const name = key.slice(2);
   if (key.startsWith("t:")) return goals[name] ?? name;
-  if (key.startsWith("p:")) return name || "no folder";
+  if (key.startsWith("p:")) return name || t("no folder");
   return name;
 }
+
+// A series named by its data (a folder, a model, a harness, a ticket summary), not by the
+// interface: its label is marked data-i18n="server" and never translated.
+export const isDataSeries = (key: string) => key !== OTHER && key !== "p:";
 
 export function filtered(rows: PeriodRow[], f: Filters): PeriodRow[] {
   return rows.filter(
@@ -126,41 +135,10 @@ export function cumulative(rows: PeriodRow[], hours: number, unit: Unit): number
   return values.map((v) => (run += v));
 }
 
-// The hour of the week, local, Monday 00:00 first: what a normal hour is matched on.
-const slotOf = (ms: number) => {
-  const d = new Date(ms);
-  return ((d.getDay() + 6) % 7) * 24 + d.getHours();
-};
-const WEEK_HOURS = 168;
-// The weeks before need this many with spend for their shape to say anything.
-export const MIN_PROFILE_WEEKS = 2;
-// This period against the weeks before, so far: a busier week stays busier. Backtested on the
-// closed weeks of sept.-oct. 2026: ×0,25-×4 erred 38 % at a quarter, half and three quarters of
-// the week, ×0,5-×2 45 %, the last day's pace 53 %.
-const SCALE = [0.25, 4] as const;
-// Under this share of a normal week gone by, the comparison so far is noise.
-const MIN_SCALE_SHARE = 0.05;
-
 export const filteredHistory = (rows: HistoryRow[], f: Filters) =>
   rows.filter(
     (r) => !f.hidden.has(r.harness) && (f.scope === "all" || (f.scope === "ticket") === r.ticketed),
   );
-
-// Each week before, as what every hour of the week cost; only the weeks that spent.
-function weeksOf(
-  history: NonNullable<UsagePeriod["history"]>,
-  rows: HistoryRow[],
-  unit: Unit,
-): number[][] {
-  const t0 = Date.parse(history.start);
-  const weeks = Array.from({ length: history.weeks }, () => Array(WEEK_HOURS).fill(0) as number[]);
-  for (const r of rows) {
-    const week = weeks[Math.floor(r.h / WEEK_HOURS)];
-    const slot = slotOf(t0 + r.h * HOUR);
-    if (week) week[slot] = (week[slot] ?? 0) + (unit === "money" ? (r.cost ?? 0) : r.tokens);
-  }
-  return weeks.filter((w) => w.some((v) => v > 0));
-}
 
 export type Pace = {
   spent: number;
@@ -176,7 +154,7 @@ export type Pace = {
   weeks: number;
   // The running total from now to the end: the average week's, and the lowest and highest
   // week before carried the same way. Empty when there is no projection.
-  path: { mid: number[]; low: number[]; high: number[] };
+  path: Path;
 };
 
 const EMPTY_PATH = { mid: [], low: [], high: [] };
@@ -196,54 +174,31 @@ export function paceOf(
   const open = p.elapsed < p.hours;
   const before = previous.length ? (previous[Math.min(at, previous.length - 1)] ?? 0) : null;
   const base = { spent, before: before || null, perHour, normalDay: null, weeks: 0 };
-  const t0 = Date.parse(p.start);
-  const slotAt = (k: number) => slotOf(t0 + k * HOUR);
-  const weeks = p.history && history ? weeksOf(p.history, history, unit) : [];
-  if (open && weeks.length >= MIN_PROFILE_WEEKS) {
-    const mean = (slot: number) => weeks.reduce((n, w) => n + (w[slot] ?? 0), 0) / weeks.length;
-    let expected = 0;
-    let whole = 0;
-    let normalDay = 0;
-    for (let k = 0; k < p.hours; k++) {
-      const m = mean(slotAt(k));
-      whole += m;
-      if (k < p.elapsed) expected += m;
-      if (k < p.elapsed && k >= p.elapsed - window) normalDay += m;
-    }
-    const scale =
-      expected >= whole * MIN_SCALE_SHARE
-        ? Math.min(SCALE[1], Math.max(SCALE[0], spent / expected))
-        : 1;
-    const carry = (cost: (slot: number) => number) => {
-      let run = spent;
-      const out: number[] = [];
-      for (let k = p.elapsed; k < p.hours; k++) {
-        run += cost(slotAt(k)) * scale;
-        out.push(run);
-      }
-      return out;
-    };
-    const mid = carry(mean);
-    const each = weeks.map((w) => carry((slot) => w[slot] ?? 0));
-    const low = mid.map((_, i) => Math.min(...each.map((c) => c[i] ?? 0)));
-    const high = mid.map((_, i) => Math.max(...each.map((c) => c[i] ?? 0)));
-    return {
-      ...base,
-      normalDay: window > 0 ? normalDay : null,
-      projected: mid.at(-1) ?? spent,
-      basis: "profile",
-      weeks: weeks.length,
-      path: { mid, low, high },
-    };
-  }
+  const weeks =
+    p.history && history
+      ? weeksBySlot(
+          Date.parse(p.history.start),
+          p.history.weeks,
+          history.map((r) => ({ h: r.h, value: unit === "money" ? (r.cost ?? 0) : r.tokens })),
+        )
+      : [];
+  const rest = open
+    ? profileRest({
+        start: Date.parse(p.start),
+        hours: p.hours,
+        elapsed: p.elapsed,
+        spent,
+        window,
+        weeks,
+      })
+    : null;
+  if (rest) return { ...base, ...rest, basis: "profile" };
   const projected =
     open && perHour !== null && p.elapsed >= MIN_PROJECTION_HOURS
       ? spent + perHour * (p.hours - p.elapsed)
       : null;
   const mid =
-    projected === null || perHour === null
-      ? []
-      : Array.from({ length: p.hours - p.elapsed }, (_, i) => spent + perHour * (i + 1));
+    projected === null || perHour === null ? [] : paceRest(spent, perHour, p.hours, p.elapsed);
   return {
     ...base,
     projected,

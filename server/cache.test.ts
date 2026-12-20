@@ -27,6 +27,21 @@ describe("cached", () => {
     expect(await b).toBe("two");
   });
 
+  test("a TTL given as a function is read from each kept value", async () => {
+    let clock = 0;
+    let n = 0;
+    const c = cached(async () => ++n, { ttlMs: (v) => (v === 1 ? 10 : 100), now: () => clock });
+    expect(await c.get()).toBe(1);
+    clock = 9;
+    expect(await c.get()).toBe(1);
+    clock = 10;
+    expect(await c.get()).toBe(2);
+    clock = 109;
+    expect(await c.get()).toBe(2);
+    clock = 110;
+    expect(await c.get()).toBe(3);
+  });
+
   test("fresh skips the kept value but joins the load in flight", async () => {
     const l = loads<string>();
     const c = cached(l.load);

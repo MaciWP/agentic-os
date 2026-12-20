@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Hit } from "../../../server/features/memory/store.ts";
+import { t as tx } from "../../i18n.ts";
 import { ErrorState, errorText, GroupHead, InlineError, SkeletonRows } from "../../ui.tsx";
 import { Entry } from "./desk-entry.tsx";
 import { ago } from "./desk-model.ts";
@@ -23,7 +24,10 @@ function ListHead({
   count: number;
 }) {
   return (
-    <div title={text} className="sticky top-0 z-[1] bg-[var(--bg)] px-2">
+    <div
+      title={text}
+      className="sticky top-0 z-[var(--z-sticky)] border-b border-[var(--border-subtle)] bg-[var(--glass-sticky)] px-2"
+    >
       <GroupHead as="h2" title={title} mark={mark} count={count} />
     </div>
   );
@@ -52,17 +56,26 @@ export function TicketHead({ k, tk, count }: { k: string; tk: Tk; count: number 
       count={count}
       text={
         t
-          ? `${k} · ${t.status.name} · ${t.summary}`
+          ? tx("{key} · {status} · {summary}", {
+              key: k,
+              status: t.status.name,
+              summary: t.summary,
+            })
           : k === NONE
             ? undefined
-            : `${k} · ${tk.absent}`
+            : tx("{key} · {absent}", { key: k, absent: tk.absent })
       }
       mark={<TicketMark k={k} t={t} />}
       title={
         <>
-          <span className={k === NONE ? undefined : "font-mono text-ink"}>{k}</span>
+          <span
+            data-i18n={k === NONE ? undefined : "server"}
+            className={k === NONE ? undefined : "font-mono text-ink"}
+          >
+            {k}
+          </span>
           {t && (
-            <span className="font-normal">
+            <span data-i18n="server" className="font-normal">
               {" "}
               {t.status.name} · {t.summary}
             </span>
@@ -91,11 +104,15 @@ export function Hits({
   if (search.isError) return <ErrorState error={search.error} onRetry={() => search.refetch()} />;
   const hits = search.data.hits;
   if (hits.length === 0)
-    return <p className="px-2 py-2 text-[12px] text-ink-2">Nothing matches “{q.trim()}”.</p>;
+    return (
+      <p className="px-2 py-2 text-xs text-ink-2">
+        {tx("Nothing matches “{q}”.", { q: q.trim() })}
+      </p>
+    );
   return (
-    <section aria-label="Results">
-      <ListHead title="Results" count={hits.length} />
-      <ul aria-label="Results" className="flex flex-col pt-1">
+    <section aria-label={tx("Results")}>
+      <ListHead title={tx("Results")} count={hits.length} />
+      <ul aria-label={tx("Results")} className="flex flex-col pt-1">
         {hits.map((x: Hit) => (
           <Entry
             key={x.id}
@@ -130,7 +147,7 @@ export function Related({
   const search = useMemorySearch(key ?? doc.title);
   const body = (list: Hit[], empty: string) =>
     list.length === 0 ? (
-      <p className="px-2 text-[12px] text-ink-2">{empty}</p>
+      <p className="px-2 text-xs text-ink-2">{empty}</p>
     ) : (
       <ul className="flex flex-col">
         {list.slice(0, 6).map((x) => (
@@ -138,10 +155,12 @@ export function Related({
             <button
               type="button"
               onClick={() => onOpen(x.id)}
-              className="flex w-full min-w-0 items-baseline gap-3 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-[var(--hover)]"
+              className="flex w-full min-w-0 items-baseline gap-3 rounded-md px-2 py-1.5 text-left text-ui hover:bg-[var(--glass-hover)]"
             >
-              <span className="truncate">{x.title}</span>
-              <span className="ml-auto shrink-0 text-[11px] text-ink-2">{ago(x, now)}</span>
+              <span data-i18n="server" className="truncate">
+                {x.title}
+              </span>
+              <span className="ml-auto shrink-0 text-2xs text-ink-2">{ago(x, now)}</span>
             </button>
           </li>
         ))}
@@ -151,10 +170,10 @@ export function Related({
   if (search.isPending) content = <SkeletonRows count={2} />;
   else if (search.isError)
     content = (
-      <InlineError className="text-[12px]">
-        Could not search related notes: {errorText(search.error)}{" "}
+      <InlineError className="text-xs">
+        {tx("Could not search related notes:")} {errorText(search.error)}{" "}
         <button type="button" className="btn-ghost" onClick={() => search.refetch()}>
-          Retry
+          {tx("Retry")}
         </button>
       </InlineError>
     );
@@ -165,27 +184,27 @@ export function Related({
     content = (
       <div className="grid grid-cols-2 gap-6">
         {key && (
-          <section aria-label="Same ticket" className="flex flex-col gap-1">
-            <div className="px-2" title={`Same ticket · ${key}`}>
+          <section aria-label={tx("Same ticket")} className="flex flex-col gap-1">
+            <div className="px-2" title={tx("Same ticket · {key}", { key })}>
               <GroupHead
                 title={
                   <>
-                    Same ticket · <span className="font-mono">{key}</span>
+                    {tx("Same ticket")} · <span className="font-mono">{key}</span>
                   </>
                 }
               />
             </div>
-            {body(same, "No other note is from this ticket.")}
+            {body(same, tx("No other note is from this ticket."))}
           </section>
         )}
-        <section aria-label="Mentioned in" className="flex flex-col gap-1">
+        <section aria-label={tx("Mentioned in")} className="flex flex-col gap-1">
           <div className="px-2">
-            <GroupHead title="Mentioned in" />
+            <GroupHead title={tx("Mentioned in")} />
           </div>
-          {body(mention, "No other note mentions it.")}
+          {body(mention, tx("No other note mentions it."))}
         </section>
       </div>
     );
   }
-  return <footer className="mt-10 border-t border-line pt-5">{content}</footer>;
+  return <footer className="mt-10 border-t border-glass-line pt-5">{content}</footer>;
 }

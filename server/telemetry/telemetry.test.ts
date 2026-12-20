@@ -15,6 +15,7 @@ import { log } from "../log.ts";
 import { run, verbOf } from "../run.ts";
 import { bucketOf, emptyHisto, LAST, quantile, record } from "./histogram.ts";
 import { shownQuery, traceRequests } from "./http.ts";
+import { MEMORY_GAUGES, sampleMemory } from "./index.ts";
 import {
   ERRORS_PER_HOUR,
   MAX_SPANS_PER_TRACE,
@@ -378,6 +379,23 @@ describe("processor", () => {
     expect(row).toEqual({ metric: "process", key: "event loop p99", max: 42 });
   });
 
+  test("the process's footprint and heap are minute measures in MB", () => {
+    sampleMemory(processor);
+    processor.write(true);
+    const rows = db
+      .query<{ metric: string; key: string; max: number }, []>(
+        "SELECT metric, key, max FROM histo_minute ORDER BY key",
+      )
+      .all();
+    expect(rows.map((r) => [r.metric, r.key])).toEqual([
+      ["process", MEMORY_GAUGES.footprint],
+      ["process", MEMORY_GAUGES.heap],
+    ]);
+    // A Bun process holds tens of MB at least and far less than the 1.2 M top bucket.
+    for (const r of rows) expect(r.max).toBeGreaterThan(1);
+    for (const r of rows) expect(r.max).toBeLessThan(100_000);
+  });
+
   test("a root that never ends is let go; with an error inside it is kept as incomplete", () => {
     tracer().startActiveSpan("GET /hung", () => {
       const s = tracer().startSpan("pc GET /api/ai");
@@ -676,6 +694,44 @@ describe("store", () => {
     prune(db, now, 1e12);
     expect(rows().length).toBe(3);
     expect(quantile(routeHistos(db, now - 50 * day).get("GET /a") ?? emptyHisto(), 1)).toBe(1_000);
+  });
+
+  test("the Mac sampler's gauges fold after 7 days and are no duration to latency readers", () => {
+    const day = 86_400_000;
+    const now = Date.parse("2026-10-25T12:00:00.000Z");
+    const minuteAgo = (days: number) => Math.floor((now - days * day) / 60_000);
+    const one = (v: number) => {
+      const h = emptyHisto();
+      record(h, v, false);
+      return h;
+    };
+    const b = minuteAgo(10) - (minuteAgo(10) % 180);
+    writeBatch(
+      db,
+      [],
+      [],
+      [
+        { minute: b + 1, metric: "process", key: "machine agents MB", h: one(1_000) },
+        { minute: b + 2, metric: "process", key: "machine agents MB", h: one(3_000) },
+        { minute: b + 1, metric: "route", key: "GET /a", h: one(10) },
+        { minute: b + 2, metric: "route", key: "GET /a", h: one(20) },
+        { minute: minuteAgo(1), metric: "process", key: "machine agents MB", h: one(2_000) },
+      ],
+    );
+    prune(db, now, 1e12);
+    const rows = db
+      .query<{ minute: number; key: string; n: number }, []>(
+        "SELECT minute, key, n FROM histo_minute ORDER BY key, minute",
+      )
+      .all();
+    // A route 10 days old keeps its minutes (exact for 30 days); the machine's fold into one row.
+    expect(rows).toEqual([
+      { minute: b + 1, key: "GET /a", n: 1 },
+      { minute: b + 2, key: "GET /a", n: 1 },
+      { minute: b, key: "machine agents MB", n: 2 },
+      { minute: minuteAgo(1), key: "machine agents MB", n: 1 },
+    ]);
+    expect([...measured(db, 0).keys()].some((k) => k.includes("machine"))).toBe(false);
   });
 
   test("a minute written twice adds up", () => {

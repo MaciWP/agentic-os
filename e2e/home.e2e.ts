@@ -1,5 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { noClippedControls, origin } from "./helpers.ts";
+import { noClippedControls, noClippedText, origin } from "./helpers.ts";
 
 // Real server, real Jira. Screenshots hold company data, so they go to data/evidence.
 const EVIDENCE = "data/evidence/home";
@@ -270,6 +270,18 @@ test("“Close the day” writes the time in today's journal and “Since” cou
   await expect(since.getByText("No close recorded")).toHaveCount(0);
 });
 
+// The day's summary in a short bar ends in "…", never cut mid-word under "Close the day".
+test("the day's summary ends in an ellipsis when the bar is short", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  const summary = page.getByRole("region", { name: "Summary of the day" });
+  await expect(summary).toBeVisible();
+  await summary.evaluate((el) => {
+    (el as HTMLElement).style.maxWidth = "160px";
+  });
+  await noClippedText(summary);
+});
+
 test("the old “Hoy” link (/hoy) lands on Home", async ({ page }) => {
   await page.goto("/hoy");
   await expect(page).toHaveURL(/\/$/);
@@ -447,61 +459,68 @@ test("a meeting's note is made from “Today”, its lines become tasks, and it 
   await expect(note.getByRole("textbox", { name: "Content" })).toHaveValue(new RegExp(line));
 });
 
-test("a categorizer's proposal is reviewed in the center and only what stays ticked is applied", async ({
-  page,
-}) => {
-  const item = (id: string, folder: string | null, reason: string) => ({
-    id,
-    op: folder ? "move" : "trash",
-    folder,
-    reason,
-    from: "Example <e@example.test>",
-    subject: `e2e ${id}`,
-    result: null,
-  });
-  const proposal = {
-    id: 9001,
-    account: "personal",
-    createdAt: new Date().toISOString(),
-    status: "pending",
-    items: [item("t1", "Invoices", "You file their invoices"), item("t2", null, "Spam")],
-  };
-  const applied: unknown[] = [];
-  await page.route(/\/api\/mail\/personal\/proposal$/, (route) =>
-    route.fulfill({ json: { proposal: applied.length ? null : proposal } }),
-  );
-  // Mocked: the real route would open a dialog on the Mac.
-  await page.route(/\/api\/mail\/proposals\/9001\/apply$/, async (route) => {
-    applied.push(route.request().postDataJSON());
-    await route.fulfill({
-      json: {
-        proposal: {
-          ...proposal,
-          status: "applied",
-          items: [
-            { ...proposal.items[0], result: "ok" },
-            { ...proposal.items[1], result: "skipped" },
-          ],
-        },
-      },
+// Both ways to apply: the footer's "Apply all" sends every ticked mail; a group's own
+// "Apply N" sends only that group, as `partial`, so the rest of the proposal keeps waiting.
+for (const [via, button, sent] of [
+  ["the footer", "Apply all 1", { keep: ["t1"] }],
+  ["its group", "Apply 1", { keep: ["t1"], partial: true }],
+] as const) {
+  test(`a categorizer's proposal is reviewed in the center and only what stays ticked is applied, from ${via}`, async ({
+    page,
+  }) => {
+    const item = (id: string, folder: string | null, reason: string) => ({
+      id,
+      op: folder ? "move" : "trash",
+      folder,
+      reason,
+      from: "Example <e@example.test>",
+      subject: `e2e ${id}`,
+      result: null,
     });
+    const proposal = {
+      id: 9001,
+      account: "personal",
+      createdAt: new Date().toISOString(),
+      status: "pending",
+      items: [item("t1", "Invoices", "You file their invoices"), item("t2", null, "Spam")],
+    };
+    const applied: unknown[] = [];
+    await page.route(/\/api\/mail\/personal\/proposal$/, (route) =>
+      route.fulfill({ json: { proposal: applied.length ? null : proposal } }),
+    );
+    // Mocked: the real route would open a dialog on the Mac.
+    await page.route(/\/api\/mail\/proposals\/9001\/apply$/, async (route) => {
+      applied.push(route.request().postDataJSON());
+      await route.fulfill({
+        json: {
+          proposal: {
+            ...proposal,
+            status: "applied",
+            items: [
+              { ...proposal.items[0], result: "ok" },
+              { ...proposal.items[1], result: "skipped" },
+            ],
+          },
+        },
+      });
+    });
+    await page.goto("/");
+    // The column's footer sits in its aside, under the inbox's own section.
+    const personal = page.getByRole("complementary", { name: "Personal" });
+    await personal.getByRole("button", { name: "Review proposal · 2" }).click();
+    const center = page.getByRole("region", { name: "Center" });
+    await expect(center.getByRole("heading", { level: 1, name: "Sort Personal" })).toBeVisible();
+    await expect(center.getByText("You file their invoices")).toBeVisible();
+    await center.getByRole("checkbox", { name: /e2e t2/ }).uncheck();
+    await expect(center.getByRole("checkbox", { name: "All in Trash" })).not.toBeChecked();
+    await center.getByRole("button", { name: button, exact: true }).click();
+    await expect(center.getByRole("status")).toHaveText("Applied: 1 sorted · 1 not marked.");
+    expect(applied).toEqual([sent]);
+    await page.keyboard.press("Escape");
+    await expect(center.getByRole("region", { name: "Today" })).toBeVisible();
+    await expect(personal.getByRole("button", { name: /Review proposal/ })).toHaveCount(0);
   });
-  await page.goto("/");
-  // The column's footer sits in its aside, under the inbox's own section.
-  const personal = page.getByRole("complementary", { name: "Personal" });
-  await personal.getByRole("button", { name: "Review proposal · 2" }).click();
-  const center = page.getByRole("region", { name: "Center" });
-  await expect(center.getByRole("heading", { level: 1, name: "Sort Personal" })).toBeVisible();
-  await expect(center.getByText("You file their invoices")).toBeVisible();
-  await center.getByRole("checkbox", { name: /e2e t2/ }).uncheck();
-  await expect(center.getByRole("checkbox", { name: "All in Trash" })).not.toBeChecked();
-  await center.getByRole("button", { name: "Apply 1" }).click();
-  await expect(center.getByRole("status")).toHaveText("Applied: 1 sorted · 1 not marked.");
-  expect(applied).toEqual([{ keep: ["t1"] }]);
-  await page.keyboard.press("Escape");
-  await expect(center.getByRole("region", { name: "Today" })).toBeVisible();
-  await expect(personal.getByRole("button", { name: /Review proposal/ })).toHaveCount(0);
-});
+}
 
 for (const width of [1024, 1280, 1600]) {
   test(`Home at ${width} clips nothing`, async ({ browser }) => {

@@ -4,10 +4,8 @@ import { CrashBoundary } from "../../crash.tsx";
 import { failQuery, renderWith } from "../../test-render.tsx";
 import { projects } from "../projects/test-fixtures.ts";
 import { RAIL_MIN, railWidth } from "./deck-rail.tsx";
-import type { Workspace } from "./decks.ts";
 import { GridPage } from "./grid.tsx";
 import { type GridSearch, gitTile, jobTile } from "./grid-state.ts";
-import { DeckOverview } from "./overview.tsx";
 import type { TerminalInfo } from "./queries.ts";
 import { terminal } from "./test-fixtures.ts";
 import { tileBoundary } from "./tile.tsx";
@@ -15,6 +13,7 @@ import { tileBoundary } from "./tile.tsx";
 const render = (search: GridSearch, terminals: TerminalInfo[] = []) =>
   renderWith(<GridPage search={search} />, [
     [["projects"], projects()],
+    [["coordination", "crews"], []],
     [
       ["terminals"],
       {
@@ -74,9 +73,9 @@ describe("GridPage", () => {
     expect(html).toMatch(/<h2[^>]*>Decks<span[^>]*>1<\/span><\/h2>/);
     expect(html).toContain("grid-cols-1 grid-rows-[fit-content(70%)_minmax(160px,1fr)]");
     const sources = html.slice(html.indexOf('aria-label="Rail sources"'));
-    expect(sources).toMatch(/aria-pressed="true"[^>]*>Projects<\/button>/);
-    expect(sources).toMatch(/aria-pressed="false"[^>]*>Tickets/);
-    expect(sources).toMatch(/aria-pressed="false"[^>]*>PRs/);
+    expect(sources).toMatch(/aria-pressed="true"[^>]*><span[^>]*>Projects<\/span><\/button>/);
+    expect(sources).toMatch(/aria-pressed="false"[^>]*><span[^>]*>Tickets/);
+    expect(sources).toMatch(/aria-pressed="false"[^>]*><span[^>]*>PRs/);
     expect(html.indexOf('aria-label="Outside the decks"')).toBeLessThan(
       html.indexOf('aria-label="Rail sources"'),
     );
@@ -108,7 +107,26 @@ describe("GridPage", () => {
     expect(loose).toContain("Close finished (2)");
   });
 
-  test("a grid with tiles keeps the rail open with the layouts in its header, and no right rail", async () => {
+  test("until the crews are read no terminal is called loose, and a failed read says so", async () => {
+    const terminals = [terminal({ id: "z", location: "repo:alpha", state: "exited" })];
+    const html = await renderWith(<GridPage search={{ ids: "" }} />, [
+      [["projects"], projects()],
+      [["terminals"], { terminals, locations: [] }],
+    ]);
+    expect(html).not.toContain('aria-label="Outside the decks"');
+    const failed = await renderWith(
+      <GridPage search={{ ids: "" }} />,
+      [
+        [["projects"], projects()],
+        [["terminals"], { terminals, locations: [] }],
+      ],
+      failQuery(["coordination", "crews"]),
+    );
+    expect(failed).toContain("Could not read the crews: read failed");
+    expect(failed).not.toContain('aria-label="Outside the decks"');
+  });
+
+  test("a grid with tiles keeps the rail open, with no layout buttons and no right rail", async () => {
     const html = await render({ ids: "a,b,c,d,e,f" }, six);
     expect(html.match(/<section aria-label="Claude in src\/alpha"/g)).toHaveLength(6);
     expect(html).toMatch(
@@ -116,10 +134,8 @@ describe("GridPage", () => {
     );
     expect(html).not.toContain("grid-bring");
     expect(html).not.toContain("Show tickets and PRs");
-    // The layouts sit in the rail's header, not in the bar.
-    const rail = html.slice(html.indexOf('id="grid-picker"'), html.indexOf("data-new-deck"));
-    for (const label of ["Columns", "Grid", "Main"])
-      expect(rail).toContain(`aria-label="Layout: ${label}"`);
+    // The layouts are palette commands now (tile-commands.test.ts): no button anywhere.
+    expect(html).not.toContain('aria-label="Layout');
   });
 
   test("a git tile sits among the terminals, numbered, by its checkout's name", async () => {
@@ -147,8 +163,6 @@ describe("GridPage", () => {
   test("a maximized tile is the only one mounted", async () => {
     const html = await render({ ids: "a,b,c", max: "b" }, six);
     expect(html.match(/<section aria-label="Claude in src\/alpha"/g)).toHaveLength(1);
-    // A tile alone has no layout to choose.
-    expect(html).not.toContain('aria-label="Layout"');
   });
 
   test("the bar opens Claude in the free folder; the rail has no tabs to choose", async () => {
@@ -164,78 +178,51 @@ describe("GridPage", () => {
     const html = await render({ ids: "" }, six);
     const views = html.slice(html.indexOf('aria-label="Deck view"'));
     expect(views).toMatch(/aria-pressed="true"[^>]*>Terminals<\/button>/);
-    expect(views).toMatch(/aria-pressed="false"[^>]*>Mosaic<\/button>/);
     expect(views).toMatch(/aria-pressed="false"[^>]*>Canvas<\/button>/);
+    // Two views, no Mosaic.
+    expect(html).not.toContain(">Mosaic<");
     // Nothing to return to before a Deck is opened from an overview.
     expect(html).not.toContain("Back to the");
   });
 
-  test("?view= shows every Deck instead of the open one's tiles", async () => {
-    const mosaic = await render({ ids: "a,b", view: "mosaic" }, six);
+  test("?view=canvas shows every Deck instead of the open one's tiles", async () => {
+    const named = await render({ ids: "a,b", view: "canvas" }, six);
     // A link that names tiles opens Terminals, whatever view it carries.
-    expect(mosaic).toContain('<section aria-label="Claude in src/alpha"');
-    const cells = await render({ view: "mosaic" }, six);
-    expect(cells).toMatch(/aria-pressed="true"[^>]*>Mosaic<\/button>/);
-    expect(cells).toContain("data-deck-cell=");
-    expect(cells).not.toContain('<section aria-label="Claude in src/alpha"');
+    expect(named).toContain('<section aria-label="Claude in src/alpha"');
     const canvas = await render({ view: "canvas" }, six);
+    expect(canvas).toMatch(/aria-pressed="true"[^>]*>Canvas<\/button>/);
     expect(canvas).toContain('aria-label="Deck canvas"');
     expect(canvas).toContain('aria-label="Zoom in"');
+    expect(canvas).not.toContain('<section aria-label="Claude in src/alpha"');
+    expect(canvas).not.toContain('id="grid-picker"');
   });
 
-  test("a Mosaic cell shows the lead's plan as a bar, its branch and how many terminals", async () => {
+  test("a Deck's rail card shows the lead's plan as a bar in its harness's colour", async () => {
     const two = [
       terminal({ id: "a", location: "repo:alpha", cwd: "/src/alpha", plan: { done: 3, total: 5 } }),
       terminal({ id: "b", location: "repo:alpha", cwd: "/src/alpha" }),
     ];
-    const workspace = (ids: string[]): Workspace => ({
-      version: 1,
-      activeId: "d",
-      decks: [{ id: "d", name: "Deck 1", ids, layout: null }],
-      blocks: [],
-    });
-    const mosaic = (ts: TerminalInfo[]) =>
-      renderWith(
-        <DeckOverview
-          view="mosaic"
-          workspace={workspace(ts.map((t) => t.id))}
-          onView={() => {}}
-          onOpen={() => {}}
-        />,
-        [
-          [["projects"], projects()],
-          [["terminals"], { terminals: ts, locations: [] }],
-        ],
-      );
-    const html = await mosaic(two);
+    const html = await render({ ids: "a,b" }, two);
+    const rail = html.slice(html.indexOf('id="grid-picker"'));
     // The bar takes the colour of the AI whose plan it is, not the open Deck's accent.
-    expect(html).toContain('data-plan="3/5" data-harness="claude"');
-    expect(html).toContain("Plan 3 of 5");
-    expect(html).toContain('style="width:60%"');
-    // repo:alpha's main checkout is on "main"; no ticket names the Deck, so the branch shows.
-    expect(html).toContain('title="main"');
-    expect(html).toContain("2 terminals");
+    expect(rail).toContain('data-plan="3/5" data-harness="claude"');
+    expect(rail).toContain("Plan 3 of 5");
+    expect(rail).toContain('style="width:60%"');
     // No plan published: no bar.
-    const none = await mosaic([two[1] as TerminalInfo]);
-    expect(none).not.toContain("data-plan=");
-    expect(none).not.toContain("terminals</span>");
+    const none = await render({ ids: "b" }, [two[1] as TerminalInfo]);
+    expect(none).toContain('id="grid-picker"');
+    expect(none.slice(none.indexOf('id="grid-picker"'))).not.toContain("data-plan=");
   });
 
-  test("a failed terminals read is an error in both overviews, never an empty one", async () => {
-    for (const [view, label] of [
-      ["mosaic", "Mosaic"],
-      ["canvas", "Canvas"],
-    ] as const) {
-      const html = await renderWith(
-        <GridPage search={{ view }} />,
-        [[["projects"], projects()]],
-        failQuery(["terminals"]),
-      );
-      expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*>${label}</button>`));
-      expect(html).toContain("Could not read the terminals");
-      expect(html).not.toContain("data-deck-cell=");
-      expect(html).not.toContain('aria-label="Deck canvas"');
-    }
+  test("a failed terminals read is an error on the Canvas, never an empty one", async () => {
+    const html = await renderWith(
+      <GridPage search={{ view: "canvas" }} />,
+      [[["projects"], projects()]],
+      failQuery(["terminals"]),
+    );
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Canvas<\/button>/);
+    expect(html).toContain("Could not read the terminals");
+    expect(html).not.toContain('aria-label="Deck canvas"');
   });
 
   test("a node link opens no drawer: the rail shows the projects tree, with the node marked", async () => {

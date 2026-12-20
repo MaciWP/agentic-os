@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -21,7 +22,14 @@ import { LaunchError, MAX_PROMPT_BYTES } from "../terminals/harness.ts";
 import { TerminalManager } from "../terminals/pty.ts";
 import { MAX_DESCRIPTION_BYTES, ticketPrompt } from "../terminals/ticket-prompt.ts";
 import { AttachTokens } from "../terminals/ws-guard.ts";
-import { createArgv, listEnvs, resolveEnvLocation, runJson } from "./provider.ts";
+import {
+  createArgv,
+  LAST_GOOD_MS,
+  launchEnvs,
+  listEnvs,
+  resolveEnvLocation,
+  runJson,
+} from "./provider.ts";
 
 const env = cleanEnv({ PATH: "/usr/bin:/bin" }, {});
 
@@ -60,6 +68,8 @@ beforeAll(() => {
     bin,
     `#!/bin/sh
 if [ "$1" = list ]; then
+  echo x >> "${dir}/lists.log"
+  [ -f "${dir}/slow" ] && sleep 2
   [ -f "${dir}/fail" ] && { echo "docker is down" >&2; exit 3; }
   cat "${dir}/list.json"; exit 0
 fi
@@ -197,6 +207,74 @@ describe("env locations", () => {
     } finally {
       writeFileSync(join(dir, "list.json"), before);
       await manager.stopAll(200);
+    }
+  });
+});
+
+describe("launch list", () => {
+  const lists = () => readFileSync(join(dir, "lists.log"), "utf8").split("\n").length - 1;
+  // A CLI of its own per test, so no other test's read is shared or kept for it.
+  const own = (name: string) => {
+    const copy = join(dir, name);
+    copyFileSync(bin, copy);
+    chmodSync(copy, 0o755);
+    return { ...cfg(), bin: copy };
+  };
+
+  test("launches at the same moment share one read", async () => {
+    const c = own("cli-shared");
+    const before = lists();
+    const [a, b] = await Promise.all([launchEnvs(c, env), launchEnvs(c, env)]);
+    expect(a.map((e) => e.name)).toEqual(["env-a", "env-b", "env-c"]);
+    expect(b).toBe(a);
+    expect(lists() - before).toBe(1);
+  });
+
+  test("a list slower than a launch waits is kept for the next launches, never for long", async () => {
+    let t = 1_000_000;
+    const now = () => t;
+    const c = own("cli-slow");
+    const quick = { wait: 300, coldWait: 300, timeout: 10_000, now };
+    writeFileSync(join(dir, "slow"), "");
+    try {
+      // Nothing listed before and the read past the cold wait: refused, while the read goes on.
+      const first = await launchEnvs(c, env, quick).catch((e: unknown) => e);
+      expect(first).toMatchObject({ provider: "envs", status: 504 });
+      // With nothing listed, a launch waits longer than with a good list: it gets the read,
+      // which is kept.
+      const read = await launchEnvs(c, env, { ...quick, coldWait: 10_000 });
+      expect(read.map((e) => e.name)).toContain("env-a");
+      // Still slow: the next launch takes the kept list at once.
+      expect(await launchEnvs(c, env, quick)).toBe(read);
+      // Ten minutes on, that list is too old.
+      t += LAST_GOOD_MS;
+      const old = await launchEnvs(c, env, quick).catch((e: unknown) => e);
+      expect(old).toMatchObject({ provider: "envs", status: 504 });
+    } finally {
+      rmSync(join(dir, "slow"), { force: true });
+    }
+  }, 30_000);
+
+  test("a read past its own deadline falls back to the kept list", async () => {
+    const c = own("cli-deadline");
+    const kept = await launchEnvs(c, env);
+    writeFileSync(join(dir, "slow"), "");
+    try {
+      expect(await launchEnvs(c, env, { wait: 10_000, coldWait: 10_000, timeout: 300 })).toBe(kept);
+    } finally {
+      rmSync(join(dir, "slow"), { force: true });
+    }
+  });
+
+  test("a failing CLI still refuses, whatever was listed before", async () => {
+    const c = own("cli-failing");
+    await launchEnvs(c, env);
+    writeFileSync(join(dir, "fail"), "");
+    try {
+      const err = await launchEnvs(c, env).catch((e: unknown) => e);
+      expect(err).toMatchObject({ provider: "envs", status: 502 });
+    } finally {
+      rmSync(join(dir, "fail"), { force: true });
     }
   });
 });

@@ -35,14 +35,27 @@ export function useRise(n: number) {
 // The working spinners turn together, 45° eight times a second, on one timer: every one steps
 // in the same frame, so a Deck of agents costs 8 frames a second however many show. The timer
 // runs only while one shows, the page is visible and the user has not asked for less motion;
-// then the icon stands still and the phase's word and colour carry it.
+// then the icon stands still, upright and in sight: with no visible word for working,
+// the icon, its `title` and the tile's `sr-only` state carry it.
 const spinners = new Set<HTMLElement>();
 const step = createStore(0);
 const timer = createStore<ReturnType<typeof setInterval> | null>(null);
 
-const angle = () => (reduced() ? "" : `rotate(${step.get() * 45}deg)`);
+const angle = () => (reduced() ? "" : `rotate(${(step.get() % 8) * 45}deg)`);
+// Shared 8 Hz sweep for the 2 px live activity bar on working tiles: zero extra compositor
+// timers beyond spinRef, stays at ~1.2 % GPU instead of a 60 fps infinite CSS loop.
+const sweep = () => {
+  if (reduced()) return "translateX(0%)";
+  const pct = -100 + (step.get() % 8) * 52;
+  return `translateX(${pct}%)`;
+};
+const paintOne = (el: HTMLElement, a: string, s: string) => {
+  el.style.transform = el.hasAttribute?.("data-work-bar") ? s : a;
+};
 const paint = () => {
-  for (const el of spinners) el.style.transform = angle();
+  const a = angle();
+  const s = sweep();
+  for (const el of spinners) paintOne(el, a, s);
 };
 
 export function turn() {
@@ -64,7 +77,7 @@ function sync() {
 // cleanup when it goes.
 export function spinRef(el: HTMLElement) {
   spinners.add(el);
-  el.style.transform = angle();
+  paintOne(el, angle(), sweep());
   sync();
   return () => {
     spinners.delete(el);
@@ -72,6 +85,11 @@ export function spinRef(el: HTMLElement) {
     el.style.transform = "";
     sync();
   };
+}
+
+export function workBarRef(el: HTMLElement) {
+  el.setAttribute("data-work-bar", "");
+  return spinRef(el);
 }
 
 if (typeof document !== "undefined") {

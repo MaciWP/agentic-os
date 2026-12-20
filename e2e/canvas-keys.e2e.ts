@@ -43,6 +43,11 @@ test("dragging or typing inside a field on the Canvas leaves the camera alone", 
     ])
       wrap.insertAdjacentHTML("beforeend", html);
   });
+  // An untouched camera stays fitted to the Canvas's size, and the status bar can still grow a
+  // row when a late answer lands (a worker that does not answer holds /api/machines 2 s): ⇧0 at
+  // 1:1 makes it the user's camera where it is, so only a pan or a zoom can move it now.
+  await page.locator("[data-card]").focus();
+  await page.keyboard.press("Shift+Digit0");
   const before = await cameraOf(page);
 
   for (const name of ["field", "editable"]) {

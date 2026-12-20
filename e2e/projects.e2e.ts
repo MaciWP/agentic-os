@@ -146,12 +146,17 @@ test("a shell opened from a node lands as a tile in the Deck, counted on it, and
     await page.keyboard.press("Enter");
     await expect(screen).toContainText("PANE_6");
 
-    // "Separate window" takes it; the tile says so and does not take it back alone.
+    // ⌘K "Open … in a separate window" takes it; the tile says so and does not take it back alone.
     const popup = page.waitForEvent("popup");
-    await tile.getByRole("button", { name: "Separate window" }).click();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("separate window");
+    await page
+      .getByRole("dialog", { name: "Search", exact: true })
+      .getByRole("option", { name: /Open 1 · .* in a separate window/ })
+      .click();
     const window = await popup;
     await window.waitForURL(new RegExp(`/terminal/${id}`));
-    await expect(window.getByText("running")).toBeVisible();
+    await expect(window.getByText("running").first()).toBeVisible();
     await expect(tile.getByText("Open in another window.")).toBeVisible();
     // A reload of the same view does not take either: the host answers busy.
     const again = await context.newPage();
@@ -211,7 +216,7 @@ test("a take asked for one tile never carries to the next terminal added", async
     // Another window holds `b`; adding it as a tile from "Outside the Decks" must not take it.
     const windowB = await context.newPage();
     await windowB.goto(`/terminal/${b}`);
-    await expect(windowB.getByText("running")).toBeVisible();
+    await expect(windowB.getByText("running").first()).toBeVisible();
     await page
       .getByRole("region", { name: "Outside the Decks" })
       .locator(`[data-loose="${b}"]`)
@@ -350,3 +355,59 @@ test("the folder picker adds a git root as a repo and the tree takes it off agai
     rmSync(parent, { recursive: true, force: true });
   }
 });
+
+test("the tree's sticky head stays flush with its scroller, so no row shows above it", async ({
+  page,
+}) => {
+  // Short enough that the tree scrolls. A padding on the scroller once left an 8px strip over
+  // the head where scrolled rows showed through.
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.goto("/terminals");
+  const rail = await openTree(page);
+  // The head holds the launchers only: the rail's tab names it.
+  const head = rail.getByRole("group", { name: "Open in the marked row" }).locator("xpath=..");
+  const edges = await head.evaluate((h) => {
+    let s = h.parentElement;
+    while (s && getComputedStyle(s).overflowY !== "auto") s = s.parentElement;
+    if (!s) return null;
+    s.scrollTop = s.scrollHeight;
+    return {
+      scrolls: s.scrollHeight > s.clientHeight,
+      scrolled: s.scrollTop,
+      gap: h.getBoundingClientRect().top - s.getBoundingClientRect().top,
+    };
+  });
+  expect(edges, "the head sits inside a scroller").not.toBeNull();
+  expect(edges?.scrolls, "the tree overflows at this height").toBe(true);
+  expect(edges?.scrolled).toBeGreaterThan(0);
+  expect(edges?.gap, "head top = scroller top").toBe(0);
+});
+
+for (const width of [240, 300, 340]) {
+  test(`every launcher of the projects head fits a ${width}px rail, none behind a menu`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      (w) => localStorage.setItem("aos.rail-width:grid-picker", String(w)),
+      width,
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/terminals");
+    const rail = await openTree(page);
+    const bar = rail.getByRole("group", { name: "Open in the marked row" });
+    await expect(bar.getByRole("button", { name: "Grok", exact: true })).toBeVisible();
+    const fit = await bar.evaluate((el) => {
+      const head = el.parentElement as HTMLElement;
+      const box = head.getBoundingClientRect();
+      const right = Math.max(
+        ...[...el.querySelectorAll("button")].map((b) => b.getBoundingClientRect().right),
+      );
+      return { overflow: head.scrollWidth - head.clientWidth, spare: box.right - right };
+    });
+    expect(fit.overflow, "no horizontal scroll in the head").toBe(0);
+    expect(fit.spare, "the last button sits inside the rail").toBeGreaterThanOrEqual(0);
+    await expect(bar.getByRole("button", { name: "Code", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+}

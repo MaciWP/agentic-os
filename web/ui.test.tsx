@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { ApiError } from "./api.ts";
 import { failQuery, renderWith } from "./test-render.tsx";
-import { ErrorState, GroupHead, InfoTip, InlineError } from "./ui.tsx";
+import { ErrorState, GroupHead, InfoTip, InlineError, KpiStat, Segmented } from "./ui.tsx";
 
 const reconnect = new ApiError(401, "reconnect_required", "token expired");
 const render = (remote: boolean) =>
@@ -56,7 +56,7 @@ describe("GroupHead", () => {
     );
     expect(html).toContain('class="flex h-7');
     expect(html).toMatch(
-      /<i>dot<\/i><h2 class="truncate text-\[12px\] font-semibold text-ink-2">Waiting<\/h2>/,
+      /<i>dot<\/i><h2 title="Waiting" class="truncate text-xs font-semibold text-ink-2">Waiting<\/h2>/,
     );
     expect(html).toContain(">3</span>");
     expect(html).toContain(
@@ -68,7 +68,7 @@ describe("GroupHead", () => {
   test("leaves out the count and the action when there are none", () => {
     const html = renderToString(<GroupHead title="Done" />);
     expect(html).toBe(
-      '<div class="flex h-7 min-w-0 shrink-0 items-center gap-2"><h3 class="truncate text-[12px] font-semibold text-ink-2">Done</h3></div>',
+      '<div class="flex h-7 min-w-0 shrink-0 items-center gap-2"><h3 title="Done" class="truncate text-xs font-semibold text-ink-2">Done</h3></div>',
     );
   });
 });
@@ -78,5 +78,35 @@ describe("InfoTip", () => {
     const html = renderToString(<InfoTip>Counts only this machine.</InfoTip>);
     expect(html).toContain('aria-label="Counts only this machine."');
     expect(html).toContain('type="button"');
+  });
+});
+
+describe("KpiStat and Segmented", () => {
+  test("KpiStat renders micro-label, tabular value, clamped progress bar and subtitle", () => {
+    const html = renderToString(
+      <KpiStat label="Context" value="42" unit="%" progress={140} tone="warn" sub="84K / 200K" />,
+    );
+    expect(html).toContain("Context");
+    expect(html).toContain(">42<");
+    expect(html).toContain("tabular-nums");
+    expect(html).toContain("width:100%");
+    expect(html).toContain("84K / 200K");
+  });
+
+  test("Segmented marks only the active option as pressed inside a labelled fieldset", () => {
+    const html = renderToString(
+      <Segmented
+        label="View"
+        value="lanes"
+        options={[
+          { value: "state", label: "By state" },
+          { value: "lanes", label: "Lanes" },
+        ]}
+        onChange={() => {}}
+      />,
+    );
+    expect(html).toContain('aria-label="View"');
+    expect(html).toMatch(/aria-pressed="false"[^>]*>By state</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Lanes</);
   });
 });

@@ -16,6 +16,22 @@ export { APP_ROOT, DATA_DIR, type EnvsConfig, type RepoConfig } from "./config-h
 
 // A call's prompt over this many tokens bills at a model's `over100k` rates.
 export const LONG_PROMPT = 100_000;
+const ProcessPatterns = z
+  .array(
+    z.string().refine((p) => {
+      try {
+        new RegExp(`^(?:${p})$`);
+        return true;
+      } catch {
+        return false;
+      }
+    }, "not a valid regular expression"),
+  )
+  .default([]);
+export const ProcessesConfig = z
+  .object({ corporate: ProcessPatterns, devStacks: ProcessPatterns })
+  .prefault({});
+
 const RatesSchema = z.object({
   input: z.number().nonnegative(),
   output: z.number().nonnegative(),
@@ -134,6 +150,9 @@ export function configSchema(platform: NodeJS.Platform = process.platform) {
         })
         .prefault({}),
       remote: RemoteConfig.prefault({}),
+      // Process names the machine sampler groups (regular expressions over the whole name),
+      // kept here so the repo never names an employer's tools (features/machine/sample.ts).
+      processes: ProcessesConfig,
       // Workers this hub drives; empty on a worker and on a single machine.
       machines: z
         .array(MachineConfig)

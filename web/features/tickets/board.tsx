@@ -1,7 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
 import type { Pr } from "../../../server/features/github/prs.ts";
 import { relativeTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { errorText, GroupHead, InlineError } from "../../ui.tsx";
 import { type Kickoff, kickoffText, useKickoffStart } from "../kickoff/kickoff.tsx";
@@ -73,7 +74,7 @@ function Chip({
       aria-pressed={pressed}
       onClick={onClick}
       title={name}
-      className="nav-item max-w-[220px] shrink-0 gap-1.5 text-[12px]"
+      className="nav-item max-w-[220px] shrink-0 gap-1.5 text-xs"
     >
       {name && <Avatar name={name} />}
       <span className="truncate">{label}</span>
@@ -97,7 +98,7 @@ export function BoardSwitch({
   const go = useGo(ticketKey);
   if (boards.length < 2) return null;
   return (
-    <div role="toolbar" aria-label="Board" className="flex flex-wrap items-center gap-0.5">
+    <div role="toolbar" aria-label={tx("Board")} className="bar-seg flex-wrap">
       {boards.map((b) => (
         <Chip
           key={b.id}
@@ -153,22 +154,22 @@ export function WhoFilter({
   const unassigned = team.state === "ok" ? team.tickets.filter((t) => !t.assignee).length : 0;
   const offered = new Set(["all", ...sorted.map((p) => p.id), ...(unassigned ? ["none"] : [])]);
   return (
-    <div role="toolbar" aria-label="Whose" className="flex flex-wrap items-center gap-0.5">
-      {chip(undefined, "Mine", mine)}
+    <div role="toolbar" aria-label={tx("Whose")} className="flex flex-wrap items-center gap-0.5">
+      {chip(undefined, tx("Mine"), mine)}
       {team.state === "ok" && (
         <>
-          {chip("all", "Whole team", team.tickets.length)}
-          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--line)]" />
+          {chip("all", tx("Whole team"), team.tickets.length)}
+          <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-[var(--border-subtle)]" />
           {sorted.map((p) => chip(p.id, p.name.split(" ")[0] ?? p.name, p.count, p.name))}
-          {unassigned > 0 && chip("none", "Unassigned", unassigned)}
+          {unassigned > 0 && chip("none", tx("Unassigned"), unassigned)}
           {/* A link's filter the board no longer offers stays named, so nothing looks unfiltered. */}
           {who !== undefined &&
             !offered.has(who) &&
-            chip(who, who === "none" ? "Unassigned" : "Someone not on this board", 0)}
+            chip(who, who === "none" ? tx("Unassigned") : tx("Someone not on this board"), 0)}
         </>
       )}
       {team.state === "loading" && (
-        <span className="px-2 text-[12px] text-ink-2">Loading the board…</span>
+        <span className="px-2 text-xs text-ink-2">{tx("Loading the board…")}</span>
       )}
     </div>
   );
@@ -180,23 +181,23 @@ function cardFact(t: TicketRow, f: BoardFacts) {
   const k = f.kickoffOf?.(t.key);
   if (k && k.state !== "ok")
     return {
-      text: k.state === "running" ? "starting…" : "start failed",
+      text: k.state === "running" ? tx("starting…") : tx("start failed"),
       warn: k.state === "failed",
       title: kickoffText(k),
     };
   const pr = f.prsOf(t.key)[0];
   if (pr && !pr.draft && t.reviewers.length === 0)
     return {
-      text: "no reviewer",
+      text: tx("no reviewer"),
       warn: true,
-      title: `${pr.repo}#${pr.number} has no reviewer in Jira`,
+      title: tx("{pr} has no reviewer in Jira", { pr: `${pr.repo}#${pr.number}` }),
     };
   if (pr) {
-    const text = `#${pr.number}${pr.draft ? " · draft" : ""}`;
+    const text = `#${pr.number}${pr.draft ? ` · ${tx("draft")}` : ""}`;
     return { text, warn: false, title: `${pr.repo}#${pr.number} ${pr.title}` };
   }
   const env = f.envOf(t.key);
-  if (env) return { text: env, warn: false, title: `Environment ${env}` };
+  if (env) return { text: env, warn: false, title: tx("Environment {env}", { env }) };
   return {
     text: relativeTime(t.updated),
     warn: false,
@@ -236,17 +237,27 @@ function RowStart({ ticketKey, busy }: { ticketKey: string; busy: boolean }) {
     <>
       <button
         type="button"
-        aria-label={`Start ${ticketKey}`}
-        title="Start ticket: environment, services and Claude in plan mode"
-        className="btn-ghost shrink-0 text-[12px] opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"
+        aria-label={tx("Start {key}", { key: ticketKey })}
+        title={tx("Start ticket: environment, services and Claude in plan mode")}
+        className="btn-ghost shrink-0 text-xs opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"
         disabled={busy || start.isPending}
         onClick={() => start.mutate()}
       >
-        Start
+        {tx("Start")}
       </button>
       {start.error && (
-        <InlineError className="basis-full px-2 pb-1 text-[12px]">
-          Start failed: {errorText(start.error)}
+        <InlineError className="flex basis-full items-center gap-2 px-2 pb-1 text-xs">
+          <span>
+            {tx("Start failed:")} {errorText(start.error)}
+          </span>
+          <button
+            type="button"
+            className="btn-ghost shrink-0 text-xs text-ink"
+            disabled={busy || start.isPending}
+            onClick={() => start.mutate()}
+          >
+            {tx("Retry")}
+          </button>
         </InlineError>
       )}
     </>
@@ -275,7 +286,7 @@ function Row({
     <li
       className={cn(
         "group/row flex flex-wrap items-center gap-x-1 rounded-md pr-1",
-        picked ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]",
+        picked ? "bg-[var(--glass-selected)]" : "hover:bg-[var(--glass-hover)]",
       )}
     >
       <Link
@@ -285,24 +296,24 @@ function Row({
         data-ticket={t.key}
         aria-current={picked ? "page" : undefined}
         title={[t.key, t.summary, !mine && t.assignee?.displayName].filter(Boolean).join(" · ")}
-        className="flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1 text-[13px] sm:h-9 sm:py-0"
+        className="flex min-h-9 min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1 text-ui sm:h-9 sm:py-0"
       >
         <TypeIcon type={t.issuetype} />
-        <span className="w-[76px] shrink-0 truncate font-mono text-[12px] text-ink-2">{t.key}</span>
+        <span className="w-[76px] shrink-0 truncate font-mono text-xs text-ink-2">{t.key}</span>
         <span className="line-clamp-2 min-w-0 flex-1 sm:truncate">{t.summary}</span>
         {multi && (
-          <span className="hidden max-w-36 shrink-0 text-[12px] text-ink-2 sm:flex">
+          <span className="hidden max-w-36 shrink-0 text-xs text-ink-2 sm:flex">
             <JiraStatus status={t.status} />
           </span>
         )}
-        <span className="hidden w-28 shrink-0 items-center gap-1.5 text-[12px] text-ink-2 sm:flex @4xl:w-36">
+        <span className="hidden w-28 shrink-0 items-center gap-1.5 text-xs text-ink-2 sm:flex @4xl:w-36">
           {mine ? null : t.assignee ? (
             <>
               <Avatar name={t.assignee.displayName} />
               <span className="truncate">{t.assignee.displayName}</span>
             </>
           ) : (
-            <span>Unassigned</span>
+            <span>{tx("Unassigned")}</span>
           )}
         </span>
         <span className="hidden w-14 shrink-0 justify-end sm:flex">
@@ -310,7 +321,7 @@ function Row({
         </span>
         <span
           className={cn(
-            "w-20 shrink-0 truncate text-right text-[12px]",
+            "w-20 shrink-0 truncate text-right text-xs",
             // On a phone only a warning keeps its place; "updated…" or a PR number can go.
             fact.warn ? "text-warn" : "hidden text-ink-2 sm:block",
           )}
@@ -320,13 +331,13 @@ function Row({
         </span>
         <span
           className={cn(
-            "w-14 shrink-0 truncate text-right text-[12px] tabular-nums @4xl:w-32",
+            "w-14 shrink-0 truncate text-right text-xs tabular-nums @4xl:w-32",
             failed ? "text-bad" : "text-ink-2",
           )}
-          title={failed ? `Days in column not read: ${failed}` : words?.long}
+          title={failed ? tx("Days in column not read: {error}", { error: failed }) : words?.long}
         >
           {failed
-            ? "not read"
+            ? tx("not read")
             : words && (
                 <>
                   <span className="@4xl:hidden">{words.short}</span>
@@ -367,8 +378,8 @@ export function Board({
       {groups
         .filter((g) => g.tickets.length > 0)
         .map((g) => (
-          <section key={g.name} aria-label={g.name} className="flex flex-col">
-            <div className="px-2">
+          <section key={g.name} aria-label={g.name} className="surface-card flex flex-col p-2">
+            <div className="px-2 pb-1">
               <GroupHead
                 as="h2"
                 title={g.name}
@@ -380,7 +391,7 @@ export function Board({
                 }
               />
             </div>
-            <ul className="flex flex-col">
+            <ul className="flex flex-col divide-y divide-white/[0.04]">
               {g.tickets.map((t) => (
                 <Row
                   key={t.key}
@@ -395,7 +406,9 @@ export function Board({
           </section>
         ))}
       {empty.length > 0 && (
-        <p className="px-2 text-[12px] text-ink-2">Empty: {empty.map((g) => g.name).join(" · ")}</p>
+        <p className="px-2 text-xs text-ink-2">
+          {tx("Empty:")} {empty.map((g) => g.name).join(" · ")}
+        </p>
       )}
     </div>
   );

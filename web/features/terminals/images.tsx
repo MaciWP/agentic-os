@@ -1,20 +1,29 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MAX_BRING_IMAGES } from "../../../shared/terminals.ts";
 import { useAccess } from "../../access.ts";
+import { ApiError } from "../../api.ts";
+import { plural, t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { shortcut } from "../../keys.ts";
+import { createStore, useStore } from "../../store.ts";
 import { errorText } from "../../ui.tsx";
 import {
+  type Batch,
   bringErrorText,
   captureHere,
+  discardSelection,
+  fileTarget,
   imagesIn,
+  insertFiles,
   type Pasted,
-  pasteInto,
   pasteProblem,
+  pathsTyped,
+  retryable,
   typeKept,
   uploadAll,
+  uploadSelection,
 } from "./bring.ts";
 import { ImageGrid } from "./image-grid.tsx";
 import { TERM_ICON } from "./panel.tsx";
@@ -47,21 +56,42 @@ export async function keepPasted(
 // selection is open, the images on their way, then, for a moment, how many were typed and a
 // way to the history with them marked.
 export type Pasting =
+  // `busy`: an upload's progress, which a screen reader hears once, not at every piece.
+  | {
+      message: string;
+      cancel?: () => void;
+      action?: () => void;
+      insert?: boolean;
+      busy?: boolean;
+    }
   | { capturing: string }
   | { busy: number }
   | { done: number; marks: string[] }
   | null;
 const DONE_MS = 4000;
-const NOT_IMAGES = "Only PNG, JPEG, GIF or WebP images are pasted";
+const pendingPastes = createStore<Readonly<Record<string, Pasting>>>({});
+function showTransfer(id: string, value: Pasting) {
+  pendingPastes.update((all) => {
+    const next = { ...all };
+    if (value) next[id] = value;
+    else delete next[id];
+    return next;
+  });
+}
 
-const SELECT = "Drag an area · Space: window · Esc: cancel";
-const PICK = "Choose the screen or window you want to capture";
+const SELECT = t("Drag an area · Space: window · Esc: cancel");
+const PICK = t("Choose the screen or window you want to capture");
 
 // Cmd+V or a drop of images on a terminal: kept in the history and typed at once, as Claude
 // Code's own paste does. A capture goes the same way once the selection is made. One at a
 // time and in order: a second Cmd+V waits for the first instead of being lost. What went wrong
-// goes to `report`, the view's notice, with the files of a drop that were no image (`others`).
-export function useImagePaste(id: string, report: (problem: string | null) => void) {
+// goes to `report`, the view's notice.
+export function useImagePaste(
+  id: string,
+  report: (problem: string | null) => void,
+  screen?: RefObject<boolean>,
+) {
+  const transfers = useStore(pendingPastes);
   const client = useQueryClient();
   const desktop = useAccess().data?.desktop;
   const [pasting, setPasting] = useState<Pasting>(null);
@@ -69,58 +99,128 @@ export function useImagePaste(id: string, report: (problem: string | null) => vo
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const typed = useCallback(
-    (result: Pasted, skipped: string | null = null) => {
+    (result: Pasted) => {
       void client.invalidateQueries({ queryKey: ["images"] });
-      report([skipped, pasteProblem(result)].filter(Boolean).join(" ") || null);
+      report(pasteProblem(result) || null);
       if (result.typed === 0) return setPasting(null);
       setPasting({ done: result.typed, marks: result.kept.slice(0, MAX_BRING_IMAGES) });
       timer.current = setTimeout(() => setPasting(null), DONE_MS);
     },
     [client, report],
   );
-  const paste = useCallback(
-    (files: File[], others = 0) => {
-      const skipped = others
-        ? `${NOT_IMAGES}${files.length ? "; the rest were pasted" : ""}.`
-        : null;
-      if (files.length === 0) return report(skipped);
-      queue.current = queue.current.then(async () => {
-        clearTimeout(timer.current);
-        report(skipped);
-        setPasting({ busy: files.length });
-        try {
-          typed(await pasteInto(id, files), skipped);
-        } catch (err) {
-          setPasting(null);
-          report(`Could not paste the image: ${errorText(err)}.`);
-        }
-      });
+  useEffect(
+    () => () => {
+      if (screen) screen.current = false;
     },
-    [id, report, typed],
+    [screen],
   );
+  // `notice`: what the paste left out (a folder, an unreadable item), said with what it took.
+  const paste = (files: File[], notice: string | null = null) => {
+    if (!files.length) return;
+    const run = async () => {
+      if (pendingPastes.get()[id]) {
+        report(t("Finish or remove the current upload first."));
+        return;
+      }
+      clearTimeout(timer.current);
+      report(notice);
+      setPasting(null);
+      const controller = new AbortController();
+      const cancel = () => {
+        controller.abort();
+        discardSelection(files);
+        showTransfer(id, null);
+      };
+      const progress = (message: string) => showTransfer(id, { message, cancel, busy: true });
+      progress(t("Preparing files…"));
+      let batch: Batch;
+      try {
+        batch = await uploadSelection(id, files, controller.signal, progress);
+      } catch (err) {
+        if (!controller.signal.aborted)
+          showTransfer(id, {
+            message: bringErrorText(err),
+            cancel,
+            action: retryable(err)
+              ? () => {
+                  showTransfer(id, null);
+                  paste(files);
+                }
+              : undefined,
+          });
+        return;
+      }
+      const { ids, target } = batch;
+      const onlyImages = ids.every((ref) => !ref.startsWith("file:"));
+      void client.invalidateQueries({ queryKey: ["images"] });
+      const hold = (message: string) =>
+        showTransfer(id, { message, insert: true, cancel, action: () => void insert(true) });
+      const insert = async (manual: boolean) => {
+        showTransfer(id, { message: t("Inserting paths…") });
+        try {
+          const at = manual ? await fileTarget(id) : target;
+          if (!manual && !screen?.current)
+            return hold(t("Check the terminal before inserting paths."));
+          // Pressed while the tile reads: the composer's words follow these paths after a space.
+          if (!screen?.current) pathsTyped(id, at.startedAt);
+          if (onlyImages) {
+            const result = await typeKept(id, ids);
+            showTransfer(id, null);
+            typed(result);
+            return;
+          }
+          await insertFiles(at, ids);
+          showTransfer(id, null);
+          setPasting({ message: t("Paths inserted") });
+          timer.current = setTimeout(() => setPasting(null), DONE_MS);
+        } catch (err) {
+          // A press on the held notice may come after the tile left (another Deck): its failure
+          // stays in the notice, which outlives the tile, with the same two ways on.
+          if (manual || (err instanceof ApiError && err.status === 409))
+            return hold(bringErrorText(err));
+          showTransfer(id, null);
+          report(bringErrorText(err));
+        }
+      };
+      await insert(false);
+    };
+    queue.current = queue.current.then(run);
+  };
   // Capture or its keys: a selection on screen, kept as a capture and typed here. A cancel
   // leaves nothing.
+  // The selection starts at once, also behind an upload; only its typing waits its turn.
   const capture = useCallback(() => {
-    queue.current = queue.current.then(async () => {
+    const failed = (err: unknown) => {
+      setPasting(null);
+      report(t("Could not capture: {error}.", { error: bringErrorText(err) }));
+    };
+    void (async () => {
       clearTimeout(timer.current);
       report(null);
       setPasting({ capturing: desktop ? SELECT : PICK });
+      let shot: Awaited<ReturnType<typeof captureHere>>;
       try {
-        const shot = await captureHere(desktop);
-        if (!("item" in shot)) {
-          setPasting(null);
-          if ("clipboard" in shot) report("Crop the area and press Ctrl+V in the terminal.");
-          return;
-        }
-        setPasting({ busy: 1 });
-        typed(await typeKept(id, [shot.item.id]));
+        shot = await captureHere(desktop);
       } catch (err) {
-        setPasting(null);
-        report(`Could not capture: ${bringErrorText(err)}.`);
+        return failed(err);
       }
-    });
+      if (!("item" in shot)) {
+        setPasting(null);
+        if ("clipboard" in shot) report(t("Crop the area and press Ctrl+V in the terminal."));
+        return;
+      }
+      const item = shot.item.id;
+      setPasting({ busy: 1 });
+      queue.current = queue.current.then(async () => {
+        try {
+          typed(await typeKept(id, [item]));
+        } catch (err) {
+          failed(err);
+        }
+      });
+    })();
   }, [id, desktop, report, typed]);
-  return { pasting, paste, capture };
+  return { pasting: transfers[id] ?? pasting, paste, capture };
 }
 
 // Over the terminal's screen, not above it: the terminal keeps its size while it shows.
@@ -132,30 +232,83 @@ export function PasteStatus({
   onHistory: (marks: string[]) => void;
 }) {
   if (!pasting) return null;
+  // What a screen reader hears: an upload's phase once, not each percent, and no button names.
+  const heard =
+    "message" in pasting
+      ? pasting.busy
+        ? t("Uploading files…")
+        : pasting.message
+      : "capturing" in pasting
+        ? pasting.capturing
+        : "busy" in pasting
+          ? plural(pasting.busy, { one: "Pasting the image…", other: "Pasting {n} images…" })
+          : plural(pasting.done, { one: "Image pasted", other: "{n} images pasted" });
+  // A button that takes the whole status away gives the focus back to the terminal.
+  const toTerminal = (run: () => void) => (e: React.MouseEvent<HTMLElement>) => {
+    const screen = e.currentTarget
+      .closest("[data-terminal-id]")
+      ?.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea");
+    run();
+    screen?.focus();
+  };
   return (
-    <div
-      role="status"
-      className="pointer-events-none absolute top-2 right-3 z-10 flex max-w-[calc(100%-1.5rem)] justify-end"
-    >
-      <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-white/10 bg-term-header/95 px-3 py-1 text-[12px] text-term-ink shadow-[var(--shadow-2)]">
-        {"capturing" in pasting ? (
+    <div className="pointer-events-none absolute top-2 right-3 z-10 flex max-w-[calc(100%-1.5rem)] justify-end">
+      <span role="status" className="sr-only">
+        {heard}
+      </span>
+      <div className="float-glass pointer-events-auto flex min-w-0 flex-wrap items-center gap-2 rounded-xl px-3 py-1 text-xs text-term-ink">
+        {"message" in pasting ? (
+          <>
+            <span className="min-w-0 break-words" aria-hidden={pasting.busy}>
+              {pasting.message}
+            </span>
+            {/* The first button keeps its place while its words change: a press keeps the focus. */}
+            {(pasting.action ?? pasting.cancel) && (
+              <button
+                type="button"
+                className="btn-ghost shrink-0"
+                onClick={pasting.action ? pasting.action : toTerminal(() => pasting.cancel?.())}
+              >
+                {pasting.insert
+                  ? t("Insert paths")
+                  : pasting.action
+                    ? t("Retry upload")
+                    : pasting.busy
+                      ? t("Cancel upload")
+                      : t("Discard files")}
+              </button>
+            )}
+            {pasting.action && pasting.cancel && (
+              <button
+                type="button"
+                className="btn-ghost shrink-0"
+                onClick={toTerminal(() => pasting.cancel?.())}
+              >
+                {pasting.insert ? t("Don't insert") : t("Discard files")}
+              </button>
+            )}
+          </>
+        ) : "capturing" in pasting ? (
           <span className="truncate">{pasting.capturing}</span>
         ) : "busy" in pasting ? (
           <span className="truncate">
-            {pasting.busy === 1 ? "Pasting the image…" : `Pasting ${pasting.busy} images…`}
+            {plural(pasting.busy, {
+              one: "Pasting the image…",
+              other: "Pasting {n} images…",
+            })}
           </span>
         ) : (
           <>
             <Icon name="check" size={12} />
             <span className="truncate">
-              {pasting.done === 1 ? "Image pasted" : `${pasting.done} images pasted`}
+              {plural(pasting.done, { one: "Image pasted", other: "{n} images pasted" })}
             </span>
             <button
               type="button"
               className="shrink-0 text-white/70 underline hover:text-white"
               onClick={() => onHistory(pasting.marks)}
             >
-              View in the history
+              {t("View in the history")}
             </button>
           </>
         )}
@@ -171,6 +324,8 @@ export function ImagePicker({
   onChange,
   onClosed,
   onCapture,
+  onPick,
+  onFiles,
   trigger = TERM_ICON,
   notice = null,
   children,
@@ -184,6 +339,9 @@ export function ImagePicker({
   onClosed?: () => void;
   // A terminal's Capture: the history closes and the capture is typed into the terminal.
   onCapture?: () => void;
+  // A box's history: Attach hands the marked images to the box (attachments.tsx).
+  onPick?: (ids: string[]) => void;
+  onFiles?: (files: File[]) => void;
   trigger?: string;
   // Why the last Cmd+V image was not kept, from the owner.
   notice?: string | null;
@@ -200,11 +358,19 @@ export function ImagePicker({
       <button
         type="button"
         className={trigger}
-        aria-label="Recent images"
+        aria-label={t("Recent images")}
         title={
-          id
-            ? `Recent images (${shortcut("V", { shift: true })}): mark the ones you want or drag them to a terminal`
-            : `Recent images (${shortcut("V", { shift: true })}): drag them to a terminal`
+          onPick
+            ? t("Recent images ({keys}): mark the ones to attach", {
+                keys: shortcut("V", { shift: true }),
+              })
+            : id
+              ? t("Recent images ({keys}): mark the ones you want or drag them to a terminal", {
+                  keys: shortcut("V", { shift: true }),
+                })
+              : t("Recent images ({keys}): drag them to a terminal", {
+                  keys: shortcut("V", { shift: true }),
+                })
         }
       >
         <Icon name="images" size={14} />
@@ -233,9 +399,9 @@ export function ImagePicker({
       <PopoverContent
         ref={content}
         align="end"
-        aria-label="Recent images"
+        aria-label={t("Recent images")}
         data-picker={id ? "terminal" : "app"}
-        className="w-[min(34rem,calc(100vw-1rem))] gap-2 bg-term-header p-2 text-[12px] text-term-ink ring-white/15"
+        className="w-[min(34rem,calc(100vw-1rem))] gap-2 bg-term-header p-2 text-xs text-term-ink ring-white/15"
         // Focus goes to the grid, never to the terminal: Enter there pastes, not submits.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
@@ -267,6 +433,8 @@ export function ImagePicker({
           preview={preview}
           onPreview={setPreview}
           onCapture={onCapture}
+          onPick={onPick}
+          onFiles={onFiles}
           close={() => {
             setPreview(null);
             onChange(CLOSED);
@@ -314,7 +482,9 @@ export function AppImages({ children }: { children: ReactNode }) {
           setNotice(null);
           setNotice(await keepPasted(images, client, setPicker));
         })
-        .catch((err) => setNotice(`Could not save the image: ${errorText(err)}.`));
+        .catch((err) =>
+          setNotice(t("Could not save the image: {error}.", { error: errorText(err) })),
+        );
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("paste", onPaste);
@@ -332,7 +502,7 @@ export function AppImages({ children }: { children: ReactNode }) {
         if (!next.open) setNotice(null);
         setPicker(next);
       }}
-      trigger="btn-ghost hidden size-7 justify-center min-[1440px]:inline-flex"
+      trigger="bar-item bar-icon hidden min-[1440px]:inline-flex"
       notice={notice}
     >
       {children}

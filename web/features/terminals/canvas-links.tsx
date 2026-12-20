@@ -1,6 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AGENT_HARNESSES } from "../../../shared/harness-capabilities.ts";
+import { t as tr } from "../../i18n.ts";
+import { hidden, reduced } from "../../motion.ts";
+import { useCoordination } from "../coordination/queries.ts";
 import type { CanvasLayout } from "./canvas-layout.ts";
-import type { Edge } from "./relations.ts";
+import type { TerminalInfo } from "./queries.ts";
+import { arrivals, type Edge, relations, type Seen } from "./relations.ts";
 
 type Rect = CanvasLayout["cards"][number];
 export type Trip = { key: string; from: string; to: string; delay: number };
@@ -52,11 +57,12 @@ export function route(a: Rect, b: Rect): string {
   return `M${ax} ${py} C${ax} ${py + k} ${bx} ${qy - k} ${bx} ${qy}`;
 }
 
-const HARNESSES = ["claude", "codex", "grok", "shell"] as const;
+const HARNESSES = [...AGENT_HARNESSES, "shell"] as const;
 
 // The lines between cards, over them so a short one between neighbours still shows, never in
 // the way of a click. Spawn: solid, in the launcher's harness colour, an arrow on the worker.
-// Talk: dashed and quiet. Hovering or focusing a card lights its lines and dims the rest.
+// Talk: dashed and quiet, a grey arrow on whoever was written to (both ends when both
+// wrote). Hovering or focusing a card lights its lines and dims the rest.
 // Decoration only: each card says the same in words (canvas.tsx, Kin).
 export function CanvasLinks({
   edges,
@@ -112,6 +118,18 @@ export function CanvasLinks({
             <path d="M0 1 L9 5 L0 9 z" fill={`var(--h-${h})`} />
           </marker>
         ))}
+        <marker
+          id="aos-talk"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerUnits="userSpaceOnUse"
+          markerWidth={7 * unit}
+          markerHeight={7 * unit}
+          orient="auto-start-reverse"
+        >
+          <path d="M1 1 L9 5 L1 9" fill="none" stroke="var(--ink-2)" strokeWidth="1.5" />
+        </marker>
       </defs>
       {drawn.map((e) => {
         const near = hot === e.from || hot === e.to;
@@ -130,7 +148,8 @@ export function CanvasLinks({
             stroke={e.kind === "spawn" ? `var(--h-${h})` : "var(--ink-2)"}
             strokeWidth={e.kind === "spawn" ? 1.5 : 1}
             strokeDasharray={e.kind === "talk" ? "4 4" : undefined}
-            markerEnd={e.kind === "spawn" ? `url(#aos-arrow-${h})` : undefined}
+            markerEnd={e.kind === "spawn" ? `url(#aos-arrow-${h})` : "url(#aos-talk)"}
+            markerStart={e.both ? "url(#aos-talk)" : undefined}
             opacity={opacity}
             className="transition-opacity duration-150 ease-out"
           />
@@ -198,5 +217,78 @@ function TripDot({
       />
       <set ref={show} attributeName="opacity" to="1" begin="indefinite" dur={`${TRIP_MS}ms`} />
     </circle>
+  );
+}
+
+const MAX_TRIPS = 6;
+const STAGGER_MS = 80;
+
+// The Canvas's lines and what moves on them: edges from launches and messages, the card the
+// pointer or focus is on, and the messages travelling now (relations.ts, arrivals). Nothing
+// travels while the page is hidden; with reduced motion a message lights its line instead.
+export function useLinks(terminals: TerminalInfo[], shown: ReadonlySet<string>) {
+  const messages = useCoordination().data?.messages;
+  const edges: Edge[] = useMemo(() => relations(terminals, messages ?? []), [terminals, messages]);
+  const [hot, setHot] = useState<string | null>(null);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [flash, setFlash] = useState<ReadonlySet<string>>(new Set());
+  const seen = useRef<Seen | null>(null);
+  // The cards on the canvas now, read when a message arrives, not a reason to re-read them.
+  const onCanvas = useRef(shown);
+  onCanvas.current = shown;
+  useEffect(() => {
+    if (!messages) return;
+    const next = arrivals(seen.current, messages);
+    seen.current = next.seen;
+    if (!next.travel.length || hidden()) return;
+    // Oldest first, so a burst plays in the order it was sent.
+    // Only between two cards on the canvas: a dot with no line would hold a place forever.
+    const go = next.travel
+      .toReversed()
+      .filter((m) => onCanvas.current.has(m.from) && onCanvas.current.has(m.to))
+      .slice(-MAX_TRIPS);
+    if (reduced()) {
+      const keys = go.flatMap((m) => [`${m.from} ${m.to}`, `${m.to} ${m.from}`]);
+      setFlash(new Set(keys));
+      return;
+    }
+    setTrips((now) =>
+      [
+        ...now,
+        ...go.map((m, i) => ({ key: m.id, from: m.from, to: m.to, delay: i * STAGGER_MS })),
+      ].slice(-MAX_TRIPS),
+    );
+  }, [messages]);
+  // Its own effect: a status change re-reads the messages within TRIP_MS and must not keep it lit.
+  useEffect(() => {
+    if (!flash.size) return;
+    const off = setTimeout(() => setFlash(new Set()), TRIP_MS);
+    return () => clearTimeout(off);
+  }, [flash]);
+  const tripEnd = (key: string) => setTrips((now) => now.filter((t) => t.key !== key));
+  return { edges, hot, setHot, trips, tripEnd, flash };
+}
+
+// What the two lines mean, beside the zoom; only when a line shows.
+export function Legend() {
+  return (
+    <div
+      aria-hidden
+      className="float-glass pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-lg px-2.5 py-1.5 text-2xs text-ink-2"
+    >
+      <span className="flex items-center gap-1.5">
+        <svg width="18" height="6" aria-hidden>
+          <path d="M0 3 H18" stroke="var(--ink-2)" strokeWidth="1.5" />
+        </svg>
+        {tr("launched")}
+      </span>
+      <span className="flex items-center gap-1.5">
+        <svg width="18" height="6" aria-hidden>
+          <path d="M0 3 H17" stroke="var(--ink-2)" strokeWidth="1" strokeDasharray="4 4" />
+          <path d="M14 0.5 L17.5 3 L14 5.5" fill="none" stroke="var(--ink-2)" strokeWidth="1.2" />
+        </svg>
+        {tr("messages")}
+      </span>
+    </div>
   );
 }

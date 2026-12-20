@@ -13,26 +13,18 @@ const BROKEN_REPORT = /\x1b\[<[^Mm\x1b]*NaN[^Mm\x1b]*[Mm]/g;
 export const dropBrokenMouseReports = (data: string) =>
   data.includes("NaN") ? data.replace(BROKEN_REPORT, "") : data;
 
-// Claude moves this many lines per wheel report (CLAUDE_CODE_SCROLL_SPEED in
-// server/features/terminals/harness.ts; touch.test.ts keeps the two equal).
-export const CLAUDE_WHEEL_LINES = 6;
-
 // Fills the position of a gesture step that has none with the last touch's, before xterm (the
 // event's target, inside `el`) reads it: capture runs on ancestors even for an event that does
-// not bubble. xterm sends one wheel report per row of finger travel; a program that moves
-// several lines per report (`wheelLines`) gets the travel divided, so the text follows the
-// finger. Returns the cleanup.
-export function placeTouchGestures(el: HTMLElement, wheelLines: () => number = () => 1) {
+// not bubble. Returns the cleanup.
+export function placeTouchGestures(el: HTMLElement) {
   let last: { clientX: number; clientY: number } | null = null;
   const track = (e: Event) => {
     const touch = (e as TouchEvent).touches?.[0];
     if (touch) last = { clientX: touch.clientX, clientY: touch.clientY };
   };
   const place = (e: Event) => {
-    const step = e as Event & { clientX?: unknown; clientY?: unknown; translationY?: unknown };
+    const step = e as Event & { clientX?: unknown; clientY?: unknown };
     if (last && typeof step.clientX !== "number") Object.assign(step, last);
-    const lines = wheelLines();
-    if (lines > 1 && typeof step.translationY === "number") step.translationY /= lines;
   };
   el.addEventListener("touchstart", track, { capture: true, passive: true });
   el.addEventListener("touchmove", track, { capture: true, passive: true });

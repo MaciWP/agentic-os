@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TerminalInfo, Terminals } from "../terminals/contract.ts";
-import { KeepAwake, type Spawn } from "./keep-awake.ts";
+import { KeepAwake, type Spawn, sleepRisk } from "./keep-awake.ts";
 
 function fakeSpawn() {
   const spawned: string[][] = [];
@@ -133,6 +133,22 @@ describe("keep awake", () => {
     expect(awake.state().screen).toBeNull();
     expect(g.killed()).toBe(1);
   });
+});
+
+test("a crew launch is told when the Mac may sleep under it", () => {
+  // As `pmset -g batt` printed them on this Mac.
+  const battery = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t86%;";
+  const power = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged;";
+  expect(sleepRisk(battery, 11)).toContain("on battery");
+  expect(sleepRisk(battery, 23)).toContain("on battery");
+  // On power by day nothing is said. In the evening and at night the user is reminded: a Mac on
+  // power at night may be unplugged and closed later.
+  expect(sleepRisk(power, 6)).toBeNull();
+  expect(sleepRisk(power, 16)).toBeNull();
+  for (const hour of [17, 23, 0, 5])
+    expect(sleepRisk(power, hour)).toContain("Leave it plugged in");
+  // An unread power source says nothing, whatever the hour.
+  expect(sleepRisk("", 23)).toBeNull();
 });
 
 test("remote availability holds AC sleep only, and disposal cannot resurrect it", async () => {

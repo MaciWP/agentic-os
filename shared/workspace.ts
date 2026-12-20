@@ -19,9 +19,9 @@ export const DeckName = z
   .min(1)
   .max(40)
   .regex(/^[^\p{Cc}\p{Cf}]+$/u);
-// Panels (a checkout's git view, an env's output, a file, a recorded meeting) may sit in
-// several Decks; a terminal sits in one at most.
-export const isPanelId = (id: string) => /^(git|job|code|rec):/.test(id);
+// Panels (a checkout's git view, an env's output, a file, a recorded meeting, a crew's room)
+// may sit in several Decks; a terminal sits in one at most.
+export const isPanelId = (id: string) => /^(git|job|code|rec|room):/.test(id);
 export const MAX_MEMBERS = 6;
 // A place on the Canvas, in its own units (a card is 248 wide). Whole numbers, so a drop on
 // the same place is the same intent; never negative, as the Canvas starts at 0,0.
@@ -79,6 +79,11 @@ export const WorkspaceSnapshot = z.object({
   decks: z.union([SharedDecks, z.array(SharedDeck).length(0)]),
   // Snapshots stored before blocks existed have none.
   blocks: SharedBlocks.default([]),
+  // Each agent's hue, given once after its launch and kept across Decks (agent-tones.ts), and
+  // when this server first kept them: every terminal open then was given its id's hash. Any
+  // name loads, so a hue later taken out of the list never stops the workspace from reading.
+  tones: z.record(Id, z.string().max(40)).optional(),
+  tonesSince: z.iso.datetime().optional(),
 });
 export type WorkspaceSnapshot = z.infer<typeof WorkspaceSnapshot>;
 // What the user asked for, about one tile or one Deck. The server applies it to its current
@@ -125,6 +130,13 @@ export const WorkspaceIntent = z.discriminatedUnion("kind", [
   // Deck ("Arrange").
   z.object({ kind: z.literal("place"), deck: Id, tile: Id, ...CanvasPoint.shape }),
   z.object({ kind: z.literal("place-deck"), deck: Id, ...CanvasPoint.shape }),
+  // Give an agent its hue, once: the server picks the next free one (nextTone) from the hues
+  // its `peers`, the Deck's other agents, keep.
+  z.object({
+    kind: z.literal("tone"),
+    tile: Id.refine((id) => !isPanelId(id)),
+    peers: z.array(Id).max(60),
+  }),
   z.object({
     kind: z.literal("unplace"),
     deck: Id,

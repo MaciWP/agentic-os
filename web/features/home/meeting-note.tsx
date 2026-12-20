@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Meeting } from "../../../shared/meetings.ts";
 import { clockTime } from "../../format.ts";
+import { plural, t } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
 import { ErrorState, errorText, InlineError, SkeletonRows } from "../../ui.tsx";
 import { Editor } from "../memory/editor.tsx";
@@ -57,119 +58,128 @@ export function MeetingNoteView({
   };
   const pass = async () => {
     const { tasks } = await act.createMany(tasksFromNote(meeting.id, pending));
-    return `${tasks.length === 1 ? "1 task moved" : `${tasks.length} tasks moved`} to Today.`;
+    return plural(tasks.length, {
+      one: "{n} task moved to Today.",
+      other: "{n} tasks moved to Today.",
+    });
   };
   const close = async () => {
     await meet.close(meeting.id);
     setClosed(true);
     setWarn(false);
-    return "Meeting closed.";
+    return t("Meeting closed.");
   };
 
   const start = new Date(meeting.start);
   return (
     <article
-      aria-label={`Note for ${meeting.title ?? "the meeting"}`}
+      aria-label={t("Note for {title}", { title: meeting.title ?? t("the meeting") })}
       className="mx-auto flex w-full max-w-[760px] flex-col gap-3 px-5 py-5 md:px-8"
     >
-      <div className="flex items-center gap-2 text-[12px] text-ink-2">
+      <div className="flex items-center gap-2 text-xs text-ink-2">
         <button type="button" className="btn-ghost -ml-2" onClick={onBack}>
-          ← Back to Today
+          ← {t("Back to Today")}
         </button>
       </div>
       <header>
-        <h1 className="text-[20px] leading-7 font-semibold text-balance">
-          {meeting.title ?? "(untitled)"}
+        <h1
+          data-i18n={meeting.title ? "server" : undefined}
+          className="text-xl leading-7 font-semibold text-balance"
+        >
+          {meeting.title ?? t("(untitled)")}
         </h1>
-        <p className="text-[12px] text-ink-2">
+        <p className="text-xs text-ink-2">
           {start.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}
           {!meeting.allDay && ` · ${clockTime(meeting.start)}–${clockTime(meeting.end)}`} ·{" "}
           {SOURCE_NAME[meeting.source]}
-          {closed && " · closed"}
+          {closed && <> · {t("closed", { ctx: "meeting" })}</>}
         </p>
       </header>
       <div className="flex flex-wrap items-center gap-2">
         {join && (
-          <a href={join.href} target="_blank" rel="noreferrer" className="btn text-[12px]">
-            {join.meet ? "Join" : "Open in calendar"}
+          <a href={join.href} target="_blank" rel="noreferrer" className="btn text-xs">
+            {join.meet ? t("Join") : t("Open in calendar")}
           </a>
         )}
         <button
           type="button"
-          className="btn text-[12px]"
+          className="btn text-xs"
           disabled={busy || pending.length === 0}
-          title="Reads the saved version of the note"
+          title={t("Reads the saved version of the note")}
           onClick={() => run(pass)}
         >
-          {pending.length === 0 ? "Nothing to move to tasks" : `Move ${pending.length} to tasks`}
+          {pending.length === 0
+            ? t("Nothing to move to tasks")
+            : t("Move {n} to tasks", { n: pending.length })}
         </button>
         {closed ? (
           <button
             type="button"
-            className="btn-ghost text-[12px]"
+            className="btn-ghost text-xs"
             disabled={busy}
             onClick={() =>
               run(async () => {
                 await meet.reopen(meeting.id);
                 setClosed(false);
-                return "Meeting reopened.";
+                return t("Meeting reopened.");
               })
             }
           >
-            Reopen meeting
+            {t("Reopen meeting")}
           </button>
         ) : (
           <button
             type="button"
-            className="btn-ghost text-[12px]"
+            className="btn-ghost text-xs"
             disabled={busy}
             onClick={() => (pending.length > 0 ? setWarn(true) : run(close))}
           >
-            Close meeting
+            {t("Close meeting")}
           </button>
         )}
       </div>
       {warn && (
-        <div role="status" className="flex flex-wrap items-center gap-2 text-[12px]">
+        <div role="status" className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-warn">
-            {pending.length === 1
-              ? "1 line not yet moved to tasks."
-              : `${pending.length} lines not yet moved to tasks.`}
+            {plural(pending.length, {
+              one: "{n} line not yet moved to tasks.",
+              other: "{n} lines not yet moved to tasks.",
+            })}
           </span>
           <button
             type="button"
-            className="btn text-[12px]"
+            className="btn text-xs"
             disabled={busy}
             onClick={() =>
               run(async () => {
                 const passed = await pass();
                 await close();
-                return `${passed} Meeting closed.`;
+                return t("{passed} Meeting closed.", { passed });
               })
             }
           >
-            Move and close
+            {t("Move and close")}
           </button>
           <button
             type="button"
-            className="btn-ghost text-[12px]"
+            className="btn-ghost text-xs"
             disabled={busy}
             onClick={() => run(close)}
           >
-            Close anyway
+            {t("Close anyway")}
           </button>
-          <button type="button" className="btn-ghost text-[12px]" onClick={() => setWarn(false)}>
-            Cancel
+          <button type="button" className="btn-ghost text-xs" onClick={() => setWarn(false)}>
+            {t("Cancel")}
           </button>
         </div>
       )}
       {message &&
         (message.ok ? (
-          <p role="status" className="text-[12px] text-ok">
+          <p role="status" className="text-xs text-ok">
             {message.text}
           </p>
         ) : (
-          <InlineError className="text-[12px]">{message.text}</InlineError>
+          <InlineError className="text-xs">{message.text}</InlineError>
         ))}
       {doc.isPending ? (
         <SkeletonRows count={6} />
@@ -179,8 +189,8 @@ export function MeetingNoteView({
         <Editor key={doc.data.doc.id} doc={doc.data.doc} onDeleted={onBack} />
       )}
       {made.isError && (
-        <InlineError className="text-[12px]">
-          Could not read the tasks of this meeting: {errorText(made.error)}
+        <InlineError className="text-xs">
+          {t("Could not read the tasks of this meeting: {error}", { error: errorText(made.error) })}
         </InlineError>
       )}
     </article>
@@ -222,20 +232,20 @@ export function MeetingActions({
   if (left !== null)
     return (
       // Wraps where the row is too narrow for its three parts: the row grows, nothing is cut.
-      <span role="status" className="flex min-w-0 flex-wrap items-center gap-1 text-[12px]">
-        <span className="text-warn">{left} not moved</span>
-        <button type="button" className="btn-ghost text-[12px]" onClick={onNote}>
-          Open note
+      <span role="status" className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
+        <span className="text-warn">{t("{n} not moved", { n: left })}</span>
+        <button type="button" className="btn-ghost text-xs" onClick={onNote}>
+          {t("Open note")}
         </button>
         <button
           type="button"
-          className="btn-ghost text-[12px]"
+          className="btn-ghost text-xs"
           onClick={() => {
             setLeft(null);
             run(meet.close(meeting.id));
           }}
         >
-          Close anyway
+          {t("Close anyway")}
         </button>
       </span>
     );
@@ -243,16 +253,16 @@ export function MeetingActions({
     <span className="flex shrink-0 items-center gap-1">
       <button
         type="button"
-        className="btn-ghost text-[12px]"
-        aria-label={`Notes for ${title}`}
+        className="btn-ghost text-xs"
+        aria-label={t("Notes for {title}", { title })}
         onClick={onNote}
       >
-        {meeting.noteId ? "Note" : "Notes"}
+        {meeting.noteId ? t("Note") : t("Notes")}
       </button>
       <button
         type="button"
-        className="btn-ghost text-[12px]"
-        aria-label={`${closed ? "Reopen" : "Close"} ${title}`}
+        className="btn-ghost text-xs"
+        aria-label={closed ? t("Reopen {title}", { title }) : t("Close {title}", { title })}
         onClick={() =>
           closed
             ? run(meet.reopen(meeting.id))
@@ -264,7 +274,7 @@ export function MeetingActions({
               )
         }
       >
-        {closed ? "Reopen" : "Close"}
+        {closed ? t("Reopen") : t("Close")}
       </button>
     </span>
   );

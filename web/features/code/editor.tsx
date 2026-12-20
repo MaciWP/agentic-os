@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api.ts";
-import { createStore } from "../../store.ts";
+import { createDrafts } from "../../drafts.ts";
 import { Autosave, minimalEdit, type SaveStatus } from "./autosave.ts";
 import "./editor.css";
+import { t as tx } from "../../i18n.ts";
 import { langName, langOf } from "./languages.ts";
 import { EDITOR_THEME, monaco, prepare } from "./monaco.ts";
 import { type CodeFile, saveCodeFile, savedCodeFile } from "./queries.ts";
@@ -14,20 +15,7 @@ const HEAD = 1024;
 // file whose save then fails, a conflict left open): opening the file again brings it back.
 // A reload of the page with any of it asks first.
 type Draft = { text: string; base: string };
-const drafts = createStore<ReadonlyMap<string, Draft>>(new Map());
-function keepDraft(key: string, draft: Draft | null) {
-  drafts.update((all) => {
-    if (!draft && !all.has(key)) return all;
-    const next = new Map(all);
-    if (draft) next.set(key, draft);
-    else next.delete(key);
-    return next;
-  });
-}
-if (typeof window !== "undefined")
-  window.addEventListener("beforeunload", (e) => {
-    if (drafts.get().size > 0) e.preventDefault();
-  });
+const drafts = createDrafts<Draft>();
 
 type Text = Extract<CodeFile, { kind: "text" }>;
 
@@ -94,7 +82,7 @@ export default function CodeEditor({
     const mount = { gone: false, live: null as Live | null };
     void prepare(lang).then((id) => {
       if (mount.gone) return;
-      const draft = first.editable ? drafts.get().get(key) : undefined;
+      const draft = first.editable ? drafts.get(key) : undefined;
       const model = monaco.editor.createModel(draft?.text ?? first.text, id);
       const editor = monaco.editor.create(el, {
         model,
@@ -102,7 +90,7 @@ export default function CodeEditor({
         ariaLabel: latest.current.label,
         readOnly: !first.editable,
         readOnlyMessage: {
-          value: "This file is not edited here: it is not UTF-8 or it is in .git.",
+          value: tx("This file is not edited here: it is not UTF-8 or it is in .git."),
         },
         automaticLayout: true,
         minimap: { enabled: false },
@@ -115,7 +103,7 @@ export default function CodeEditor({
         fixedOverflowWidgets: true,
       });
       const report = (s: SaveStatus, error: unknown) => {
-        if (s === "saved") keepDraft(key, null);
+        if (s === "saved") drafts.keep(key, null);
         if (!mount.gone) setStatus(s);
         latest.current.onStatus(s, error);
       };
@@ -189,7 +177,7 @@ export default function CodeEditor({
       if (!m) return;
       // Leaving the file saves it; what cannot be saved yet waits as a draft.
       if (m.auto.dirty || m.auto.status === "conflict") {
-        keepDraft(key, { text: m.model.getValue(), base: m.auto.base });
+        drafts.keep(key, { text: m.model.getValue(), base: m.auto.base });
       }
       // The model outlives the editor until that save settles: Autosave reads its revision then.
       m.editor.dispose();
@@ -242,17 +230,17 @@ export default function CodeEditor({
       {status === "conflict" && (
         <div
           role="alert"
-          className="flex shrink-0 flex-wrap items-center gap-2 border-line border-b px-3 py-2 text-[12px]"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-line border-b px-3 py-2 text-xs"
         >
           <span className="text-warn">
-            This file changed on disk and there are unsaved changes here.
+            {tx("This file changed on disk and there are unsaved changes here.")}
           </span>
           <span className="ml-auto flex gap-1">
             <button type="button" className="btn-ghost h-6 px-2" onClick={() => void takeDisk()}>
-              Use the disk version
+              {tx("Use the disk version")}
             </button>
             <button type="button" className="btn-ghost h-6 px-2" onClick={() => void keepMine()}>
-              Save mine over it
+              {tx("Save mine over it")}
             </button>
           </span>
         </div>

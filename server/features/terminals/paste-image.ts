@@ -13,6 +13,36 @@ export function typedPath(path: string, platform: NodeJS.Platform = process.plat
   return path.replace(/([ \\'"])/g, "\\$1");
 }
 
+// The quoting the terminal's shell reads: PowerShell's or POSIX single quotes. On Windows the
+// shell is any configured binary; cmd.exe and the unknown ones have no quoting that holds every
+// path, so they get none.
+function quoting(platform: NodeJS.Platform, shellBin: string) {
+  if (platform !== "win32") return "posix";
+  const name = (shellBin.split(/[\\/]/).pop() ?? "").replace(/\.exe$/i, "").toLowerCase();
+  if (name === "pwsh" || name === "powershell") return "powershell";
+  if (name === "bash" || name === "sh" || name === "zsh") return "posix";
+  return null;
+}
+
+// A path in a shell prompt is a literal argument. Agent prompts use their own path syntax.
+export function attachmentPath(
+  path: string,
+  shell: boolean,
+  platform: NodeJS.Platform = process.platform,
+  shellBin = "",
+) {
+  if (!shell) return typedPath(path, platform);
+  const quote = quoting(platform, shellBin);
+  if (!quote) throw new ImageError("this shell has no safe quoting for a path");
+  // PowerShell also closes a single-quoted string at ‘ ’ ‚ ‛, and only ' can be doubled.
+  if (
+    /[\p{Cc}\u2028\u2029]/u.test(path) ||
+    (quote === "powershell" && /[\u2018-\u201B]/u.test(path))
+  )
+    throw new ImageError("unsafe path");
+  return `'${path.replaceAll("'", quote === "powershell" ? "''" : "'\\''")}'`;
+}
+
 // Why a terminal takes no typed text, or null when it does: "Move to…" and a capture taken
 // with ⌃⌘4 ask the same.
 export function inputRefusal(

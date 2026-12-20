@@ -46,6 +46,8 @@ describe("rename and open a terminal's folder", () => {
   writeFileSync(editor, `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >> '${log}'; done\n`);
   chmodSync(editor, 0o755);
   const env = Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {}));
+  // What `open` would have run: no test opens Finder.
+  const opened: string[][] = [];
   const make = (terminals: Record<string, unknown>) => {
     const config = ConfigSchema.parse({ terminals: { shell: "/bin/sh", ...terminals } });
     const db = openDb(":memory:");
@@ -56,6 +58,7 @@ describe("rename and open a terminal's folder", () => {
       terminals: manager,
       tokens: new AttachTokens(),
       memoryRoots: { home: join(dir, "home"), dataDir: join(dir, "data"), repos: [] },
+      opener: (argv) => opened.push(argv),
     });
     return { manager, app };
   };
@@ -146,6 +149,29 @@ describe("rename and open a terminal's folder", () => {
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({ error: "editor_not_configured" });
     without.manager.stop(u.id);
+  });
+
+  test("open-path opens what the terminal's output points at, relative to its folder", async () => {
+    const t = await without.manager.create({ harness: "shell", location: "app" });
+    opened.length = 0;
+    const open = (target: unknown, origin?: string) =>
+      post(without.app, `/api/terminals/${t.id}/open-path`, { target }, origin);
+    const res = await open("package.json:3");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ revealed: false });
+    expect(opened).toHaveLength(1);
+    expect(opened[0]?.[0]).toBe("/usr/bin/open");
+    expect(opened[0]?.[1]?.endsWith("/package.json")).toBe(true);
+    const missing = await open("no/such/file.md");
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "path_not_found" });
+    expect((await open("")).status).toBe(400);
+    expect((await open("a.md", "http://evil.test")).status).toBe(403);
+    expect(
+      (await post(without.app, "/api/terminals/nope/open-path", { target: "a.md" })).status,
+    ).toBe(404);
+    expect(opened).toHaveLength(1);
+    without.manager.stop(t.id);
   });
 
   test("a folder that is gone is a 409 and the editor never runs", async () => {

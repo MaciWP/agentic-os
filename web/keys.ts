@@ -43,3 +43,44 @@ export function isCaptureKey(
 }
 
 export const captureShortcut = (mac = isMacClient()) => (mac ? "⌃⌘4" : "Ctrl+Shift+4");
+
+// Find in a terminal's scrollback: ⌘F on a Mac; Ctrl+Shift+F elsewhere, as Windows Terminal
+// has it, since a bare Ctrl+F is the shell's "one character forward". Told by the key's place.
+export function isFindKey(
+  e: Pick<KeyboardEvent, "code" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">,
+  mac = isMacClient(),
+): boolean {
+  return (
+    e.code === "KeyF" &&
+    !e.altKey &&
+    (mac ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey && !e.metaKey)
+  );
+}
+
+// Deck switch, Alt+Tab's gesture: Alt held, each press one Deck on (Shift: one back). On a Mac
+// ⌥Tab (⌥ is the Alt key; ⌥Q would type "œ"); elsewhere Alt+Q, since Windows keeps Alt+Tab and
+// Win+Tab for itself. Told by the key's place, the same on every layout.
+export function isSwitchKey(
+  e: Pick<KeyboardEvent, "code" | "altKey" | "metaKey" | "ctrlKey">,
+  mac = isMacClient(),
+): boolean {
+  return e.code === (mac ? "Tab" : "KeyQ") && e.altKey && !e.metaKey && !e.ctrlKey;
+}
+
+export const switchKeyLabel = (mac = isMacClient()) => (mac ? "⌥⇥" : "Alt+Q");
+
+// The system dialogs (features/system/open.ts): ⌥⌘S on a Mac, Alt+Shift+S elsewhere (Ctrl+Alt is
+// AltGr). Told by the key's place: ⌥S types "ß". A terminal lets it through.
+export function isSystemKey(
+  e: Pick<KeyboardEvent, "code" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">,
+  mac = isMacClient(),
+): boolean {
+  return (
+    e.code === "KeyS" &&
+    e.altKey &&
+    !e.ctrlKey &&
+    (mac ? e.metaKey && !e.shiftKey : e.shiftKey && !e.metaKey)
+  );
+}
+
+export const systemKeyLabel = (mac = isMacClient()) => (mac ? "⌥⌘S" : "Alt+Shift+S");

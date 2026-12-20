@@ -1,12 +1,11 @@
 import { keysFor, stopRefusal } from "../../../shared/interrupt.ts";
-import { type ASK_KEY_NAMES, TERMINAL_KEYS, type TerminalKey } from "../../../shared/terminals.ts";
+import { TERMINAL_KEYS, type TerminalKey } from "../../../shared/terminals.ts";
 import { log } from "../../log.ts";
 import type { TerminalInfo, Terminals } from "./contract.ts";
 
 // What the Canvas does to several terminals at once. Each terminal is read again here, just
 // before its keys go, and skipped with its reason unless it still is what the user saw: the
-// answer reaches only a Claude still asking the very same thing, the interrupt only a terminal
-// still at work.
+// interrupt reaches only a terminal still at work.
 export type GroupResult = { sent: string[]; skipped: { id: string; reason: string }[] };
 type Writer = Pick<Terminals, "get" | "write">;
 
@@ -42,23 +41,6 @@ async function each(
       });
   }
   return out;
-}
-
-// The same keys to every Claude whose open ask is still `askKey` (doing.ts).
-export async function answerAll(
-  terminals: Writer,
-  body: { ids: string[]; askKey: string; keys: (typeof ASK_KEY_NAMES)[number][] },
-): Promise<GroupResult> {
-  const result = await each(terminals, body.ids, (t) => {
-    if (t.harness !== "claude") return "only a Claude agent's question is answered here";
-    if (t.agent?.asks !== "question" || t.agent.askKey !== body.askKey)
-      return "it no longer asks this question";
-    return body.keys;
-  });
-  log("terminals").info(
-    `answer: ${body.keys.length} keys to ${result.sent.length}, ${result.skipped.length} skipped`,
-  );
-  return result;
 }
 
 // Each terminal's own interrupt (shared/interrupt.ts), to the ones still at work.

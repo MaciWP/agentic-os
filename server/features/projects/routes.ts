@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { type Cached, cached } from "../../cache.ts";
 import { APP_ROOT, type Config, onGithub } from "../../config.ts";
+import { CONFIG_PATH } from "../../config-file.ts";
 import type { Deps } from "../../deps.ts";
 import { listLocations } from "../../launching.ts";
 import { isInside, samePath } from "../../paths.ts";
@@ -17,8 +18,8 @@ import {
 } from "../envs/provider.ts";
 import type { TerminalInfo, Terminals } from "../terminals/contract.ts";
 import { addWorktree, listBranches, removeWorktree, worktreeRoot } from "./native.ts";
-import { addRepo, CONFIG_PATH, removable, removeRepo } from "./places.ts";
-import { scanRepos } from "./worktrees.ts";
+import { addRepo, removable, removeRepo } from "./places.ts";
+import { type RepoScan, scanRepos } from "./worktrees.ts";
 
 const AddBody = z.object({
   repo: z.string().min(1).max(100),
@@ -56,6 +57,27 @@ export function envCache(config: Config, terminals: Terminals): EnvCache {
     const env = await terminals.env;
     const [envs, proxy] = await Promise.all([listEnvs(cfg, env), proxyStatus(cfg, env)]);
     return { envs, proxy };
+  });
+}
+
+// One `git worktree list` per repo: the tree, the git summary and every agent's workboard
+// share one scan. Agents and other tools add worktrees on their own, so it lasts SCAN_TTL_MS;
+// a scan with a failing repo still carries that repo's error to every reader, but only for
+// PARTIAL_SCAN_TTL_MS. The app's own changes drop it (`projectsChanged` in deps.ts). A launch
+// never reads this copy: resolveWorktreeLocation scans fresh.
+export const SCAN_TTL_MS = 30_000;
+export const PARTIAL_SCAN_TTL_MS = 10_000;
+export type ScanCache = Cached<RepoScan>;
+
+export function scanCache(
+  config: Config,
+  terminals: Terminals,
+  scanAll: typeof scanRepos = scanRepos,
+  now: () => number = Date.now,
+): ScanCache {
+  return cached(async () => scanAll(config, await terminals.env), {
+    ttlMs: (s) => (s.repos.some((r) => r.error) ? PARTIAL_SCAN_TTL_MS : SCAN_TTL_MS),
+    now,
   });
 }
 
@@ -119,6 +141,7 @@ export const checkoutLink = (
 export function projectRoutes(
   { config, terminals, configPath = CONFIG_PATH }: Deps,
   cache: EnvCache,
+  scans: ScanCache,
   onChange: () => void,
 ) {
   // What the tree shows of a repo's config: its section, its GitHub name, whether it can leave.
@@ -149,10 +172,10 @@ export function projectRoutes(
 
   return new Hono()
     .get("/", async (c) => {
-      const env = await terminals.env;
+      const fresh = c.req.query("fresh") === "1";
       const [envs, scan, wt] = await Promise.all([
-        loadEnvs(c.req.query("fresh") === "1"),
-        scanRepos(config, env),
+        loadEnvs(fresh),
+        scans.get({ fresh }),
         worktreeRoot(config),
       ]);
       const root = wt.root;

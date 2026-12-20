@@ -1,17 +1,11 @@
-import { expect, type Page, test } from "@playwright/test";
-import {
-  currentDeck,
-  noClippedControls,
-  origin,
-  pick,
-  removeTerminals,
-  waitReady,
-} from "./helpers.ts";
+import { expect, test } from "@playwright/test";
+import { currentDeck, origin, pick, removeTerminals, shoot, waitReady } from "./helpers.ts";
+import { NAME_ONE, REPO_ONE } from "./repos.ts";
 
 // The ⌘K palette: go to a project from the keyboard, the shortcut left to a focused terminal
 // for Ctrl+K, and a ticket brought into a Deck tile in two steps. The isolated server has no
 // Jira, so the ticket list is stubbed in the browser; the bring is the real route.
-// Only shells at repo:contract are launched, stopped and removed again.
+// Only shells at the first throwaway repo are launched, stopped and removed again.
 const EVIDENCE = "data/evidence/palette";
 const headers = { origin, "content-type": "application/json" };
 
@@ -33,18 +27,6 @@ const ticket = (key: string, summary: string) => ({
   descriptionMd: "",
 });
 
-async function shoot(page: Page, name: string) {
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await noClippedControls(page);
-    for (const scheme of ["dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${EVIDENCE}/${name}-${width}-${scheme}.png` });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-}
-
 test.describe("palette", () => {
   const ids: string[] = [];
 
@@ -52,7 +34,7 @@ test.describe("palette", () => {
     for (let i = 0; i < 2; i++) {
       const res = await request.post("/api/terminals", {
         headers,
-        data: { harness: "shell", location: "repo:contract" },
+        data: { harness: "shell", location: REPO_ONE },
       });
       expect(res.ok()).toBe(true);
       ids.push(((await res.json()) as { terminal: { id: string } }).terminal.id);
@@ -97,14 +79,14 @@ test.describe("palette", () => {
     await page.keyboard.type("cafe");
     await expect(dialog.getByRole("option")).toHaveCount(1);
     await expect(dialog.getByRole("option")).toContainText("ABC-101 Asset café");
-    await shoot(page, "search");
+    await shoot(page, EVIDENCE, "search");
 
-    await dialog.getByRole("combobox").fill("contract");
-    await pick(page, dialog, "Projects: contract");
+    await dialog.getByRole("combobox").fill(NAME_ONE);
+    await pick(page, dialog, `Projects: ${NAME_ONE}`);
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
     // A node opens in the Deck beside whatever tiles it had.
-    await expect.poll(async () => (await currentDeck(page))?.node).toBe("repo:contract");
+    await expect.poll(async () => (await currentDeck(page))?.node).toBe(REPO_ONE);
   });
 
   test("Ctrl+K stays with a focused terminal; ⌘K still opens the palette", async ({ page }) => {
@@ -159,7 +141,7 @@ test.describe("palette", () => {
     await expect(options.nth(2)).toContainText("Launch an agent for it");
     await expect(options.nth(1)).toHaveAttribute("aria-disabled", "true");
     await expect(options.nth(1)).toContainText("the terminal is not running");
-    await shoot(page, "bring");
+    await shoot(page, EVIDENCE, "bring");
 
     // Enter on the ended tile does nothing; Esc goes back to the search, not out.
     await page.keyboard.press("ArrowDown");

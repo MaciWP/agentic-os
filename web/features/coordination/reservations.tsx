@@ -1,19 +1,16 @@
-import { cn } from "cn";
+import { useState } from "react";
 import { relativeTime } from "../../format.ts";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
-import { ErrorState, GroupHead, InfoTip } from "../../ui.tsx";
+import { ConfirmDialog, ErrorState, GroupHead, InfoTip } from "../../ui.tsx";
 import { shortPath } from "../terminals/panel.tsx";
 import { useTerminals } from "../terminals/queries.ts";
 import { Party, partyName } from "./parts.tsx";
-import {
-  field,
-  type PathNode,
-  pathTree,
-  relPath,
-  type Summary,
-  useCoordAction,
-} from "./queries.ts";
+import { type PathNode, pathTree, relPath, type Summary, useCoordAction } from "./queries.ts";
+
+const FIELD = "glass-input w-full min-w-0 px-3 py-2 text-ui";
 
 // File reservations by project, each project's paths as a folder tree; who holds each, since
 // when, and the orphaned ones marked. The releases so far fold under the list.
@@ -39,6 +36,7 @@ const indent = (depth: number) => ({ paddingLeft: `${0.5 + depth}rem` });
 export function Reservations({ data, agent }: { data: Summary; agent?: string }) {
   const action = useCoordAction(),
     terminals = useTerminals();
+  const [releasing, setReleasing] = useState<Held | null>(null);
   const list = data.reservations.filter((r) => !agent || r.owner === agent);
   const audit = data.audit.filter((e) => !agent || e.owner === agent || e.actor === agent);
   const label = (root: string) =>
@@ -50,14 +48,14 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
   return (
     <div className="flex max-w-5xl flex-col gap-4">
       <div className="flex items-center gap-1">
-        <GroupHead as="h2" title="File reservations" count={list.length} />
+        <GroupHead as="h2" title={t("File reservations")} count={list.length} />
         <InfoTip>
-          Reservations are cooperative: they warn and stop another harness from reserving the same
-          file. They do not stop an editor from changing it. An orphaned reservation is kept until
-          you release it.
+          {t(
+            "Reservations are cooperative: they warn and stop another harness from reserving the same file. They do not stop an editor from changing it. An orphaned reservation is kept until you release it.",
+          )}
         </InfoTip>
       </div>
-      {list.length === 0 && <p className="text-[12px] text-ink-2">No reserved files.</p>}
+      {list.length === 0 && <p className="text-xs text-ink-2">{t("No reserved files.")}</p>}
       {roots.map(([root, held]) => (
         <section key={root} aria-label={label(root)} className="flex flex-col">
           <GroupHead
@@ -70,7 +68,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
               row.kind === "dir" ? (
                 <li
                   key={row.key}
-                  className="flex h-7 items-center truncate font-mono text-[12px] text-ink-2"
+                  className="flex h-7 items-center truncate font-mono text-xs text-ink-2"
                   style={indent(row.depth)}
                 >
                   {row.name}
@@ -86,40 +84,40 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
                   style={indent(row.depth)}
                 >
                   <span className="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
-                    <span className="truncate font-mono text-[12px]" title={row.r.path}>
+                    <span className="truncate font-mono text-xs" title={row.r.path}>
                       {row.name}
                     </span>
-                    <span className="truncate text-[12px] text-ink-2" title={row.r.reason}>
+                    <span className="truncate text-xs text-ink-2" title={row.r.reason}>
                       {row.r.reason}
                     </span>
                   </span>
                   {row.r.status === "orphaned" && (
-                    <span className="flex shrink-0 items-center gap-1 text-[12px] text-warn">
+                    <span className="flex shrink-0 items-center gap-1 text-xs text-warn">
                       <Icon name="warning" size={13} />
-                      Orphaned
+                      {t("Orphaned")}
                     </span>
                   )}
-                  <span className="flex max-w-[180px] min-w-0 shrink-0 text-[12px]">
+                  <span className="flex max-w-[180px] min-w-0 shrink-0 text-xs">
                     <Party agents={data.agents} id={row.r.owner} />
                   </span>
                   <time
                     dateTime={row.r.createdAt}
                     title={new Date(row.r.createdAt).toLocaleString(LOCALE)}
-                    className="shrink-0 text-[11px] text-ink-2 tabular-nums sm:w-24 sm:text-right"
+                    className="shrink-0 text-2xs text-ink-2 tabular-nums sm:w-24 sm:text-right"
                   >
                     {relativeTime(row.r.createdAt, now)}
                   </time>
                   <button
                     type="button"
                     className="btn-ghost shrink-0"
-                    aria-label={`Release ${relPath(row.r)} in ${label(root)}`}
+                    aria-label={t("Release {path} in {project}", {
+                      path: relPath(row.r),
+                      project: label(root),
+                    })}
                     disabled={action.isPending}
-                    onClick={() => {
-                      if (window.confirm(`Release the reservation on ${row.r.path}?`))
-                        action.mutate({ path: `/reservations/${row.r.id}`, method: "DELETE" });
-                    }}
+                    onClick={() => setReleasing(row.r)}
                   >
-                    Release
+                    {t("Release")}
                   </button>
                 </li>
               ),
@@ -130,41 +128,43 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
       {action.isError && <ErrorState error={action.error} />}
       {audit.length > 0 && (
         <details className="group">
-          <summary className="flex h-7 cursor-pointer list-none items-center gap-1.5 text-[12px] font-semibold text-ink-2">
+          <summary className="flex h-7 cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-ink-2">
             <span className="grid transition-transform group-open:rotate-90">
               <Icon name="chevron" size={14} />
             </span>
-            History
-            <span className="font-normal text-[11px] tabular-nums">{audit.length}</span>
+            {t("History")}
+            <span className="font-normal text-2xs tabular-nums">{audit.length}</span>
           </summary>
-          <ul aria-label="Release history" className="flex flex-col pl-5">
+          <ul aria-label={t("Release history")} className="flex flex-col pl-5">
             {audit.map((e) => (
               <li
                 key={`${e.at}:${e.path}`}
-                className="flex h-7 min-w-0 items-center gap-2 text-[12px] text-ink-2"
+                className="flex h-7 min-w-0 items-center gap-2 text-xs text-ink-2"
               >
                 <time
                   dateTime={e.at}
                   title={new Date(e.at).toLocaleString(LOCALE)}
-                  className="w-24 shrink-0 text-[11px] tabular-nums"
+                  className="w-24 shrink-0 text-2xs tabular-nums"
                 >
                   {relativeTime(e.at, now)}
                 </time>
                 <span className="shrink-0 text-ink">{partyName(data.agents, e.actor)}</span>
-                released
+                {t("released")}
                 <span className="min-w-0 truncate font-mono" title={e.path}>
                   {shortPath(e.path)}
                 </span>
                 {e.owner !== e.actor && (
-                  <span className="shrink-0">held by {partyName(data.agents, e.owner)}</span>
+                  <span className="shrink-0">
+                    {t("held by {name}", { name: partyName(data.agents, e.owner) })}
+                  </span>
                 )}
               </li>
             ))}
           </ul>
         </details>
       )}
-      <details className="rounded-md border border-line p-4">
-        <summary className="cursor-pointer font-medium">Reserve files for myself</summary>
+      <details className="surface-card p-4">
+        <summary className="cursor-pointer font-medium">{t("Reserve files for myself")}</summary>
         <form
           className="mt-3 space-y-3"
           onSubmit={(e) => {
@@ -184,8 +184,8 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
           }}
         >
           <label className="block">
-            Project
-            <select name="location" required className={`${field} mt-1`}>
+            {t("Project")}
+            <select name="location" required className={`${FIELD} mt-1`}>
               {terminals.data?.locations.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.label}
@@ -194,24 +194,36 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
             </select>
           </label>
           <label className="block">
-            Relative paths · one per line
+            {t("Relative paths · one per line")}
             <textarea
               name="paths"
               required
               rows={3}
-              className={`${field} mt-1`}
+              className={`${FIELD} mt-1`}
               placeholder="src/example.ts"
             />
           </label>
           <label className="block">
-            Reason
-            <input name="reason" required maxLength={500} className={`${field} mt-1`} />
+            {t("Reason")}
+            <input name="reason" required maxLength={500} className={`${FIELD} mt-1`} />
           </label>
           <button type="submit" className="btn" disabled={action.isPending}>
-            Reserve files
+            {t("Reserve files")}
           </button>
         </form>
       </details>
+      {releasing && (
+        <ConfirmDialog
+          title={t("Release")}
+          body={t("Release the reservation on {path}?", { path: releasing.path })}
+          confirmLabel={t("Release")}
+          danger
+          onConfirm={() =>
+            action.mutate({ path: `/reservations/${releasing.id}`, method: "DELETE" })
+          }
+          onClose={() => setReleasing(null)}
+        />
+      )}
     </div>
   );
 }

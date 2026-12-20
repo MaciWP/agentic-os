@@ -13,13 +13,15 @@ import {
   railTab,
   removeTerminals,
   resetWorkspace,
+  shoot,
   waitReady,
 } from "./helpers.ts";
+import { NAME_ONE, REPO_ONE } from "./repos.ts";
 
 // The Deck: a ticket brought into a shell tile, by ⌘K "Move to…" and by dragging it, and a
 // project opened beside the tiles. The isolated server has no Jira, so the ticket list is
 // stubbed in the browser; the bring itself is the real route, and a shell only needs the key.
-// Only shells at repo:contract are launched, stopped and removed again.
+// Only shells at the first throwaway repo are launched, stopped and removed again.
 const EVIDENCE = "data/evidence/deck";
 const headers = { origin, "content-type": "application/json" };
 
@@ -42,18 +44,6 @@ const ticket = (key: string, summary: string, status: string, assignee: string |
   descriptionAdf: null,
   descriptionMd: "",
 });
-
-async function shoot(page: Page, name: string) {
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await noClippedControls(page);
-    for (const scheme of ["dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.screenshot({ path: `${EVIDENCE}/${name}-${width}-${scheme}.png` });
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-}
 
 // A row dragged from the rail with real pointer events, the way a hand moves it.
 async function dragOnto(page: Page, from: Locator, to: Locator) {
@@ -87,7 +77,7 @@ test.describe("deck", () => {
     for (let i = 0; i < 2; i++) {
       const res = await request.post("/api/terminals", {
         headers,
-        data: { harness: "shell", location: "repo:contract" },
+        data: { harness: "shell", location: REPO_ONE },
       });
       expect(res.ok()).toBe(true);
       ids.push(((await res.json()) as { terminal: { id: string } }).terminal.id);
@@ -198,7 +188,7 @@ test.describe("deck", () => {
     await tickets.getByRole("button", { name: "Content only" }).click();
     await page.waitForTimeout(800);
     await expect(rows).not.toContainText("not found");
-    await shoot(page, "team-review");
+    await shoot(page, EVIDENCE, "team-review");
     await tile.locator(".xterm-helper-textarea").focus();
     await page.keyboard.press("Control+U");
   });
@@ -247,12 +237,12 @@ test.describe("deck", () => {
       }),
     );
     // A PR of a repo the tree shows, so it is listed in the PRs tab.
-    const pr = { ...prRow(73, "review"), repo: "contract", title: summary, draft: true };
+    const pr = { ...prRow(73, "review"), repo: NAME_ONE, title: summary, draft: true };
     await page.route("**/api/github/prs*", (route) =>
       route.fulfill({
         json: {
-          prs: [pr, { ...prRow(74, "mine"), repo: "contract" }],
-          repos: ["contract"],
+          prs: [pr, { ...prRow(74, "mine"), repo: NAME_ONE }],
+          repos: [NAME_ONE],
           errors: [],
         },
       }),
@@ -302,13 +292,13 @@ test.describe("deck", () => {
     await expect(context).toHaveCount(0);
 
     await railTab(page, "PRs").click();
-    const prRowEl = sourceRow(prs, "contract#73");
+    const prRowEl = sourceRow(prs, `${NAME_ONE}#73`);
     await prRowEl.scrollIntoViewIfNeeded();
     await expect(prRowEl.getByText("Draft")).toBeVisible();
     // The review pill sits in the link; the "Review" action beside it says the same word.
     await expect(prRowEl.getByRole("link").getByText("Review", { exact: true })).toBeVisible();
     await expect(prRowEl.getByRole("link")).toHaveAttribute("target", "_blank");
-    const revise = prRowEl.getByRole("button", { name: "Review contract#73", exact: true });
+    const revise = prRowEl.getByRole("button", { name: `Review ${NAME_ONE}#73`, exact: true });
     await revise.focus();
     await page.keyboard.press("Enter");
     await expect(
@@ -324,7 +314,7 @@ test.describe("deck", () => {
     });
     const tile = page.locator("section[aria-label^='Shell in ']").first();
     await dragOnto(page, prRowEl, tile);
-    await expect.poll(() => brought).toEqual([{ pr: { repo: "contract", number: 73 } }]);
+    await expect.poll(() => brought).toEqual([{ pr: { repo: NAME_ONE, number: 73 } }]);
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(rail).toBeHidden();
     await noClippedControls(page);
@@ -349,7 +339,7 @@ test.describe("deck", () => {
     const to = page.getByRole("dialog", { name: "Move ABC-101 to a terminal", exact: true });
     await expect(to.getByRole("option").nth(1)).toHaveAttribute("aria-disabled", "true");
     await expect(to.getByRole("option").nth(1)).toContainText("the terminal is not running");
-    await shoot(page, "move");
+    await shoot(page, EVIDENCE, "move");
     await page.keyboard.press("Enter");
 
     await expect(page.getByRole("status")).toContainText("ABC-101 → 1 · Shell in");
@@ -366,7 +356,7 @@ test.describe("deck", () => {
     await expect(rows).toContainText(/ABC-101( https:\/\/\S+\/browse\/ABC-101)?ABC-102/);
     await page.waitForTimeout(800);
     await expect(rows).not.toContainText("not found");
-    await shoot(page, "dropped");
+    await shoot(page, EVIDENCE, "dropped");
 
     // Clear the line so the shell is left as it was.
     await tiles.nth(0).locator(".xterm-helper-textarea").focus();
@@ -398,16 +388,16 @@ test.describe("deck", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/terminals?ids=${ids.join(",")}&node=${encodeURIComponent("repo:contract")}`);
+    await page.goto(`/terminals?ids=${ids.join(",")}&node=${encodeURIComponent(REPO_ONE)}`);
     const tiles = page.locator("section[aria-label^='Shell in ']");
     await expect(tiles).toHaveCount(2);
     const rail = page.getByRole("region", { name: "Decks and projects" });
     await expect(page.getByRole("complementary", { name: /^Project / })).toHaveCount(0);
-    const node = rail.locator('[data-node="repo:contract"]');
+    const node = rail.locator(`[data-node="${REPO_ONE}"]`);
     await expect(node).toHaveAttribute("aria-current", "true");
-    const contract = (await projectsOf(page)).repos.find((r) => r.id === "contract");
-    if (!contract) throw new Error("no contract repo");
-    const main = mainName(contract);
+    const first = (await projectsOf(page)).repos.find((r) => r.id === NAME_ONE);
+    if (!first) throw new Error(`no ${NAME_ONE} repo`);
+    const main = mainName(first);
     // Rail, then the tiles, side by side.
     const [r, a, b] = [
       await rail.boundingBox(),
@@ -430,23 +420,22 @@ test.describe("deck", () => {
         .getByRole("group", { name: "Open in the marked row" })
         .getByRole("button", { name: `Claude in ${main}`, exact: true }),
     ).toBeEnabled();
-    const head = rail.locator('[data-node="repo-group:contract"]');
+    const head = rail.locator(`[data-node="repo-group:${NAME_ONE}"]`);
     // The heading marks its main checkout, the row already marked.
-    await expect(head.getByRole("button", { name: `Mark ${main} from contract` })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await head.getByRole("button", { name: "More actions on contract" }).click();
-    await expect(rail.getByRole("group", { name: "More actions on contract" })).toContainText(
+    await expect(
+      head.getByRole("button", { name: `Mark ${main} from ${NAME_ONE}` }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await head.getByRole("button", { name: `More actions on ${NAME_ONE}` }).click();
+    await expect(rail.getByRole("group", { name: `More actions on ${NAME_ONE}` })).toContainText(
       "New worktree",
     );
-    await shoot(page, "node-marked");
+    await shoot(page, EVIDENCE, "node-marked");
 
     // The heading's chevron folds it even while a link points at a row inside; the mark stays.
     // Its name marks the main checkout instead.
-    await head.getByRole("button", { name: "Collapse contract", exact: true }).click();
+    await head.getByRole("button", { name: `Collapse ${NAME_ONE}`, exact: true }).click();
     await expect(node).toHaveCount(0);
-    await expect.poll(async () => (await currentDeck(page))?.node).toBe("repo:contract");
+    await expect.poll(async () => (await currentDeck(page))?.node).toBe(REPO_ONE);
     await expect(tiles).toHaveCount(2);
   });
 
@@ -476,7 +465,7 @@ test.describe("deck", () => {
     if (!box || !end) throw new Error("no env strip");
     expect(Math.round(end.x + end.width)).toBeLessThanOrEqual(Math.round(box.x + box.width));
     await noClippedControls(page);
-    await shoot(page, "env-actions");
+    await shoot(page, EVIDENCE, "env-actions");
 
     await strip.getByRole("button", { name: "View output" }).click();
     await expect
@@ -486,7 +475,7 @@ test.describe("deck", () => {
     await expect(tile).toBeVisible();
     await expect(tile).toContainText(/Result:|There has been no action on/);
     await expect(tile.locator("[data-harness=env]")).toContainText("Environment");
-    await shoot(page, "env-output");
+    await shoot(page, EVIDENCE, "env-output");
     await tile.getByRole("button", { name: `Remove Output of ${label} from the grid` }).click();
     await expect(tile).toHaveCount(0);
   });

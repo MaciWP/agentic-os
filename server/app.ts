@@ -7,11 +7,13 @@ import type { Connection } from "../shared/contracts.ts";
 import { SERVER_ERRORS } from "./app-errors.ts";
 import { type Deps, wire } from "./deps.ts";
 import { errorHandler } from "./errors.ts";
+import { askRoutes } from "./features/agents/ask-routes.ts";
 import { aiRoutes } from "./features/ai/routes.ts";
 import { clientErrorRoutes } from "./features/client-errors/routes.ts";
 import { codeRoutes } from "./features/code/routes.ts";
 import { workerMessageRoutes } from "./features/coordination/remote.ts";
 import { coordinationRoutes } from "./features/coordination/routes.ts";
+import { crewRoutes } from "./features/crews/routes.ts";
 import { envRoutes } from "./features/envs/routes.ts";
 import { eventRoutes } from "./features/events/routes.ts";
 import { fileRoutes } from "./features/files/routes.ts";
@@ -30,9 +32,11 @@ import { meetingRoutes } from "./features/meetings/routes.ts";
 import { memoryRoutes } from "./features/memory/routes.ts";
 import { agentRoutes } from "./features/monitor/routes.ts";
 import { objectiveRoutes } from "./features/objectives/routes.ts";
+import { observeRoutes } from "./features/observe/routes.ts";
+import { uiCountRoutes } from "./features/observe/ui-counts.ts";
 import { resolveAnyLocation } from "./features/projects/locations.ts";
 import { projectRoutes } from "./features/projects/routes.ts";
-import { scanRepos } from "./features/projects/worktrees.ts";
+import { loadSampler } from "./features/system/load.ts";
 import { systemRoutes } from "./features/system/routes.ts";
 import { receivedVersion } from "./features/system/update.ts";
 import { typeImage } from "./features/terminals/paste-image.ts";
@@ -93,7 +97,7 @@ type ConnectionRow = {
 export function createApp(input: Deps) {
   const deps = wire(input);
   const { config, db, memory, github, images, sessions, usage, bus, envs, kickoffs } = deps;
-  const { tickets, team, boards, projectsChanged, background: lifecycle } = deps;
+  const { tickets, team, boards, projectsChanged, scans, background: lifecycle } = deps;
   const jobs = deps.envJobs;
   // The inboxes are kept on disk, so a restarted server shows Home's mail at once.
   const { dataDir } = deps.memoryRoots;
@@ -106,6 +110,8 @@ export function createApp(input: Deps) {
   );
   const google = googleRoutes(deps, gmail);
   const version = deps.update ? receivedVersion(deps.update.dataDir) : null;
+  // A worker's CPU and RAM for the hub's status bar, sampled only when the health is read.
+  const load = loadSampler();
   const guard = localGuard(
     servedPorts(config.port, config.devPort, process.env.NODE_ENV === "production"),
     config.remote.enabled ? config.remote.origin : undefined,
@@ -160,7 +166,7 @@ export function createApp(input: Deps) {
       const row = db.query<{ ok: number }, []>("SELECT 1 AS ok").get();
       // The pid tells a page waiting on a restart that another server answers.
       // A worker's version: what the hub compares with its own code.
-      return c.json({ ok: row?.ok === 1, pid: process.pid, version });
+      return c.json({ ok: row?.ok === 1, pid: process.pid, version, load: load() });
     })
     .get("/api/connections", async (c) => {
       // A disabled provider is not a connection to fix, so it is not listed.
@@ -206,12 +212,13 @@ export function createApp(input: Deps) {
     .route("/api/objectives", objectiveRoutes(deps))
     .route("/api/meetings", meetingRoutes({ ...deps, language: config.language }))
     .route("/api/transcripts", transcriptRoutes(deps))
+    .route("/api/crews", crewRoutes(deps))
     .route("/api/events", eventRoutes(bus))
     .route(
       "/api/workboard",
       workboardRoutes({
         store: deps.workboard,
-        context: workboardContext(config, deps.terminals, envs),
+        context: workboardContext(config, deps.terminals, envs, scans),
         actor: workboardActor(deps.terminals),
         released: workboardReleased(deps.terminals),
       }),
@@ -226,7 +233,10 @@ export function createApp(input: Deps) {
     )
     .route("/api/coordination", coordinationRoutes(deps, { lifecycle }))
     .route("/api/tickets", ticketRoutes(deps, tickets, team, boards))
-    .route("/api/terminals", terminalRoutes(deps, { memory, github, images }))
+    .route(
+      "/api/terminals",
+      terminalRoutes(deps, { memory, github, images, files: deps.attachments }),
+    )
     .route(
       "/api/images",
       imageRoutes(images, {
@@ -234,6 +244,7 @@ export function createApp(input: Deps) {
         clipboard: deps.clipboard,
         hotkey: deps.hotkey,
         typeInto: (terminal, path) => typeImage(deps.terminals, terminal, path),
+        keptBy: () => [...deps.notes.list().notes.map((n) => n.text), ...deps.crews.postTexts()],
       }),
     )
     .route(
@@ -254,14 +265,18 @@ export function createApp(input: Deps) {
     )
     .route("/api/envs", envRoutes(deps, jobs))
     .route("/api/kickoff", kickoffRoutes(kickoffs))
-    .route("/api/projects", projectRoutes(deps, envs, projectsChanged))
+    .route("/api/projects", projectRoutes(deps, envs, scans, projectsChanged))
     .route("/api/files", fileRoutes(deps.config))
     .route("/api/code", codeRoutes(deps, { envs, locate: resolveAnyLocation }, bus))
     .route(
       "/api/git",
-      gitRoutes(deps, { envs, locate: resolveAnyLocation, scan: scanRepos }, projectsChanged),
+      gitRoutes(deps, { envs, locate: resolveAnyLocation, scans }, projectsChanged),
     )
-    .route("/api/agents", agentRoutes(deps, sessions))
+    .route(
+      "/api/agents",
+      agentRoutes({ ...deps, titles: (t) => deps.workboard.titles(t) }, sessions),
+    )
+    .route("/api/agent-asks", askRoutes(deps))
     .route("/api/system", systemRoutes(deps))
     .route("/api/ai", aiRoutes(deps.ai ?? null, config.ai?.machine ?? null))
     .route("/api/machines", machineRoutes(config.machines, configOrigins(config), deps.machineCode))
@@ -269,6 +284,8 @@ export function createApp(input: Deps) {
     .route("/api/telemetry", telemetryRoutes())
     .route("/api/memory", memoryRoutes(memory))
     .route("/api/usage", usageRoutes(deps, usage))
+    .route("/api/observe", observeRoutes())
+    .route("/api/observe", uiCountRoutes())
     .route("/api/github", githubRoutes(github, config))
     .onError(errorHandler(SERVER_ERRORS));
   return Object.assign(app, { start: () => lifecycle.start(), dispose: () => lifecycle.dispose() });

@@ -67,6 +67,11 @@ describe("promptRefusal", () => {
     expect(promptRefusal({ harness: "claude", agent: agent("needs_you", "permission") })).toBe(
       "agent_asks",
     );
+    // A turn that ended on a decision in prose takes the reply; an open dialog does not.
+    const decides = { state: "needs_you" as const, asks: "question", ask: { kind: "decision" } };
+    expect(promptRefusal({ harness: "claude", agent: decides })).toBeNull();
+    const asks = { ...decides, ask: { kind: "question" } };
+    expect(promptRefusal({ harness: "claude", agent: asks })).toBe("agent_asks");
     expect(promptRefusal({ harness: "claude", agent: null })).toBe("no_state");
     expect(promptRefusal({ harness: "grok", agent: agent(null) })).toBe("no_state");
     expect(promptRefusal({ harness: "shell" })).toBe("not_an_agent");

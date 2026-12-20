@@ -1,5 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { type KeyboardEvent, useState } from "react";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { errorText, InlineError, SkeletonRows } from "../../ui.tsx";
 import { ancestors } from "./nav.ts";
@@ -31,7 +32,7 @@ function Folder({ dir, depth, ...p }: Props & Roving & { dir: string; depth: num
   if (listing.isError) {
     return (
       <div style={indent(depth)}>
-        <InlineError className="py-1 pr-2 text-[12px]">
+        <InlineError className="py-1 pr-2 text-xs">
           {errorText(listing.error)}{" "}
           <button type="button" className="underline" onClick={() => listing.refetch()}>
             Reintentar
@@ -60,8 +61,8 @@ function Folder({ dir, depth, ...p }: Props & Roving & { dir: string; depth: num
               aria-posinset={i + 1}
               aria-expanded={folder ? opened : undefined}
               aria-selected={!folder ? p.selected === e.path : undefined}
-              title={e.ignored ? `${e.path} (ignored by git)` : e.path}
-              className={`flex h-6 w-full items-center gap-1 truncate pr-2 text-left font-mono text-[12px] hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none aria-selected:bg-[var(--selected)] ${
+              title={e.ignored ? tx("{path} (ignored by git)", { path: e.path }) : e.path}
+              className={`flex h-6 w-full items-center gap-1 truncate pr-2 text-left font-mono text-xs hover:bg-[var(--hover)] focus-visible:bg-[var(--hover)] focus-visible:outline-none aria-selected:bg-[var(--selected)] ${
                 e.ignored ? "text-ink-2/60" : "text-ink"
               }`}
               style={indent(depth)}
@@ -82,13 +83,13 @@ function Folder({ dir, depth, ...p }: Props & Roving & { dir: string; depth: num
         );
       })}
       {entries.length === 0 && (
-        <p className="py-1 text-[12px] text-ink-2" style={indent(depth + 1)}>
-          Empty
+        <p className="py-1 text-xs text-ink-2" style={indent(depth + 1)}>
+          {tx("Empty")}
         </p>
       )}
       {truncated && (
-        <p className="py-1 text-[12px] text-warn" style={indent(depth + 1)}>
-          Only the first 2000 entries are shown.
+        <p className="py-1 text-xs text-warn" style={indent(depth + 1)}>
+          {tx("Only the first 2000 entries are shown.")}
         </p>
       )}
     </>
@@ -144,7 +145,7 @@ export function CodeTree(p: Props) {
   return (
     <div
       role="tree"
-      aria-label="Files"
+      aria-label={tx("Files")}
       className="h-full overflow-auto py-1"
       onKeyDown={(e) => onKeys(e, p)}
     >

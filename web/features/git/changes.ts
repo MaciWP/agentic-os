@@ -1,16 +1,17 @@
 import { isStaged, isUnstaged } from "../../../shared/git.ts";
 import { plural } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import type { GitStatus } from "./queries.ts";
 
 export const CODE: Record<string, string> = {
-  M: "modified",
-  A: "added",
-  D: "deleted",
-  R: "renamed",
-  C: "copied",
-  T: "type changed",
-  U: "conflicted",
-  "?": "new",
+  M: tx("modified"),
+  A: tx("added"),
+  D: tx("deleted"),
+  R: tx("renamed"),
+  C: tx("copied"),
+  T: tx("type changed"),
+  U: tx("conflicted"),
+  "?": tx("new", { ctx: "file" }),
 };
 
 // The letter's colour says what happened to the file, as editors do: added green, deleted
@@ -30,8 +31,8 @@ export const TONE: Record<string, string> = {
 export function sync(ahead: number | null, behind: number | null) {
   const text = [ahead ? `↑${ahead}` : "", behind ? `↓${behind}` : ""].filter(Boolean).join(" ");
   const words = [
-    ahead ? `${plural(ahead, "commit", "commits")} ahead` : "",
-    behind ? `${plural(behind, "commit", "commits")} behind` : "",
+    ahead ? tx("{commits} ahead", { commits: plural(ahead, "commit", "commits") }) : "",
+    behind ? tx("{commits} behind", { commits: plural(behind, "commit", "commits") }) : "",
   ].filter(Boolean);
   return { text, words: words.join(", ") };
 }

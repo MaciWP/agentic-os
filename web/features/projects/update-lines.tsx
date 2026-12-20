@@ -1,25 +1,26 @@
+import { plural, t } from "../../i18n.ts";
 import { InlineError } from "../../ui.tsx";
 import { gitErrorText, type RepoUpdate, submoduleText } from "../git/queries.ts";
 import { TerminalsInside } from "../git/terminals-inside.tsx";
 
 const UPDATE: Record<RepoUpdate["result"], (u: RepoUpdate) => string> = {
-  updated: (u) => `advanced ${u.commits} ${u.commits === 1 ? "commit" : "commits"}`,
-  up_to_date: () => "up to date",
-  skipped: (u) => `skipped: ${u.detail}`,
-  failed: (u) => `error: ${u.detail}`,
+  updated: (u) => plural(u.commits, { one: "advanced 1 commit", other: "advanced {n} commits" }),
+  up_to_date: () => t("up to date"),
+  skipped: (u) => t("skipped: {detail}", { detail: String(u.detail) }),
+  failed: (u) => t("error: {detail}", { detail: String(u.detail) }),
 };
 
 // "Update repos": one line per main checkout, what happened and why.
 export function UpdateLines({ items, error }: { items?: RepoUpdate[]; error: Error | null }) {
   if (error)
     return (
-      <InlineError className="px-4 pb-2 text-[12px]">
-        Could not update the repos: {gitErrorText(error)}
+      <InlineError className="px-4 pb-2 text-xs">
+        {t("Could not update the repos: {error}", { error: gitErrorText(error) })}
       </InlineError>
     );
   if (!items) return null;
   return (
-    <ul aria-label="Update repos result" className="space-y-0.5 px-4 pb-2 text-[12px]">
+    <ul aria-label={t("Update repos result")} className="space-y-0.5 px-4 pb-2 text-xs">
       {items.map((u) => (
         <li
           key={u.location}
@@ -27,7 +28,7 @@ export function UpdateLines({ items, error }: { items?: RepoUpdate[]; error: Err
         >
           <span className="font-mono text-ink">{u.label}</span>{" "}
           {u.terminals ? (
-            <TerminalsInside location={u.location} terminals={u.terminals} refused="skipped" />
+            <TerminalsInside location={u.location} terminals={u.terminals} refused={t("skipped")} />
           ) : (
             UPDATE[u.result](u)
           )}

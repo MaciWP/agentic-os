@@ -1,13 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { noClippedControls, origin, waitReady } from "./helpers.ts";
+import { noClippedControls, origin, screenText, waitReady } from "./helpers.ts";
 
 const headers = { origin, "content-type": "application/json" };
 
 // A phone: touch only, so xterm's own textarea does not raise the keyboard.
 test.use({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
-
-const screenText = async (page: Page, id: string) =>
-  ((await (await page.request.get(`/api/terminals/${id}/text`)).json()) as { text: string }).text;
 
 // One gesture step as xterm's touch handling makes it: a CustomEvent with a vertical move.
 // With `position`, the step also carries where the finger is, as a real drag does; without it,
@@ -57,19 +54,19 @@ test("a phone types into a shell from the dock, and a touch glide types nothing 
     const send = page.getByRole("button", { name: "Send", exact: true });
     await bar.fill("echo dock-$((40+2))");
     await send.click();
-    await expect.poll(() => screenText(page, id)).toContain("dock-42");
+    await expect.poll(() => screenText(page.request, id)).toContain("dock-42");
     await expect(bar).toHaveValue("");
 
     // A program that asked for wheel reports, as Claude does, prints what it gets.
     // The marker shows only once the command ran: its typed echo holds no "mouse-2".
     await bar.fill(`printf '\\033[?1000h\\033[?1006h'; echo mouse-$((1+1)); cat -v`);
     await send.click();
-    await expect.poll(() => screenText(page, id)).toContain("mouse-2");
+    await expect.poll(() => screenText(page.request, id)).toContain("mouse-2");
     await page.waitForTimeout(300);
     await glide(page, false);
     await glide(page, true);
-    await expect.poll(() => screenText(page, id)).toMatch(/\^\[\[<6[45];\d+;\d+M/);
-    expect(await screenText(page, id)).not.toContain("NaN");
+    await expect.poll(() => screenText(page.request, id)).toMatch(/\^\[\[<6[45];\d+;\d+M/);
+    expect(await screenText(page.request, id)).not.toContain("NaN");
     // The keys give their room to the text while the keyboard is up.
     await expect(page.getByRole("button", { name: "Ctrl+C", exact: true })).toHaveCount(0);
     await bar.blur();
@@ -115,7 +112,7 @@ test("the letter size changes on this device and stays after a reload", async ({
 
 // The terminal's size as the shell sees it, one line per `stty size` it printed.
 const sizes = async (page: Page, id: string) =>
-  (await screenText(page, id)).split("\n").filter((line) => /^\d+ \d+$/.test(line.trim()));
+  (await screenText(page.request, id)).split("\n").filter((line) => /^\d+ \d+$/.test(line.trim()));
 
 // A shell gives the real terminal; the agent is a fixture, so a test never starts or addresses
 // a real model.
@@ -165,11 +162,11 @@ test("a phone reads an agent's conversation as Markdown and answers its question
       headers,
       data: { text: "stty size; echo keys-$((1+1)); cat -v", enter: true },
     });
-    await expect.poll(() => screenText(page, id)).toContain("keys-2");
+    await expect.poll(() => screenText(page.request, id)).toContain("keys-2");
     const [size] = await sizes(page, id);
 
     await asAgent(page, id);
-    await page.route(`**/api/agents/${id}/conversation`, (route) =>
+    await page.route(new RegExp(`/api/agents/${id}/conversation(\\?.*)?$`), (route) =>
       route.fulfill({
         json: {
           messages: [
@@ -196,7 +193,12 @@ test("a phone reads an agent's conversation as Markdown and answers its question
     await list.getByRole("link").first().click();
     await expect(page).toHaveURL(new RegExp(`/terminal/${id}$`));
 
+    // The phone opens a terminal on its screen too; Read is in the menu.
     const reader = page.locator("[data-conversation]");
+    await expect(page.getByRole("group", { name: "Terminal keys" })).toBeVisible();
+    await expect(reader).toHaveCount(0);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Read" }).click();
     await expect(reader.getByRole("article", { name: "You" })).toContainText("review the login");
     const answer = reader.getByRole("article", { name: "Claude" });
     await expect(answer.locator("li")).toHaveText(["the token expires", "nobody renews it"]);
@@ -215,7 +217,7 @@ test("a phone reads an agent's conversation as Markdown and answers its question
     await page.screenshot({ path: test.info().outputPath("reader.png") });
     await ask.getByRole("button", { name: "↓", exact: true }).click();
     await ask.getByRole("button", { name: "Esc", exact: true }).click();
-    await expect.poll(() => screenText(page, id)).toContain("^[[B^[");
+    await expect.poll(() => screenText(page.request, id)).toContain("^[[B^[");
     await ask.getByRole("button", { name: "Enter", exact: true }).click();
 
     // The composer types into the terminal the desktop holds, at the desktop's size.
@@ -224,7 +226,7 @@ test("a phone reads an agent's conversation as Markdown and answers its question
     await request.post(`/api/terminals/${id}/send`, { headers, data: { interrupt: true } });
     await bar.fill("echo composer-$((2+3))");
     await page.getByRole("button", { name: "Send", exact: true }).click();
-    await expect.poll(() => screenText(page, id)).toContain("composer-5");
+    await expect.poll(() => screenText(page.request, id)).toContain("composer-5");
     await expect(bar).toHaveValue("");
     await noClippedControls(page);
 
@@ -320,7 +322,7 @@ test("a phone dictates into the composer, never into the terminal, and the text 
     await page.locator(`a[href="/terminal/${id}"]`).click();
     await expect(bar).toHaveValue("already typed hola ");
     expect(sends).toEqual([]);
-    expect(await screenText(page, id)).not.toContain("hola");
+    expect(await screenText(page.request, id)).not.toContain("hola");
     await page.screenshot({ path: test.info().outputPath("dictated.png") });
   } finally {
     await request.post(`/api/terminals/${id}/stop`, { headers });

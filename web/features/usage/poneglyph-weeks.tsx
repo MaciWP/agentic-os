@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { t } from "../../i18n.ts";
+import { Loading } from "../../ui/report-kit.tsx";
+import { ErrorState, StaleNotice } from "../../ui.tsx";
 import { harnessName } from "./charts.tsx";
 import { Section } from "./kit.tsx";
 import { Choice } from "./period.tsx";
@@ -15,17 +17,20 @@ export function PoneglyphWeeksSection() {
   return (
     <Section
       id="usage-poneglyph"
-      title="Cost and effect, week by week"
-      hint="last 7 quota weeks · hollow point: week in progress · dashed line: a change"
+      title={t("Cost and effect, week by week")}
+      hint={t("last 7 quota weeks · hollow point: week in progress · dashed line: a change")}
     >
       <Choice
-        label="Harness"
+        label={t("Harness")}
         options={PONEGLYPH_HARNESSES.map((h) => [h, harnessName(h)])}
         value={harness}
         onChange={setHarness}
       />
       {q.isPending ? (
-        <SkeletonRows count={4} />
+        <Loading
+          count={4}
+          source={t("the agent transcripts and the hook settings of the last 7 quota weeks")}
+        />
       ) : q.isError && !q.data ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : q.data ? (

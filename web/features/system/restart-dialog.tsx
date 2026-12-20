@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../../api.ts";
-import { plural } from "../../format.ts";
+import { plural, t as tx } from "../../i18n.ts";
+import { LOCALE } from "../../locale.ts";
 import { currentMachine } from "../../machine.ts";
 import { errorText, Modal } from "../../ui.tsx";
 import type { TerminalInfo } from "../terminals/queries.ts";
@@ -47,7 +48,12 @@ export function RestartDialog({
       setPhase({ kind: "waiting", scope });
       if (!(await waitFor(pid)))
         throw new Error(
-          `the server did not come back in ${RESTART_WAIT_MS / 1000} s; ${currentMachine ? "check the worker's pwsh window" : "check data/server.log on the Mac"}`,
+          tx("the server did not come back in {seconds} s; {hint}", {
+            seconds: RESTART_WAIT_MS / 1000,
+            hint: currentMachine
+              ? tx("check the worker's pwsh window")
+              : tx("check data/server.log on the Mac"),
+          }),
         );
     },
     onSuccess: reload,
@@ -57,43 +63,72 @@ export function RestartDialog({
   const busy = run.isPending;
   const refusal =
     run.error instanceof ApiError && run.error.code === "restart_refused"
-      ? `Not restarting: ${run.error.detail}`
+      ? tx("Not restarting: {detail}", { detail: run.error.detail })
       : run.error
         ? errorText(run.error)
         : null;
   return (
-    <Modal title="Restart Agentic OS" onClose={onClose}>
-      <div className="space-y-3 px-4 py-3 text-[12px]">
+    <Modal title={tx("Restart Agentic OS")} onClose={onClose}>
+      <div className="space-y-3 px-4 py-3 text-xs">
         <p>
-          <strong>Restart the server</strong> loads its new code and rebuilds the web app if it
-          changed. Terminals keep running; the page reloads by itself.
+          <strong>{tx("Restart the server")}</strong>{" "}
+          {tx(
+            "loads its new code and rebuilds the web app if it changed. Terminals keep running; the page reloads by itself.",
+          )}
         </p>
         <p>
-          <strong>Restart everything</strong> also restarts the PTY host, which launches the
-          terminals.
+          <strong>{tx("Restart everything")}</strong>{" "}
+          {tx("also restarts the PTY host, which launches the terminals.")}
           {!losses
             ? listError
-              ? ` Could not read which terminals are running: ${listError}.`
-              : " Reading which terminals are running…"
+              ? tx(" Could not read which terminals are running: {error}.", { error: listError })
+              : tx(" Reading which terminals are running…")
             : losses.closed + losses.resumed === 0
-              ? " No terminals are running."
-              : ` ${losses.closed > 0 ? `${plural(losses.closed, "shell or environment command closes", "shells or environment commands close")}. ` : ""}${losses.resumed > 0 ? `${plural(losses.resumed, "agent resumes", "agents resume")} with its session (Claude, Codex, Grok).` : ""}`}
+              ? tx(" No terminals are running.")
+              : ` ${
+                  losses.closed > 0
+                    ? `${plural(
+                        losses.closed,
+                        {
+                          one: "{count} shell or environment command closes",
+                          other: "{count} shells or environment commands close",
+                        },
+                        { count: losses.closed.toLocaleString(LOCALE) },
+                      )}. `
+                    : ""
+                }${
+                  losses.resumed > 0
+                    ? plural(
+                        losses.resumed,
+                        {
+                          one: "{count} agent resumes with its session (Claude, Codex, Grok).",
+                          other: "{count} agents resume with its session (Claude, Codex, Grok).",
+                        },
+                        { count: losses.resumed.toLocaleString(LOCALE) },
+                      )
+                    : ""
+                }`}
         </p>
         {hostStale === true && (
           <p className="text-warn">
-            The PTY host is running old code: only “Restart everything” updates it.
+            {tx("The PTY host is running old code: only “Restart everything” updates it.")}
           </p>
         )}
         {hostStale === false && (
-          <p className="text-ink-2">The PTY host is current, so terminals need no restart.</p>
+          <p className="text-ink-2">
+            {tx("The PTY host is current, so terminals need no restart.")}
+          </p>
         )}
         {hostStale === undefined && hostError && (
-          <p className="text-warn">Could not check the PTY host: {hostError}.</p>
+          <p className="text-warn">
+            {tx("Could not check the PTY host: {error}.", { error: hostError })}
+          </p>
         )}
         {phase.kind === "waiting" && (
           <p className="text-ink-2" role="status">
-            {phase.scope === "all" ? "Restarting everything" : "Restarting the server"}… wait for it
-            to come back.
+            {phase.scope === "all"
+              ? tx("Restarting everything… wait for it to come back.")
+              : tx("Restarting the server… wait for it to come back.")}
           </p>
         )}
         {refusal && <p className="text-bad">{refusal}</p>}
@@ -105,11 +140,11 @@ export function RestartDialog({
               disabled={busy}
               onClick={() => run.mutate("all")}
             >
-              Restart everything
+              {tx("Restart everything")}
             </button>
           )}
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
-            Cancel
+            {tx("Cancel")}
           </button>
           <button
             type="button"
@@ -118,7 +153,7 @@ export function RestartDialog({
             disabled={busy}
             onClick={() => run.mutate("server")}
           >
-            Restart the server
+            {tx("Restart the server")}
           </button>
           {hostStale !== false && (
             <button
@@ -127,7 +162,7 @@ export function RestartDialog({
               disabled={busy}
               onClick={() => run.mutate("all")}
             >
-              Restart everything
+              {tx("Restart everything")}
             </button>
           )}
         </div>

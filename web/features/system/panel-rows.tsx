@@ -1,25 +1,22 @@
 import type { ReactNode } from "react";
-import { clockTime, plural, relativeTime } from "../../format.ts";
+import { clockTime } from "../../format.ts";
+import { plural, t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
+import { InlineError } from "../../ui.tsx";
 import type { DesktopPermission } from "../alerts/desktop.ts";
 import { usageText } from "../monitor/parts.tsx";
+import { memText } from "../monitor/queries.ts";
 import { type RendererChoice, type RendererState, softwareGl } from "../terminals/renderer.ts";
-import {
-  type Agent,
-  dayTime,
-  pct,
-  planStale,
-  renewed,
-  resetAt,
-  type Usage,
-  windowName,
-} from "./plan-text.ts";
-import type { LimitWindow, PlanUsage, ScreenChoice, SystemSnapshot } from "./queries.ts";
+import type { Usage } from "./plan-text.ts";
+import type { ScreenChoice, SystemSnapshot } from "./queries.ts";
 
+// `title` null: inside a card that already names it.
 export function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-1">
-      <h3 className="text-[11px] font-medium tracking-wide text-ink-2 uppercase">{title}</h3>
+      {title !== null && (
+        <h3 className="text-2xs font-medium tracking-wide text-ink-2 uppercase">{title}</h3>
+      )}
       {children}
     </section>
   );
@@ -27,61 +24,68 @@ export function Section({ title, children }: { title: ReactNode; children: React
 
 export function Row({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 text-[12px]">
+    <div className="flex items-center justify-between gap-3 text-xs">
       <span className="min-w-0 truncate text-ink">{label}</span>
       <span className="shrink-0 text-ink-2 tabular-nums">{value}</span>
     </div>
   );
 }
 
-export const usageOr = (u: Usage | null | { cpu: number | null; rssKb: number | null }) =>
-  (u && usageText(u.cpu, u.rssKb)) ?? "not found";
-
-const NO_SOURCE: Record<Agent, string> = {
-  claude: "No data: open a Claude session",
-  codex: "No data: open a Codex session",
-  grok: "No data: Grok does not store its limits locally",
-};
-const BAD_DATA: Record<Agent, string> = {
-  claude: "No data: Claude's saved usage cannot be read",
-  codex: "No data: Codex stores its limits in another format",
-  grok: "No data: Grok does not store its limits locally",
-};
-
-export function PlanRows({ agent, plan, now }: { agent: Agent; plan: PlanUsage; now: number }) {
-  if ("error" in plan)
-    return (
-      <p className={`text-[12px] ${agent === "grok" ? "text-ink-2" : "text-warn"}`}>
-        {(plan.error === "no_source" ? NO_SOURCE : BAD_DATA)[agent]}
-      </p>
-    );
-  const row = (w: LimitWindow) => {
-    if (renewed(w.resetAt, now)) return "renewed · no new data yet";
-    const at = resetAt(
-      w.resetAt,
-      w.minutes <= 1440 ? clockTime : (iso) => dayTime.format(new Date(iso)),
-    );
-    const when = at && (w.minutes <= 1440 ? `at ${at}` : `on ${at}`);
-    return `${pct(w.percent)}${when ? ` · renews ${when}` : ""}`;
-  };
+// What the memory guard holds stopped while the Mac is short of memory (the server's
+// machine/guard.ts). It runs again by itself; the button is for whoever would rather not wait.
+export function PausedSection({
+  paused,
+  pending,
+  error,
+  onResume,
+}: {
+  // A server from before the guard sends none.
+  paused: SystemSnapshot["paused"] | undefined;
+  pending: boolean;
+  error: string | null;
+  onResume: () => void;
+}) {
+  if (!paused?.length) return null;
   return (
-    <>
-      {plan.windows.map((w) => (
-        <Row key={w.minutes} label={windowName(w.minutes)} value={row(w)} />
-      ))}
-      <p className={`text-[11px] ${planStale(plan, now) ? "text-warn" : "text-ink-2"}`}>
-        Updated {relativeTime(plan.updatedAt, now)}
+    <Section title={tx("Paused: memory is short ({n})", { n: paused.length })}>
+      <p className="text-xs text-ink-2">
+        {tx(
+          "Stopped, not closed, so they stop growing. They run again by themselves when memory eases; a test that was mid-run may then fail on its timeout.",
+        )}
       </p>
-    </>
+      <ul aria-label={tx("Paused processes")} className="flex flex-col gap-1">
+        {paused.map((p) => (
+          // The name wraps, never cut: its end says which command was stopped.
+          <li key={p.key} className="flex items-baseline justify-between gap-3 text-xs">
+            <span className="min-w-0 text-ink [overflow-wrap:anywhere]">{p.label}</span>
+            <span className="shrink-0 text-ink-2 tabular-nums">
+              {tx("{memory} · since {time}", {
+                memory: memText(p.mb * 1024),
+                time: clockTime(p.pausedAt),
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <InlineError className="text-xs">{tx("Not resumed: {error}", { error })}</InlineError>
+      )}
+      <button type="button" className="btn self-start" disabled={pending} onClick={onResume}>
+        {pending ? tx("Resuming…") : tx("Resume now")}
+      </button>
+    </Section>
   );
 }
 
-// What the line opens: the app, each running terminal, the subscription and the sleep guard.
+export const usageOr = (u: Usage | null | { cpu: number | null; rssKb: number | null }) =>
+  (u && usageText(u.cpu, u.rssKb)) ?? tx("not found");
+
+// How long the screen stays unlocked, or with no limit.
 const SCREEN_CHOICES: { choice: ScreenChoice; label: string }[] = [
   { choice: 60, label: "1 h" },
   { choice: 120, label: "2 h" },
   { choice: 240, label: "4 h" },
-  { choice: null, label: "No limit" },
+  { choice: null, label: tx("No limit") },
 ];
 
 // The screen lock a managed Mac puts after some idle minutes: held off for a time, or while
@@ -98,19 +102,19 @@ export function ScreenRow({
   onScreen: (choice: ScreenChoice) => void;
 }) {
   const state = !screen
-    ? "The screen locks by itself after a few idle minutes on the Mac."
+    ? tx("The screen locks by itself after a few idle minutes on the Mac.")
     : screen.auto
-      ? "Active while an agent is working."
+      ? tx("Active while an agent is working.")
       : screen.until
-        ? `Active until ${clockTime(screen.until)}.`
-        : "Active until you remove it.";
+        ? tx("Active until {time}.", { time: clockTime(screen.until) })
+        : tx("Active until you remove it.");
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="flex items-center gap-1.5 font-medium text-[12px] text-ink">
+      <p className="flex items-center gap-1.5 font-medium text-xs text-ink">
         <Icon name="screen" size={14} />
-        Do not lock the screen
+        {tx("Do not lock the screen")}
       </p>
-      <p className={`text-[12px] ${screen ? "text-ok" : "text-ink-2"}`}>{state}</p>
+      <p className={`text-xs ${screen ? "text-ok" : "text-ink-2"}`}>{state}</p>
       <div className="flex flex-wrap gap-1.5">
         {SCREEN_CHOICES.map(({ choice, label }) => (
           <button
@@ -125,23 +129,25 @@ export function ScreenRow({
         ))}
         {screen && !screen.auto && (
           <button type="button" className="btn" disabled={pending} onClick={() => onScreen(false)}>
-            Remove
+            {tx("Remove")}
           </button>
         )}
       </div>
-      {error && <p className="text-[12px] text-bad">Not changed: {error}.</p>}
-      <p className="text-[11px] text-ink-2">
-        Keeps the screen on. Lock it by hand with ⌃⌘Q when you leave.
+      {error && <p className="text-xs text-bad">{tx("Not changed: {error}.", { error })}</p>}
+      <p className="text-2xs text-ink-2">
+        {tx("Keeps the screen on. Lock it by hand with ⌃⌘Q when you leave.")}
       </p>
     </div>
   );
 }
 
 const RENDERER_CHOICES: { choice: RendererChoice; label: string }[] = [
-  { choice: "auto", label: "Automatic" },
-  { choice: "gpu", label: "Forced GPU" },
+  { choice: "auto", label: tx("Automatic") },
+  { choice: "gpu", label: tx("Forced GPU") },
   { choice: "dom", label: "CPU" },
 ];
+
+const terminals = (n: number) => plural(n, { one: "{n} terminal", other: "{n} terminals" });
 
 // Who draws this page's terminals, switched live to compare what each costs.
 export function RendererRow({
@@ -155,10 +161,10 @@ export function RendererRow({
   const emulated = gpuName !== null && softwareGl(gpuName);
   const now =
     total === 0
-      ? "No terminal open in this tab."
+      ? tx("No terminal open in this tab.")
       : onGpu === 0
-        ? `Now: CPU on ${plural(total, "terminal", "terminals")}.`
-        : `Now: GPU on ${onGpu} of ${plural(total, "terminal", "terminals")}.`;
+        ? tx("Now: CPU on {terminals}.", { terminals: terminals(total) })
+        : tx("Now: GPU on {n} of {terminals}.", { n: onGpu, terminals: terminals(total) });
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap gap-1.5">
@@ -174,34 +180,37 @@ export function RendererRow({
           </button>
         ))}
       </div>
-      <p className="text-[12px] text-ink">{now}</p>
-      <p className="truncate text-[11px] text-ink-2" title={gpuName ?? undefined}>
+      <p className="text-xs text-ink">{now}</p>
+      <p className="truncate text-2xs text-ink-2" title={gpuName ?? undefined}>
         {gpuName === null
-          ? "This browser has no WebGL2: it always draws on the CPU."
+          ? tx("This browser has no WebGL2: it always draws on the CPU.")
           : `GPU: ${gpuName}`}
       </p>
       {emulated && choice === "auto" && (
-        <p className="text-[12px] text-ink-2">
-          This browser's GPU is emulated by the CPU: Automatic draws on the CPU.
+        <p className="text-xs text-ink-2">
+          {tx("This browser's GPU is emulated by the CPU: Automatic draws on the CPU.")}
         </p>
       )}
       {emulated && choice === "gpu" && (
-        <p className="text-[12px] text-warn">
-          With an emulated GPU, “Forced GPU” can use several cores.
+        <p className="text-xs text-warn">
+          {tx("With an emulated GPU, “Forced GPU” can use several cores.")}
         </p>
       )}
-      <p className="text-[11px] text-ink-2">
-        Saved in this browser. To compare, check the tab's CPU in the browser's task manager (⇧Esc).
+      <p className="text-2xs text-ink-2">
+        {tx(
+          "Saved in this browser. To compare, check the tab's CPU in the browser's task manager (⇧Esc).",
+        )}
       </p>
     </div>
   );
 }
 
 const DESKTOP_STATE: Record<Exclude<DesktopPermission, "default">, string> = {
-  granted: "On: macOS notifies you when the app is not in front.",
-  denied:
+  granted: tx("On: macOS notifies you when the app is not in front."),
+  denied: tx(
     "Chrome has them blocked. Turn them on in the icon left of the address bar (Notifications) and in System Settings → Notifications → Google Chrome.",
-  unsupported: "This browser does not allow system notifications.",
+  ),
+  unsupported: tx("This browser does not allow system notifications."),
 };
 
 export function DesktopRow({
@@ -213,16 +222,17 @@ export function DesktopRow({
 }) {
   return permission === "default" ? (
     <div className="flex flex-col items-start gap-1.5">
-      <p className="text-[12px] text-ink-2">
-        To find out while another app is in front: macOS notifies you when an agent needs you or
-        something finishes.
+      <p className="text-xs text-ink-2">
+        {tx(
+          "To find out while another app is in front: macOS notifies you when an agent needs you or something finishes.",
+        )}
       </p>
       <button type="button" className="btn" onClick={onAsk}>
-        Turn on system notifications
+        {tx("Turn on system notifications")}
       </button>
     </div>
   ) : (
-    <p className={`text-[12px] ${permission === "granted" ? "text-ok" : "text-ink-2"}`}>
+    <p className={`text-xs ${permission === "granted" ? "text-ok" : "text-ink-2"}`}>
       {DESKTOP_STATE[permission]}
     </p>
   );

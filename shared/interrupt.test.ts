@@ -19,6 +19,11 @@ describe("keysFor", () => {
   test("an idle, asking or stateless agent gets nothing", () => {
     expect(keysFor({ harness: "claude", agent: agent("needs_you") })).toBeNull();
     expect(keysFor({ harness: "claude", agent: agent("working", "permission") })).toBeNull();
+    // Its own permission through the hook, before its state says it asks; a subagent's has no
+    // dialog on its screen, so its turn still stops.
+    const held = (sub: string | null) => ({ ...agent("working"), permits: [{ sub }] });
+    expect(keysFor({ harness: "claude", agent: held(null) })).toBeNull();
+    expect(keysFor({ harness: "claude", agent: held("Explore") })).toEqual(["esc"]);
     expect(keysFor({ harness: "claude", agent: null })).toBeNull();
     expect(keysFor({ harness: "codex", agent: agent(null) })).toBeNull();
   });

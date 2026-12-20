@@ -61,6 +61,38 @@ describe("layers", () => {
   test("shared/ imports nothing else from the repo", () => {
     expect(crossing("shared", (to) => to.startsWith("shared/"))).toEqual([]);
   });
+
+  test("shared web primitives (hooks, ui/, components/ui/) never import from features/", () => {
+    const sharedLayers = ["web/hooks", "web/ui", "web/components/ui"];
+    const leaks = sharedLayers.flatMap((dir) =>
+      crossing(dir, (to) => !to.startsWith("web/features/")),
+    );
+    expect(leaks).toEqual([]);
+  });
+
+  // Features may lean on each other both ways (the Deck shows crews, a crew is made of
+  // terminals), but no module may come back to itself through its runtime imports: a cycle
+  // loads a module before the ones it needs are ready.
+  test("no web module imports itself back", () => {
+    const graph = new Map(
+      files("web")
+        .filter((f) => !/\.test\.tsx?$/.test(f))
+        .map((f) => [f, runtimeImports(f).filter((to) => TREE.has(to))]),
+    );
+    const cycles: string[] = [];
+    const state = new Map<string, "open" | "done">();
+    const walk = (f: string, path: string[]) => {
+      state.set(f, "open");
+      for (const to of graph.get(f) ?? []) {
+        if (state.get(to) === "open")
+          cycles.push([...path.slice(path.indexOf(to)), to].join(" -> "));
+        else if (!state.has(to)) walk(to, [...path, to]);
+      }
+      state.set(f, "done");
+    };
+    for (const f of graph.keys()) if (!state.has(f)) walk(f, [f]);
+    expect(cycles).toEqual([]);
+  });
 });
 
 // web/storage.ts is the only door to browser storage (its own test stubs the browser's).
@@ -102,12 +134,15 @@ const MODULE_STATE_PENDING: string[] = [];
 const MODULE_CACHES = [
   "web/storage.ts: swapped", // test seam that swaps the browser's storage
   "web/motion.ts: spinners", // elements the shared spinner timer animates
+  "web/features/memory/rich-code.tsx: drawn", // Mermaid diagrams already drawn, by source
   "web/report.ts: sent", // failures this tab already reported
   "web/features/tickets/queries.ts: boards", // one query definition per board
   "web/features/terminals/renderer.ts: drawn", // the WebGL addon of each xterm
   "web/features/terminals/renderer.ts: loading", // xterms whose addon is loading
   "web/features/terminals/renderer.ts: contexts", // each addon's WebGL context, to let it go
   "web/features/code/tokens.ts: loading", // grammars being loaded
+  "web/features/voice/field-target.ts: fields", // card fields that take a dictation, by element
+  "web/features/terminals/bring.ts: finished", // each file's finished upload, for a Retry
 ];
 
 test("no web module keeps state in a module-level let or var", () => {

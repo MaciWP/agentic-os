@@ -140,6 +140,34 @@ describe("platform", () => {
     ]);
   });
 
+  test("a missing Store app's versioned path points to its stable alias", () => {
+    const store =
+      "C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.6.6.0_x64__8wekyb3d8bbwe\\pwsh.exe";
+    const alias = "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe";
+    const parse = (shell: string) =>
+      win.parse({ terminals: { ...winTerminals, shell }, providers: { github: false } });
+    const missingShell = (p: string) => !p.endsWith("pwsh.exe");
+    const saved = process.env.LOCALAPPDATA;
+    try {
+      // The hint names the path to paste, expanded: config.json does not expand %VARS%.
+      process.env.LOCALAPPDATA = "C:\\Users\\me\\AppData\\Local";
+      expect(checkBins(parse(store), "win32", missingShell)).toEqual([
+        `terminals.shell: ${store} does not exist (a Microsoft Store update moved it: use the alias ${alias})`,
+      ]);
+      delete process.env.LOCALAPPDATA;
+      expect(checkBins(parse(store), "win32", missingShell)[0]).toEndWith(
+        "use the alias %LOCALAPPDATA%\\Microsoft\\WindowsApps\\pwsh.exe)",
+      );
+    } finally {
+      if (saved === undefined) delete process.env.LOCALAPPDATA;
+      else process.env.LOCALAPPDATA = saved;
+    }
+    // The alias itself carries no version: a missing one gets the plain message.
+    expect(checkBins(parse(alias), "win32", missingShell)).toEqual([
+      `terminals.shell: ${alias} does not exist`,
+    ]);
+  });
+
   test("an agent CLI missing from its default path is not installed, not a broken config", () => {
     const mac = configSchema("darwin").parse({ terminals: { bins: { grok: "/opt/grok" } } });
     const onlyClaude = (p: string) => !/\/(codex|grok)$/.test(p);
@@ -203,4 +231,12 @@ test("config.example.json, which the README points to, is a valid config", () =>
   );
   const parsed = configSchema("darwin").safeParse(example);
   expect(parsed.error).toBeUndefined();
+});
+
+test("process names default to none and must be valid regular expressions", () => {
+  expect(ConfigSchema.parse({}).processes).toEqual({ corporate: [], devStacks: [] });
+  expect(ConfigSchema.parse({ processes: { corporate: ["acme-.*"] } }).processes.corporate).toEqual(
+    ["acme-.*"],
+  );
+  expect(ConfigSchema.safeParse({ processes: { corporate: ["acme-("] } }).success).toBe(false);
 });

@@ -5,7 +5,8 @@ import { traced, traceId } from "./telemetry/span.ts";
 // - A read joins a load already in flight, so a page and the server's own check share one call;
 //   `fresh` skips the kept value but still joins that load.
 // - Only a success is kept, for `ttlMs` from when its load started, and only when `keep` says
-//   so; a failure drops the kept value, so the read after an error shows the error.
+//   so; a failure drops the kept value, so the read after an error shows the error. `ttlMs` can
+//   depend on the value, so a partly failed answer is kept for less time than a whole one.
 // - `invalidate()` drops the kept value and any load started before it: such a load answers
 //   its own callers but never fills the cache.
 // - With `onChange`, a kept value past its TTL is answered at once and loaded again behind it;
@@ -21,7 +22,7 @@ export type Cached<T> = {
 export function cached<T>(
   load: () => Promise<T>,
   opts: {
-    ttlMs?: number;
+    ttlMs?: number | ((value: T) => number);
     keep?: (value: T) => boolean;
     now?: () => number;
     onChange?: () => void;
@@ -29,13 +30,15 @@ export function cached<T>(
   } = {},
 ): Cached<T> {
   const { ttlMs = Number.POSITIVE_INFINITY, keep = () => true, now = Date.now, onChange } = opts;
+  const stale = (k: { at: number; value: T }) =>
+    now() - k.at >= (typeof ttlMs === "number" ? ttlMs : ttlMs(k.value));
   let generation = 0;
   let kept: { at: number; value: T } | undefined = opts.initial;
   // `trace`: who started the load, for the span of whoever joins it.
   let inflight: { generation: number; promise: Promise<T>; trace: string } | undefined;
 
   const get = ({ fresh = false }: { fresh?: boolean } = {}): Promise<T> => {
-    if (!fresh && kept && onChange && now() - kept.at >= ttlMs) {
+    if (!fresh && kept && onChange && stale(kept)) {
       const shown = JSON.stringify(kept.value);
       if (inflight?.generation !== generation) {
         // A trace of its own: the request that set it going has answered already.
@@ -55,7 +58,7 @@ export function cached<T>(
       if (!trace.getActiveSpan()?.isRecording()) return promise;
       return traced("cache wait", "wait", { "joined.trace": by }, () => promise);
     }
-    if (!fresh && kept && now() - kept.at < ttlMs) return Promise.resolve(kept.value);
+    if (!fresh && kept && !stale(kept)) return Promise.resolve(kept.value);
     return start();
   };
   const start = (): Promise<T> => {

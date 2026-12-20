@@ -1,7 +1,12 @@
 import type { TerminalKind } from "../../../server/features/terminals/contract.ts";
+import { type CrewSummary, roomTile } from "../../../shared/crews.ts";
+import { isOpen } from "../../../shared/host-contract.ts";
+import { failedCode } from "../../../shared/terminals.ts";
+import { plural, t as tr } from "../../i18n.ts";
 import { createStore, useStore } from "../../store.ts";
 import type { JobSummary } from "../projects/env-jobs.ts";
 import { jobTile } from "../terminals/grid-state.ts";
+import { subagentAsks } from "../terminals/panel.tsx";
 import {
   ENV_ACTION_LABEL,
   shortPath,
@@ -10,10 +15,10 @@ import {
 } from "../terminals/queries.ts";
 
 // What needs the user to go on: an agent that asks or finished its turn, a terminal that ended,
-// an env command that finished. Each shows as a card, chimes, and reaches the system's
+// an env command that finished, a crew whose cards or @user posts wait. Each shows as a card, chimes, and reaches the system's
 // notifications when the app is not in front. One per terminal or job: a newer one replaces it.
 
-export type AlertKind = "asks" | "turn" | "ended" | "job_ok" | "job_failed";
+export type AlertKind = "asks" | "turn" | "ended" | "job_ok" | "job_failed" | "crew";
 export type Alert = {
   key: string;
   kind: AlertKind;
@@ -25,39 +30,48 @@ export type Alert = {
   // The terminal it is about, whose own signals (the blinking ring) go with it.
   terminal: string | null;
   // Whose colour its dot takes.
-  harness: TerminalKind;
+  harness: TerminalKind | "room";
   // Shown again after the page reloaded: it already chimed and notified once.
   quiet?: true;
 };
 
-export function terminalAlert(t: TerminalInfo): Alert {
+const failed = (error: string | null | undefined) =>
+  error ? tr("failed: {error}", { error }) : tr("failed");
+
+// A crew's agent has no tile: its alert opens the crew's room (`crew`), which shows it.
+export function terminalAlert(t: TerminalInfo, crew: string | null = null): Alert {
   const base = {
     key: `terminal:${t.id}`,
     title: `${terminalLabel(t)} · ${shortPath(t.cwd)}`,
-    tile: t.id,
+    tile: crew ? roomTile(crew) : t.id,
     terminal: t.id,
     harness: t.harness,
   };
-  if (t.state !== "running") {
-    const bad = t.state !== "exited" || (t.exitCode !== null && t.exitCode !== 0);
-    const code = t.exitCode !== null && t.exitCode !== 0 ? ` with code ${t.exitCode}` : "";
+  if (!isOpen(t.state)) {
+    const bad = t.state !== "exited" || failedCode(t.exitCode);
     return {
       ...base,
       kind: "ended",
       tone: bad ? "bad" : "warn",
       detail:
         t.state === "lost"
-          ? "was lost"
+          ? tr("was lost")
           : t.state === "failed"
-            ? `failed${t.error ? `: ${t.error}` : ""}`
-            : `finished${code}`,
+            ? failed(t.error)
+            : failedCode(t.exitCode)
+              ? tr("finished with code {code}", { code: String(t.exitCode) })
+              : tr("finished"),
     };
   }
-  if (t.agent?.asks === "permission")
-    return { ...base, kind: "asks", tone: "warn", detail: "asks permission to continue" };
+  // Through the hook, while the agent works on: one of its subagents waits for leave.
+  if (subagentAsks(t))
+    return { ...base, kind: "asks", tone: "warn", detail: tr("has a subagent asking permission") };
+  // Its own, also before its state says so.
+  if (t.agent?.asks === "permission" || (!t.agent?.asks && t.agent?.permits?.length))
+    return { ...base, kind: "asks", tone: "warn", detail: tr("asks permission to continue") };
   if (t.agent?.asks)
-    return { ...base, kind: "asks", tone: "warn", detail: "is asking you something" };
-  return { ...base, kind: "turn", tone: "warn", detail: "finished its turn" };
+    return { ...base, kind: "asks", tone: "warn", detail: tr("is asking you something") };
+  return { ...base, kind: "turn", tone: "warn", detail: tr("finished its turn") };
 }
 
 export function jobAlert(j: JobSummary): Alert {
@@ -68,10 +82,54 @@ export function jobAlert(j: JobSummary): Alert {
     kind: ok ? "job_ok" : "job_failed",
     tone: ok ? "ok" : "bad",
     title: what,
-    detail: ok ? "done" : `failed${j.error ? `: ${j.error}` : ""}`,
+    detail: ok ? tr("done") : failed(j.error),
     tile: j.env ? jobTile(j.env) : null,
     terminal: null,
     harness: "env",
+  };
+}
+
+// "2 decisions · 1 mention wait for you": cards and @user posts named apart.
+export function crewWaitText(c: Pick<CrewSummary, "waiting" | "mentions">) {
+  const mentions = c.mentions ?? 0;
+  const decisions = c.waiting - mentions;
+  const parts = [
+    decisions > 0 && plural(decisions, { one: "{n} decision", other: "{n} decisions" }),
+    mentions > 0 && plural(mentions, { one: "{n} mention", other: "{n} mentions" }),
+  ].filter(Boolean);
+  const what = parts.join(" · ");
+  return c.waiting === 1
+    ? tr("{what} waits for you", { what })
+    : tr("{what} wait for you", { what });
+}
+
+export function crewAlert(c: CrewSummary): Alert {
+  return {
+    key: `crew:${c.id}`,
+    kind: "crew",
+    tone: "warn",
+    title: c.name,
+    detail: crewWaitText(c),
+    tile: roomTile(c.id),
+    terminal: null,
+    harness: "room",
+  };
+}
+
+// How the crews changed since the last read: `loud` waits on more than before (the first read
+// is quiet: a reload already chimed), `quiet` changed its count otherwise, `gone` waits on
+// nothing now or left the list.
+export function crewChanges(before: ReadonlyMap<string, number> | null, now: CrewSummary[]) {
+  const live = new Set(now.map((c) => c.id));
+  const waits = now.filter((c) => c.waiting > 0 && c.waiting !== before?.get(c.id));
+  const grew = (c: CrewSummary) => before !== null && c.waiting > (before.get(c.id) ?? 0);
+  return {
+    loud: waits.filter(grew),
+    quiet: waits.filter((c) => !grew(c)),
+    gone: [
+      ...now.filter((c) => c.waiting === 0).map((c) => c.id),
+      ...[...(before?.keys() ?? [])].filter((id) => !live.has(id)),
+    ].map((id) => `crew:${id}`),
   };
 }
 
@@ -96,6 +154,20 @@ export function raise(add: Alert[]) {
 }
 
 export const restore = (add: Alert[]) => raise(add.map((a) => ({ ...a, quiet: true })));
+
+// Updates alerts where they stand, quietly: a crew whose count dropped keeps its place in Next
+// instead of jumping ahead of older asks. One not in the list joins at the end.
+export function replace(change: Alert[]) {
+  if (change.length === 0) return;
+  const by = new Map(change.map((a): [string, Alert] => [a.key, { ...a, quiet: true }]));
+  alerts.update((now) => {
+    const known = new Set(now.map((a) => a.key));
+    return [
+      ...now.map((a) => by.get(a.key) ?? a),
+      ...[...by.values()].filter((a) => !known.has(a.key)),
+    ];
+  });
+}
 
 export function dismiss(key: string) {
   alerts.update((now) => (now.some((a) => a.key === key) ? now.filter((a) => a.key !== key) : now));

@@ -19,6 +19,7 @@ import {
   MAX_PASTE_IMAGE_BYTES as MAX_IMAGE_BYTES,
   type PasteImageType as Mime,
   PASTE_IMAGE_TYPES,
+  sniffImage as sniff,
 } from "../../../shared/terminals.ts";
 import { errorMessage } from "../../error-message.ts";
 
@@ -36,8 +37,9 @@ const EXT: Record<Mime, string> = {
 // Base64 is 4/3 of the bytes; anything longer cannot decode under the cap.
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 export const ImageBody = z.strictObject({
-  // A capture the browser took itself (its screen picker), kept with the server's own.
-  source: z.literal("captured").optional(),
+  // A capture the browser took itself (its screen picker), kept with the server's own; or an
+  // image pasted into a Canvas note, kept for as long as a note shows it.
+  source: z.enum(["captured", "note"]).optional(),
   image: z.strictObject({
     mime: z.enum(PASTE_IMAGE_TYPES),
     data: z
@@ -47,17 +49,6 @@ export const ImageBody = z.strictObject({
       .refine((d) => d.length % 4 === 0 && BASE64.test(d), "not base64"),
   }),
 });
-
-// The format the bytes themselves say, whatever the clipboard or the file name claimed.
-export function sniff(b: Uint8Array): Mime | null {
-  const at = (i: number, ...xs: number[]) => xs.every((x, j) => b[i + j] === x);
-  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
-  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
-  if (at(0, 0x47, 0x49, 0x46, 0x38) && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61)
-    return "image/gif";
-  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
-  return null;
-}
 
 // Only files this module wrote are ever listed as pasted or pruned; a write in progress has
 // the dot name and becomes an image only by its rename.
@@ -88,21 +79,22 @@ export class ImageError extends Error {
 
 // Writes the image under a name the server picks (0600, in a 0700 folder): to a dot name
 // first, then renamed, so a list never reads half a file. Drops its own files older than a
-// week. Returns the absolute path.
+// week, unless `prune` is false (a note's images go only when no note shows them). Returns
+// the absolute path.
 export async function saveImage(
   dir: string,
   bytes: Uint8Array,
-  { claimed, now = Date.now() }: { claimed?: Mime; now?: number } = {},
+  {
+    claimed,
+    now = Date.now(),
+    prune = true,
+  }: { claimed?: Mime; now?: number; prune?: boolean } = {},
 ) {
   const mime = checkImage(bytes, claimed);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await chmod(dir, 0o700);
-  for (const name of await readdir(dir)) {
-    if (!OURS.test(name) && !PARTIAL.test(name)) continue;
-    const path = join(dir, name);
-    const s = await stat(path).catch(() => null);
-    if (s && now - s.mtimeMs > KEEP_MS) await unlink(path).catch(() => {});
-  }
+  await dropOld(dir, now, () => prune);
+
   const id = randomUUID();
   const partial = join(dir, `.${id}.tmp`);
   const path = join(dir, `${id}.${EXT[mime]}`);
@@ -110,6 +102,25 @@ export async function saveImage(
   await rename(partial, path);
   return path;
 }
+
+// The files this module wrote into `dir` that are older than a week and that `drop` lets go.
+async function dropOld(dir: string, now: number, drop: (name: string) => boolean) {
+  const names = await readdir(dir).catch((err) => {
+    if (errno(err) === "ENOENT") return [];
+    throw err;
+  });
+  for (const name of names) {
+    if ((!OURS.test(name) && !PARTIAL.test(name)) || !drop(name)) continue;
+    const path = join(dir, name);
+    const s = await stat(path).catch(() => null);
+    if (s && now - s.mtimeMs > KEEP_MS) await unlink(path).catch(() => {});
+  }
+}
+
+// A note's image as its text names it: `/api/images/note:<file>`, the id maybe escaped, after
+// the app's origin or not.
+const NOTE_URL =
+  /(?:https?:\/\/[^\s/)]+)?\/api\/images\/note(?::|%3A)([0-9a-f-]{36}\.(?:png|jpg|gif|webp))/gi;
 
 // The type of an image within the cap, and the one it claimed to be, if any.
 function checkImage(bytes: Uint8Array, claimed?: Mime): Mime {
@@ -155,7 +166,7 @@ export async function readChecked(
   }
 }
 
-export type SourceId = "pasted" | "captured" | "folder";
+export type SourceId = "pasted" | "captured" | "note" | "folder";
 // The sources the app writes to itself.
 export type OwnSourceId = Exclude<SourceId, "folder">;
 export type ImageSource = {
@@ -164,6 +175,8 @@ export type ImageSource = {
   // The app's own folder: missing means nothing pasted yet, and only its files are reused
   // in place.
   own: boolean;
+  // Left out of the history the picker lists (a note's images belong to the note).
+  listed?: boolean;
 };
 export type SourceState = {
   source: SourceId;
@@ -203,6 +216,7 @@ export class ImageStore {
     const items: ImageItem[] = [];
     const states: SourceState[] = [];
     for (const source of await this.sources()) {
+      if (source.listed === false) continue;
       const state: SourceState = { source: source.id, state: "ok", dir: source.dir, detail: null };
       try {
         for (const entry of await readdir(source.dir, { withFileTypes: true })) {
@@ -254,7 +268,8 @@ export class ImageStore {
     if (path) {
       const t = new Date(this.now());
       await utimes(path, t, t);
-    } else path = await saveImage(dir, bytes, { claimed, now: this.now() });
+    } else
+      path = await saveImage(dir, bytes, { claimed, now: this.now(), prune: source !== "note" });
     const name = basename(path);
     const s = await stat(path);
     const item: ImageItem = {
@@ -296,6 +311,28 @@ export class ImageStore {
       if (same) return path;
     }
     return null;
+  }
+
+  // A note's images no note shows any more, a week after they were kept: the week covers a
+  // draft not yet saved. `texts` is every note's text.
+  async pruneNotes(texts: readonly string[]): Promise<void> {
+    const dir = await this.noteDir();
+    if (!dir) return;
+    const shown = new Set(texts.flatMap((t) => [...t.matchAll(NOTE_URL)].map((m) => m[1])));
+    await dropOld(dir, this.now(), (name) => !shown.has(name));
+  }
+
+  // A note's text for an agent: each of its images' URLs becomes the file's path, which the
+  // agent can open. A name that is not one of ours stays as it was.
+  async notePaths(text: string): Promise<string> {
+    if (!/\/api\/images\/note/i.test(text)) return text;
+    const dir = await this.noteDir();
+    if (!dir) return text;
+    return text.replace(NOTE_URL, (url, name: string) => (OURS.test(name) ? join(dir, name) : url));
+  }
+
+  private async noteDir() {
+    return (await this.sources()).find((s) => s.id === "note" && s.own)?.dir ?? null;
   }
 
   // The paths to type for these ids, every one resolved before any is used. A pasted or

@@ -1,8 +1,9 @@
 import { type ReactNode, useState } from "react";
 import { copyText } from "../../clipboard.ts";
+import { t as tx } from "../../i18n.ts";
 import { LOCALE } from "../../locale.ts";
+import { type HeaderDrag, PanelTile, TileHeader } from "../../ui/panel-tile.tsx";
 import { ErrorState, InlineError, SkeletonRows } from "../../ui.tsx";
-import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
 import { type ProposalView, useProposals, useRecording, useRecordingActions } from "./queries.ts";
 
 // A recorded meeting as a Deck tile: how the capture goes while the call lasts, then what the
@@ -10,26 +11,27 @@ import { type ProposalView, useProposals, useRecording, useRecordingActions } fr
 // text. The server puts it in the "System" block when a recording starts.
 
 export const STATUS: Record<string, string> = {
-  recording: "Recording",
-  transcribing: "Transcribing",
-  diarizing: "Separating voices",
-  ready: "Ready",
-  failed: "Failed",
+  recording: tx("Recording"),
+  transcribing: tx("Transcribing"),
+  diarizing: tx("Separating voices"),
+  ready: tx("Ready"),
+  failed: tx("Failed"),
 };
 const WARNING: Record<string, string> = {
-  mic_silent:
+  mic_silent: tx(
     "The mic is barely picking up voice: if you are talking and it continues, check the Teams mic.",
-  system_silent: "No audio is coming from the call.",
+  ),
+  system_silent: tx("No audio is coming from the call."),
 };
 const KIND: { kind: ProposalView["kind"]; title: string }[] = [
-  { kind: "action", title: "Actions" },
-  { kind: "decision", title: "Decisions" },
-  { kind: "memory", title: "To remember" },
+  { kind: "action", title: tx("Actions") },
+  { kind: "decision", title: tx("Decisions") },
+  { kind: "memory", title: tx("To remember") },
 ];
 const WHERE: Record<ProposalView["kind"], string> = {
-  action: "task created",
-  decision: "in the note, Decisions",
-  memory: "in the note, To remember",
+  action: tx("task created"),
+  decision: tx("in the note, Decisions"),
+  memory: tx("in the note, To remember"),
 };
 
 const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
@@ -38,7 +40,7 @@ export const clock = (s: number) =>
     ? `${pad(s / 3600)}:${pad((s % 3600) / 60)}:${pad(s % 60)}`
     : `${pad(s / 60)}:${pad(s % 60)}`;
 export const who = (speaker: string) =>
-  speaker === "me" ? "Me" : speaker === "others" ? "Others" : speaker;
+  speaker === "me" ? tx("Me") : speaker === "others" ? tx("Others") : speaker;
 const when = (iso: string) =>
   new Date(iso).toLocaleString(LOCALE, {
     day: "numeric",
@@ -59,20 +61,20 @@ export function RecView({
   drag?: HeaderDrag;
 }) {
   return (
-    <div className="flex h-full min-h-0 flex-col bg-panel text-ink">
+    <PanelTile>
       {recording ? (
         <Recording id={recording} lead={lead} actions={actions} drag={drag} />
       ) : (
         <>
-          <TileHeader lead={lead} harness="rec" chip="Meeting" label="?" drag={drag}>
+          <TileHeader lead={lead} harness="rec" chip={tx("Meeting")} label="?" drag={drag}>
             {actions}
           </TileHeader>
-          <p className="px-4 py-3 text-[12px] text-ink-2">
-            This tile does not say which recording it is for: remove it from the Deck.
+          <p className="px-4 py-3 text-xs text-ink-2">
+            {tx("This tile does not say which recording it is for: remove it from the Deck.")}
           </p>
         </>
       )}
-    </div>
+    </PanelTile>
   );
 }
 
@@ -94,8 +96,8 @@ function Recording({
     <TileHeader
       lead={lead}
       harness="rec"
-      chip="Meeting"
-      label={t ? `Call · ${when(t.createdAt)}` : "Call"}
+      chip={tx("Meeting")}
+      label={t ? tx("Call · {when}", { when: when(t.createdAt) }) : tx("Call", { ctx: "meeting" })}
       drag={drag}
     >
       {t && (
@@ -106,11 +108,11 @@ function Recording({
       {t?.status === "recording" && (
         <button
           type="button"
-          className="btn-ghost text-[12px] text-term-ink"
+          className="btn-ghost text-xs text-term-ink"
           disabled={act.stop.isPending}
           onClick={() => act.stop.mutate()}
         >
-          Stop
+          {tx("Stop")}
         </button>
       )}
       {actions}
@@ -134,16 +136,16 @@ function Recording({
   return (
     <>
       {header}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-[12px]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-xs">
         {act.stop.isError && <InlineError>{act.stop.error.message}</InlineError>}
         {t.status === "failed" ? (
-          <InlineError>{t.error ?? "The recording failed."}</InlineError>
+          <InlineError>{t.error ?? tx("The recording failed.")}</InlineError>
         ) : t.status !== "ready" ? (
           <p className="text-ink-2">
             {total > 0
-              ? `${done} of ${total} five-minute blocks transcribed.`
-              : "The first block is transcribed after five minutes."}
-            {t.status === "diarizing" && " Separating the voices of the call."}
+              ? tx("{done} of {total} five-minute blocks transcribed.", { done, total })
+              : tx("The first block is transcribed after five minutes.")}
+            {t.status === "diarizing" && tx(" Separating the voices of the call.")}
           </p>
         ) : null}
         {t.warnings.map((w) => (
@@ -168,34 +170,35 @@ export function Review({ id }: { id: string }) {
   const again = (
     <button
       type="button"
-      className="btn-ghost text-[12px]"
+      className="btn-ghost text-xs"
       disabled={act.review.isPending}
       onClick={() => act.review.mutate()}
     >
-      Review again
+      {tx("Review again")}
     </button>
   );
   if (q.isPending) return <SkeletonRows count={2} />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const p = q.data.proposals;
   return (
-    <section aria-label="Proposals" className="mb-3">
+    <section aria-label={tx("Proposals")} className="mb-3">
       <div className="flex items-center gap-2">
-        <h3 className="flex-1 font-semibold text-ink">Proposals</h3>
+        <h3 className="flex-1 font-semibold text-ink">{tx("Proposals")}</h3>
         {again}
       </div>
       {act.review.isError && <InlineError>{act.review.error.message}</InlineError>}
       {act.decide.isError && <InlineError>{act.decide.error.message}</InlineError>}
       {!p ? (
         <p className="text-ink-2">
-          An agent reads the transcript in the Deck “Meetings” of the System block. Its proposals
-          show up here; if you close it before, “Review again”.
+          {tx(
+            "An agent reads the transcript in the Deck “Meetings” of the System block. Its proposals show up here; if you close it before, “Review again”.",
+          )}
         </p>
       ) : (
         <>
           {p.summary && <p className="my-1 text-ink-2">{p.summary}</p>}
           {p.items.length === 0 && (
-            <p className="text-ink-2">The agent saw nothing worth saving.</p>
+            <p className="text-ink-2">{tx("The agent saw nothing worth saving.")}</p>
           )}
           {KIND.map(({ kind, title }) => {
             const items = p.items.filter((i) => i.kind === kind);
@@ -235,12 +238,12 @@ function Proposal({
   const decided = item.decision;
   const meta = [
     item.owner,
-    item.dueOn && `for ${item.dueOn}`,
-    item.at != null && `min ${clock(item.at)}`,
+    item.dueOn && tx("for {date}", { date: item.dueOn }),
+    item.at != null && tx("min {time}", { time: clock(item.at) }),
   ].filter(Boolean);
   return (
     <li
-      className={`rounded border border-line px-2 py-1 ${decided ? "opacity-60" : ""}`}
+      className={`rounded-md border border-glass-line bg-[var(--glass-surface-subtle)] px-2.5 py-1.5 ${decided ? "opacity-60" : ""}`}
       data-proposal={item.kind}
     >
       {draft === null ? (
@@ -249,8 +252,8 @@ function Proposal({
         </p>
       ) : (
         <textarea
-          aria-label="Proposal text"
-          className="w-full rounded border border-line bg-panel p-1"
+          aria-label={tx("Proposal text")}
+          className="glass-input w-full px-2 py-1 text-xs"
           rows={2}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -260,13 +263,15 @@ function Proposal({
         <span className="flex-1">{meta.join(" · ")}</span>
         {decided ? (
           <span>
-            {decided.state === "accepted" ? `Accepted: ${WHERE[item.kind]}` : "Dismissed"}
+            {decided.state === "accepted"
+              ? tx("Accepted: {where}", { where: WHERE[item.kind] })
+              : tx("Dismissed")}
           </span>
         ) : (
           <>
             {draft === null && (
               <button type="button" className="btn-ghost" onClick={() => setDraft(item.text)}>
-                Edit
+                {tx("Edit")}
               </button>
             )}
             <button
@@ -275,7 +280,7 @@ function Proposal({
               disabled={busy}
               onClick={() => onDecide("discarded")}
             >
-              Dismiss
+              {tx("Dismiss")}
             </button>
             <button
               type="button"
@@ -283,7 +288,7 @@ function Proposal({
               disabled={busy || draft?.trim() === ""}
               onClick={() => onDecide("accepted", draft?.trim() || undefined)}
             >
-              Accept
+              {tx("Accept")}
             </button>
           </>
         )}
@@ -303,8 +308,8 @@ function Voices({
   onSave: (names: Record<string, string>) => void;
 }) {
   return (
-    <section aria-label="Voices" className="mb-3">
-      <h3 className="font-semibold text-ink">Voices</h3>
+    <section aria-label={tx("Voices")} className="mb-3">
+      <h3 className="font-semibold text-ink">{tx("Voices")}</h3>
       <div className="mt-1 flex flex-wrap gap-2">
         {labels
           .filter((l) => l !== "me")
@@ -312,9 +317,9 @@ function Voices({
             <label key={label} className="flex items-center gap-1 text-ink-2">
               {label}
               <input
-                className="w-32 rounded border border-line bg-panel px-1 text-ink"
+                className="glass-input w-32 px-2 py-0.5 text-xs"
                 defaultValue={names[label] ?? ""}
-                placeholder="Name"
+                placeholder={tx("Name")}
                 onBlur={(e) => {
                   const value = e.target.value.trim();
                   if (value !== (names[label] ?? "")) onSave({ ...names, [label]: value });
@@ -337,15 +342,15 @@ function Text({
   const [copied, setCopied] = useState(false);
   if (segments.length === 0) return null;
   return (
-    <section aria-label="Transcript">
+    <section aria-label={tx("Transcript")}>
       <div className="flex items-center gap-2">
-        <h3 className="flex-1 font-semibold text-ink">Transcript</h3>
+        <h3 className="flex-1 font-semibold text-ink">{tx("Transcript")}</h3>
         <button
           type="button"
-          className="btn-ghost text-[12px]"
+          className="btn-ghost text-xs"
           onClick={() => copyText(markdown).then(() => setCopied(true))}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? tx("Copied") : tx("Copy")}
         </button>
       </div>
       <ol className="mt-1 flex flex-col gap-0.5">

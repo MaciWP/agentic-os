@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from "bun";
 import type { z } from "zod";
+import type { AgentAskData, AgentPermit } from "../../../shared/agent-asks.ts";
 import type { ConsultationControl } from "../../../shared/coordination.ts";
 import type {
   CreateEnvRequest,
@@ -8,6 +9,7 @@ import type {
   PasteMode,
   RestartBody,
   RunEnvRequest,
+  ScreenAnsi,
   ScreenText,
   TerminalRecord,
   WaitResult,
@@ -26,6 +28,7 @@ export {
   NameBody,
   PasteMode,
   RestartBody,
+  type ScreenAnsi,
   type ScreenText,
   TerminalRecord,
   TerminalState,
@@ -48,7 +51,8 @@ export type AgentState = "working" | "needs_you";
 export type AgentAsk = "permission" | "question";
 // `title` and `prompt`: what it works on, the session title and the last prompt its harness
 // keeps in the transcript (Claude only). `lastMessage`: the start of the last thing it said
-// (Claude, Codex); `question`: the text of the question it waits on (Claude).
+// (Claude, Codex); `question`: the text of the question it waits on (Claude); `tool`: the tool
+// it runs right now, while it works (Claude).
 export type AgentInfo = {
   sessionId: string | null;
   state: AgentState | null;
@@ -57,9 +61,13 @@ export type AgentInfo = {
   prompt?: string;
   lastMessage?: string;
   question?: string;
-  // The whole open ask, hashed with its options (doing.ts): the Canvas answers agents together
-  // only when theirs match.
-  askKey?: string;
+  tool?: string;
+  // What it asks in full: a question or a plan through its hook (agents/asks.ts), or a turn
+  // that ended on a decision in prose, answered by writing to it.
+  ask?: AgentAskData;
+  // The permissions it or its subagents wait on, brought by the hook (agents/asks.ts), oldest
+  // first. Apart from `ask`: a subagent's permission never takes the place of a question.
+  permits?: AgentPermit[];
 };
 
 // How far an agent's published plan is (workboard/store.ts): its tasks done and in all.
@@ -93,6 +101,10 @@ export type TerminalInfo = TerminalRecord & {
   agent?: AgentInfo | null;
   objective?: Objective | null;
   model?: string | null;
+  // Its launch effort, beside the model (terminals/models.ts).
+  effort?: string | null;
+  // On the local model, launched outside the sandbox (terminals/models.ts); absent otherwise.
+  unsandboxed?: boolean;
   parent?: string | null;
   plan?: PlanProgress | null;
 };
@@ -124,6 +136,9 @@ export interface Terminals {
   launchStatus?(id: string): Awaitable<LaunchStatus | null>;
   // Records the agent that launched `id`; only the first one sticks (terminals/models.ts).
   setParent?(id: string, parent: string): void;
+  // Records the model and effort the terminal's next start takes (terminals/models.ts): a
+  // restart or a resume reads them from its row. Null clears one.
+  setLaunch?(id: string, launch: { model: string | null; effort: string | null }): void;
   createEnv(req: CreateEnvRequest, size?: { cols?: number; rows?: number }): Promise<TerminalInfo>;
   runEnv(req: RunEnvRequest, size?: { cols?: number; rows?: number }): Promise<TerminalInfo>;
   // `take` displaces a window that holds the terminal; without it, that window keeps it and
@@ -134,10 +149,16 @@ export interface Terminals {
   resize(id: string, client: Client, cols: number, rows: number): void;
   // Agent access without attaching: the open window keeps its place.
   read(id: string, lines?: number): Awaitable<ScreenText | undefined>;
+  // The visible screen in colour, for a look without attaching.
+  peek(id: string): Awaitable<ScreenAnsi | undefined>;
   write(id: string, data: string, opts?: { paste?: PasteMode }): Awaitable<boolean>;
   waitFor(id: string, opts: WaitOptions): Promise<WaitResult | undefined>;
   stop(id: string): Awaitable<boolean>;
-  // Reopens a lost agent terminal with its own id; undefined when none is lost.
+  // Stops a running agent to free its memory and keeps it in the list as hibernated; false when
+  // it is not running, has no session to come back to, or took input in the last `quietMs`.
+  // `resume` wakes it.
+  hibernate(id: string, quietMs?: number): Awaitable<boolean>;
+  // Reopens a lost or hibernated agent terminal with its own id; undefined when there is none.
   resume(id: string): Promise<TerminalInfo | undefined>;
   // Stops a running agent and reopens it with its session and its id; undefined when there
   // is no such terminal, `refused` (nothing stopped) when it cannot come back.

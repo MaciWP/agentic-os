@@ -1,12 +1,13 @@
 import { dayOf } from "../../../shared/days.ts";
 import { clockTime } from "../../format.ts";
+import { t } from "../../i18n.ts";
 import { LANGUAGE, LOCALE } from "../../locale.ts";
 import { ticketsIn } from "./keys.ts";
 import type { DocSummary } from "./queries.ts";
 
 // The notes desk's plain logic: days, groups, and where a quick note is written.
 
-export const NONE = "No ticket";
+export const NONE = t("No ticket");
 
 export const dayKey = (ms: number) => dayOf(new Date(ms));
 const dateOf = (day: string) => new Date(`${day}T12:00:00`);
@@ -14,8 +15,8 @@ const dateOf = (day: string) => new Date(`${day}T12:00:00`);
 // "Today", "Yesterday", the weekday within a week, else the full date (with the year past ~10 months).
 export function dayLabel(day: string, now: number): string {
   const diff = Math.round((dateOf(dayKey(now)).getTime() - dateOf(day).getTime()) / 86_400_000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Yesterday";
+  if (diff === 0) return t("Today");
+  if (diff === 1) return t("Yesterday");
   const opts: Intl.DateTimeFormatOptions =
     diff < 7
       ? { weekday: "long" }
@@ -34,7 +35,7 @@ export const shortDate = (day: string) =>
 // "today", "yesterday" or the short date, for an entry listed outside its day.
 export function shortDay(ms: number, now: number): string {
   const label = dayLabel(dayKey(ms), now);
-  if (label === "Today" || label === "Yesterday") return label.toLowerCase();
+  if (label === t("Today") || label === t("Yesterday")) return label.toLowerCase();
   return shortDate(dayKey(ms));
 }
 

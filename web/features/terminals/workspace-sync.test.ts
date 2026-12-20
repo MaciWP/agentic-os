@@ -12,6 +12,7 @@ import {
 } from "./decks.ts";
 import {
   discardWorkspace,
+  readWorkspace,
   receive,
   retryWorkspace,
   sendIntent,
@@ -236,6 +237,17 @@ test("an answer waits for the requests still on their way, so it never undoes th
     ["a", ["t1", "t2"]],
     ["b", ["t3"]],
   ]);
+});
+
+test("a workspace read that never settles gives up instead of loading forever", async () => {
+  // A stalled request (no answer, no error) must reject, so the notice shows the error with
+  // its Retry, never "Loading shared decks…" for good.
+  fetchSpy.mockImplementation(((_url: string, init?: RequestInit) => {
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    });
+  }) as unknown as typeof fetch);
+  await expect(readWorkspace(20)).rejects.toThrow();
 });
 
 test("a view change never changes membership: layout, maximise, tab order", () => {

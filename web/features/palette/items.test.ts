@@ -22,6 +22,7 @@ describe("palette items", () => {
       "page:/agents",
       "page:/usage",
       "page:/health",
+      "page:/observe",
       "page:/tickets",
       "page:/docs",
       "t:t1",

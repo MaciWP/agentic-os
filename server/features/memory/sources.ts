@@ -47,7 +47,6 @@ export type SourceRoots = {
 export const MAX_DOC_BYTES = 1 << 20;
 const MAX_PER_SOURCE = 2000;
 const MAX_DEPTH = 6;
-export const WRITABLE: SourceId[] = ["notes", "memory", "prompts"];
 
 async function subdirs(dir: string): Promise<string[]> {
   const items = await readdir(dir, { withFileTypes: true }).catch(() => [] as Dirent[]);

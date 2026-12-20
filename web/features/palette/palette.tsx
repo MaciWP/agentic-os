@@ -8,10 +8,18 @@ import {
   useRef,
   useState,
 } from "react";
+import { t as tx } from "../../i18n.ts";
 import { Icon, type IconName } from "../../icons.tsx";
-import { shortcut } from "../../keys.ts";
+import {
+  captureShortcut,
+  isMacClient,
+  shortcut,
+  switchKeyLabel,
+  systemKeyLabel,
+} from "../../keys.ts";
 import { useActiveOption } from "../../listbox.ts";
-import { isOff } from "../../ui.tsx";
+import { isOff, Modal } from "../../ui.tsx";
+import { countUse } from "../observe/ui-count.ts";
 import { useProjects } from "../projects/queries.ts";
 import { usePullRequests } from "../prs/panel.tsx";
 import {
@@ -28,7 +36,14 @@ import { HarnessDot } from "../terminals/harness.tsx";
 import { LaunchDialog } from "../terminals/launch-dialog.tsx";
 import { type TerminalInfo, useTerminals } from "../terminals/queries.ts";
 import { useTickets } from "../tickets/queries.ts";
-import { buildItems, matchItems, PAGES, type PaletteItem } from "./items.ts";
+import {
+  buildItems,
+  GROUP_LABEL,
+  matchItems,
+  PAGES,
+  type PaletteGroup,
+  type PaletteItem,
+} from "./items.ts";
 
 // What the Deck lends the palette while it is open: its numbered tiles, the bring that types
 // into one (and says how it went in the Deck's own notice), and the open that adds a tile.
@@ -45,6 +60,10 @@ export type DeckCommand = {
   hint?: string;
   icon: IconName;
   run: () => void;
+  // Listed but refused, as a disabled menu item is: a full Deck to move into.
+  disabled?: boolean;
+  // Where it is listed: the open Deck's by default.
+  group?: PaletteGroup;
 };
 
 // `copy` opens “Copy context” for a ticket or a PR, from the palette or a projects row.
@@ -56,6 +75,7 @@ type Palette = {
   // The Canvas, while open, takes a launch to place it there; elsewhere the palette's dialog.
   launcher: { current: ((seed: LaunchSeed) => void) | null };
   show: () => void;
+  shortcuts: () => void;
   copy: (item: ContextItem) => void;
 };
 const PaletteContext = createContext<Palette | null>(null);
@@ -101,13 +121,15 @@ export const useLaunchHere = (launch: (seed: LaunchSeed) => void) =>
 // ⌘K anywhere. Ctrl+K too, except inside a terminal, where it is the shell's kill-line.
 const isShortcut = (e: globalThis.KeyboardEvent) => {
   if (e.key.toLowerCase() !== "k" || e.altKey || e.shiftKey) return false;
-  const inTerminal =
-    e.target instanceof Element && e.target.closest("[data-terminal-screen]") !== null;
-  return e.metaKey || (e.ctrlKey && !inTerminal);
+  const inside = (where: string) => e.target instanceof Element && e.target.closest(where) !== null;
+  // A note's editor takes ⌘K and Ctrl+K for a link (note-format.ts).
+  if (inside("[data-note-editor]")) return false;
+  return e.metaKey || (e.ctrlKey && !inside("[data-terminal-screen]"));
 };
 
 export function PaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [copying, setCopying] = useState<ContextItem | null>(null);
   const [launching, setLaunching] = useState<LaunchSeed | null>(null);
   const [palette] = useState<Palette>(() => ({
@@ -120,15 +142,22 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
           [
             {
               key: "launch",
-              label: "Launch an agent…",
+              label: tx("Launch an agent…"),
               icon: "agents",
               run: () => setLaunching({}),
+            },
+            {
+              key: "shortcuts",
+              label: tx("Keyboard shortcuts"),
+              icon: "question",
+              run: () => setShortcutsOpen(true),
             },
           ],
         ],
       ]),
     },
     show: () => setOpen(true),
+    shortcuts: () => setShortcutsOpen(true),
     copy: setCopying,
   }));
   useEffect(() => {
@@ -157,7 +186,66 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
       )}
       {copying && <ContextDialog item={copying} onClose={() => setCopying(null)} />}
       {launching && <LaunchDialog seed={launching} onClose={() => setLaunching(null)} />}
+      {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
     </PaletteContext.Provider>
+  );
+}
+
+function ShortcutsModal({ onClose }: { onClose: () => void }) {
+  const findKey = isMacClient() ? shortcut("F") : "Ctrl+Shift+F";
+  const sections: readonly { title: string; rows: readonly [string, string][] }[] = [
+    {
+      title: tx("Global"),
+      rows: [
+        [shortcut("K"), tx("Command palette (search pages, decks, tickets, PRs)")],
+        [switchKeyLabel(), tx("Switch Deck (3D stack)")],
+        [shortcut(".", { shift: true }), tx("Jump to next waiting agent")],
+        [systemKeyLabel(), tx("System: subscriptions, CPU, memory and restart")],
+      ],
+    },
+    {
+      title: tx("Deck & terminals"),
+      rows: [
+        [captureShortcut(), tx("Capture screen into active terminal")],
+        [shortcut("V", { shift: true }), tx("Image history picker")],
+        ["⌃⌘", tx("Hold to dictate into active agent")],
+        [findKey, tx("Find in terminal")],
+      ],
+    },
+    {
+      title: tx("Notes, Git & Code"),
+      rows: [
+        ["/ · j / k · e", tx("Notes: search, next/previous note, edit")],
+        [`${shortcut("P")} · ⌃-`, tx("Code: quick open file, go back")],
+        ["j / k · n / p · s", tx("Git: next/previous file, hunk, stage")],
+      ],
+    },
+  ];
+  return (
+    <Modal title={tx("Keyboard shortcuts")} onClose={onClose}>
+      <div className="flex flex-col gap-4 p-3">
+        {sections.map((section) => (
+          <section key={section.title} aria-label={section.title}>
+            <h3 className="mb-1 px-2 text-caps font-semibold uppercase tracking-[0.07em] text-ink-2">
+              {section.title}
+            </h3>
+            <ul className="divide-y divide-white/[0.06] rounded-lg border border-[var(--border-subtle)] bg-[var(--glass-surface-subtle)]">
+              {section.rows.map(([keys, desc]) => (
+                <li
+                  key={keys}
+                  className="flex items-center justify-between gap-4 px-3 py-2 text-xs"
+                >
+                  <span className="text-ink-2">{desc}</span>
+                  <kbd className="shrink-0 rounded-md border border-[var(--border-hairline)] bg-white/[0.06] px-2 py-0.5 font-mono text-2xs text-ink">
+                    {keys}
+                  </kbd>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </Modal>
   );
 }
 
@@ -172,17 +260,17 @@ export function sourceNotes(
 ): string[] {
   const prErrors = prs.data && !isOff(prs.data) ? prs.data.errors : [];
   return [
-    own.terminals.isPending && "Loading terminals…",
-    own.terminals.isError && "Could not read the terminals: none listed.",
-    own.projects.isPending && "Loading projects…",
-    own.projects.isError && "Could not read the projects: none listed.",
-    tickets.isPending && "Loading tickets…",
-    tickets.isError && "Jira is not responding: no tickets.",
-    tickets.data && isOff(tickets.data) && "Jira not connected: no tickets.",
-    prs.isPending && "Loading PRs…",
-    prs.isError && "GitHub is not responding: no PRs.",
-    prs.data && isOff(prs.data) && "GitHub not connected: no PRs.",
-    prErrors.length > 0 && `GitHub incomplete: ${prErrors.join(" · ")}`,
+    own.terminals.isPending && tx("Loading terminals…"),
+    own.terminals.isError && tx("Could not read the terminals: none listed."),
+    own.projects.isPending && tx("Loading projects…"),
+    own.projects.isError && tx("Could not read the projects: none listed."),
+    tickets.isPending && tx("Loading tickets…"),
+    tickets.isError && tx("Jira is not responding: no tickets."),
+    tickets.data && isOff(tickets.data) && tx("Jira not connected: no tickets."),
+    prs.isPending && tx("Loading PRs…"),
+    prs.isError && tx("GitHub is not responding: no PRs."),
+    prs.data && isOff(prs.data) && tx("GitHub not connected: no PRs."),
+    prErrors.length > 0 && tx("GitHub incomplete: {errors}", { errors: prErrors.join(" · ") }),
   ].filter((n): n is string => typeof n === "string");
 }
 
@@ -191,10 +279,10 @@ export function PaletteButton() {
   return (
     <button
       type="button"
-      className="btn-ghost ml-auto size-7 justify-center"
-      aria-label="Search"
+      className="bar-item bar-icon"
+      aria-label={tx("Search")}
       aria-keyshortcuts="Meta+K Control+K"
-      title={`Search (${shortcut("K")})`}
+      title={tx("Search ({keys})", { keys: shortcut("K") })}
       onClick={() => palette?.show()}
     >
       <Icon name="search" />
@@ -236,6 +324,9 @@ function PaletteDialog({
   onLaunch: (seed: LaunchSeed) => void;
   onClose: () => void;
 }) {
+  // Pain C5b: one use per opening, however it opened (⌘K, the header, a page). StrictMode runs
+  // this twice in dev only, so a dev session counts two; the served build counts one.
+  useEffect(() => countUse("palette.open"), []);
   const navigate = useNavigate();
   const deck = deckRef.current;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -264,7 +355,7 @@ function PaletteDialog({
   };
   const toRow = (it: PaletteItem): Row => {
     const a = it.action;
-    const base = { key: it.key, group: it.group, label: it.label, hint: it.hint };
+    const base = { key: it.key, group: GROUP_LABEL[it.group], label: it.label, hint: it.hint };
     switch (a.go) {
       case "page":
         return {
@@ -293,7 +384,7 @@ function PaletteDialog({
         return {
           ...base,
           icon: <Icon name={c?.icon ?? "deck"} />,
-          ...(c ? { run: go(c.run) } : { disabled: true }),
+          ...(c && !c.disabled ? { run: go(c.run) } : { disabled: true }),
         };
       }
       case "node":
@@ -331,7 +422,7 @@ function PaletteDialog({
           ...(deck?.targets ?? []).map(
             (t): Row => ({
               key: t.id,
-              group: `Move ${whatLabel} to…`,
+              group: tx("Move {what} to…", { what: whatLabel }),
               label: t.name,
               icon: <span className="tile-num">{t.n}</span>,
               ...(t.blocked
@@ -341,23 +432,24 @@ function PaletteDialog({
           ),
           {
             key: "launch",
-            group: "Or",
-            label: "Launch an agent for it",
+            group: tx("Or"),
+            label: tx("Launch an agent for it"),
             icon: <Icon name="agents" />,
             run: go(() => onLaunch("ticket" in what ? { ticket: what.ticket } : { pr: what.pr })),
           },
           {
             key: "copy",
-            group: "Or",
-            label: "Copy context",
-            hint: "To paste it anywhere",
+            group: tx("Or"),
+            label: tx("Copy context"),
+            hint: tx("To paste it anywhere"),
             icon: <Icon name="copy" />,
             run: go(() => onCopy(what)),
           },
           {
             key: "open",
-            group: "Or",
-            label: bringing.action.go === "pr" ? "Open the PR on GitHub" : "Open the ticket",
+            group: tx("Or"),
+            label:
+              bringing.action.go === "pr" ? tx("Open the PR on GitHub") : tx("Open the ticket"),
             icon: <Icon name={bringing.action.go === "pr" ? "external" : "ticket"} />,
             run: go(() => openItem(bringing)),
           },
@@ -392,23 +484,25 @@ function PaletteDialog({
       aria-label={
         bringing
           ? deck
-            ? `Move ${whatLabel} to a terminal`
-            : `What to do with ${whatLabel}`
-          : "Search"
+            ? tx("Move {what} to a terminal", { what: whatLabel })
+            : tx("What to do with {what}", { what: whatLabel })
+          : tx("Search")
       }
       className="palette"
       onClose={onClose}
+      // The open state drops in the same event as the dialog: its `close` event comes a task
+      // later, and a ⌘K in between would toggle the stale `open` shut instead of reopening.
       onCancel={(e) => {
         // Esc in the second step goes back to the search, not out of the palette.
-        if (!bringing) return;
+        if (!bringing) return onClose();
         e.preventDefault();
         setBringing(null);
         setActive(0);
         input.current?.focus();
       }}
-      onClick={(e) => e.target === dialog.current && dialog.current?.close()}
+      onClick={(e) => e.target === dialog.current && onClose()}
     >
-      <div className="flex items-center gap-2 border-b border-line px-3">
+      <div className="flex items-center gap-2 border-b border-glass-line px-3">
         <Icon name="search" />
         <input
           ref={input}
@@ -420,16 +514,18 @@ function PaletteDialog({
           aria-label={
             bringing
               ? deck
-                ? "Choose the terminal"
-                : "Choose what to do"
-              : "Search pages, terminals, projects, tickets or PRs"
+                ? tx("Choose the terminal")
+                : tx("Choose what to do")
+              : tx("Search pages, terminals, projects, tickets or PRs")
           }
           placeholder={
             bringing
-              ? `${deck ? `Move ${whatLabel} to…` : whatLabel} (Esc goes back)`
-              : "Go to a page, terminal, project, ticket or PR…"
+              ? tx("{what} (Esc goes back)", {
+                  what: deck ? tx("Move {what} to…", { what: whatLabel }) : whatLabel,
+                })
+              : tx("Go to a page, terminal, project, ticket or PR…")
           }
-          className="h-11 min-w-0 flex-1 bg-transparent text-[14px] outline-none"
+          className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
           value={bringing ? "" : query}
           readOnly={Boolean(bringing)}
           onChange={(e) => {
@@ -439,7 +535,7 @@ function PaletteDialog({
           onKeyDown={onKeyDown}
         />
       </div>
-      <div id="palette-list" role="listbox" aria-label="Results" className="option-list">
+      <div id="palette-list" role="listbox" aria-label={tx("Results")} className="option-list">
         {rows.map((r, i) => (
           <PaletteRow
             key={r.key}
@@ -451,16 +547,20 @@ function PaletteDialog({
           />
         ))}
         {rows.length === 0 && (
-          <div role="presentation" className="px-3 py-3 text-[12px] text-ink-2">
-            Nothing matches “{query}”.
+          <div role="presentation" className="px-3 py-3 text-xs text-ink-2">
+            {tx("Nothing matches “{query}”.", { query })}
           </div>
         )}
       </div>
-      <p className="flex flex-wrap gap-x-3 border-t border-line px-3 py-1.5 text-[11px] text-ink-2">
+      <p className="flex flex-wrap gap-x-3 border-t border-glass-line px-3 py-1.5 text-2xs text-ink-2">
         {notes.map((n) => (
           <span key={n}>{n}</span>
         ))}
-        <span className="ml-auto">↑↓ move · Enter choose · Esc {bringing ? "back" : "close"}</span>
+        <span className="ml-auto">
+          {bringing
+            ? tx("↑↓ move · Enter choose · Esc back")
+            : tx("↑↓ move · Enter choose · Esc close")}
+        </span>
       </p>
     </dialog>
   );

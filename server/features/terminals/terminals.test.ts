@@ -5,19 +5,19 @@ import { join } from "node:path";
 import headlessPkg from "@xterm/headless";
 import { run } from "../../../scripts/aos.ts";
 import { envFor } from "../../../shared/harness-capabilities.ts";
-import { LaunchSpec } from "../../../shared/host-contract.ts";
+import { LaunchSpec, ScreenAnsi } from "../../../shared/host-contract.ts";
 import { clampSize } from "../../../shared/terminals.ts";
 import { createApp } from "../../app.ts";
 import { ConfigSchema } from "../../config.ts";
 import { openDb } from "../../db.ts";
 import { until } from "../../test-wait.ts";
 import { cleanEnv, loginEnvLoader, parseEnvDump } from "./env.ts";
-import { argvFor, LaunchError, resolveLocation, terminalEnv } from "./harness.ts";
+import { argvFor, claudeSettings, LaunchError, resolveLocation, terminalEnv } from "./harness.ts";
 import {
   type Client,
   KILL_AFTER_MS,
   MAX_CLIENT_BUFFER,
-  MAX_RUNNING,
+  MAX_TOTAL,
   TerminalManager,
 } from "./pty.ts";
 import { Screen, type Snapshot } from "./screen.ts";
@@ -187,6 +187,23 @@ describe("Screen", () => {
     expect(lines(replica).match(/line 4500\n/g)?.length).toBe(1);
   }, 20_000);
 
+  test("a peek is the visible rows in colour, at the screen's size, with no scrollback", async () => {
+    const screen = new Screen(
+      20,
+      3,
+      () => {},
+      () => {},
+    );
+    screen.write(bytes("old 1\r\nold 2\r\nold 3\r\nnew \x1b[31mred\x1b[0m\r\nlast"));
+    const shot = await new Promise<{ data: string; cols: number; rows: number }>((r) =>
+      screen.peek(r),
+    );
+    expect(shot).toMatchObject({ cols: 20, rows: 3 });
+    expect(shot.data).toContain("\x1b[31mred");
+    expect(shot.data).toContain("last");
+    expect(shot.data).not.toContain("old 1");
+  });
+
   test("an emoji takes two cells, so a TUI's jump to a column lands where it counted", async () => {
     const screen = new Screen(
       20,
@@ -334,12 +351,14 @@ describe("Screen", () => {
 describe("worker terminals", () => {
   const cfg = ConfigSchema.parse({});
   const parent = "90da386d-37a8-4e7a-a4b8-d040a6dad21e";
-  test("an agent another agent launched names its parent and turns the critic gate off", () => {
+  test("an agent another agent launched names its parent, turns the critic gate off and caps its subagents", () => {
     for (const harness of ["claude", "codex", "grok"] as const)
       expect(terminalEnv(harness, cfg, undefined, parent)).toMatchObject({
         AOS_PARENT_ID: parent,
         PONEGLYPH_CRITIC_GATE: "0",
+        PONEGLYPH_SUBAGENT_CAP: "3",
       });
+    expect(terminalEnv("claude", cfg).PONEGLYPH_SUBAGENT_CAP).toBeUndefined();
   });
   test("the host's launch spec keeps the parent", () => {
     const spec = { harness: "claude", location: "app", parent };
@@ -367,7 +386,7 @@ describe("local model terminals", () => {
       ANTHROPIC_AUTH_TOKEN: "local",
       ANTHROPIC_DEFAULT_OPUS_MODEL: "local",
       ANTHROPIC_CUSTOM_HEADERS: "Origin: http://127.0.0.1:4317",
-      CLAUDE_CODE_SCROLL_SPEED: "6",
+      CLAUDE_CODE_SCROLL_SPEED: "1",
     });
     const worker = ConfigSchema.parse({
       port: 4319,
@@ -390,13 +409,15 @@ describe("local model terminals", () => {
     expect(() => terminalEnv("claude", ConfigSchema.parse({}), "local")).toThrow(LaunchError);
     expect(() => argvFor("codex", hub, { model: "local" })).toThrow(LaunchError);
     expect(() => argvFor("claude", hub, { model: "local", effort: "high" })).toThrow(LaunchError);
-    expect(argvFor("claude", hub, { model: "local" }).slice(-2)).toEqual(["--model", "local"]);
+    expect(argvFor("claude", hub, { model: "local" }).slice(-4, -2)).toEqual(["--model", "local"]);
   });
 });
 
 describe("harness argv", () => {
   const config = ConfigSchema.parse({});
   const { bins } = config.terminals;
+  // Every Claude launch's ask hook (harness.test.ts), just before the prompt.
+  const hook = claudeSettings(config, false);
   const codexBypass = ["--dangerously-bypass-approvals-and-sandbox", "--no-alt-screen"];
   const grokBypass = ["--always-approve", "--no-plan", "--no-alt-screen"];
   test("maps ids to absolute binaries and passes the prompt as one element", () => {
@@ -404,11 +425,16 @@ describe("harness argv", () => {
     expect(argvFor("claude", config, { prompt: "Ticket X; rm -rf /" })).toEqual([
       bins.claude,
       "--dangerously-skip-permissions",
+      ...hook,
       "Ticket X; rm -rf /",
     ]);
   });
   test("every agent launch bypasses permissions, with or without a prompt", () => {
-    expect(argvFor("claude", config)).toEqual([bins.claude, "--dangerously-skip-permissions"]);
+    expect(argvFor("claude", config)).toEqual([
+      bins.claude,
+      "--dangerously-skip-permissions",
+      ...hook,
+    ]);
     expect(argvFor("codex", config)).toEqual([bins.codex, ...codexBypass]);
     expect(argvFor("grok", config)).toEqual([bins.grok, ...grokBypass]);
     expect(argvFor("codex", config, { prompt: "P" })).toEqual([bins.codex, ...codexBypass, "P"]);
@@ -420,6 +446,7 @@ describe("harness argv", () => {
       "--allow-dangerously-skip-permissions",
       "--permission-mode",
       "plan",
+      ...hook,
       "P",
     ]);
     const sid = "01a0fc0a-51bb-7231-a049-511e3414d05a";
@@ -427,8 +454,8 @@ describe("harness argv", () => {
     expect(() => argvFor("shell", config, { plan: true })).toThrow(LaunchError);
     expect(() => argvFor("claude", config, { plan: true, resume: sid })).toThrow(LaunchError);
   });
-  test("Claude gets a faster wheel; the variable survives cleanEnv by going in afterwards", () => {
-    expect(envFor("claude")).toEqual({ CLAUDE_CODE_SCROLL_SPEED: "6" });
+  test("Claude moves one line per wheel report; the variable survives cleanEnv by going in afterwards", () => {
+    expect(envFor("claude")).toEqual({ CLAUDE_CODE_SCROLL_SPEED: "1" });
     expect(envFor("codex")).toEqual({});
     expect(envFor("shell")).toEqual({});
   });
@@ -440,6 +467,7 @@ describe("harness argv", () => {
       "m-1",
       "--effort",
       "max",
+      ...hook,
       "P",
     ]);
     expect(argvFor("codex", config, { model: "gpt-x", effort: "high" })).toEqual([
@@ -484,6 +512,7 @@ describe("harness argv", () => {
       sid,
       "--model",
       "m",
+      ...hook,
     ]);
     expect(argvFor("codex", config, { resume: sid })).toEqual([
       bins.codex,
@@ -706,6 +735,27 @@ describe("terminal WebSocket", () => {
     expect(((await code.json()) as { error: string }).error).toBe("not_claude");
     const bad = await post(`/api/terminals/${terminal.id}/restart`, { codeMode: "yes" });
     expect(bad.status).toBe(400);
+    // A new terminal in Code Mode is Claude only.
+    const codex = await post("/api/terminals", {
+      harness: "codex",
+      location: "app",
+      codeMode: true,
+    });
+    expect(codex.status).toBe(400);
+    expect(((await codex.json()) as { detail: string }).detail).toBe(
+      "only Claude runs in Code Mode",
+    );
+    // Outside the sandbox is a pick for the local model only.
+    for (const body of [
+      { harness: "claude", location: "app", unsandboxed: true },
+      { harness: "codex", location: "app", model: "local", unsandboxed: true },
+    ]) {
+      const free = await post("/api/terminals", body);
+      expect(free.status).toBe(400);
+      expect(((await free.json()) as { detail: string }).detail).toBe(
+        "only the local model runs in or out of a sandbox",
+      );
+    }
     expect(
       (await (await post(`/api/terminals/${terminal.id}/attach`)).json()) as object,
     ).toHaveProperty("token");
@@ -898,12 +948,12 @@ describe("terminal WebSocket", () => {
     });
     const config = ConfigSchema.parse({ terminals: { shell: "/bin/sh" } });
     const capped = new TerminalManager(config, openDb(":memory:"), () => env);
-    const launches = Array.from({ length: MAX_RUNNING + 1 }, () =>
+    const launches = Array.from({ length: MAX_TOTAL + 1 }, () =>
       capped.create({ harness: "shell", location: "app" }),
     );
     release(cleanEnv({ PATH: "/usr/bin:/bin" }, {}));
     const results = await Promise.allSettled(launches);
-    expect(results.filter((r) => r.status === "fulfilled").length).toBe(MAX_RUNNING);
+    expect(results.filter((r) => r.status === "fulfilled").length).toBe(MAX_TOTAL);
     expect(results.filter((r) => r.status === "rejected").length).toBe(1);
     await capped.stopAll(200);
   });
@@ -950,6 +1000,15 @@ describe("terminal WebSocket", () => {
       state: "rejected",
       error: reason,
     });
+  });
+
+  test("hibernate answers 404 for no terminal and false for what cannot come back", async () => {
+    expect((await post("/api/terminals/nope/hibernate", {})).status).toBe(404);
+    const id = await shell();
+    const res = await post(`/api/terminals/${id}/hibernate`, {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ hibernating: false });
+    manager.stop(id);
   });
 
   test("an agent reads, types and waits while the window stays attached", async () => {
@@ -1089,14 +1148,58 @@ describe("terminal WebSocket", () => {
     expect(bareWait.status).toBe(403);
     expect((await fetch(`http://${base}/api/terminals/${id}/text`)).status).toBe(200);
     expect((await fetch(`http://${base}/api/terminals/${id}/text?lines=0`)).status).toBe(400);
+    // The peek: the visible screen in colour, at its size.
+    const peek = await fetch(`http://${base}/api/terminals/${id}/text?format=ansi`);
+    expect(peek.status).toBe(200);
+    expect(ScreenAnsi.safeParse(await peek.json()).success).toBe(true);
+    expect((await fetch(`http://${base}/api/terminals/${id}/text?format=x`)).status).toBe(400);
+    expect((await fetch(`http://${base}/api/terminals/nope/text?format=ansi`)).status).toBe(404);
     expect((await post(`/api/terminals/${id}/send`, {})).status).toBe(400);
     expect((await post(`/api/terminals/${id}/send`, { text: "a\0b" })).status).toBe(400);
-    expect((await post(`/api/terminals/${id}/send`, { text: "é".repeat(8193) })).status).toBe(400);
+    // A paste, not a launch prompt: up to 60 KiB once its image URLs are paths.
+    expect((await post(`/api/terminals/${id}/send`, { text: "é".repeat(10 * 1024) })).status).toBe(
+      200,
+    );
+    const long = await post(`/api/terminals/${id}/send`, { text: "é".repeat(30 * 1024 + 1) });
+    expect(long.status).toBe(400);
+    expect(await long.json()).toMatchObject({
+      error: "launch_rejected",
+      detail: "text too long (60 KB at most)",
+    });
+    // Past the request's own bound, the same words, never zod's issues.
+    const huge = await post(`/api/terminals/${id}/send`, { text: "x".repeat(4 * 65536 + 1) });
+    expect(await huge.json()).toEqual({
+      error: "launch_rejected",
+      detail: "text too long (60 KB at most)",
+    });
+    // Under 60 KiB as typed, over it once each note image URL is its file's path.
+    const url = "/api/images/note:00000000-0000-4000-8000-000000000000.png ";
+    const grown = await post(`/api/terminals/${id}/send`, { text: url.repeat(1040) });
+    expect(await grown.json()).toMatchObject({ error: "launch_rejected" });
     expect((await post(`/api/terminals/${id}/wait`, { timeoutMs: 100_001 })).status).toBe(400);
     expect((await post(`/api/terminals/${id}/wait`, { after: -1 })).status).toBe(400);
     expect((await fetch(`http://${base}/api/terminals/nope/text`)).status).toBe(404);
     expect((await post("/api/terminals/nope/send", { enter: true })).status).toBe(404);
     expect((await post("/api/terminals/nope/wait", {})).status).toBe(404);
+    manager.stop(id);
+  });
+
+  test("a note's image URL in sent text reaches the terminal as its file's path", async () => {
+    const id = await shell();
+    const name = "00000000-0000-4000-8000-000000000000.png";
+    const res = await post(`/api/terminals/${id}/send`, {
+      text: `echo 'img /api/images/note:${name}'`,
+      enter: true,
+    });
+    expect(res.status).toBe(200);
+    const text = async () =>
+      (
+        (await (await fetch(`http://${base}/api/terminals/${id}/text`)).json()) as { text: string }
+      ).text.replace(/\n/g, "");
+    for (let i = 0; i < 50 && !(await text()).includes(`img /`); i++) await Bun.sleep(50);
+    const seen = await text();
+    expect(seen).toContain("pastes/notes/");
+    expect(seen).not.toContain("/api/images/note:");
     manager.stop(id);
   });
 

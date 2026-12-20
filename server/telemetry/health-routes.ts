@@ -6,41 +6,24 @@ import {
   type TelemetryHealth,
 } from "../../shared/telemetry-health.ts";
 import { cachedBy } from "../cache.ts";
-import type { HealthJob, HealthPayload, HealthReply } from "./health-worker.ts";
+import { runWorker } from "../worker-job.ts";
+import type { HealthJob, HealthPayload } from "./health-worker.ts";
 import { activeTelemetry, type Telemetry } from "./index.ts";
 
 // `GET /api/telemetry/health`: what `aos trace health` prints, for the Health page. The reads
 // run in a worker (health-worker.ts); each window is kept a minute, the page's poll, so two
 // devices or a switch between windows share one pass.
 export const HEALTH_TTL_MS = 60_000;
-// A worker that has not answered by then has hung: its callers get an error, not a wait.
 const WORKER_TIMEOUT_MS = 30_000;
 
 const Query = z.object({ since: HealthSince.default("24h") });
 
-function inWorker(job: HealthJob): Promise<HealthPayload> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./health-worker.ts", import.meta.url).href);
-    const end = () => {
-      clearTimeout(timer);
-      worker.terminate();
-    };
-    const timer = setTimeout(() => {
-      end();
-      reject(new Error(`the health read took over ${WORKER_TIMEOUT_MS / 1000} s`));
-    }, WORKER_TIMEOUT_MS);
-    worker.onmessage = ({ data }: MessageEvent<HealthReply>) => {
-      end();
-      if ("error" in data) reject(new Error(data.error));
-      else resolve(data.payload);
-    };
-    worker.onerror = (event) => {
-      end();
-      reject(new Error(event.message));
-    };
-    worker.postMessage(job);
-  });
-}
+const inWorker = (job: HealthJob): Promise<HealthPayload> =>
+  runWorker<HealthJob, { payload: HealthPayload }>(
+    new URL("./health-worker.ts", import.meta.url),
+    job,
+    { timeoutMs: WORKER_TIMEOUT_MS, what: "the health read" },
+  ).then((r) => r.payload);
 
 export const healthRoutes = ({
   source = activeTelemetry,

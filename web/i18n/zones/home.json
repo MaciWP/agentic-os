@@ -1,0 +1,23 @@
+{
+  "paths": [
+    "web/features/home/",
+    "web/features/today/",
+    "web/features/tickets/",
+    "web/features/prs/",
+    "web/features/memory/",
+    "web/features/objectives/"
+  ],
+  "routes": ["/", "/tickets", "/docs"],
+  "roots": ["main", "body header > nav + div"],
+  "ready": "main:has(> *):not(:has([aria-busy=\"true\"]))",
+  "done": true,
+  "allow": {
+    "web/features/today/thread.tsx: Esc": "key name",
+    "web/features/today/cleanup.tsx: Esc": "key name",
+    "web/features/home/mail-sort.tsx: Esc": "key name",
+    "web/features/home/page.tsx: Esc": "key name",
+    "web/features/tickets/review.tsx: PR": "term of art, same in Spanish",
+    "web/features/tickets/groups.ts: En curso": "a Jira status name, as Jira returns it",
+    "web/features/home/day-close.ts: Day closed": "the journal's marker line, read back by its parser"
+  }
+}

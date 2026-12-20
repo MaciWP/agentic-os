@@ -3,16 +3,18 @@
 // is only held while someone uses it. Only a process this server started is ever stopped: a
 // leftover of ours (its pid file, our binary and port in its command line) is ended before a
 // new start, never anything else on the port.
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { LOCAL_MODEL } from "../../../shared/harness-capabilities.ts";
 import type { HostConfig } from "../../config-host.ts";
 import { errorMessage } from "../../error-message.ts";
+import { readJson as readJsonFile } from "../../json-file.ts";
 import { log } from "../../log.ts";
 import { DROP } from "../../machines.ts";
 import { commandLine, killTree } from "../../run.ts";
 import type { Timer } from "../system/keep-awake.ts";
+import { type Counters, type EngineSpeed, parseMetrics, since, speedOf } from "./speed.ts";
 
 export type EngineConfig = NonNullable<NonNullable<HostConfig["ai"]>["engine"]>;
 
@@ -23,6 +25,9 @@ export type AiState = {
   inFlight: number;
   idleMinutes: number;
   detail: string | null;
+  // The last answer's and the session's speed, from the engine's /metrics; null until measured.
+  // Optional on the wire: a worker on an older version sends none.
+  speed?: EngineSpeed;
 };
 
 export class AiError extends Error {
@@ -68,16 +73,24 @@ const ModeFile = z.object({ gameMode: z.boolean() });
 const START_MS = 180_000;
 const POLL_MS = 500;
 const HEALTH_MS = 2_000;
+const MEASURE_DELAY_MS = 250;
 
 // The flags measured in the 2026-10-11 trial. One slot: the MTP
 // drafter only loads with one, and requests queue for it. No prompt logging flag.
+// Qwen4's MTP layer is built in, and its embedding table stays in RAM. Loading without a memory
+// map keeps no mapped copy of weights already in VRAM (1.5 GB of RAM instead of 23.5 GB on a
+// 32 GB card) and starts twice as fast; a physical batch of 2048 reads prompts about half again
+// faster for 1 GB more VRAM.
 export function engineArgv(cfg: EngineConfig): string[] {
   return [
     cfg.bin,
     "-m",
     cfg.model,
     ...(cfg.draft ? ["-md", cfg.draft, "-ngld", "99", "--spec-draft-n-max", "8"] : []),
+    ...(cfg.mtp ? ["--spec-type", "draft-mtp", "--spec-draft-n-max", "2"] : []),
+    ...(cfg.cpuTensor ? ["-ot", `${cfg.cpuTensor}=CPU`] : []),
     ...["-ngl", "99", "-c", String(cfg.contextTokens), "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"],
+    ...["-ub", "2048", "-lm", "none"],
     ...["-np", "1", "--host", "127.0.0.1", "--port", String(cfg.port), "--alias", LOCAL_MODEL],
     ...["--temp", "0.6", "--top-p", "0.95", "--top-k", "20", "--jinja", "--metrics"],
     ...(cfg.template ? ["--chat-template-file", cfg.template] : []),
@@ -101,10 +114,10 @@ const isAlive = (pid: number) => {
   }
 };
 
+// A missing or broken file reads as none.
 function readJson<T>(path: string, schema: z.ZodType<T>): T | null {
   try {
-    const parsed = schema.safeParse(JSON.parse(readFileSync(path, "utf8")));
-    return parsed.success ? parsed.data : null;
+    return readJsonFile(path, schema);
   } catch {
     return null;
   }
@@ -117,6 +130,8 @@ export class AiEngine {
   private inFlight = 0;
   private cancelIdle: (() => void) | null = null;
   private gameMode: boolean;
+  private counters: Counters | null = null;
+  private speed: EngineSpeed = { last: null, session: null };
   private readonly paths: ReturnType<typeof aiPaths>;
   private readonly fetch: Fetch;
 
@@ -135,6 +150,7 @@ export class AiEngine {
       gameMode: this.gameMode,
       inFlight: this.inFlight,
       idleMinutes: this.cfg.idleMinutes,
+      speed: this.speed,
     };
   }
 
@@ -165,6 +181,7 @@ export class AiEngine {
       open = false;
       this.inFlight--;
       this.armIdle();
+      void this.measure();
     };
     let res: Response;
     try {
@@ -209,6 +226,8 @@ export class AiEngine {
     const proc = this.proc;
     this.proc = null;
     this.status = { state: "off", detail: null };
+    this.counters = null;
+    this.speed = { last: null, session: null };
     if (!proc) return;
     rmSync(this.paths.pid, { force: true });
     proc.kill();
@@ -241,6 +260,27 @@ export class AiEngine {
 
   private sleep(ms: number): Promise<void> {
     return (this.deps.sleep ?? Bun.sleep)(ms);
+  }
+
+  // After an answer: its speed and the session's. The engine adds an answer to its counters as
+  // it ends, so the reading waits a moment; one with nothing new keeps the last figures.
+  private async measure(): Promise<void> {
+    const proc = this.proc;
+    await this.sleep(MEASURE_DELAY_MS);
+    try {
+      const res = await this.fetch(`http://127.0.0.1:${this.cfg.port}/metrics`, {
+        signal: AbortSignal.timeout(HEALTH_MS),
+      });
+      const now = res.ok ? parseMetrics(await res.text()) : null;
+      // Stopped meanwhile: the figures belong to an engine that is gone.
+      if (!now || !proc || this.proc !== proc) return;
+      const added = since(now, this.counters);
+      this.counters = now;
+      if (added.genTokens === 0 && added.promptTokens === 0) return;
+      this.speed = { last: speedOf(added), session: speedOf(now) };
+    } catch (err) {
+      log("ai").warn(`engine speed not read: ${errorMessage(err)}`);
+    }
   }
 
   private async healthy(): Promise<boolean> {

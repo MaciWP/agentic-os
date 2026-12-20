@@ -27,6 +27,7 @@ const PLANS = {
     updatedAt: "2026-10-06T14:00:00.000Z",
   },
   grok: { error: "no_source" as const },
+  agy: { error: "no_source" as const },
 };
 
 describe("system snapshot", () => {
@@ -57,6 +58,7 @@ describe("system snapshot", () => {
       serverPid: 100,
       hostInfo: async () => ({ pid: 200, stale: true }),
       keepAwake: awake,
+      memory: () => "warn",
       ps: async () => rows,
       plans: async () => PLANS,
     });
@@ -72,6 +74,7 @@ describe("system snapshot", () => {
     ]);
     expect(snap.awake.held).toBe(true);
     expect(snap.plans).toEqual(PLANS);
+    expect(snap.memory).toBe("warn");
   });
 
   test("a host the server started is its child, but not part of the server's cost", async () => {
@@ -103,6 +106,8 @@ describe("system snapshot", () => {
     expect(snap.app.host).toBeNull();
     expect(snap.app.hostStale).toBe(false);
     expect(snap.awake).toEqual({ held: false, since: null, screen: null });
+    // Nothing measures the Mac in a test: no reading is no alarm.
+    expect(snap.memory).toBe("ok");
     expect(snap.plans.claude).toEqual({ error: "no_source" });
   });
 });

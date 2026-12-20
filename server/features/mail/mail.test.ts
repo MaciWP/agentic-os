@@ -458,17 +458,31 @@ describe("the Outlook side", () => {
             messages: [
               { ...outlookMail("f1@x.test"), folder: "OLD/RRHH" },
               { ...outlookMail("f2@x.test"), folder: "OLD/Otros", flagged: true },
+              // Nested under Deleted Items, and one with no Message-ID: neither is read.
+              { ...outlookMail("d@x.test"), folder: "Deleted Items/OLD" },
+              { ...outlookMail(""), folder: "OLD/Otros" },
+              // A user folder under the inbox is filed mail.
+              { ...outlookMail("i@x.test"), folder: "Inbox/Clientes" },
             ],
           }
-        : args[0] === "inbox"
-          ? { total: 0, messages: [] }
-          : { results: [{ messageId: "f1@x.test", result: "ok" }] },
+        : args[0] === "folders"
+          ? {
+              folders: [
+                { path: "Inbox", role: "inbox", total: 0, senders: [] },
+                { path: "Deleted Items", role: "trash", total: 1, senders: [] },
+                { path: "OLD/RRHH", role: null, total: 1, senders: [] },
+              ],
+            }
+          : args[0] === "inbox"
+            ? { total: 0, messages: [] }
+            : { results: [{ messageId: "f1@x.test", result: "ok" }] },
     );
     const page = await side.outside?.read();
     expect(page?.next).toBeNull();
     expect(page?.threads.map((t) => [t.id, t.labels, t.starred])).toEqual([
       ["f1@x.test", ["OLD/RRHH"], false],
       ["f2@x.test", ["OLD/Otros"], true],
+      ["i@x.test", ["Inbox/Clientes"], false],
     ]);
     expect(side.outside?.seen().get("f1@x.test")).toEqual({
       from: "Ana",
@@ -496,6 +510,39 @@ describe("the Outlook side", () => {
         { messageId: "a@x.test", op: "trash", folder: "" },
       ],
     ]);
+    // The read follows the move: the next proposal finds it in its new folder.
+    expect(side.outside?.seen().get("f1@x.test")?.labels).toEqual(["RRHH/Nóminas"]);
+  });
+
+  test("a sorter trashes filed Outlook mail from the folder it sits in", async () => {
+    const inputs: unknown[] = [];
+    const reads = macReads(async (args, _ms, input) => {
+      if (args[0] === "stamp") throw new MacError("bad_input");
+      if (input !== undefined) inputs.push(input);
+      return args[0] === "filed"
+        ? { messages: [{ ...outlookMail("f1@x.test"), folder: "OLD/Otros" }] }
+        : args[0] === "folders"
+          ? { folders: [{ path: "OLD/Otros", role: null, total: 1, senders: [] }] }
+          : args[0] === "apply"
+            ? { results: [{ messageId: "f1@x.test", result: "ok" }] }
+            : { total: 0, messages: [] };
+    });
+    const work = outlookSide(reads);
+    const sorter = mailSorter(new ProposalStore(openDb(":memory:")), {
+      work,
+      personal: side().side,
+    });
+    await sorter.outside("work");
+    const p = await sorter.propose("work", {
+      items: [{ id: "f1@x.test", op: "trash", reason: "r" }],
+    });
+    expect(p.items.map((i) => [i.outside, i.drop])).toEqual([[true, ["OLD/Otros"]]]);
+    const applied = await sorter.apply(p.id, ["f1@x.test"], false);
+    expect(inputs.at(-1)).toEqual([
+      { messageId: "f1@x.test", op: "trash", folder: "", source: "OLD/Otros" },
+    ]);
+    expect(applied.items[0]?.result).toBe("ok");
+    expect(work.outside?.seen().has("f1@x.test")).toBe(false);
   });
 
   test("a sorter takes filed Outlook mail, refuses new folders, and counts no mailbox", async () => {

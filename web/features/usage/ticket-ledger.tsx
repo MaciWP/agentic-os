@@ -1,5 +1,7 @@
-import { cn } from "cn";
-import { plural, relativeTime } from "../../format.ts";
+import { relativeTime } from "../../format.ts";
+import { plural, t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
+import { LOCALE } from "../../locale.ts";
 import { DeltaText, HarnessStrip, Spark } from "./charts.tsx";
 import { ALL, sumBuckets, type TicketCost } from "./ledger.ts";
 import type { Ledger } from "./ledger-view.ts";
@@ -28,7 +30,7 @@ function Row({
       aria-current={picked ? "true" : undefined}
       onClick={onPick}
       className={cn(
-        "flex w-full flex-col gap-2 rounded-md px-3 py-2.5 text-left text-[13px]",
+        "flex w-full flex-col gap-2 rounded-md px-3 py-2.5 text-left text-ui",
         picked ? "bg-[var(--selected)]" : "hover:bg-[var(--hover)]",
       )}
     >
@@ -36,7 +38,7 @@ function Row({
         <TicketName t={t} />
         <span className="shrink-0 font-mono tabular-nums">{L.fmt(t.amount)}</span>
       </span>
-      <span className="grid grid-cols-[72px_minmax(0,1fr)_52px] items-center gap-3 text-[11px] text-ink-2">
+      <span className="grid grid-cols-[72px_minmax(0,1fr)_52px] items-center gap-3 text-2xs text-ink-2">
         {series.length > 1 ? (
           <Spark values={series} className="h-5" color={t.key ? "var(--accent)" : "var(--warn)"} />
         ) : (
@@ -73,7 +75,7 @@ export function TicketLedger({
   story?: { L: Ledger; t: TicketCost } | null;
 }) {
   const t = L.tickets.find((x) => x.key === picked) ?? L.tickets[0];
-  if (!t) return <p className="text-[13px] text-ink-2">No calls in this period.</p>;
+  if (!t) return <p className="text-ui text-ink-2">{tx("No calls in this period.")}</p>;
   const shown = story && story.t.key === t.key ? story : { L, t };
   const all = L.tickets.find((x) => x.key === ALL);
   const owned = L.tickets.filter((x) => x.key && x.key !== ALL);
@@ -81,17 +83,23 @@ export function TicketLedger({
   return (
     <div className="grid gap-10 lg:grid-cols-[420px_minmax(0,1fr)]">
       <nav
-        aria-label="Tickets"
-        className="flex max-h-[calc(100vh-17rem)] min-h-[24rem] flex-col self-start rounded-lg border border-line"
+        aria-label={tx("Tickets")}
+        className="flex max-h-[calc(100vh-17rem)] min-h-[24rem] flex-col self-start border-y border-line"
       >
         {all && (
           <div className="border-b border-line p-1.5">
             <Row L={L} t={all} now={now} picked={t.key === ALL} onPick={() => onPick(ALL)} />
           </div>
         )}
-        <p className="flex justify-between px-4 pt-2 pb-1 text-[11px] text-ink-2">
-          <span>{plural(owned.length, "ticket", "tickets")}</span>
-          <span>trend · with what{L.all ? "" : " · vs. before"}</span>
+        <p className="flex justify-between px-4 pt-2 pb-1 text-2xs text-ink-2">
+          <span>
+            {plural(
+              owned.length,
+              { one: "{count} ticket", other: "{count} tickets" },
+              { count: owned.length.toLocaleString(LOCALE) },
+            )}
+          </span>
+          <span>{L.all ? tx("trend · with what") : tx("trend · with what · vs. before")}</span>
         </p>
         <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 pt-0">
           {owned.map((x) => (
@@ -115,11 +123,11 @@ export function TicketLedger({
         )}
       </nav>
       <article
-        aria-label={t.key === ALL ? "All tickets" : (t.goal ?? t.key) || "No ticket"}
+        aria-label={t.key === ALL ? tx("All tickets") : (t.goal ?? t.key) || tx("No ticket")}
         className="flex min-w-0 flex-col gap-7"
       >
         {story && shown === story && (
-          <p className="text-[12px] text-ink-2">Its whole history, not only this period.</p>
+          <p className="text-xs text-ink-2">{tx("Its whole history, not only this period.")}</p>
         )}
         <Head L={shown.L} t={shown.t} whole={shown === story} />
         <TicketDetail key={t.key} L={shown.L} t={shown.t} now={now} />

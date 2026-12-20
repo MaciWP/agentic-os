@@ -14,9 +14,11 @@ export const readJson = <T>(path: string, schema: z.ZodType<T>): T | null => {
 };
 
 // Written beside and renamed, so a reader never sees half a file; only the user reads it.
+// The temporary name is unique, so two writes of the same file never share it.
 export const writeJson = (path: string, value: unknown) => {
-  writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2), { mode: 0o600 });
-  renameSync(`${path}.tmp`, path);
+  const tmp = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
+  renameSync(tmp, path);
 };
 
 // A copy of what the server last read from a provider, with when it was read, kept so a

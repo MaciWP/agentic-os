@@ -92,6 +92,40 @@ describe("pending dictations", () => {
     expect(store.takeError("t1")).toBeNull();
   });
 
+  test("a field that takes the text keeps it from the terminal", async () => {
+    const { store, answers, sent } = setup();
+    const into: string[] = [];
+    const done = store.transcribe("t1", pcm, (text) => {
+      into.push(text);
+      return true;
+    });
+    answers[0]?.resolve(" hola ");
+    expect(await done).toEqual({ outcome: "done", text: "hola" });
+    expect(into).toEqual(["hola "]);
+    expect(sent).toEqual([]);
+  });
+
+  test("a field gone by then lets the text go where the store sends it", async () => {
+    const { store, answers, sent } = setup();
+    const done = store.transcribe("t1", pcm, () => false);
+    answers[0]?.resolve("hola");
+    await done;
+    expect(sent).toEqual([["t1", "hola "]]);
+  });
+
+  test("a cancelled dictation reaches no field either", async () => {
+    const { store, answers } = setup();
+    let asked = false;
+    const done = store.transcribe("t1", pcm, () => {
+      asked = true;
+      return true;
+    });
+    store.cancel("t1");
+    answers[0]?.resolve("hola");
+    expect(await done).toEqual({ outcome: "cancelled" });
+    expect(asked).toBe(false);
+  });
+
   test("a failed transcription is kept, but not once cancelled", async () => {
     const { store, answers } = setup();
     const failed = store.transcribe("t1", pcm);

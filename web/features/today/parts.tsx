@@ -1,5 +1,5 @@
-import { cn } from "cn";
 import type { ReactNode } from "react";
+import { cn } from "../../lib/utils.ts";
 import { DisabledState, ErrorState, GroupHead, isOff, SkeletonRows } from "../../ui.tsx";
 
 // The pieces of "Today": a section that says how its source was read.
@@ -40,7 +40,7 @@ export function Section<T>({
         title={title}
         action={
           <span className="flex items-center gap-1">
-            {data && <span className="text-[11px] text-ink-2 tabular-nums">{count(data)}</span>}
+            {data && <span className="text-2xs text-ink-2 tabular-nums">{count(data)}</span>}
             {action}
           </span>
         }
@@ -59,5 +59,5 @@ export function Section<T>({
 }
 
 export const Quiet = ({ children }: { children: ReactNode }) => (
-  <p className="px-1 py-2 text-[13px] text-ink-2">{children}</p>
+  <p className="px-1 py-2 text-ui text-ink-2">{children}</p>
 );

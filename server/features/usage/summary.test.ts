@@ -154,7 +154,13 @@ describe("POST /api/agents/:id/summary", () => {
     const { summaries } = setup(writes("It fixed the login test."));
     const list = [agent(), agent({ id: "sh", harness: "shell" })];
     return agentRoutes(
-      { terminals: { list: async () => list } as never, summaries },
+      {
+        terminals: {
+          list: async () => list,
+          get: async (id: string) => list.find((t) => t.id === id),
+        } as never,
+        summaries,
+      },
       { home: "/nonexistent", procs: async () => new Map() },
     );
   };

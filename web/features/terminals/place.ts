@@ -13,6 +13,9 @@ export type Deck = {
   open: (t: TerminalInfo) => void;
   // A panel tile (a checkout's git, an env's output) by its id, always brought into sight.
   openTile: (id: string) => void;
+  // The tile that last took the focus or a pointer press, while it is in this Deck, and the
+  // "N · name" its ⌘K commands carry, so a command never acts on a tile it does not name.
+  lastTile?: { id: string; label: string };
 };
 
 export const DeckContext = createContext<Deck | null>(null);

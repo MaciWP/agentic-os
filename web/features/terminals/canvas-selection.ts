@@ -56,17 +56,22 @@ export function keepGroup(n: GroupKey, ids: readonly string[]): boolean {
   return kept.set(next);
 }
 
-// Claude agents asking the very same thing (every question with its options, `askKey`), two or
-// more: the same keys answer each the same way, so one "answer all" reaches them together.
-export type SameAsk = { askKey: string; question: string; ids: string[] };
+// Agents asking the very same thing through their hook (every question with its options, or
+// the same plan: `ask.key`), two or more: one answer reaches them together, each to its own
+// wait (`members`, its terminal and its ask's id).
+type HookAsk = Exclude<
+  NonNullable<NonNullable<TerminalInfo["agent"]>["ask"]>,
+  { kind: "decision" }
+>;
+export type SameAsk = { key: string; ask: HookAsk; members: { id: string; ask: string }[] };
 export function sameQuestions(ts: readonly TerminalInfo[]): SameAsk[] {
   const by = new Map<string, SameAsk>();
   for (const t of ts) {
-    const a = t.harness === "claude" && t.agent?.asks === "question" ? t.agent : null;
-    if (!a?.askKey) continue;
-    const group = by.get(a.askKey) ?? { askKey: a.askKey, question: a.question ?? "", ids: [] };
-    group.ids.push(t.id);
-    by.set(a.askKey, group);
+    const ask = t.agent?.ask;
+    if (!ask || ask.kind === "decision") continue;
+    const group = by.get(ask.key) ?? { key: ask.key, ask, members: [] };
+    group.members.push({ id: t.id, ask: ask.id });
+    by.set(ask.key, group);
   }
-  return [...by.values()].filter((g) => g.ids.length > 1);
+  return [...by.values()].filter((g) => g.members.length > 1);
 }

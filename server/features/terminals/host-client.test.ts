@@ -24,6 +24,8 @@ describe("HostClient replies", () => {
     await expect(client.list()).rejects.toThrow("PTY host GET /terminals: malformed reply");
     body = { text: "x", seq: "1", state: "running" };
     await expect(client.read("a")).rejects.toThrow("malformed reply");
+    body = { data: "x", cols: 80, rows: "24", seq: 1, state: "running" };
+    await expect(client.peek("a")).rejects.toThrow("malformed reply");
     body = "yes";
     await expect(client.stop("a")).rejects.toThrow("malformed reply");
   });

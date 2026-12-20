@@ -3,7 +3,8 @@ import { z } from "zod";
 // How a Claude turn keeps Poneglyph's rules: a port of Poneglyph's `.claude/scripts/compliance.ts`
 // (RULES, parseComplianceTurns), the graders it uses (`.claude/evals/graders.ts`,
 // `hooks/lib/language.ts`) and `humanPrompt` (`scripts/skill-usage.ts`,
-// `hooks/skill-activation.ts`), as of Poneglyph commit 690040f. compliance.test.ts fails when
+// `hooks/skill-activation.ts`) and the read-run helpers (`scripts/lib/read-calls.ts`), as of
+// Poneglyph d67d63c plus its uncommitted changes then. compliance.test.ts fails when
 // those sources change. Unlike the script, a turn is built line by line across reads: the ingest
 // keeps the open one in the file's state, bounded (BOUNDS), and judges it again on every read.
 
@@ -117,6 +118,50 @@ export function humanPrompt(json: unknown): string | null {
   return text;
 }
 
+// scripts/lib/read-calls.ts
+// `cd X && git status` → "git status"; `VAR=1 cat f` → "cat"; `echo a; ls` → "echo".
+function bashFamily(command: string): string {
+  const stripped = command
+    .replace(/^\s*cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*&&\s*/, "")
+    .replace(/^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)?\s*)+/, "")
+    .trim();
+  const [head = "?", sub] = stripped.split(/\s+/);
+  return /^(git|gh|bun|npx|npm|python|docker|codex|grok)$/.test(head) && sub && !sub.startsWith("-")
+    ? `${head} ${sub}`
+    : head;
+}
+
+const READ_STREAK = 6;
+const READ_TOOLS = new Set(["Read", "Grep", "Glob"]);
+const READ_FAMILIES = new Set(
+  "cat head tail rg grep ls find wc tree jq"
+    .split(" ")
+    .concat(["diff", "log", "show", "status", "grep", "blame"].map((g) => `git ${g}`)),
+);
+// A `delegate.ts` worker names a role or a batch, so a grep or cat of the script is not one.
+const launchesDelegate = (command: string) =>
+  /\bdelegate\.ts\b[^|;&\n]*\s--(?:role|batch)\b/.test(command);
+// Reads handed to a scout: a `delegate.ts` worker, or `Explore` as the announced fallback.
+const launchesScout = (name: string, input: { subagent_type?: unknown; command?: unknown }) =>
+  ((name === "Agent" || name === "Task") && input.subagent_type === "Explore") ||
+  (name === "Bash" && typeof input.command === "string" && launchesDelegate(input.command));
+// A Code Mode script's inner calls are logged as their own calls before the `REPL` that ran them.
+const CARRIERS = new Set(["REPL", "Poll"]);
+function readsIn(name: string, input: { command?: unknown }): number {
+  if (READ_TOOLS.has(name)) return 1;
+  if (name === "Bash")
+    return typeof input.command === "string" && READ_FAMILIES.has(bashFamily(input.command))
+      ? 1
+      : 0;
+  return 0;
+}
+// The run of consecutive reads after one more call: it grows on a read, restarts on anything else.
+function nextReadStreak(streak: number, name: string, input: { command?: unknown }): number {
+  if (CARRIERS.has(name)) return streak;
+  const n = readsIn(name, input);
+  return n ? streak + n : 0;
+}
+
 // compliance.ts
 export const Turn = z.object({
   model: z.string(),
@@ -130,6 +175,12 @@ export const Turn = z.object({
   spawns: z.array(z.object({ model: z.string().optional(), type: z.string().optional() })),
   // A check command ran after the last code edit; null without code edits.
   reviewed: z.boolean().nullable(),
+  // The longest run of consecutive read-only calls, and the run still going. Defaults: a turn
+  // saved before C-READS was ported reads on.
+  readStreak: z.number().int().nonnegative().default(0),
+  readRun: z.number().int().nonnegative().default(0),
+  // A `delegate.ts` worker or `Explore` took reads this turn.
+  scouted: z.boolean().default(false),
   // Skills loaded so far in the session, this turn included.
   sessionSkills: z.array(z.string()),
 });
@@ -163,6 +214,9 @@ export function newTurn(sessionSkills: string[]): ComplianceTurn {
     asks: [],
     spawns: [],
     reviewed: null,
+    readStreak: 0,
+    readRun: 0,
+    scouted: false,
     sessionSkills: [...sessionSkills],
   };
 }
@@ -226,6 +280,10 @@ export function turnAssistant(
     const i = parsed.success ? parsed.data : {};
     const command = String(i.command ?? "");
     const file = String(i.file_path ?? "");
+    const name = b.data.name ?? "";
+    turn.readRun = nextReadStreak(turn.readRun, name, i);
+    turn.readStreak = Math.max(turn.readStreak, turn.readRun);
+    if (launchesScout(name, i)) turn.scouted = true;
     if (b.data.name === "Agent" || b.data.name === "Task")
       cap(turn.spawns, { model: i.model, type: i.subagent_type });
     if (b.data.name === "AskUserQuestion")
@@ -326,6 +384,7 @@ export const RULES: Rule[] = [
     id: "C-MODEL",
     source: "CLAUDE.md",
     rule: "model named on every spawn",
+    // A fork inherits by design.
     check: (t) => (t.spawns.length ? t.spawns.every((s) => !!s.model || s.type === "fork") : null),
   },
   {
@@ -336,6 +395,12 @@ export const RULES: Rule[] = [
       t.edits.some((e) => CONFIG.test(e))
         ? [...t.sessionSkills].some((s) => s.endsWith("harness-config"))
         : null,
+  },
+  {
+    id: "C-READS",
+    source: "CLAUDE.md",
+    rule: "a run of 6+ reads has a scout (delegate or Explore)",
+    check: (t) => (t.readStreak >= READ_STREAK ? t.scouted : null),
   },
   {
     id: "S-ESES",

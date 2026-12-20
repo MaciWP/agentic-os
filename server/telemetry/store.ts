@@ -1,8 +1,12 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, closeSync, existsSync, openSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import type { SeriesPoint } from "../../shared/telemetry-health.ts";
 import { emptyHisto, type Histo, merge, quantile } from "./histogram.ts";
+
+// A stored row's buckets: bucket index to count, as JSON keys.
+const Buckets = z.record(z.string(), z.number()).transform((b) => b as Record<number, number>);
 
 // One file per writing process (the server's `telemetry.db`, the PTY host's own), apart from
 // the app's database: spans never wait on the app's writes, and deleting the file loses only
@@ -155,7 +159,7 @@ const fromRow = (r: {
 }): Histo => ({
   ...emptyHisto(),
   ...r,
-  buckets: JSON.parse(r.buckets) as Record<number, number>,
+  buckets: Buckets.parse(JSON.parse(r.buckets)),
 });
 
 // The layout a file was written with: a reader opened read-only cannot upgrade it, and the
@@ -172,6 +176,11 @@ export const ROLLUPS = [
   { after: 30 * DAY, minutes: 180 },
   { after: 90 * DAY, minutes: 1_440 },
 ] as const;
+// The Mac sampler's gauges (machine/sampler.ts recordTick, 17 keys a minute) fold to 3-hour rows
+// after 7 days, not 30: a month of their minutes would cost about 70 MB, paid for in trace days
+// once the file reaches its budget. `aos resources --since 24h` and 7d stay exact.
+export const MACHINE_ROLLUP = { after: 7 * DAY, minutes: 180 } as const;
+const MACHINE_KEYS = "metric = 'process' AND key LIKE 'machine %'";
 // A safety net, not the plan: the retention above settles well under it, and `aos trace
 // health` and `status` say where.
 export const BUDGET_BYTES = 300 * 1024 * 1024;
@@ -213,12 +222,16 @@ export function prune(db: Database, now: number, maxBytes: number): number {
 // later call only touches the minutes that aged since. Returns the rows removed.
 export function rollup(db: Database, now: number): number {
   let gone = 0;
-  for (const { after, minutes: step } of ROLLUPS) {
+  const tiers = [
+    { ...MACHINE_ROLLUP, only: MACHINE_KEYS },
+    ...ROLLUPS.map((t) => ({ ...t, only: "1" })),
+  ];
+  for (const { after, minutes: step, only } of tiers) {
     const minute = Math.floor((now - after) / 60_000);
     const before = minute - (minute % step);
     const groups = db
       .query<{ b: number; metric: string; key: string }, [number, number, number]>(
-        `SELECT minute - (minute % ?1) AS b, metric, key FROM histo_minute WHERE minute < ?2
+        `SELECT minute - (minute % ?1) AS b, metric, key FROM histo_minute WHERE minute < ?2 AND ${only}
          GROUP BY b, metric, key HAVING count(*) > 1 OR min(minute) != b LIMIT ?3`,
       )
       .all(step, before, FOLD_LIMIT);
@@ -281,7 +294,8 @@ export function errorGroups(db: Database, since: number): ErrorGroup[] {
 export type Measured = { metric: string; key: string; h: Histo };
 
 // Each route's, outside call's and process measure's durations over [from, to), minutes in
-// `skip` left out (the cold minutes after a start).
+// `skip` left out (the cold minutes after a start). The Mac sampler's gauges are memory, cores
+// and pressure, never durations: left out here, so no latency reader parses them.
 export function measured(
   db: Database,
   from: number,
@@ -302,7 +316,8 @@ export function measured(
       },
       [number, number]
     >(
-      "SELECT minute, metric, key, n, errors, sum, max, buckets FROM histo_minute WHERE minute >= ? AND minute < ?",
+      `SELECT minute, metric, key, n, errors, sum, max, buckets FROM histo_minute
+       WHERE minute >= ? AND minute < ? AND NOT (${MACHINE_KEYS})`,
     )
     .all(Math.floor(from / 60_000), Number.isFinite(to) ? Math.floor(to / 60_000) : 2 ** 52);
   const by = new Map<string, Measured>();
@@ -364,7 +379,11 @@ export function slowest(
 
 // Routes that hold the line until something happens (a message, a terminal's state): their time
 // is the wait they were asked for, so a latency chart leaves them out and still counts them.
-export const LONG_POLLS = new Set(["POST /api/coordination/wait", "POST /api/terminals/:id/wait"]);
+export const LONG_POLLS = new Set([
+  "POST /api/coordination/wait",
+  "POST /api/terminals/:id/wait",
+  "POST /api/agent-asks",
+]);
 // The spans those routes wrap their wait in (`traced` in terminals/routes.ts), as long as them.
 export const LONG_POLL_OPS = new Set(["terminal wait"]);
 

@@ -9,13 +9,21 @@ test-results/
 playwright-report/
 docs/evidence/
 dist/
-.claude/learned/*.log
 dist.next/
 dist.prev/
 dist.lock/
 *.bun-build
 
-# Private, local only: agent plans and work context never leave this machine.
-.claude/
-.agents/
+# Private, local only: agent plans, logs, local settings and installed skills never leave this machine.
+.claude/*
+!.claude/settings.json
+.agents/*
+!.agents/hooks.json
+.codex/*.local.*
+CLAUDE.local.md
+AGENTS.override.md
 docs/private/
+
+# Local design critiques name absolute paths on this machine.
+.impeccable/critique/*
+!.impeccable/critique/2026-11-04T08-44-06Z__agentic-os-localhost.md

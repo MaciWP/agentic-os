@@ -38,6 +38,9 @@ const UsagePage = lazy(() =>
 const HealthPage = lazy(() =>
   import("./features/health/page.tsx").then((m) => ({ default: m.HealthPage })),
 );
+const ObservePage = lazy(() =>
+  import("./features/observe/page.tsx").then((m) => ({ default: m.ObservePage })),
+);
 const NotesDesk = lazy(() =>
   import("./features/memory/desk.tsx").then((m) => ({ default: m.NotesDesk })),
 );
@@ -61,8 +64,8 @@ const homeRoute = createRoute({
   path: "/",
   component: HomePage,
 });
-// The paths the app had in Spanish, and "Hoy" (Today, merged into Home on 2026-10-14): bookmarks and
-// phones still land, with their search string.
+// The paths the app had in Spanish, and "Hoy" (Today, now part of Home): bookmarks and phones
+// still land, with their search string.
 const LEGACY = {
   "/hoy": "/",
   "/proyectos": "/projects",
@@ -121,7 +124,15 @@ const gridRoute = createRoute({
     ids: typeof search.ids === "string" ? search.ids : undefined,
     max: text(search.max),
     node: text(search.node),
-    view: search.view === "mosaic" || search.view === "canvas" ? search.view : undefined,
+    // An old "decisions" link opens the Canvas, which holds the decisions. Any other value, an
+    // old "mosaic" included, opens Terminals: kept as "terminals", so
+    // grid.tsx reads a link, never a plain visit, from the same search it renders.
+    view:
+      search.view === "canvas" || search.view === "decisions"
+        ? "canvas"
+        : search.view !== undefined
+          ? "terminals"
+          : undefined,
   }),
   wrapInSuspense: true,
   // A phone gets the list and each terminal's own page; a Deck it asks for by name stays.
@@ -144,7 +155,7 @@ const agentsRoute = createRoute({
       ...(h && { h }),
       ...(p && { p }),
       ...(search.v === "lanes" && { v: "lanes" as const }),
-      ...(["consultations", "messages", "reservations"].includes(String(search.s)) && {
+      ...(["machines", "consultations", "messages", "reservations"].includes(String(search.s)) && {
         s: search.s as AgentsSearch["s"],
       }),
       ...(text(search.a) && { a: text(search.a) }),
@@ -166,12 +177,23 @@ const usageRoute = createRoute({
     return <UsagePage search={usageRoute.useSearch()} />;
   },
 });
-// The server's and the providers' health; the window lives in the page.
+// The server's and the providers' health; the window rides in `?w=1h|24h|7d`.
 const healthRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/health",
+  validateSearch: (search: Record<string, unknown>): { w?: "1h" | "24h" | "7d" } =>
+    search.w === "1h" || search.w === "24h" || search.w === "7d" ? { w: search.w } : {},
   wrapInSuspense: true,
-  component: HealthPage,
+  component: function Health() {
+    return <HealthPage search={healthRoute.useSearch()} />;
+  },
+});
+// The pains that passed the entry rule, one cut, read only.
+const observeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/observe",
+  wrapInSuspense: true,
+  component: ObservePage,
 });
 // The open note, the search and the grouping ride in the search string: harness ids hold
 // slashes, and a reload must reopen the same view.
@@ -200,6 +222,7 @@ export const router = createRouter({
       agentsRoute,
       usageRoute,
       healthRoute,
+      observeRoute,
       ticketsRoute,
       ticketRoute,
       docsRoute,

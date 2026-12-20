@@ -1,7 +1,6 @@
-import { join } from "node:path";
 import type { CoordMessage } from "../../../shared/coordination.ts";
-import { envFor } from "../../../shared/harness-capabilities.ts";
-import { APP_ROOT } from "../../config-host.ts";
+import { envFor, isAgentHarness } from "../../../shared/harness-capabilities.ts";
+import { AOS_BIN } from "../../config-host.ts";
 import { errorMessage } from "../../error-message.ts";
 import { log } from "../../log.ts";
 import { run } from "../../run.ts";
@@ -21,9 +20,11 @@ type Recipient = {
   harness: string;
   agent?: { asks?: string; sessionId?: string | null } | null;
 };
-const AGENTS = ["claude", "codex", "grok"];
+const WAKE_RETRY_MS = 30_000;
 type Target = Writer & {
   get(id: string): Promise<Recipient | undefined> | Recipient | undefined;
+  // Wakes a hibernated recipient.
+  resume?(id: string): Promise<unknown>;
 };
 // Hands a message to a Codex session's own queue (`codex queue`): true once queued, false
 // when Codex refused it, so nothing was queued.
@@ -32,9 +33,31 @@ export type CodexQueue = (thread: string, text: string) => Promise<boolean>;
 // Codex's app-server daemon. A run that does not end in 30 s throws: its message is uncertain.
 // What a session gets: the message and how to answer it. The path is absolute because a
 // harness may replace the PATH the terminal was started with (Claude's `env.PATH` setting).
-const AOS = join(APP_ROOT, "bin", "aos");
-export const deliveryText = (m: Pick<CoordMessage, "id" | "from" | "to" | "text">) =>
-  `[Agentic OS message ${m.id} from ${m.from}]\n${m.text}\n\nReply only if the message asks for one: ${AOS} message reply ${m.id} --agent ${m.to} --text-file <file>. Use ${AOS} help for coordination and file reservations.`;
+const AOS = AOS_BIN;
+// A room copy also carries what the crew knows of its reader (RoomPrefix): whether the post is
+// for that reader, the posts it got without a turn since its last one, and the crew's budget.
+export type RoomPrefix = { audience: string; digest: string[]; budget?: string };
+export const deliveryText = (
+  m: Pick<CoordMessage, "id" | "from" | "to" | "text" | "room">,
+  prefix?: RoomPrefix,
+) =>
+  m.room
+    ? [
+        `[Agentic OS room "${m.room.name}" · post ${m.room.post} from @${m.room.fromRole}]`,
+        ...(prefix?.budget ? [prefix.budget] : []),
+        ...(prefix?.digest.length
+          ? [
+              "Also in the room since your last turn, for your information (do not answer them):",
+              ...prefix.digest,
+              "",
+            ]
+          : []),
+        ...(prefix ? [prefix.audience] : []),
+        m.text,
+        "",
+        `Post in the room: ${AOS} room post --agent ${m.to} --text-file <file>, with --reply ${m.room.post} when you answer this post. First line: who must answer (@role, @all or @user) and one bold sentence. Read the room: ${AOS} room read --agent ${m.to}.`,
+      ].join("\n")
+    : `[Agentic OS message ${m.id} from ${m.from}]\n${m.text}\n\nReply only if the message asks for one: ${AOS} message reply ${m.id} --agent ${m.to} --text-file <file>. Use ${AOS} help for coordination and file reservations.`;
 
 const queueLog = log("codex-queue");
 export const codexQueue =
@@ -58,11 +81,16 @@ export const HELD =
   "waits until the question or permission prompt open in that session is answered";
 export const UNREAD = "waits until the app has read whether that agent has a dialog open";
 export const BRIDGED = "waits for that session to take it through its Agentic OS bridge";
+// A lost terminal keeps its id and may come back (terminals/pty.ts): its messages wait for it.
+export const LOST = "waits until that session is back";
+// A hibernated one is woken by the message itself, and takes it once it is up.
+export const ASLEEP = "waits until that hibernated session wakes";
 
 // One text/Enter pair at a time per recipient, oldest message first. Delivery never attaches
 // or interrupts, and never types into an agent's open dialog (agent.asks): the message waits,
 // and `resume` sends it once the terminals change. A session whose bridge (the Claude mod)
-// read its inbox lately takes its own messages: claim, a new turn, then ack or release.
+// read its inbox or waited with `heartbeat` lately takes its own messages: claim, a new turn,
+// then ack or release.
 // Both paths claim first, so a message is typed or submitted once at most.
 export class Messenger {
   private readonly tails = new Map<string, Promise<void>>();
@@ -73,12 +101,23 @@ export class Messenger {
     private readonly terminals: Target,
     private readonly enterDelay = 150,
     private readonly remote?: Remote,
-    private readonly options: { codexQueue?: CodexQueue; bridgeMs?: number } = {},
+    private readonly options: {
+      codexQueue?: CodexQueue;
+      bridgeMs?: number;
+      roomPrefix?: (m: CoordMessage) => RoomPrefix | undefined;
+    } = {},
   ) {}
-  // The recipient's bridge read its inbox: its messages are left to it for a while.
+  // What the recipient reads: the paste and a bridge's inbox (routes.ts) share it.
+  text(m: CoordMessage) {
+    return deliveryText(m, m.room ? this.options.roomPrefix?.(m) : undefined);
+  }
+  // The recipient's bridge read its inbox or made a heartbeat wait: its messages are left to it
+  // for a while.
   seen(agent: string) {
     this.bridges.set(agent, Date.now());
   }
+  // When each hibernated recipient was last woken.
+  private readonly waking = new Map<string, number>();
   private bridged(agent: string) {
     const at = this.bridges.get(agent);
     return at !== undefined && Date.now() - at < (this.options.bridgeMs ?? 60_000);
@@ -136,7 +175,20 @@ export class Messenger {
   // Returns why the message has to wait, or nothing once it is settled.
   private async send(m: CoordMessage): Promise<string | undefined> {
     const t = m.to === "user" ? undefined : await this.terminals.get(m.to);
-    const agent = t?.state === "running" && AGENTS.includes(t.harness);
+    if (t?.state === "lost" && isAgentHarness(t.harness)) return LOST;
+    if (t?.state === "hibernated") {
+      // Woken once: the message is sent again when the terminals change, as for any wait. A wake
+      // that fails (no room, its folder gone) is tried again only after WAKE_RETRY_MS.
+      const tried = this.waking.get(m.to);
+      if (tried === undefined || Date.now() - tried >= WAKE_RETRY_MS) {
+        this.waking.set(m.to, Date.now());
+        void Promise.resolve(this.terminals.resume?.(m.to))
+          .then((woken) => woken && this.waking.delete(m.to))
+          .catch(() => {});
+      }
+      return ASLEEP;
+    }
+    const agent = t?.state === "running" && isAgentHarness(t.harness);
     // null is an agent the tracker has not read yet; after its first read it is an object.
     const why = !agent
       ? null
@@ -160,7 +212,7 @@ export class Messenger {
         this.store.updateMessage(m.id, "failed", "recipient is not a running managed agent");
         return;
       }
-      const text = deliveryText(m);
+      const text = this.text(m);
       const thread = t.agent?.sessionId;
       if (t.harness === "codex" && thread && this.options.codexQueue) {
         attempted = true;

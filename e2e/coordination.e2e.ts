@@ -132,8 +132,10 @@ test("real isolated API reservation appears in Agents and releases with confirma
     const name = reservation.path.split("/").at(-1);
     const release = page.getByRole("button", { name: `Release ${name} in `, exact: false });
     await expect(release).toBeVisible();
-    page.once("dialog", (dialog) => dialog.accept());
     await release.click();
+    const dialog = page.getByRole("dialog", { name: "Release" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Release", exact: true }).click();
     await expect(release).toHaveCount(0);
     await expect(page.locator("summary", { hasText: "History" })).toBeVisible();
   } finally {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { t } from "./i18n.ts";
 import { storageKey } from "./storage.ts";
 import { createStore, useStore } from "./store.ts";
 
@@ -48,10 +49,10 @@ export const TUNE_NOTES: Record<Tune, { notes: number[]; gain: number }> = {
   done: { notes: [880], gain: 0.25 },
 };
 export const TUNE_LABEL: Record<Tune, string> = {
-  failed: "Failed",
-  asks: "Asking you",
-  turn: "Finished",
-  done: "Done",
+  failed: t("Failed"),
+  asks: t("Asking you"),
+  turn: t("Finished"),
+  done: t("Done"),
 };
 
 // The user's volume, 0 to 1, kept in this browser.

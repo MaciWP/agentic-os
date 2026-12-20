@@ -3,10 +3,12 @@ import {
   addBlock,
   assignDeck,
   byBlock,
+  deckStand,
   dropBlock,
   groupByState,
   mergeProposal,
   type RepoGroups,
+  railView,
   seedBlocks,
   suggestBlock,
 } from "./deck-blocks.ts";
@@ -180,5 +182,49 @@ describe("byBlock", () => {
       ["b", "Work", "green", "15"],
       ["", "No block", null, "24"],
     ]);
+  });
+});
+
+describe("rail folds", () => {
+  test("a Deck's stand: a loud wait first, then any agent at work, then every turn over", () => {
+    expect(deckStand(true, [4], true)).toBe("asks");
+    expect(deckStand(true, [], false)).toBe("asks");
+    // A turn looked at (3) outranks work (4): the Deck still works.
+    expect(deckStand(false, [3, 4], true)).toBe("working");
+    expect(deckStand(false, [3, 6], true)).toBe("done");
+    expect(deckStand(false, [6], true)).toBe("done");
+    // A running shell with no agent at work, an empty Deck, one not read: none of them.
+    expect(deckStand(false, [3, 5], true)).toBeNull();
+    expect(deckStand(false, [], true)).toBeNull();
+    expect(deckStand(false, [6], false)).toBeNull();
+  });
+  const item = (id: string) => ({ deck: { id } });
+  const stands: Record<string, "asks" | "working" | "done" | null> = {
+    a: "asks",
+    w: "working",
+    d1: "done",
+    d2: "done",
+    n: null,
+  };
+  const groups = [
+    { key: "x", items: [item("a"), item("d1"), item("w"), item("n")] },
+    { key: "y", items: [item("d2")] },
+  ];
+  const ids = (list: { deck: { id: string } }[]) => list.map((x) => x.deck.id);
+  const view = (open = "") =>
+    railView(groups, (x) => stands[x.deck.id] ?? null, open).map((g) => ({
+      key: g.key,
+      shown: ids(g.shown),
+      folded: ids(g.folded),
+    }));
+  test("the done cards fold per group, in the list's order", () => {
+    expect(view()).toEqual([
+      { key: "x", shown: ["a", "w", "n"], folded: ["d1"] },
+      { key: "y", shown: [], folded: ["d2"] },
+    ]);
+  });
+  test("the open Deck is always in sight, never folded", () => {
+    expect(view("d1")[0]).toEqual({ key: "x", shown: ["a", "d1", "w", "n"], folded: [] });
+    expect(view("d2")[1]).toEqual({ key: "y", shown: ["d2"], folded: [] });
   });
 });

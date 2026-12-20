@@ -1,9 +1,14 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import type { Deps } from "../../deps.ts";
+import { LANGUAGES } from "../../../shared/language.ts";
+import { type OrphanError, StopOrphanBody, StopOrphansBody } from "../../../shared/orphans.ts";
+import { CONFIG_PATH, editConfig } from "../../config-file.ts";
+import type { Services } from "../../deps.ts";
 import type { ProcRow } from "../monitor/monitor.ts";
 import { logsText } from "./logs.ts";
-import { type Plans, systemSnapshot } from "./system.ts";
+import { machineView } from "./machine-view.ts";
+import { listOrphans, type OrphanEnv, stopOrphan, stopOrphans } from "./orphans.ts";
+import { type Plans, readPlans, systemSnapshot } from "./system.ts";
 import { installPending, paired } from "./update.ts";
 
 // The screen kept on for 1, 2 or 4 hours, or until switched off (null); `screen: null` frees it.
@@ -17,7 +22,9 @@ export const LogsQuery = z.object({
   lines: z.coerce.number().int().min(1).max(2000).default(200),
 });
 
-export const RestartBody = z.object({ scope: z.enum(["server", "all"]) });
+export const LanguageBody = z.object({ language: z.enum(LANGUAGES) });
+
+export const SystemRestartBody = z.object({ scope: z.enum(["server", "all"]) });
 
 // The hub's code for a worker: its version and the gzipped tar, base64 inside JSON so the
 // request passes local-guard like any other write.
@@ -28,15 +35,38 @@ export const UpdateBody = z.object({
 
 const refuse = (c: Context, detail: string) => c.json({ error: "update_refused", detail }, 409);
 
+const orphanRefusal = (
+  c: Context,
+  error: z.infer<typeof OrphanError>["error"],
+  status: 400 | 409 | 501,
+) => c.json({ error }, status);
+
+const PidParam = z.coerce.number().int().positive();
+
 export function systemRoutes(
-  { terminals, hostInfo, keepAwake, restart, update, logs = [] }: Deps,
+  deps: Services,
   ps?: () => Promise<ProcRow[]>,
   plans?: () => Promise<Plans>,
+  orphans: OrphanEnv | null = deps.orphanEnv ?? null,
 ) {
+  const { terminals, hostInfo, keepAwake, memoryLevel, memoryGuard, restart, update } = deps;
+  const logs = deps.logs ?? [];
+  const paused = memoryGuard ? () => memoryGuard.paused() : undefined;
   return (
     new Hono()
       .get("/", async (c) =>
-        c.json(await systemSnapshot({ terminals, hostInfo, keepAwake, ps, plans })),
+        c.json(
+          await systemSnapshot({
+            terminals,
+            hostInfo,
+            keepAwake,
+            memory: memoryLevel,
+            paused,
+            ps,
+            plans: plans ?? (() => readPlans(deps.config.terminals.bins, deps.db)),
+            machine: () => machineView(deps.machine.current()),
+          }),
+        ),
       )
       // Plain text, to read with curl from another machine as well as in a browser.
       .get("/logs", async (c) => {
@@ -54,12 +84,53 @@ export function systemRoutes(
         else keepAwake.release();
         return c.json({ awake: keepAwake.state() });
       })
+      // macOS and Linux only: the PC's worker reads no ps.
+      .get("/orphans", async (c) =>
+        orphans
+          ? c.json({ orphans: await listOrphans(orphans) })
+          : orphanRefusal(c, "unsupported", 501),
+      )
+      // "Close all" in the PC panel: the ones the user saw listed, each refused unsignalled when
+      // it is no orphan now. Answers once every one has ended or been killed (5 s at most).
+      .post("/orphans/stop", async (c) => {
+        const body = StopOrphansBody.safeParse(await c.req.json().catch(() => null));
+        if (!orphans) return orphanRefusal(c, "unsupported", 501);
+        if (!body.success) return orphanRefusal(c, "bad_request", 400);
+        return c.json(await stopOrphans(orphans, body.data.orphans));
+      })
+      // The user's click in the system panel. It re-reads the process: one that is no orphan now,
+      // or a pid reused by another start, is refused.
+      .post("/orphans/:pid/stop", async (c) => {
+        const pid = PidParam.safeParse(c.req.param("pid"));
+        const body = StopOrphanBody.safeParse(await c.req.json().catch(() => null));
+        if (!orphans) return orphanRefusal(c, "unsupported", 501);
+        if (!pid.success || !body.success) return orphanRefusal(c, "bad_request", 400);
+        const stopped = await stopOrphan(orphans, pid.data, body.data.startedAt);
+        if (!stopped) return orphanRefusal(c, "not_orphan", 409);
+        return c.json(stopped);
+      })
+      // The user's click on "Resume": everything the memory guard paused runs again, and the
+      // guard leaves those trees alone until the memory has been calm once.
+      .post("/memory/resume", async (c) => {
+        await memoryGuard?.resume();
+        return c.json({ paused: memoryGuard?.paused().length ?? 0 });
+      })
+      // The PC panel's language: written to config.json, which the server reads at start (the
+      // page's <html lang>, the meetings, the seeded prompts), so it applies after a restart.
+      .post("/language", async (c) => {
+        const body = LanguageBody.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
+        const { language } = body.data;
+        // A config.json that the edit would leave invalid is a ConfigInvalid: 409 (app-errors.ts).
+        await editConfig(deps.configPath ?? CONFIG_PATH, (raw) => ({ ...raw, language }));
+        return c.json({ language, restart: language !== deps.config.language });
+      })
       // Read when the restart dialog opens, never polled: hashing the host's code takes ~0.1 s.
       .get("/restart", (c) => c.json({ hostStale: restart?.hostStale() ?? false }))
       .post("/restart", async (c) => {
         // Allowed remotely on purpose: it is how a device away from the Mac loads new code. The
         // 202 comes before the stop; the page then waits for a server with another pid.
-        const body = RestartBody.safeParse(await c.req.json().catch(() => null));
+        const body = SystemRestartBody.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: "bad_request", detail: body.error.issues }, 400);
         if (!restart)
           return c.json(

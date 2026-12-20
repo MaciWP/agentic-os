@@ -1,9 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { clockTime, plural } from "../../format.ts";
+import { clockTime } from "../../format.ts";
+import { plural, t } from "../../i18n.ts";
 import { typingIn } from "../../keys.ts";
+import { LOCALE } from "../../locale.ts";
 import { PageBar, PageTitle } from "../../page-bar.tsx";
-import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { ErrorState, Segmented, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { useNarrow } from "../terminals/mobile.tsx";
 import { Capture, SearchBox } from "./desk-capture.tsx";
 import { Entry } from "./desk-entry.tsx";
@@ -40,7 +42,7 @@ export function NotesDesk({ search }: { search: DocsSearch }) {
   const lists = [notes, prompts, harness];
   const bar = (
     <PageBar>
-      <PageTitle>Notes</PageTitle>
+      <PageTitle>{t("Notes")}</PageTitle>
     </PageBar>
   );
   if (lists.some((l) => l.isPending) || sources.isPending)
@@ -162,11 +164,11 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
       <Rail d={d} all={all} now={now} filter={filter} setFilter={setFilter} tk={tk} />
       {/* Below md one column at a time, as in Tickets: the list, or the open note. */}
       <section
-        aria-label="Note list"
-        className={`${search.id ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-line md:w-[280px] md:border-r lg:w-[360px]`}
+        aria-label={t("Note list")}
+        className={`${search.id ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-glass-line bg-[var(--glass-surface-subtle)] md:w-[280px] md:border-r lg:w-[360px]`}
       >
         <PageBar>
-          <PageTitle>Notes</PageTitle>
+          <PageTitle>{t("Notes")}</PageTitle>
           {/* Below md an open note hides the list, where results and the form show: close it. */}
           <SearchBox
             q={q}
@@ -175,14 +177,14 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
           />
           <button
             type="button"
-            className="btn ml-auto"
+            className="bar-btn ml-auto text-xs text-ink"
             aria-expanded={creating}
             onClick={() => {
               if (narrow && !creating) openDoc(null);
               setCreating(!creating);
             }}
           >
-            New note
+            {t("New note")}
           </button>
         </PageBar>
         <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
@@ -202,42 +204,37 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
             setRange={setRange}
           />
           <div className="flex items-center gap-2">
-            <fieldset aria-label="Group" className="flex gap-0.5">
-              {(
-                [
-                  [undefined, "By ticket"],
-                  ["day", "By day"],
-                ] as const
-              ).map(([v, label]) => (
-                <button
-                  key={label}
-                  type="button"
-                  className="nav-item text-[12px]"
-                  aria-pressed={grouping === v}
-                  onClick={() => go({ v })}
-                >
-                  {label}
-                </button>
-              ))}
-            </fieldset>
+            <Segmented
+              label={t("Group")}
+              value={grouping ?? "ticket"}
+              options={[
+                { value: "ticket", label: t("By ticket") },
+                { value: "day", label: t("By day") },
+              ]}
+              onChange={(next) => go({ v: next === "day" ? "day" : undefined })}
+            />
           </div>
           {search.v !== "day" && tk.jira.state !== "ok" && tk.jira.state !== "loading" && (
-            <p className="px-1 text-[11px] text-ink-2">
-              Jira tickets not loaded, so notes are grouped by day.
+            <p className="px-1 text-2xs text-ink-2">
+              {t("Jira tickets not loaded, so notes are grouped by day.")}
             </p>
           )}
           {filter && !q && (
-            <p className="flex items-center gap-2 px-1 text-[12px] text-ink-2">
+            <p className="flex items-center gap-2 px-1 text-xs text-ink-2">
               <span className="truncate">
-                Only <span className="text-ink first-letter:uppercase">{filterText}</span> ·{" "}
-                {plural(shown.length, "note", "notes")}
+                {t("Only")} <span className="text-ink first-letter:uppercase">{filterText}</span> ·{" "}
+                {plural(
+                  shown.length,
+                  { one: "{n} note", other: "{n} notes" },
+                  { n: shown.length.toLocaleString(LOCALE) },
+                )}
               </span>
               <button
                 type="button"
                 className="btn-ghost ml-auto shrink-0"
                 onClick={() => setFilter(null)}
               >
-                Clear filter
+                {t("Clear filter")}
               </button>
             </p>
           )}
@@ -246,9 +243,9 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
           {q ? (
             <Hits q={q} open={search.id} onOpen={openDoc} now={now} tk={tk} />
           ) : all.length === 0 ? (
-            <p className="px-2 py-2 text-[12px] text-ink-2">{NOTES_EMPTY}</p>
+            <p className="px-2 py-2 text-xs text-ink-2">{NOTES_EMPTY}</p>
           ) : shown.length === 0 ? (
-            <p className="px-2 py-2 text-[12px] text-ink-2">No note with this filter.</p>
+            <p className="px-2 py-2 text-xs text-ink-2">{t("No note with this filter.")}</p>
           ) : (
             groups.map((g) => (
               <section key={g.id} aria-label={g.id}>
@@ -276,13 +273,13 @@ function Desk({ search, d }: { search: DocsSearch; d: DeskDocs }) {
         </div>
       </section>
       <article
-        aria-label="Note"
-        className={`${search.id ? "flex" : "hidden md:flex"} min-w-0 flex-1 overflow-y-auto`}
+        aria-label={t("Note")}
+        className={`${search.id ? "flex" : "hidden md:flex"} min-w-0 flex-1 overflow-y-auto p-3 md:p-5`}
       >
-        <div className="flex w-full max-w-[820px] flex-col px-4 pt-4 pb-16 md:px-6 md:pt-8 lg:px-10">
+        <div className="surface-card mx-auto flex min-h-full w-full max-w-[820px] flex-col px-5 pt-5 pb-16 md:px-8 md:pt-7">
           <div className="md:hidden">
             <button type="button" className="btn-ghost -ml-2" onClick={() => openDoc(null)}>
-              ← Notes
+              ← {t("Notes")}
             </button>
           </div>
           <Reader

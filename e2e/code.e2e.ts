@@ -144,21 +144,22 @@ test("a file shows as what it is: Markdown, image, indented JSON", async ({ page
     );
     await row("README.md").click();
     const view = tile.getByRole("region", { name: "View of README.md" });
-    // Prose starts at h2: the page has its own h1.
-    await expect(view.getByRole("heading", { name: "Agentic OS", level: 2 })).toBeVisible();
+    // Prose starts at h2: the page has its own h1. The README's title is raw HTML, which the view
+    // leaves out, so its first section stands for it.
+    await expect(view.getByRole("heading", { name: "What it does", level: 2 })).toBeVisible();
     await page.screenshot({ path: `${EVIDENCE}/code-markdown-1440-dark.png` });
     // The wire carries a 304 and no body; Playwright reports the 200 the cache makes of it.
     expect((await (await revalidated).sizes()).responseBodySize).toBe(0);
     await tile.getByRole("button", { name: "Code", exact: true }).click();
-    await expect(lines).toContainText("# Agentic OS");
+    await expect(lines).toContainText('<h1 align="center">Agentic OS</h1>');
 
     // An image is itself, with its size in the header.
     await quickOpen("e2e/fixtures/code-image.png");
-    const img = tile.locator("main img");
+    const img = tile.locator("[data-pane=file] img");
     await expect
       .poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth))
       .toBeGreaterThan(0);
-    await expect(tile.locator("main header")).toContainText(/\d+ × \d+ px/);
+    await expect(tile.locator("[data-pane=file] header")).toContainText(/\d+ × \d+ px/);
     await page.screenshot({ path: `${EVIDENCE}/code-image-1440-dark.png` });
 
     // JSON on one line: "Format" indents it in the file, as an edit that saves.
@@ -171,7 +172,7 @@ test("a file shows as what it is: Markdown, image, indented JSON", async ({ page
     await expect
       .poll(() => readFileSync(minified, "utf8"))
       .toBe(`${JSON.stringify(value, null, 2)}\n`);
-    await expect(tile.locator("main header").getByRole("status")).toHaveText("Saved");
+    await expect(tile.locator("[data-pane=file] header").getByRole("status")).toHaveText("Saved");
 
     // Deleted under the tile: it says so, and once its row leaves the tree another row takes
     // Tab.
@@ -215,7 +216,9 @@ test("the git diff opens its file in the code tile, at its first change", async 
 
   const tile = page.getByRole("region", { name: `Code of ${appName}` });
   await expect(tile).toBeVisible();
-  await expect(tile.locator("main header")).toContainText(file.path.split("/").pop() ?? "");
+  await expect(tile.locator("[data-pane=file] header")).toContainText(
+    file.path.split("/").pop() ?? "",
+  );
   await expect(tile.locator(".code-line-mark")).toBeVisible();
   // Beside the git tile the code tile is narrow: one pane, the file; "Files" turns to the
   // tree, unfolded down to it.
@@ -375,7 +378,7 @@ test("the editor: under the CSP, smooth on a big file, same colours, keys", asyn
     // them by depth, each its own way).
     const colours: Record<string, number> = {};
     const compare = async (path: string, lang: string, header: string) => {
-      await expect(tile.locator("main header")).toContainText(header);
+      await expect(tile.locator("[data-pane=file] header")).toContainText(header);
       await expect.poll(() => lines.locator("span[class^='mtk']").count()).toBeGreaterThan(5);
       await page.waitForTimeout(300);
       const want = await shikiColours(readFileSync(path, "utf8"), lang);
@@ -431,7 +434,7 @@ test("edits save by themselves; an agent's edit comes in; a conflict asks", asyn
   writeFileSync(`${dir}/other.ts`, "export const b = 1;\n");
   try {
     const { tile, row, lines } = await openTile(page);
-    const status = tile.locator("main header").getByRole("status");
+    const status = tile.locator("[data-pane=file] header").getByRole("status");
     const conflict = tile.getByRole("alert");
     const disk = () => readFileSync(file, "utf8");
     await row("data").click();

@@ -9,10 +9,11 @@
 #   install  -Hub <the Mac's Tailscale name>: shortcuts on the desktop and in the Start menu, and
 #            `start -NoBrowser` in the Startup folder, so the hub finds the PC after a reboot
 #            (ensure waits for Tailscale to connect). No admin rights needed.
+#   autostart  turns that start at sign-in off, or back on. Start and stop work the same either way.
 # Light on purpose: this PC also games. A click is one health call and one process query, and
 # nothing but the worker is left running.
 param(
-  [ValidateSet("start", "stop", "logs", "install")][string]$Action = "start",
+  [ValidateSet("start", "stop", "logs", "install", "autostart")][string]$Action = "start",
   [string]$Hub,
   # At logon the worker starts without opening a browser window.
   [switch]$NoBrowser
@@ -51,6 +52,31 @@ function Run-Native([string]$Exe, [string[]]$Arguments) {
   $ErrorActionPreference = "Continue"
   $out = & $Exe @Arguments 2>&1 | ForEach-Object { "$_" }
   [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($out -join "`n") }
+}
+
+function Log-Size {
+  if (Test-Path $ServerLog) { (Get-Item $ServerLog).Length } else { 0 }
+}
+
+# The server's own reason for not starting, from what it wrote after $From: the launcher only
+# sees that nothing answers (a missing shell kept the PC down for weeks behind "not responding").
+function Server-Error([long]$From) {
+  try {
+    $stream = [IO.File]::Open($ServerLog, "Open", "Read", "ReadWrite")
+    try {
+      # The server rotates its log by copy and truncate.
+      if ($stream.Length -lt $From) { $From = 0 }
+      $null = $stream.Seek($From, "Begin")
+      $text = (New-Object IO.StreamReader($stream)).ReadToEnd()
+    } finally { $stream.Dispose() }
+  } catch { return "" }
+  $line = $text -split "`r?`n" | Where-Object { $_ -match " ERROR " } | Select-Object -Last 1
+  if (-not $line) { return "" }
+  # server/log.ts writes a field with spaces or quotes as a JSON string.
+  $err = [regex]::Match($line, 'err=("(?:[^"\\]|\\.)*")')
+  # An escape it cannot read keeps the raw line, and never hides the launcher's own message.
+  if ($err.Success) { try { $line = $err.Groups[1].Value | ConvertFrom-Json } catch {} }
+  "`n`nThe server says: $line"
 }
 
 function Healthy {
@@ -117,12 +143,13 @@ function Start-Worker {
     }
     # cmd appends, so the server's own rotation (copy, then truncate) keeps working.
     $line = "`"`"$Bun`" scripts\supervise.ts >> `"$ServerLog`" 2>&1`""
+    $from = Log-Size
     $cmd = Start-Process cmd.exe -ArgumentList "/d /s /c $line" -WorkingDirectory $App -WindowStyle Hidden -PassThru
     Log "started the supervisor (cmd $($cmd.Id))"
     $deadline = (Get-Date).AddSeconds(60)
     while (-not (Healthy)) {
-      if ($cmd.HasExited) { throw "the supervisor exited right after starting (code $($cmd.ExitCode))" }
-      if ((Get-Date) -gt $deadline) { throw "the worker is not responding at $Url after 60 s" }
+      if ($cmd.HasExited) { throw "the supervisor exited right after starting (code $($cmd.ExitCode))$(Server-Error $from)" }
+      if ((Get-Date) -gt $deadline) { throw "the worker is not responding at $Url after 60 s$(Server-Error $from)" }
       Start-Sleep -Milliseconds 500
     }
     Log "the server answers"
@@ -145,37 +172,52 @@ function Stop-Worker {
   else { Say "The worker was not running." 64 3 }
 }
 
+function New-Shortcut([string]$Dir, [string]$Name, [string]$Run) {
+  $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $Dir "$Name.lnk"))
+  $lnk.TargetPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+  $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" $Run"
+  $lnk.WorkingDirectory = $App
+  $lnk.IconLocation = "$(Join-Path $App 'bin\agentic-os.ico'),0"
+  # Minimized: the moment PowerShell needs to hide itself shows nothing.
+  $lnk.WindowStyle = 7
+  $lnk.Save()
+}
+
+# The start at sign-in is this one shortcut in the Startup folder.
+$Startup = [Environment]::GetFolderPath("Startup")
+function Enable-Autostart { New-Shortcut $Startup "Agentic OS" "start -NoBrowser" }
+
+function Switch-Autostart {
+  $lnk = Join-Path $Startup "Agentic OS.lnk"
+  if (Test-Path $lnk) {
+    Remove-Item $lnk -Force
+    Say "Agentic OS no longer starts at sign-in. Start it with the `"Agentic OS`" shortcut when you want it." 64 5
+  } else {
+    Enable-Autostart
+    Say "Agentic OS starts at sign-in again." 64 5
+  }
+  Log "autostart $(if (Test-Path $lnk) { 'on' } else { 'off' })"
+}
+
 function Install-Shortcuts {
   if ($Hub) { [Environment]::SetEnvironmentVariable("AGENTIC_OS_HUB", $Hub, "User") }
   [Environment]::SetEnvironmentVariable("AGENTIC_OS_DATA", $Data, "User")
-  $shell = New-Object -ComObject WScript.Shell
-  $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
   $desktop = [Environment]::GetFolderPath("Desktop")
+  # Only a first install turns the start at sign-in on: a later one keeps what was chosen.
+  $first = -not (Test-Path (Join-Path $desktop "Agentic OS.lnk"))
   Remove-Item (Join-Path $desktop "Agentic OS worker.lnk") -ErrorAction SilentlyContinue
   $shortcuts = @(
-    @{ Name = "Agentic OS"; Action = "start" },
-    @{ Name = "Stop Agentic OS"; Action = "stop" },
-    @{ Name = "Send Agentic OS logs"; Action = "logs" }
+    @{ Name = "Agentic OS"; Run = "start" },
+    @{ Name = "Stop Agentic OS"; Run = "stop" },
+    @{ Name = "Send Agentic OS logs"; Run = "logs" },
+    @{ Name = "Agentic OS at sign-in (on-off)"; Run = "autostart" }
   )
-  $places = @(
-    @{ Dir = $desktop; Shortcuts = $shortcuts },
-    @{ Dir = [Environment]::GetFolderPath("Programs"); Shortcuts = $shortcuts },
-    @{ Dir = [Environment]::GetFolderPath("Startup"); Shortcuts = @(@{ Name = "Agentic OS"; Action = "start -NoBrowser" }) }
-  )
-  foreach ($place in $places) {
-    $dir = $place.Dir
-    foreach ($s in $place.Shortcuts) {
-      $lnk = $shell.CreateShortcut((Join-Path $dir "$($s.Name).lnk"))
-      $lnk.TargetPath = $ps
-      $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" $($s.Action)"
-      $lnk.WorkingDirectory = $App
-      $lnk.IconLocation = "$(Join-Path $App 'bin\agentic-os.ico'),0"
-      # Minimized: the moment PowerShell needs to hide itself shows nothing.
-      $lnk.WindowStyle = 7
-      $lnk.Save()
-    }
+  foreach ($dir in $desktop, [Environment]::GetFolderPath("Programs")) {
+    foreach ($s in $shortcuts) { New-Shortcut $dir $s.Name $s.Run }
   }
-  "Shortcuts created on the desktop and in the Start menu; the worker starts by itself at sign-in. Logs by Taildrop to: $([Environment]::GetEnvironmentVariable('AGENTIC_OS_HUB', 'User'))"
+  if ($first) { Enable-Autostart }
+  $atSignIn = if (Test-Path (Join-Path $Startup "Agentic OS.lnk")) { "starts" } else { "does not start" }
+  "Shortcuts created on the desktop and in the Start menu; the worker $atSignIn by itself at sign-in (`"Agentic OS at sign-in (on-off)`" switches it). Logs by Taildrop to: $([Environment]::GetEnvironmentVariable('AGENTIC_OS_HUB', 'User'))"
 }
 
 try {
@@ -187,6 +229,7 @@ try {
       if ($why) { Say "Could not send the logs: $why" 16 } else { Say "Logs sent to the Mac." 64 3 }
     }
     "install" { Install-Shortcuts }
+    "autostart" { Switch-Autostart }
   }
 } catch {
   Log "failed: $($_.Exception.Message) $($_.InvocationInfo.PositionMessage)"

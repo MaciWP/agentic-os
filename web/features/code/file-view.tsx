@@ -3,6 +3,7 @@ import { lazy, type ReactNode, Suspense, useCallback, useMemo, useState } from "
 import type { Components } from "react-markdown";
 import { ApiError } from "../../api.ts";
 import { byteSize as size } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
 import { machineUrl } from "../../machine.ts";
 import { ErrorState, errorText, SkeletonRows, StaleNotice } from "../../ui.tsx";
 import { Prose } from "../memory/prose.tsx";
@@ -50,11 +51,11 @@ export function prettyJson(path: string, text: string): string | null {
 type Mode = "view" | "code";
 
 const SAVE_LABEL: Record<SaveStatus, string> = {
-  saved: "Saved",
-  dirty: "Unsaved",
-  saving: "Saving…",
-  conflict: "Changed on disk",
-  failed: "Not saved",
+  saved: tx("Saved"),
+  dirty: tx("Unsaved"),
+  saving: tx("Saving…"),
+  conflict: tx("Changed on disk"),
+  failed: tx("Not saved"),
 };
 
 // A file opened at a line (a diff, a definition) opens on its code, where the line is marked.
@@ -163,7 +164,7 @@ export function FileView({
 
   return (
     <>
-      <header className="flex shrink-0 items-center gap-x-3 border-line border-b px-3 py-2 text-[12px]">
+      <header className="flex shrink-0 items-center gap-x-3 border-line border-b px-3 py-2 text-xs">
         {back}
         <span className="min-w-0 truncate font-mono" title={path}>
           {slash >= 0 && <span className="text-ink-2">{path.slice(0, slash + 1)}</span>}
@@ -180,7 +181,7 @@ export function FileView({
                   !editing &&
                   painted?.lang &&
                   !painted.tokens &&
-                  "no colour (large file)",
+                  tx("no colour (large file)"),
                 size(data.size),
               ]
                 .filter(Boolean)
@@ -195,7 +196,7 @@ export function FileView({
               }
               title={saving?.status === "failed" ? errorText(saving.error) : undefined}
             >
-              {!data.editable ? "Read only" : SAVE_LABEL[saving?.status ?? "saved"]}
+              {!data.editable ? tx("Read only") : SAVE_LABEL[saving?.status ?? "saved"]}
             </span>
           )}
           {pretty && mode === "code" && (!editing || (data?.kind === "text" && data.editable)) && (
@@ -204,30 +205,30 @@ export function FileView({
             <button
               type="button"
               aria-pressed={editing ? undefined : formatted}
-              className="nav-item h-6 px-2 text-[12px]"
+              className="nav-item h-6 px-2 text-xs"
               title={
                 editing
-                  ? "Indent the JSON in the file (⌘Z undoes it)"
-                  : "View the JSON indented; the file does not change"
+                  ? tx("Indent the JSON in the file (⌘Z undoes it)")
+                  : tx("View the JSON indented; the file does not change")
               }
               onClick={() => (editing ? setFormatAsk((n) => n + 1) : setFormatted((f) => !f))}
             >
-              Format
+              {tx("Format", { ctx: "verb" })}
             </button>
           )}
           {switchable && (
-            <fieldset aria-label="How the file is shown" className="flex gap-0.5">
+            <fieldset aria-label={tx("How the file is shown")} className="flex gap-0.5">
               {(
                 [
-                  ["view", "View"],
-                  ["code", "Code"],
+                  ["view", tx("View")],
+                  ["code", tx("Code")],
                 ] as const
               ).map(([m, label]) => (
                 <button
                   key={m}
                   type="button"
                   aria-pressed={mode === m}
-                  className="nav-item h-6 px-2 text-[12px]"
+                  className="nav-item h-6 px-2 text-xs"
                   onClick={() => setMode(m)}
                 >
                   {label}
@@ -248,9 +249,9 @@ export function FileView({
           {gone ? (
             <p
               role="status"
-              className="m-2 rounded-md border border-line px-3 py-2 text-[12px] text-warn"
+              className="m-2 rounded-md border border-line px-3 py-2 text-xs text-warn"
             >
-              This file no longer exists: what you see is the last version read.
+              {tx("This file no longer exists: what you see is the last version read.")}
             </p>
           ) : (
             file.isError && (
@@ -276,14 +277,14 @@ export function FileView({
               />
             </div>
           ) : data.kind !== "text" ? (
-            <p className="px-4 py-3 text-[12px] text-ink-2">
+            <p className="px-4 py-3 text-xs text-ink-2">
               {data.kind === "binary"
-                ? `Binary file of ${size(data.size)}: not shown.`
-                : `File of ${size(data.size)}: over the viewer’s 1 MB limit.`}
+                ? tx("Binary file of {size}: not shown.", { size: size(data.size) })
+                : tx("File of {size}: over the viewer’s 1 MB limit.", { size: size(data.size) })}
             </p>
           ) : mode === "view" && MARKDOWN.test(path) ? (
             <section
-              aria-label={`View of ${path}`}
+              aria-label={tx("View of {path}", { path })}
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus so the keyboard can scroll it
               tabIndex={0}
               className="min-h-0 flex-1 overflow-auto px-6 py-5 focus-visible:-outline-offset-2"
@@ -295,7 +296,7 @@ export function FileView({
               <CodeEditor
                 location={location}
                 path={path}
-                label={`Code of ${path}`}
+                label={tx("Code of {path}", { path })}
                 file={data}
                 line={line}
                 formatAsk={formatAsk}
@@ -308,7 +309,7 @@ export function FileView({
             </Suspense>
           ) : (
             <CodeViewer
-              label={`Code of ${path}`}
+              label={tx("Code of {path}", { path })}
               text={shown}
               tokens={painted?.tokens ?? null}
               line={formatted ? null : line}

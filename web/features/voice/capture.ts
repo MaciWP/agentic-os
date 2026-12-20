@@ -1,4 +1,5 @@
 import { MAX_DICTATION_SECONDS, VOICE_SAMPLE_RATE } from "../../../shared/voice.ts";
+import { t as tr } from "../../i18n.ts";
 import { createStore } from "../../store.ts";
 
 // The microphone, held while recording and `warmSeconds` after: macOS shows its dot as long.
@@ -150,7 +151,7 @@ async function openMic(processing: boolean): Promise<Mic> {
     if (built.status === "fulfilled") ctx = built.value;
     if (mic.status === "rejected") throw mic.reason;
     if (built.status === "rejected") throw built.reason;
-    if (!stream || !ctx) throw new CaptureError("could not open the microphone");
+    if (!stream || !ctx) throw new CaptureError(tr("could not open the microphone"));
     const graphAt = Math.max(deviceAt, performance.now());
     await ctx.resume();
     // A context the page may not start yet records nothing: say so instead of an empty take.
@@ -256,8 +257,10 @@ export async function startRecording(
 function micErrorText(err: unknown): string {
   const name = err instanceof DOMException ? err.name : "";
   if (name === "NotAllowedError")
-    return "the browser has no permission for the microphone (or macOS denies it)";
-  if (name === "NotFoundError") return "no microphone is connected";
-  if (name === "NotReadableError") return "another application is using the microphone";
-  return `could not open the microphone: ${err instanceof Error ? err.message : String(err)}`;
+    return tr("the browser has no permission for the microphone (or macOS denies it)");
+  if (name === "NotFoundError") return tr("no microphone is connected");
+  if (name === "NotReadableError") return tr("another application is using the microphone");
+  return tr("could not open the microphone: {error}", {
+    error: err instanceof Error ? err.message : String(err),
+  });
 }

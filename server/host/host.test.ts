@@ -15,7 +15,7 @@ import { type Health, PROTOCOL } from "../../shared/host-contract.ts";
 import { ConfigSchema } from "../config.ts";
 import { openDb } from "../db.ts";
 import { cleanEnv } from "../features/terminals/env.ts";
-import { LaunchError } from "../features/terminals/harness.ts";
+import { claudeSettings, LaunchError } from "../features/terminals/harness.ts";
 import { HostClient } from "../features/terminals/host-client.ts";
 import { MAX_RESUMES, markLost, STABLE_MS } from "../features/terminals/lost.ts";
 import { type Client, MAX_CLIENT_BUFFER, TerminalManager } from "../features/terminals/pty.ts";
@@ -25,6 +25,16 @@ import { createHostApp } from "./app.ts";
 import { hostPaths, readHostFile, writeHostFile } from "./files.ts";
 import { idleWatch, liveConfig } from "./host.ts";
 import { connectHost, health, hostBuild, verdict } from "./launch.ts";
+
+// Every session these tests resume counts as written; the real ~/.claude is never read.
+const written = async () => true;
+
+// Claude's one --settings as the fake binary echoes it: the ask hook, and in Code Mode the
+// plugins turned off too (harness.test.ts).
+const hookOf = (config: Parameters<typeof claudeSettings>[0]) =>
+  claudeSettings(config, false).join(" ");
+const codeOf = (config: Parameters<typeof claudeSettings>[0]) =>
+  claudeSettings(config, true).join(" ");
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const shellEnv = () => Promise.resolve(cleanEnv({ PATH: "/usr/bin:/bin" }, {}));
@@ -104,13 +114,13 @@ describe("PTY host files and helpers", () => {
   test("only the host's start marks leftover running rows lost", async () => {
     const db = openDb(":memory:");
     const config = ConfigSchema.parse({ terminals: { shell: "/bin/sh" } });
-    const first = new TerminalManager(config, db, shellEnv);
+    const first = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     const { id } = await first.create({ harness: "shell", location: "app" });
     const state = () =>
       (db.query("SELECT state FROM terminal_sessions WHERE id = ?").get(id) as { state: string })
         .state;
     // A server builds no manager any more, but a second one must not touch the rows either.
-    new TerminalManager(config, db, shellEnv);
+    new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     expect(state()).toBe("running");
     markLost(db);
     expect(state()).toBe("lost");
@@ -129,7 +139,7 @@ describe("PTY host files and helpers", () => {
       add.run(`old-${state}`, state, ago(200), ago(91));
     add.run("recent", "exited", ago(30), ago(30));
     add.run("still-running", "running", ago(200), null);
-    const manager = new TerminalManager(config, db, shellEnv);
+    const manager = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     const { id } = await manager.create({ harness: "shell", location: "app" });
     const ids = db
       .query<{ id: string }, []>("SELECT id FROM terminal_sessions ORDER BY id")
@@ -154,7 +164,7 @@ describe("PTY host files and helpers", () => {
           "SELECT state, resumes, error FROM terminal_sessions WHERE id = ?",
         )
         .get(id);
-    const first = new TerminalManager(config, db, shellEnv);
+    const first = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     const agent = await first.create({ harness: "claude", location: "app", model: "m-1" });
     const shell = await first.create({ harness: "shell", location: "app" });
     first.rename(agent.id, "my agent");
@@ -166,7 +176,7 @@ describe("PTY host files and helpers", () => {
 
     const lost = markLost(db);
     expect(lost.map((l) => l.id).sort()).toEqual([agent.id, shell.id].sort());
-    const next = new TerminalManager(config, db, shellEnv);
+    const next = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     await next.resumeLost(lost);
     await next.resumeLost(lost);
     const back = next.get(agent.id);
@@ -177,7 +187,7 @@ describe("PTY host files and helpers", () => {
     expect(row(shell.id)?.state).toBe("lost");
     await until(() => existsSync(join(dir, "args")));
     expect(readFileSync(join(dir, "args"), "utf8").trim()).toBe(
-      `--dangerously-skip-permissions --resume ${sid} --model m-1`,
+      `--dangerously-skip-permissions --resume ${sid} --model m-1 ${hookOf(config)}`,
     );
     await next.stopAll(200);
     rmSync(dir, { recursive: true, force: true });
@@ -194,7 +204,7 @@ describe("PTY host files and helpers", () => {
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     insert.run("capped", "app", ago(60_000), sid, MAX_RESUMES);
     insert.run("gone", "repo:nope", ago(60_000), sid, 0);
-    const manager = new TerminalManager(config, db, shellEnv);
+    const manager = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     await manager.resumeLost(markLost(db));
     expect(manager.list()).toHaveLength(0);
     const error = (id: string) =>
@@ -220,7 +230,7 @@ describe("PTY host files and helpers", () => {
     const config = ConfigSchema.parse({ terminals: { shell: "/bin/sh", bins: { claude: bin } } });
     const db = openDb(":memory:");
     const parent = "90da386d-37a8-4e7a-a4b8-d040a6dad21e";
-    const manager = new TerminalManager(config, db, shellEnv);
+    const manager = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     const t = await manager.create({ harness: "claude", location: "app", parent });
     await until(() => existsSync(join(dir, "env")));
     expect(readFileSync(join(dir, "env"), "utf8").trim()).toBe(`${parent} 0`);
@@ -251,7 +261,7 @@ describe("PTY host files and helpers", () => {
       `INSERT INTO terminal_sessions (id, harness, location, cwd, state, started_at, session_id, resumes, parent_id)
        VALUES ('worker', 'claude', 'app', '/x', 'running', ?, '0ffb346e-5654-4c95-88a7-565b4cd05913', 0, ?)`,
     ).run(new Date().toISOString(), parent);
-    const manager = new TerminalManager(config, db, shellEnv);
+    const manager = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     await manager.resumeLost(markLost(db));
     await until(() => existsSync(join(dir, "env")));
     expect(readFileSync(join(dir, "env"), "utf8").trim()).toBe(`${parent} 0`);
@@ -282,7 +292,7 @@ describe("PTY host files and helpers", () => {
     insert.run("stable", "claude", ago(STABLE_MS + 60_000), sid, MAX_RESUMES);
     insert.run("no-id", "codex", ago(60_000), null, 0);
     insert.run("claude-no-id", "claude", ago(60_000), null, 0);
-    const manager = new TerminalManager(config, db, shellEnv);
+    const manager = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
     await manager.resumeLost(markLost(db));
     const resumes = (id: string) =>
       db
@@ -423,6 +433,12 @@ describe("PTY host app", () => {
     expect(idle?.reason).toBe("idle");
     const read = await c.read(info.id, 5);
     expect(read?.text).toContain("HOST_42");
+    // The Canvas's peek: the same screen in colour, at its size.
+    const peek = await c.peek(info.id);
+    expect(peek?.data).toContain("HOST_42");
+    expect(peek?.cols).toBeGreaterThan(0);
+    expect(await c.peek("nope")).toBeUndefined();
+    expect((await call(`/terminals/${info.id}/screen`)).status).toBe(401);
     expect(w.out()).toContain("HOST_42");
     expect(w.state.closed).toBe(0);
     expect(manager.get(info.id)?.attached).toBe(true);
@@ -479,16 +495,16 @@ describe("PTY host app", () => {
         terminals: { shell: "/bin/sh", bins: { claude: bin }, codeModeOff },
       });
       const db = openDb(":memory:");
-      const manager = new TerminalManager(config, db, shellEnv);
+      const manager = new TerminalManager(config, db, shellEnv, undefined, undefined, written);
       const argv = () =>
         existsSync(join(dir, "args"))
           ? readFileSync(join(dir, "args"), "utf8").trim().split("\n")
           : [];
-      return { dir, db, manager, argv };
+      return { dir, db, manager, argv, hook: hookOf(config), off: codeOf(config) };
     };
 
     test("a running agent comes back with its id, name and --resume", async () => {
-      const { dir, db, manager, argv } = setup();
+      const { dir, db, manager, argv, hook } = setup();
       const agent = await manager.create({ harness: "claude", location: "app", model: "m-1" });
       manager.rename(agent.id, "my agent");
       db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = ?").run(sid, agent.id);
@@ -500,7 +516,7 @@ describe("PTY host app", () => {
       expect(back?.name).toBe("my agent");
       expect(manager.list()).toHaveLength(1);
       await until(() => argv().length === 2);
-      expect(argv()[1]).toBe(`--dangerously-skip-permissions --resume ${sid} --model m-1`);
+      expect(argv()[1]).toBe(`--dangerously-skip-permissions --resume ${sid} --model m-1 ${hook}`);
       expect(
         db.query("SELECT state, resumes, error FROM terminal_sessions WHERE id = ?").get(agent.id),
       ).toEqual({ state: "running", resumes: 1, error: null });
@@ -509,8 +525,8 @@ describe("PTY host app", () => {
     });
 
     test("Code Mode starts a new session with the variable and its plugins off, and later restarts keep both", async () => {
-      const { dir, db, manager } = setup(["guard@market"]);
-      const off = `--settings {"enabledPlugins":{"guard@market":false}}`;
+      const { dir, db, manager, hook, off } = setup(["guard@market"]);
+      expect(off).toContain(`"enabledPlugins":{"guard@market":false}`);
       // The fake also records whether the variable reached it.
       writeFileSync(
         join(dir, "claude"),
@@ -529,7 +545,9 @@ describe("PTY host app", () => {
       // A plain restart of a terminal never put in Code Mode does not get the variable.
       await manager.restart(agent.id);
       await until(() => lines().length === 2);
-      expect(lines()[1]).toBe(`|--dangerously-skip-permissions --resume ${sid} --model m-1`);
+      expect(lines()[1]).toBe(
+        `|--dangerously-skip-permissions --resume ${sid} --model m-1 ${hook}`,
+      );
       const result = await manager.restart(agent.id, { codeMode: true });
       expect(result && "terminal" in result && result.terminal.id).toBe(agent.id);
       await until(() => lines().length === 3);
@@ -547,6 +565,31 @@ describe("PTY host app", () => {
       expect(lines()[4]).toBe(
         `1|--dangerously-skip-permissions --resume ${next} --model m-1 ${off}`,
       );
+      await manager.stopAll(200);
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    test("a terminal created in Code Mode starts with the variable, and a restart keeps it", async () => {
+      const { dir, db, manager, off } = setup(["guard@market"]);
+      writeFileSync(
+        join(dir, "claude"),
+        `#!/bin/sh\necho "$CLAUDE_CODE_EXPERIMENTAL_CODE_MODE|$@" >> "${dir}/args"\nsleep 30\n`,
+        { mode: 0o755 },
+      );
+      const lines = () =>
+        existsSync(join(dir, "args"))
+          ? readFileSync(join(dir, "args"), "utf8").trim().split("\n")
+          : [];
+      const agent = await manager.create({ harness: "claude", location: "app", codeMode: true });
+      await until(() => lines().length === 1);
+      expect(lines()[0]).toBe(`1|--dangerously-skip-permissions ${off}`);
+      db.query("UPDATE terminal_sessions SET session_id = ? WHERE id = ?").run(sid, agent.id);
+      await manager.restart(agent.id);
+      await until(() => lines().length === 2);
+      expect(lines()[1]).toBe(`1|--dangerously-skip-permissions --resume ${sid} ${off}`);
+      await expect(
+        manager.create({ harness: "shell", location: "app", codeMode: true }),
+      ).rejects.toThrow("only Claude runs in Code Mode");
       await manager.stopAll(200);
       rmSync(dir, { recursive: true, force: true });
     });

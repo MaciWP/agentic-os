@@ -48,7 +48,7 @@ const failed = (id: string, content: string) =>
     message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content }] },
   });
 
-// Two turns that break or keep most rules, and a third cut short.
+// Two turns that break or keep most rules, two read runs (C-READS), and a last one cut short.
 const LINES = [
   prompt("arregla el login", "p1"),
   assistant("m1", [text("Leo el fichero de configuración del servidor.")]),
@@ -75,6 +75,27 @@ const LINES = [
   assistant("m8", [tool("t8", "Skill", { skill: "harness-config" })]),
   assistant("m8", [tool("t9", "Edit", { file_path: "/r/app/.claude/skills/x/SKILL.md" })]),
   assistant("m9", [text("The profile page is done. Should I deploy it?")], "end_turn"),
+  // Six reads in a row (a Code Mode carrier neither adds nor breaks the run), then a scout.
+  prompt("revisa los logs", "p4"),
+  assistant("m11", [tool("t11", "Bash", { command: "cd /r/app && git status" })]),
+  assistant("m11", [tool("t12", "Read", { file_path: "/r/app/a.ts" })]),
+  assistant("m12", [tool("t13", "Grep", { pattern: "x" })]),
+  assistant("m12", [tool("t14", "REPL", { code: "x" })]),
+  assistant("m13", [tool("t15", "Glob", { pattern: "*.ts" })]),
+  assistant("m13", [tool("t16", "Bash", { command: "LANG=C cat /r/app/b.ts" })]),
+  assistant("m14", [tool("t17", "Read", { file_path: "/r/app/c.ts" })]),
+  assistant("m14", [tool("t18", "Agent", { subagent_type: "Explore", model: "haiku" })]),
+  assistant("m15", [text("**Los logs están limpios.**\nROBIN: nada que arreglar.")], "end_turn"),
+  // Five reads, an edit that ends the run, then six more with no scout.
+  prompt("y los de ayer", "p5"),
+  ...[1, 2, 3, 4, 5].map((n) =>
+    assistant(`m2${n}`, [tool(`t2${n}`, "Read", { file_path: `/r/app/${n}.ts` })]),
+  ),
+  assistant("m26", [tool("t26", "Write", { file_path: "/r/app/notes.md" })]),
+  ...[1, 2, 3, 4, 5, 6].map((n) =>
+    assistant(`m3${n}`, [tool(`t3${n}`, "Bash", { command: `git log -n ${n}` })]),
+  ),
+  assistant("m40", [text("**Ayer tampoco hay errores.**\nROBIN: nada que arreglar.")], "end_turn"),
   prompt("y el logout", "p3"),
   assistant("m10", [text("Miro el fichero.")]),
 ];
@@ -98,6 +119,8 @@ describe("turn compliance", () => {
     expect(whole.map((t) => [t.id, t.name])).toEqual([
       ["p1", MODEL],
       ["p2", MODEL],
+      ["p4", MODEL],
+      ["p5", MODEL],
       ["p3", MODEL],
     ]);
     expect(whole[0]?.rules).toEqual({
@@ -123,8 +146,11 @@ describe("turn compliance", () => {
       "S-NARR": 0,
     });
     expect(whole[1]?.rules).toMatchObject({ "C-HCONFIG": 1, "S-ESES": 0, "S-ASK": 0 });
+    expect(whole[1]?.rules).not.toHaveProperty("C-READS");
+    expect(whole[2]?.rules).toMatchObject({ "C-READS": 1 });
+    expect(whole[3]?.rules).toMatchObject({ "C-READS": 0 });
     // Still running when the file ends: written, not judged.
-    expect(whole[2]?.rules).toBeNull();
+    expect(whole[4]?.rules).toBeNull();
     for (let split = 1; split < LINES.length; split++)
       expect({ split, turns: turnsOf(LINES, split) }).toEqual({ split, turns: whole });
   });
@@ -265,7 +291,7 @@ describe("reading Claude's sources again (migration 016)", () => {
       expect(
         db.query("SELECT id, detail FROM agent_events WHERE kind = 'turn' ORDER BY at").all(),
       ).toEqual(turns);
-      expect(before).toContainEqual({ kind: "turn", n: 3, ids: 3 });
+      expect(before).toContainEqual({ kind: "turn", n: 5, ids: 5 });
       expect(before).toContainEqual({ kind: "context", n: 1, ids: 1 });
       expect(before).toContainEqual({ kind: "nudge", n: 2, ids: 2 });
       // A transcript quiet for a day: its open turn leaves the state; its rows stay.
@@ -325,9 +351,20 @@ const PORTED: Record<string, string[]> = {
   ".claude/hooks/lib/language.ts": ["ES_STOPWORDS", "EN_STOPWORDS", "stopwordCounts"],
   ".claude/scripts/skill-usage.ts": ["humanPrompt"],
   ".claude/hooks/skill-activation.ts": ["NON_PROMPT_PREFIXES", "isNonHumanPayload"],
+  ".claude/scripts/lib/read-calls.ts": [
+    "bashFamily",
+    "READ_STREAK",
+    "READ_TOOLS",
+    "READ_FAMILIES",
+    "launchesDelegate",
+    "launchesScout",
+    "CARRIERS",
+    "readsIn",
+    "nextReadStreak",
+  ],
 };
-// Poneglyph 690040f.
-const PORTED_HASH = "5d308532ddcfd73cd4e3647c3e0defacd25a6a604165bf95490da2c072d57cb3";
+// Poneglyph d67d63c plus its uncommitted changes then.
+const PORTED_HASH = "b245c0cd531a5b85d23c91c109b8134ea08d481f1bc027da9b971b8e0892aba7";
 
 // A top-level declaration: its first line, to the line that closes it at column 0.
 function declaration(source: string, name: string): string {

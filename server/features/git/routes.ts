@@ -5,7 +5,7 @@ import { LaunchError, resolveLocation } from "../../launching.ts";
 import { log } from "../../log.ts";
 import { type Places, placeResolver } from "../../place.ts";
 import { isEnvLocation, resolveEnvLocation } from "../envs/provider.ts";
-import type { scanRepos } from "../projects/worktrees.ts";
+import type { ScanCache } from "../projects/routes.ts";
 import { GitError, GitTimeout } from "./run.ts";
 import {
   applyHunk,
@@ -85,12 +85,13 @@ async function eachLimited<T>(items: T[], limit: number, run: (item: T) => Promi
 // (stage.ts) act on what the status lists, never on a path the client made up, and are not
 // held back by a terminal inside: an agent working there is why they exist. After any write
 // `onChange` tells the open views.
-// What the configured repos hold is the projects feature's logic too; the app passes it in.
-export type GitPlaces = Places & { scan: typeof scanRepos };
+// What the configured repos hold is the projects feature's logic too; the app passes in its
+// shared scan.
+export type GitPlaces = Places & { scans: ScanCache };
 
 export function gitRoutes(
   { config, terminals, memoryRoots }: Deps,
-  { scan: scanAll, ...places }: GitPlaces,
+  { scans, ...places }: GitPlaces,
   onChange: () => void,
 ) {
   const { place, cachedEnvs } = placeResolver({ config, terminals }, places);
@@ -243,7 +244,7 @@ export function gitRoutes(
         const env = await terminals.env;
         const bin = config.git.bin;
         if (!bin) return c.json({ items: {} });
-        const [scan, envs] = await Promise.all([scanAll(config, env), cachedEnvs()]);
+        const [scan, envs] = await Promise.all([scans.get(), cachedEnvs()]);
         const checkouts: { location: string; cwd: () => Promise<string> }[] = [];
         for (const r of scan.repos) {
           if (r.main) {

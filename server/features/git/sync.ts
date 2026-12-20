@@ -1,6 +1,7 @@
 import { realpath, stat, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { TerminalInside } from "../../../shared/contracts.ts";
+import { isOpen } from "../../../shared/host-contract.ts";
 import type { Config } from "../../config.ts";
 import { LaunchError, resolveLocation } from "../../launching.ts";
 import { isInside } from "../../paths.ts";
@@ -140,7 +141,8 @@ export async function noTerminalInside(
 ) {
   const inside: TerminalInside[] = [];
   for (const t of await terminals.list()) {
-    if (t.state !== "running" || allow.includes(t.id)) continue;
+    // A hibernated agent holds the folder too: it wakes into it.
+    if (!isOpen(t.state) || allow.includes(t.id)) continue;
     const cwd = await realpath(t.cwd).catch(() => t.cwd);
     if (!isInside(dir, cwd)) continue;
     const state = t.agent?.state;

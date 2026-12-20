@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, mutate, serverCachedQuery, unwrap } from "../../api.ts";
+import { t as tx } from "../../i18n.ts";
 import type { pollEvery } from "../../poll.ts";
 import { errorText } from "../../ui.tsx";
 import type { TicketRow } from "./groups.ts";
@@ -94,13 +95,13 @@ export type StepState = { state: "running" | "ok" | "failed"; error?: string };
 
 export const jiraStep = (key: string): ReviewStep => ({
   id: "jira",
-  label: `${key} in Jira`,
+  label: tx("{key} in Jira", { key }),
   send: () => mutate(`/api/tickets/${encodeURIComponent(key)}/reviewer`, "POST"),
 });
 
 export const prStep = (repo: string, n: number): ReviewStep => ({
   id: `${repo}#${n}`,
-  label: `${repo}#${n} in GitHub`,
+  label: tx("{pr} in GitHub", { pr: `${repo}#${n}` }),
   send: () => mutate(`/api/github/prs/${encodeURIComponent(repo)}/${n}/reviewers`, "POST"),
 });
 

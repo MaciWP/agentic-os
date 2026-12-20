@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { ticketBranch } from "../../../shared/envs.ts";
-import { type Effort, HARNESS_CAPABILITIES } from "../../../shared/harness-capabilities.ts";
+import {
+  AGENT_HARNESSES,
+  type ClaudeModel,
+  type Effort,
+  HARNESS_CAPABILITIES,
+} from "../../../shared/harness-capabilities.ts";
+import { t as tr } from "../../i18n.ts";
 import { ErrorState, InlineError, SkeletonRows } from "../../ui.tsx";
 import { useMemoryDocs } from "../memory/queries.ts";
 import {
@@ -16,11 +22,12 @@ import {
 
 export const NEW_ENV = "new";
 // Who reviews a PR: an agent, never a shell.
-export const REVIEWERS: Exclude<Harness, "shell">[] = ["claude", "codex", "grok"];
+export const REVIEWERS: Exclude<Harness, "shell">[] = [...AGENT_HARNESSES];
 
 // A model and effort to start with, picked by hand; none keeps each CLI's own default, as the
 // ticket kickoff does (ADR 0012). Claude takes its CLI's aliases. Codex and Grok keep their
-// configured model and change only the effort.
+// configured model and change only the effort, and so does Antigravity. FreeHand runs on the
+// ChatGPT plan with its own model, or on Claude through an Anthropic API key, billed per token.
 export type LaunchPreset = {
   id: string;
   harness: Exclude<Harness, "shell">;
@@ -28,12 +35,18 @@ export type LaunchPreset = {
   effort: Effort;
   label: string;
 };
-const CLAUDE_PRESETS: [string, Effort][] = [
+const CLAUDE_PRESETS: [ClaudeModel, Effort][] = [
   ["opus", "high"],
   ["opus", "medium"],
   ["sonnet", "high"],
   ["sonnet", "medium"],
   ["haiku", "medium"],
+];
+const FREEHAND_PRESETS: [string, string | undefined, Effort][] = [
+  ["ChatGPT", undefined, "high"],
+  ["ChatGPT", undefined, "medium"],
+  ["Claude (API)", "claude", "high"],
+  ["Claude (API)", "claude", "medium"],
 ];
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const LAUNCH_PRESETS: LaunchPreset[] = [
@@ -44,14 +57,21 @@ export const LAUNCH_PRESETS: LaunchPreset[] = [
     effort,
     label: `${capital(model)} · ${effort}`,
   })),
-  ...(["codex", "grok"] as const).flatMap((harness) =>
+  ...(["codex", "grok", "agy"] as const).flatMap((harness) =>
     HARNESS_CAPABILITIES[harness].interactive.map((effort) => ({
       id: `${harness}::${effort}`,
       harness,
       effort,
-      label: `Its model · ${effort}`,
+      label: tr("Its model · {effort}", { effort }),
     })),
   ),
+  ...FREEHAND_PRESETS.map(([name, model, effort]) => ({
+    id: `freehand:${model ?? ""}:${effort}`,
+    harness: "freehand" as const,
+    ...(model && { model }),
+    effort,
+    label: `${name} · ${effort}`,
+  })),
 ];
 
 export type Envs = NonNullable<ReturnType<typeof useEnvs>["data"]>;
@@ -88,7 +108,7 @@ export function LaunchAgent({ ticketKey }: { ticketKey: string }) {
   return (
     <section aria-labelledby="launch-title" className="mt-5 rounded-lg border border-line p-4">
       <h2 id="launch-title" className="font-semibold">
-        Launch agent
+        {tr("Launch agent")}
       </h2>
       {envs.isPending ? (
         <SkeletonRows count={2} />
@@ -140,16 +160,18 @@ function LaunchForm({
   return (
     <div className="mt-3 space-y-3">
       {!envs.configured && (
-        <p className="text-[12px] text-ink-2">
-          No environment provider is configured; the agent can only start in the app's directories.
+        <p className="text-xs text-ink-2">
+          {tr(
+            "No environment provider is configured; the agent can only start in the app's directories.",
+          )}
         </p>
       )}
       <WhereSelect value={location} onChange={setLocation} envs={envs} others={others} canCreate />
 
       {creating ? (
         <>
-          <label className="block text-[12px] text-ink-2">
-            Environment name
+          <label className="block text-xs text-ink-2">
+            {tr("Environment name")}
             <input
               className="btn mt-1 w-full font-mono"
               value={name}
@@ -157,8 +179,10 @@ function LaunchForm({
               spellCheck={false}
             />
           </label>
-          <fieldset className="text-[12px]">
-            <legend className="text-ink-2">Repos (branch {ticketBranch(ticketKey)})</legend>
+          <fieldset className="text-xs">
+            <legend className="text-ink-2">
+              {tr("Repos (branch {branch})", { branch: ticketBranch(ticketKey) })}
+            </legend>
             <div className="mt-1 flex flex-wrap gap-3">
               {envs.repos.map((r) => (
                 <label key={r} className="flex items-center gap-1.5">
@@ -182,12 +206,12 @@ function LaunchForm({
             disabled={pending || repos.length === 0 || name.length === 0}
             onClick={() => launch(null)}
           >
-            Create environment
+            {tr("Create environment")}
           </button>
-          <p className="text-[11px] text-ink-2">
-            Creation runs in a visible terminal; if the provider asks something, you answer there.
-            When it ends, the same window lets you launch the agent; it only starts if the
-            environment appears in the provider's list.
+          <p className="text-2xs text-ink-2">
+            {tr(
+              "Creation runs in a visible terminal; if the provider asks something, you answer there. When it ends, the same window lets you launch the agent; it only starts if the environment appears in the provider's list.",
+            )}
           </p>
         </>
       ) : (
@@ -202,16 +226,18 @@ function LaunchForm({
           />
         </>
       )}
-      {error && <InlineError className="text-[12px]">{error}</InlineError>}
+      {error && <InlineError className="text-xs">{error}</InlineError>}
     </div>
   );
 }
 
-const BYPASS_NOTICE =
-  "Claude, Codex and Grok start in a mode without permission prompts: they can modify files and run commands directly. The directory does not limit their access to the machine.";
+const BYPASS_NOTICE = tr(
+  "Claude, Codex and Grok start in a mode without permission prompts: they can modify files and run commands directly. The directory does not limit their access to the machine.",
+);
 // A PR review starts as any agent does: the prompt asks for no change, nothing enforces it.
-export const REVIEW_NOTICE =
-  "Starts in the repo checkout with the agent’s usual permissions, including bypass. The prompt asks to review the PR without changing or publishing anything, but it does not enforce read-only isolation. For a restricted review, use Consultations in Agents.";
+export const REVIEW_NOTICE = tr(
+  "Starts in the repo checkout with the agent’s usual permissions, including bypass. The prompt asks to review the PR without changing or publishing anything, but it does not enforce read-only isolation. For a restricted review, use Consultations in Agents.",
+);
 
 // One button per harness that can launch, with a chosen model's limit and what a launched agent
 // may do (`notice`), the same wherever an agent is launched.
@@ -246,11 +272,13 @@ export function HarnessButtons({
         ))}
       </div>
       {preset && (
-        <p className="text-[11px] text-ink-2">
-          With a model chosen, only {HARNESS_LABEL[preset.harness]} can launch.
+        <p className="text-2xs text-ink-2">
+          {tr("With a model chosen, only {name} can launch.", {
+            name: HARNESS_LABEL[preset.harness],
+          })}
         </p>
       )}
-      <p className="text-[11px] text-ink-2">{notice}</p>
+      <p className="text-2xs text-ink-2">{notice}</p>
     </>
   );
 }
@@ -274,15 +302,17 @@ export function WhereSelect({
   placeholder?: string;
 }) {
   return (
-    <label className="block text-[12px] text-ink-2">
-      Where
+    <label className="block text-xs text-ink-2">
+      {tr("Where")}
       <select className="btn mt-1 w-full" value={value} onChange={(e) => onChange(e.target.value)}>
         {placeholder && (
           <option value="" disabled>
             {placeholder}
           </option>
         )}
-        {envs.configured && canCreate && <option value={NEW_ENV}>Create new environment…</option>}
+        {envs.configured && canCreate && (
+          <option value={NEW_ENV}>{tr("Create new environment…")}</option>
+        )}
         {envs.configured &&
           envs.envs.map((e) => (
             <optgroup key={e.name} label={e.problem ? `${e.name}: ${e.problem}` : e.name}>
@@ -293,7 +323,7 @@ export function WhereSelect({
               ))}
             </optgroup>
           ))}
-        <optgroup label="Others">
+        <optgroup label={tr("Others")}>
           {others.map((l) => (
             <option key={l.id} value={l.id}>
               {l.label}
@@ -317,21 +347,19 @@ export function PresetSelect({
   only?: readonly Harness[];
 }) {
   return (
-    <label className="block text-[12px] text-ink-2">
-      Model and effort
+    <label className="block text-xs text-ink-2">
+      {tr("Model and effort")}
       <select className="btn mt-1 w-full" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Each CLI's own</option>
-        {(["claude", "codex", "grok"] as const)
-          .filter((h) => !only || only.includes(h))
-          .map((h) => (
-            <optgroup key={h} label={HARNESS_LABEL[h]}>
-              {LAUNCH_PRESETS.filter((p) => p.harness === h).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
+        <option value="">{tr("Each CLI's own")}</option>
+        {AGENT_HARNESSES.filter((h) => !only || only.includes(h)).map((h) => (
+          <optgroup key={h} label={HARNESS_LABEL[h]}>
+            {LAUNCH_PRESETS.filter((p) => p.harness === h).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </optgroup>
+        ))}
       </select>
     </label>
   );
@@ -351,8 +379,8 @@ export function useSavedPromptChoice() {
 
 export function SavedPromptPicker({ choice }: { choice: ReturnType<typeof useSavedPromptChoice> }) {
   return (
-    <label className="block text-[12px] text-ink-2">
-      Saved prompt
+    <label className="block text-xs text-ink-2">
+      {tr("Saved prompt")}
       <select
         className="btn mt-1 w-full"
         value={choice.value}
@@ -360,7 +388,7 @@ export function SavedPromptPicker({ choice }: { choice: ReturnType<typeof useSav
         onChange={(e) => choice.set(e.target.value)}
       >
         <option value="">
-          {choice.failed ? "Could not read the prompts" : "None (the default prompt)"}
+          {choice.failed ? tr("Could not read the prompts") : tr("None (the default prompt)")}
         </option>
         {choice.docs.map((d) => (
           <option key={d.id} value={d.id}>

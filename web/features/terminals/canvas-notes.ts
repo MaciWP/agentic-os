@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { CanvasNote, NotesList, SummaryRequest } from "../../../shared/notes.ts";
 import type { CanvasPoint } from "../../../shared/workspace.ts";
 import { api, mutate, unwrap } from "../../api.ts";
+import { t as tr } from "../../i18n.ts";
 import { createStore } from "../../store.ts";
 import { bringBlocked } from "./bring.ts";
 import { clamp, frameAt } from "./canvas-drag.ts";
@@ -142,13 +143,13 @@ export function firstMessagesDue(
     if (m.state !== "waiting") continue;
     const t = terminals.find((x) => x.id === m.terminal);
     if (!t) {
-      if (m.seen) failed.push({ note, reason: "the terminal no longer exists" });
+      if (m.seen) failed.push({ note, reason: tr("the terminal no longer exists") });
       continue;
     }
     if (!m.seen) seen.push(note);
     // Ended, or one that never takes a prompt (a shell; Grok, whose state is not known).
     if (t.state !== "running" || !(NOTE_HARNESSES as readonly string[]).includes(t.harness)) {
-      failed.push({ note, reason: bringBlocked(t, true) ?? "the terminal is not running" });
+      failed.push({ note, reason: bringBlocked(t, true) ?? tr("the terminal is not running") });
       continue;
     }
     if (bringBlocked(t, true) === null) go.push({ note, terminal: m.terminal });
@@ -186,7 +187,7 @@ export async function sendFirstMessages(
         await remove(note);
         return;
       }
-      const reason = skipped[0]?.reason ?? "the terminal no longer exists";
+      const reason = skipped[0]?.reason ?? tr("the terminal no longer exists");
       firstMessages.update((m) => ({ ...m, [note]: { terminal, state: "failed", reason } }));
     }),
   );

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AiRows, engineText } from "./ai-section.tsx";
+import { AiRows, engineText, speedRow } from "./ai-section.tsx";
 import { type Ai, type AiState, readAi } from "./queries.ts";
 
 const state = (over: Partial<AiState> = {}): AiState => ({
@@ -65,5 +65,41 @@ describe("local AI", () => {
     expect(row({ base: "/api/ai", machine: null, state: state({ state: "ready" }) })).toContain(
       "Turn off",
     );
+  });
+
+  test("the last answer's speed, then how it read, its drafts and the session", () => {
+    const fast = {
+      genTps: 224.6,
+      promptTps: 4345.9,
+      genTokens: 300,
+      promptTokens: 1000,
+      acceptance: 0.664,
+    };
+    const both = speedRow({ last: fast, session: { ...fast, genTps: 210, genTokens: 14866 } });
+    expect(both?.value).toBe("225 tok/s");
+    expect(both?.note).toMatch(
+      /^Read the prompt at 4.346 tok\/s\. Kept 66 % of the drafted tokens\. Session: 210 tok\/s over 14.866 tokens\.$/,
+    );
+    const plain = speedRow({ last: { ...fast, acceptance: null }, session: null });
+    expect(plain?.note).not.toContain("drafted");
+    expect(plain?.note).not.toContain("Session");
+    // Nothing measured yet, or a worker too old to send it: no row.
+    expect(speedRow({ last: null, session: null })).toBeNull();
+    expect(speedRow(undefined)).toBeNull();
+    const shown = text(
+      renderToStaticMarkup(
+        <AiRows
+          ai={{
+            base: "/api/ai",
+            machine: null,
+            state: state({ state: "ready", speed: { last: fast, session: null } }),
+          }}
+          pending={false}
+          error={null}
+          onAction={() => {}}
+        />,
+      ),
+    );
+    expect(shown).toContain("Last answer225 tok/s");
   });
 });

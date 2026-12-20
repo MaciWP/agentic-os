@@ -102,6 +102,8 @@ describe("the review", () => {
     expect(html.match(/checked=""/g)?.length).toBe(6);
     // And one per mail.
     expect(html.match(/>Apply</g)?.length).toBe(3);
+    // A subject cut by the column's width keeps its full text on hover.
+    expect(html).toContain('title="Subject t2"');
   });
 
   test("from another device it cannot apply: the dialog is on the Mac", async () => {
@@ -133,7 +135,7 @@ describe("the review", () => {
     expect(html.match(/>Apply \d+</g)?.length).toBe(1);
     // Sorted rows offer nothing: only t2 and t3 can still be applied alone.
     expect(html.match(/>Apply</g)?.length).toBe(2);
-    expect(html).toContain("1 de 2 · 1 sorted");
+    expect(html).toContain("1 of 2 · 1 sorted");
     // t3 and the Invoices group, half ticked; Travel's group has nothing left to tick.
     expect(html.match(/checked=""/g)?.length).toBe(1);
     expect(html.match(/type="checkbox"/g)?.length).toBe(4);
@@ -200,6 +202,17 @@ describe("the review", () => {
     expect(shouldAutoSort({ ...base, newest: null })).toBe(false);
   });
 
+  test("a mail with no subject keeps its visible fallback on hover too", async () => {
+    const html = await renderWith(<ProposalView account="personal" onClose={() => {}} />, [
+      [
+        ["mail", "proposal", "personal"],
+        { proposal: { ...proposal, items: [item("t9", { subject: null })] } },
+      ],
+      access(true),
+    ]);
+    expect(html).toContain('title="(no subject)"');
+  });
+
   test("nothing pending says how to get a proposal", async () => {
     const html = await renderWith(<ProposalView account="work" onClose={() => {}} />, [
       [["mail", "proposal", "work"], { proposal: null }],
@@ -217,5 +230,7 @@ describe("the review", () => {
       [["mail", "proposal", "personal"], { proposal }],
     ]);
     expect(waiting).toContain("Review proposal · 3");
+    // Home's one primary is not this: both accounts can wait at once.
+    expect(waiting).not.toContain("btn-primary");
   });
 });

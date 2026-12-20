@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Pr, PrKind } from "../../../server/features/github/prs.ts";
 import { api, serverCachedQuery, unwrap } from "../../api.ts";
+import { t } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { InlineError } from "../../ui.tsx";
 import {
   HarnessButtons,
@@ -14,9 +15,9 @@ import {
 import { createTerminal, useLaunch } from "../terminals/queries.ts";
 
 export const PR_GROUPS: { kind: PrKind; label: string }[] = [
-  { kind: "review", label: "Review requested" },
-  { kind: "mine", label: "Yours" },
-  { kind: "open", label: "Other open" },
+  { kind: "review", label: t("Review requested") },
+  { kind: "mine", label: t("Yours") },
+  { kind: "open", label: t("Other open") },
 ];
 
 // One server watcher is shared by all connected browsers.
@@ -44,8 +45,12 @@ export function ReviewButton({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={className} aria-label={`Review ${pr.repo}#${pr.number}`}>
-          Review
+        <button
+          type="button"
+          className={className}
+          aria-label={t("Review {pr}", { pr: `${pr.repo}#${pr.number}` })}
+        >
+          {t("Review")}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
@@ -82,7 +87,7 @@ function ReviewLauncher({
           )
         }
       />
-      {run.error && <InlineError className="text-[12px]">{run.error}</InlineError>}
+      {run.error && <InlineError className="text-xs">{run.error}</InlineError>}
     </div>
   );
 }

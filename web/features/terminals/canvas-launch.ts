@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type CanvasPoint, MAX_MEMBERS } from "../../../shared/workspace.ts";
+import { t as tr } from "../../i18n.ts";
 import { BRING_MIME, decodeBring, PROMPT_MIME } from "./bring.ts";
 import { clamp, frameAt } from "./canvas-drag.ts";
 import { CARD, FRAME, type Rect } from "./canvas-layout.ts";
@@ -35,7 +36,7 @@ const DraggedPlace = z.strictObject({
 export const encodePlace = (place: z.infer<typeof DraggedPlace>) => JSON.stringify(place);
 
 // Whether a drag may launch something here: only its types are readable before the drop.
-// A prompt dragged from the work bar is not a launch.
+// A ritual dragged from its menu is not a launch.
 export const launches = (types: readonly string[]) =>
   types.includes(LOCATION_MIME) || (types.includes(BRING_MIME) && !types.includes(PROMPT_MIME));
 
@@ -73,7 +74,10 @@ export function landingAt(
   if (!frame) return { at: abs };
   if (sizeOf(frame.id) >= MAX_MEMBERS)
     return {
-      refused: `That Deck already has ${MAX_MEMBERS} panels: drop it on the background to start a new Deck.`,
+      refused: tr(
+        "That Deck already has {n} panels: drop it on the background to start a new Deck.",
+        { n: MAX_MEMBERS },
+      ),
     };
   return {
     deck: frame.id,

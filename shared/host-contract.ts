@@ -8,7 +8,7 @@ import { EffortSchema, HarnessSchema, ModelSchema } from "./harness-capabilities
 
 // Bumped whenever a host route or frame changes shape, or the host learns a new location
 // kind. A server only talks to a host with the same number.
-export const PROTOCOL = 12;
+export const PROTOCOL = 18;
 
 export const HostFile = z.object({
   port: z.number().int().positive(),
@@ -34,8 +34,16 @@ export const MAX_INPUT = 64 * 1024;
 export const MAX_WAIT_MS = 100_000;
 export const MAX_NAME = 40;
 
-export const TerminalState = z.enum(["running", "exited", "failed", "lost"]);
+// "hibernated": an agent at rest whose process was stopped to free its memory. It keeps its id,
+// its session and its place in the list, and comes back with `resume`. Its row is `lost` with
+// `hibernated_at` set (migration 021).
+export const TerminalState = z.enum(["running", "exited", "failed", "lost", "hibernated"]);
 export type TerminalState = z.infer<typeof TerminalState>;
+// An open session: it runs, or it sleeps and comes back in the same row. Ask this where the
+// question is "is this terminal still someone's place of work"; ask `=== "running"` where it is
+// "is there a process to write to, stop or measure".
+export const isOpen = (state: TerminalState | null | undefined): boolean =>
+  state === "running" || state === "hibernated";
 
 // A terminal as the host reports it, and as a launch result is stored.
 export const TerminalRecord = z.object({
@@ -63,6 +71,8 @@ export const TerminalRecord = z.object({
   activity: z.enum(["busy", "idle"]).nullable(),
   // The last output counted for the activity, ISO.
   lastOutputAt: z.string().nullable(),
+  // The last keys or text written into it, ISO: a prompt half typed must not be hibernated away.
+  lastInputAt: z.string().nullable().optional(),
   // The process the app started, while it runs.
   pid: z.number().nullable(),
   startedAt: z.string(),
@@ -98,6 +108,10 @@ export const LaunchSpec = z.object({
   effort: EffortSchema.optional(),
   // Claude only: plan mode first, bypass after the user approves the plan.
   plan: z.boolean().optional(),
+  // Claude only: a new session in Code Mode, as the restart into it starts.
+  codeMode: z.boolean().optional(),
+  // Claude on the local model only: started outside the sandbox, as the user picked.
+  unsandboxed: z.literal(true).optional(),
   // The running managed agent that asked for this terminal (`x-aos-agent-id`): its worker.
   parent: z.string().min(1).optional(),
   cols: z.number().int().optional(),
@@ -114,6 +128,16 @@ export const Size = z.object({
 // can ask for output newer than this read.
 export const ScreenText = z.object({ text: z.string(), seq: z.number(), state: TerminalState });
 export type ScreenText = z.infer<typeof ScreenText>;
+// The visible screen in colour, as escape sequences an xterm of `cols` × `rows` replays: a
+// look at a terminal without attaching to it (the Canvas's peek).
+export const ScreenAnsi = z.object({
+  data: z.string(),
+  cols: z.number().int().positive(),
+  rows: z.number().int().positive(),
+  seq: z.number(),
+  state: TerminalState,
+});
+export type ScreenAnsi = z.infer<typeof ScreenAnsi>;
 
 // "idle": output newer than `after` came and then stopped for `quietMs`.
 export const WaitResult = z.object({

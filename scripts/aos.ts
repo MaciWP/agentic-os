@@ -3,14 +3,17 @@
 // JSON on stdout, errors on stderr. Exit codes: 0 ok, 1 error, 2 usage, 3 the wait ended
 // without its condition (time ran out, or the terminal exited before the --until text).
 // Build: bun build --compile scripts/aos.ts --outfile bin/aos
-import { readFileSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { MAX_READ_LINES, MAX_WAIT_MS } from "../server/features/terminals/contract.ts";
+import { addressedOfPost, CrewInput, Slot } from "../shared/crews.ts";
 import { machinePath, PROXY_WRITE_MS } from "../shared/machines.ts";
+import { askHook } from "./ask-hook.ts";
 
 const USAGE = `usage:
   aos list
   aos create --harness <id> --location <id> [--prompt-file <file|->] [--model <id>] [--effort <e>]
+             [--deck <id>]
   aos read <id> [--lines <n>] [--plain]
   aos send <id> [--text <text> | --text-file <file|->] [--enter] [--interrupt]
   aos wait <id> [--after <seq>] [--quiet-ms <n>] [--timeout-ms <n>] [--until <text>]
@@ -26,12 +29,24 @@ const USAGE = `usage:
   aos events --after <revision> [--timeout-ms <n>]
   aos notes search <words> [--limit <n>] [--source <id>] | read <id>
   aos mail profile | inbox | decisions <work|personal>
-  aos mail outside <work|personal> [--filed] [--page <token>] | size personal
+  aos mail outside <work|personal> [--filed] [--page <token>] (flags: personal only) | size personal
   aos mail propose <work|personal> --input-file <json|->
   aos transcript show <id> | propose <id> --input-file <json|->
+  aos room post [--text <text> | --text-file <file|->] [--reply <post id>] [--request-id <id>]
+  aos room read [--since <post id>] [--json]
+  aos crew launch --name <name> --purpose <text> [--slot <role>=<harness>[:<model>[:<effort>]] …]
+                  [--mission <role>=<text> …] [--location <id>] [--request-id <id>]
+                  [--budget <dollars>] [--minutes <n>]
+  aos crew propose --member <role> --mission-file <file|-> --why <text> [--model <id>] [--effort <e>]
+  aos crew propose --task <text> --to <role> --why <text>
+  aos crew propose --ask <question> --option <a> --option <b> [--option …] [--recommend <n>] [--why <text>]
+  aos crew propose --remove <role> --why <text>
+  aos crew propose --replace <role> [--mission-file <file|->] --why <text>
   aos trace health [--since 24h] [--vs 7d] | errors [--since 1h] | <trace-or-request-id>
   aos trace slow [--since 1h] [--by total] | since <cursor> | status | full [<min> | off]
                                                                        [--flush] [--json]
+  aos pains [--json] [--wide] [--since 7d] [--until <ISO>] [--project <name|path|all>]
+  aos resources [--json] [--since 7d]
 Consultation JSON: {requestId,location,prompt,participants:[{harness,model,effort?}],timeoutMs?}.
 Notes search prints one line per note (id, title, what it is about); read prints the note.
 Prepare freezes the batch; the user approves it in Agents → Consultations. No automatic retries.
@@ -46,11 +61,35 @@ The server checks it and keeps it for the user, who reviews and applies it in Ho
 Transcript: show prints a recording's text, one line per utterance; propose sends
 {summary,items:[{kind:"decision"|"action"|"memory",text,owner?,dueOn?,at?}]} for the user to
 accept or discard in the recording's tile.
+Room and crew work for an agent of a crew. A post's first line names who must answer
+(@role, @all, or @user) and says the point in one bold sentence: @web **Contract ready.** Those
+named are woken now; the other members read it on their next wake. Answer what names you,
+with --reply <post id>; stay silent on what names others. room post prints whom it woke and
+who reads it later; room read prints the room, "for you" on posts that name you. Only the
+lead proposes; the user decides in the room. --ask takes 2 to 6 options, --recommend <n>
+marks one (1 is the first); the answer comes back in the room.
+Crew launch starts a crew as the "New crew" dialog does, from any terminal: its Deck and room
+open in Agentic OS. The first --slot is the lead (default lead=claude:opus:medium); the lead
+alone proposes the members it needs. It runs where the calling agent's terminal does, unless
+--location names another place (aos list shows them; a shell outside an agent needs it). An
+agent of a crew cannot launch one: it proposes in its room. --budget (dollars at API prices) and
+--minutes set the crew's budget, a challenge: the lead is told at 80 % and 100 %, nothing stops.
 Trace reads the server's traces from data/telemetry.db (AGENTIC_OS_DATA sets the folder), also
 while the server is down: health is the place to start (new errors, regressions against the
 baseline, heaviest calls, waits with no span, event loop, space); errors groups failures by
 route and cause; slow gives p50/p95 per route and per outside call (--by total: where the time
 goes); an id prints the waterfall with each span's own time, its logs and its uncovered gaps.
+Pains reads the observability register from the databases, also while the server is down: one
+line per pain, worst first, with its figure, the change against the window before, the verdict
+and the action. --until defaults to the last ingest; --json adds the ingest cursor a rerun needs.
+Each line fits 160 columns; --wide adds what a figure covers and the worst project. --project
+takes a project name as /usage shows it, or a path (. is the current repository); all is the
+default. Run it from any folder by bin/aos's full path.
+Resources reads the whole Mac now (two reads 2 s apart): memory and CPU per group, agents
+named by harness and project, and the episodes of memory pressure. With the server down it still
+answers, without telling agents apart, and says so. --since (Nd or an ISO time, default 7d)
+sets the window of the text output, which counts its episodes and lists the newest 10; --json
+lists every episode in the file.
 AOS_AGENT_ID identifies the managed session; --agent <id> supports older sessions.
 AOS_URL sets the server (default http://localhost:4317).
 --machine <id> (or AOS_MACHINE) runs list, create, read, send, wait, stop and rm on another
@@ -68,6 +107,7 @@ const OPTIONS = {
   "prompt-file": { type: "string" },
   model: { type: "string" },
   effort: { type: "string" },
+  deck: { type: "string" },
   lines: { type: "string" },
   limit: { type: "string" },
   page: { type: "string" },
@@ -76,6 +116,23 @@ const OPTIONS = {
   plain: { type: "boolean" },
   text: { type: "string" },
   "text-file": { type: "string" },
+  member: { type: "string" },
+  "mission-file": { type: "string" },
+  name: { type: "string" },
+  purpose: { type: "string" },
+  slot: { type: "string", multiple: true },
+  mission: { type: "string", multiple: true },
+  budget: { type: "string" },
+  minutes: { type: "string" },
+  task: { type: "string" },
+  remove: { type: "string" },
+  replace: { type: "string" },
+  ask: { type: "string" },
+  option: { type: "string", multiple: true },
+  recommend: { type: "string" },
+  reply: { type: "string" },
+  to: { type: "string" },
+  why: { type: "string" },
   enter: { type: "boolean" },
   interrupt: { type: "boolean" },
   after: { type: "string" },
@@ -83,6 +140,8 @@ const OPTIONS = {
   "timeout-ms": { type: "string" },
   until: { type: "string" },
   since: { type: "string" },
+  project: { type: "string" },
+  wide: { type: "boolean" },
   vs: { type: "string" },
   by: { type: "string" },
   json: { type: "boolean" },
@@ -109,17 +168,142 @@ export type Io = {
 };
 
 const nodeIo: Io = {
-  out: (s) => process.stdout.write(`${s}\n`),
+  // Synchronous: process.exit would cut an async pipe write at 64-128 KiB.
+  out: (s) => outTo(writeAll)(s),
   err: (s) => process.stderr.write(`${s}\n`),
   readFile: (path) => readFileSync(path === "-" ? 0 : path, "utf8"),
 };
 
+// Writes every byte to a file descriptor, waiting out a full pipe (EAGAIN) instead of dropping it.
+export function writeAll(fd: number, s: string, write = writeSync) {
+  let rest = Buffer.from(s);
+  while (rest.length) {
+    try {
+      rest = rest.subarray(write(fd, rest));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EAGAIN") throw err;
+      Bun.sleepSync(1);
+    }
+  }
+}
+
+// A reader that closed early (`| head`) took what it wanted: not a failed command.
+export const outTo = (write: (fd: number, s: string) => void) => (s: string) => {
+  try {
+    write(1, `${s}\n`);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EPIPE") throw err;
+  }
+};
+
 class Usage extends Error {}
+
+// `aos crew launch`: the body of the "New crew" dialog, built from flags. The body is checked
+// against the server's own schema (CrewInput) before the request, so a usage error names the flag.
+async function launchCrew(
+  v: { [k: string]: string | boolean | string[] | undefined },
+  io: Io,
+  api: ReturnType<typeof client>,
+): Promise<number> {
+  const name = typeof v.name === "string" ? v.name.trim() : "";
+  const purpose = typeof v.purpose === "string" ? v.purpose.trim() : "";
+  if (!name || !purpose) throw new Usage("crew launch needs --name and --purpose");
+  const missions = new Map<string, string>();
+  for (const m of (v.mission as string[] | undefined) ?? []) {
+    const at = m.indexOf("=");
+    const role = m.slice(0, at);
+    const text = m.slice(at + 1).trim();
+    if (at < 1 || !text) throw new Usage(`--mission takes <role>=<text>: ${m}`);
+    if (missions.has(role)) throw new Usage(`two --mission for @${role}`);
+    missions.set(role, text);
+  }
+  const given = (v.slot as string[] | undefined) ?? [];
+  const slots = (given.length ? given : ["lead=claude:opus:medium"]).map((s) => {
+    const at = s.indexOf("=");
+    const role = s.slice(0, at);
+    // A model id may hold ":" (qwen3:8b): a last part of letters only is the effort, and Slot
+    // checks it; any other last part belongs to the model.
+    const [harness, ...rest] = s.slice(at + 1).split(":");
+    const effort = rest.length > 1 && /^[a-z]+$/.test(rest.at(-1) ?? "") ? rest.pop() : undefined;
+    const model = rest.join(":");
+    const mission = missions.get(role);
+    const slot = Slot.safeParse({
+      role,
+      harness,
+      ...(model && { model }),
+      ...(effort && { effort }),
+      ...(mission && { mission }),
+    });
+    if (at < 1 || !slot.success)
+      throw new Usage(
+        `--slot takes <role>=<harness>[:<model>[:<effort>]]: ${s}${slot.success ? "" : ` (${slot.error.issues[0]?.message})`}`,
+      );
+    return slot.data;
+  });
+  for (const role of missions.keys())
+    if (!slots.some((s) => s.role === role)) throw new Usage(`--mission names no --slot: ${role}`);
+  // A flag left out is no part of the budget; a word that is no number is refused by CrewBudget.
+  const number = (flag: string) =>
+    typeof v[flag] === "string" ? Number((v[flag] as string).replace(/^\$/, "")) : undefined;
+  const usd = number("budget");
+  const minutes = number("minutes");
+  const input = CrewInput.omit({ location: true }).safeParse({
+    requestId: (v["request-id"] as string | undefined) ?? crypto.randomUUID(),
+    name,
+    purpose,
+    slots,
+    ...((usd !== undefined || minutes !== undefined) && {
+      budget: {
+        ...(usd !== undefined && { usd }),
+        ...(minutes !== undefined && { minutes }),
+      },
+    }),
+  });
+  if (!input.success) {
+    const issue = input.error.issues[0];
+    throw new Usage(`crew launch: ${issue?.path.join(".") || "body"}: ${issue?.message}`);
+  }
+  let location = typeof v.location === "string" ? v.location : undefined;
+  if (!location) {
+    const me = (await api("GET", "/api/coordination/self")) as {
+      terminal: { location?: string } | null;
+    };
+    location = me.terminal?.location;
+    if (!location)
+      throw new Usage(
+        "crew launch needs --location outside an agent's terminal (aos list shows them)",
+      );
+  }
+  const crew = (await api("POST", "/api/crews", { ...input.data, location })) as {
+    id: string;
+    name: string;
+    status: string;
+  };
+  io.out(
+    `launched crew ${crew.id} "${crew.name}" in ${location} · ${crew.status} · ${slots.map((s) => `@${s.role}`).join(", ")}\nIts Deck and room are open in Agentic OS; the user decides there.`,
+  );
+  return 0;
+}
 class Failed extends Error {}
+// The server did not answer at all: down, or restarting.
+class Unreachable extends Failed {}
 
 export async function run(argv: string[], env: Record<string, string | undefined>, io = nodeIo) {
+  const base = env.AOS_URL ?? "http://localhost:4317";
+  // Claude's hook (ask-hook.ts), before any option or machine check: whatever happens, it
+  // exits 0, since another code would be Claude's to act on.
+  if (argv[0] === "ask-hook") {
+    try {
+      await askHook(io.readFile("-"), env.AOS_AGENT_ID, {
+        api: client(base, env.AOS_AGENT_ID, ""),
+        unreachable: (err) => err instanceof Unreachable,
+        out: io.out,
+      });
+    } catch {}
+    return 0;
+  }
   try {
-    return await dispatch(argv, env.AOS_URL ?? "http://localhost:4317", io, env);
+    return await dispatch(argv, base, io, env);
   } catch (err) {
     if (err instanceof Usage) {
       io.err(`aos: ${err.message}\n${USAGE}`);
@@ -226,10 +410,7 @@ async function dispatch(
         return 0;
       }
       if (command === "message" && (id === "send" || id === "reply") && target) {
-        if (v.text !== undefined && v["text-file"] !== undefined)
-          throw new Usage("--text or --text-file, not both");
-        const text = v["text-file"] === undefined ? v.text : io.readFile(v["text-file"]);
-        if (!text) throw new Usage("message needs --text or --text-file");
+        const text = textOf(v, io, "message");
         const parent =
           id === "reply"
             ? ((await api("GET", `${path}/${encodeURIComponent(target)}`)) as { from: string })
@@ -263,6 +444,120 @@ async function dispatch(
         return 0;
       }
       throw new Usage(`invalid ${command} command; see aos help`);
+    }
+    case "room":
+    case "crew": {
+      if (command === "crew" && id === "launch") {
+        if (extra.length) throw new Usage("invalid crew command; see aos help");
+        return await launchCrew(v, io, api);
+      }
+      // The crew is the calling agent's own: the server finds it from AOS_AGENT_ID.
+      if (extra.length) throw new Usage(`invalid ${command} command; see aos help`);
+      const room = command === "room" && (id === "post" || id === "read");
+      if (!room && !(command === "crew" && id === "propose"))
+        throw new Usage(`invalid ${command} command; see aos help`);
+      // Every usage error before the first request.
+      const text = id === "post" ? textOf(v, io, "room post") : undefined;
+      let proposal: Record<string, unknown> | undefined;
+      if (command === "crew") {
+        const kinds = [v.member, v.task, v.ask, v.remove, v.replace].filter(
+          (k) => k !== undefined,
+        ).length;
+        if (kinds !== 1)
+          throw new Usage(
+            "crew propose needs one of --member, --task, --ask, --remove or --replace",
+          );
+        if (!v.why && v.ask === undefined) throw new Usage("crew propose needs --why");
+        const options = v.option ?? [];
+        if (v.ask !== undefined && (options.length < 2 || options.length > 6))
+          throw new Usage("crew propose --ask needs 2 to 6 --option");
+        if (v.member !== undefined && !v["mission-file"])
+          throw new Usage("crew propose --member needs --mission-file");
+        if (v.task !== undefined && !v.to) throw new Usage("crew propose --task needs --to");
+        const recommend = v.recommend === undefined ? undefined : int(v.recommend, "--recommend");
+        if (
+          recommend !== undefined &&
+          (v.ask === undefined || recommend < 1 || recommend > options.length)
+        )
+          throw new Usage("--recommend names one of the --ask options, 1 for the first");
+        proposal =
+          v.member !== undefined
+            ? {
+                kind: "member",
+                role: v.member,
+                mission: io.readFile(v["mission-file"] as string),
+                ...(v.model && { model: v.model }),
+                ...(v.effort && { effort: v.effort }),
+                why: v.why,
+              }
+            : v.task !== undefined
+              ? { kind: "task", to: v.to, text: v.task, why: v.why }
+              : v.remove !== undefined
+                ? { kind: "remove", role: v.remove, why: v.why }
+                : v.replace !== undefined
+                  ? {
+                      kind: "replace",
+                      role: v.replace,
+                      ...(v["mission-file"] && {
+                        mission: io.readFile(v["mission-file"] as string),
+                      }),
+                      why: v.why,
+                    }
+                  : {
+                      kind: "ask",
+                      question: v.ask,
+                      options,
+                      ...(recommend && { recommend: recommend - 1 }),
+                      ...(v.why && { why: v.why }),
+                    };
+      }
+      const me = (await api("GET", "/api/crews/self")) as { crew: string; role: string };
+      const path = `/api/crews/${encodeURIComponent(me.crew)}`;
+      const requestId = v["request-id"] ?? crypto.randomUUID();
+      if (id === "post") {
+        const body = { requestId, text, ...(v.reply && { replyTo: v.reply }) };
+        const posted = (await api("POST", `${path}/posts`, body)) as {
+          id: string;
+          reached?: string[];
+          later?: string[];
+          unmatched?: string[];
+          unread?: string[];
+        };
+        // A server older than this CLI answers without `reached`: say nothing rather than "nobody".
+        const roles = (rs: string[]) => rs.map((r) => `@${r}`).join(", ");
+        const reached = posted.reached;
+        const where = !reached
+          ? ""
+          : reached.length
+            ? ` · wakes: ${roles(reached)}`
+            : " · wakes nobody";
+        const later = posted.later?.length
+          ? ` · reads it on next wake: ${roles(posted.later)}`
+          : "";
+        io.out(
+          [
+            `posted ${posted.id}${where}${later}`,
+            ...(posted.unmatched ?? []).map((r) => `no member is @${r} yet`),
+            // Sent anyway: the warning says what crossed it, so a stale answer gets fixed.
+            ...(posted.unread?.length
+              ? [
+                  `unread posts to you were waiting: ${posted.unread.join(", ")}. Read them (room read) and correct this post if they change it.`,
+                ]
+              : []),
+          ].join("\n"),
+        );
+        return 0;
+      }
+      if (id === "read") {
+        // Pasted images come back as the files they are, which the agent can open.
+        const since = v.since ? `&since=${encodeURIComponent(v.since)}` : "";
+        const view = (await api("GET", `${path}?paths=1${since}`)) as RoomView;
+        if (v.json) print(view);
+        else io.out(roomText(view, me.role));
+        return 0;
+      }
+      print(await api("POST", `${path}/proposals`, { requestId, proposal }));
+      return 0;
     }
     case "notes": {
       // Notes and memories of every project: search first, then read the ones that fit.
@@ -459,8 +754,14 @@ async function dispatch(
         prompt: v["prompt-file"] === undefined ? undefined : io.readFile(v["prompt-file"]),
         model: v.model,
         effort: v.effort,
+        deck: v.deck,
       };
-      print(((await api("POST", "/api/terminals", body)) as { terminal: unknown }).terminal);
+      const made = (await api("POST", "/api/terminals", body)) as {
+        terminal: object;
+        deck?: string | null;
+      };
+      // Where its tile went: null is outside the decks.
+      print({ ...made.terminal, deck: made.deck ?? null });
       return 0;
     }
     case "read": {
@@ -549,9 +850,88 @@ async function dispatch(
         throw new Failed((err as Error).message);
       }
     }
+    case "pains": {
+      if (id || extra.length)
+        throw new Usage(
+          "pains takes no argument, only --json, --wide, --since, --until, --project",
+        );
+      // Loaded here, as trace: the other commands never pay for the measures.
+      const { runPains } = await import("./aos-pains.ts");
+      try {
+        return await runPains(
+          { since: v.since, until: v.until, json: v.json, wide: v.wide, project: v.project },
+          io.out,
+        );
+      } catch (err) {
+        throw new Failed((err as Error).message);
+      }
+    }
+    case "resources": {
+      if (id || extra.length) throw new Usage("resources takes no argument, only --json, --since");
+      // Loaded here, as pains: the other commands never pay for the machine read.
+      const { runResources, parseTerminals } = await import("./aos-resources.ts");
+      // A frozen server must not hold up the machine read: it matters most when the Mac is short.
+      const list = async () =>
+        parseTerminals(
+          (
+            (await Promise.race([
+              api("GET", "/api/terminals"),
+              Bun.sleep(3000).then(() => {
+                throw new Failed("terminal list timed out");
+              }),
+            ])) as { terminals: unknown }
+          ).terminals,
+        );
+      try {
+        return await runResources({ since: v.since, json: v.json }, io.out, list);
+      } catch (err) {
+        throw new Failed((err as Error).message);
+      }
+    }
     default:
       throw new Usage(`unknown command: ${command}`);
   }
+}
+
+// --text or --text-file (- reads stdin), exactly one.
+function textOf(v: { text?: string; "text-file"?: string }, io: Io, what: string) {
+  if (v.text !== undefined && v["text-file"] !== undefined)
+    throw new Usage("--text or --text-file, not both");
+  const text = v["text-file"] === undefined ? v.text : io.readFile(v["text-file"]);
+  if (!text) throw new Usage(`${what} needs --text or --text-file`);
+  return text;
+}
+
+type RoomView = {
+  name: string;
+  status: string;
+  members: { role: string; terminalState: string | null; state: string }[];
+  posts: {
+    id: string;
+    fromRole: string;
+    kind: string;
+    text: string;
+    deliveries: { role: string }[];
+    // Absent on posts from before the room said who must answer.
+    addressed?: string[];
+    replyTo?: string;
+  }[];
+};
+// The room as an agent reads it: who is in it, then each post with its id for --since.
+export function roomText(view: RoomView, me: string) {
+  const members = view.members
+    .map((m) => `@${m.role}${m.role === me ? " (you)" : ""} ${m.terminalState ?? m.state}`)
+    .join(", ");
+  const posts = view.posts.map((p) => {
+    // Who must answer, not who was woken: the lead woken by a pile of posts is no addressee.
+    const named = addressedOfPost(p);
+    const to = named.length ? ` → ${named.map((r) => `@${r}`).join(", ")}` : "";
+    const kind = p.kind === "post" ? "" : ` (${p.kind})`;
+    const forYou = named.some((r) => r === me || r === "all") ? " (for you)" : "";
+    const reply = p.replyTo ? ` ↳ ${p.replyTo}` : "";
+    return `[${p.id}] @${p.fromRole}${to}${kind}${reply}${forYou}\n${p.text}`;
+  });
+  return [`Room "${view.name}" · ${view.status} · ${members}`, ...posts].join("\n\n");
 }
 
 function int(value: string, flag: string): number {
@@ -574,9 +954,12 @@ function client(base: string, agent: string | undefined, machine: string) {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(waitMs + 30_000),
+        // Bun's fetch gives up on its own after about 6 minutes without a byte, whatever the
+        // signal says: a held ask was dropped and sent again under a new id each time.
+        timeout: false,
       });
     } catch (err) {
-      throw new Failed(`cannot reach ${origin}: ${(err as Error).message}`);
+      throw new Unreachable(`cannot reach ${origin}: ${(err as Error).message}`);
     }
     // A body that is JSON `null` (a worker mid-restart) reads like no body at all.
     const data = ((await res.json().catch(() => null)) ?? {}) as {

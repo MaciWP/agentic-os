@@ -1,3 +1,4 @@
+import { roomCrew } from "../../../shared/crews.ts";
 // The grid's state, apart from its page so links elsewhere can point into it without loading
 // it.
 
@@ -14,8 +15,10 @@ export type GridSearch = {
   ids?: string;
   max?: string;
   node?: string;
-  // Every Deck at once instead of the open one's terminals (overview.tsx).
-  view?: "mosaic" | "canvas";
+  // Every Deck at once instead of the open one's terminals (overview.tsx). "terminals" is a link
+  // that named an unknown view (an old `?view=mosaic`): it opens Terminals, never the view kept
+  // last, and its URL is rewritten without it.
+  view?: "canvas" | "terminals";
 };
 
 // A tile is a terminal, by its id, a checkout's git view, by its location, or the output of an
@@ -45,12 +48,25 @@ export const codeLocation = (id: string) => decoded(id, CODE);
 // A recorded meeting, by the recording's id: the server places `rec:<id>` when one starts.
 export const isRec = (id: string) => id.startsWith(REC);
 export const recId = (id: string) => decoded(id, REC);
+// A crew's shared room, by the crew's id: the server places `room:<id>` when the crew launches.
+export const isRoom = (id: string) => roomCrew(id) !== null;
 // A tile that is not a terminal: it takes no ticket and never needs the user.
-export const isPanel = (id: string) => isGit(id) || isJob(id) || isCode(id) || isRec(id);
-export type TileKind = "git" | "job" | "code" | "rec" | "terminal";
+export const isPanel = (id: string) =>
+  isGit(id) || isJob(id) || isCode(id) || isRec(id) || isRoom(id);
+export type TileKind = "git" | "job" | "code" | "rec" | "room" | "terminal";
 // What a tile shows, by its id; anything without a panel prefix is a terminal.
 export const tileKind = (id: string): TileKind =>
-  isGit(id) ? "git" : isJob(id) ? "job" : isCode(id) ? "code" : isRec(id) ? "rec" : "terminal";
+  isGit(id)
+    ? "git"
+    : isJob(id)
+      ? "job"
+      : isCode(id)
+        ? "code"
+        : isRec(id)
+          ? "rec"
+          : isRoom(id)
+            ? "room"
+            : "terminal";
 
 // The grid's tiles from the search string: once each, in order, at most six. A slot's id is
 // the layout's own and never a tile.

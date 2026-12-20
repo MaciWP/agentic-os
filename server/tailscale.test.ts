@@ -8,7 +8,7 @@ import {
   tunnelStep,
 } from "./tailscale.ts";
 
-const ports = { local: 4317, remote: 4319 };
+const ports = { local: 4317, remote: 4319, https: 443 };
 const route = (port: number, at = "host.ts.net:443") => ({
   TCP: { [at.split(":")[1] as string]: { HTTPS: true } },
   Web: { [at]: { Handlers: { "/": { Proxy: `http://127.0.0.1:${port}` } } } },
@@ -39,6 +39,19 @@ test("another app on its own port leaves 443 free for this one", () => {
   expect(tunnelStep("Running", { Foreground: { s1: route(8080) } }, ports).do).toBe("stop");
 });
 
+test("an origin on its own port is served there, leaving 443 to a local server", () => {
+  const high = { ...ports, https: 10000 };
+  expect(tunnelStep("Running", route(4319, "host.ts.net:10000"), high)).toEqual({ do: "ready" });
+  expect(
+    tunnelStep("Running", { Foreground: { s1: route(4319, "host.ts.net:10000") } }, high),
+  ).toEqual({
+    do: "ready",
+  });
+  // The old route on 443 is not the one devices open: the new port is still to serve.
+  expect(tunnelStep("Running", route(4319), high)).toEqual({ do: "serve" });
+  expect(tunnelStep("Running", route(8080, "host.ts.net:10000"), high).do).toBe("stop");
+});
+
 // A fake CLI: answers by subcommand and records every call.
 function cli(answers: Record<string, unknown>) {
   const calls: string[][] = [];
@@ -60,6 +73,12 @@ test("keepRoute puts a lost route back while Tailscale runs", async () => {
   const { exec, calls } = cli({ serve: {}, status: { BackendState: "Running" } });
   expect(await keepRoute(exec, ports)).toEqual({ do: "restored" });
   expect(calls.at(-1)).toEqual(["serve", "--bg", "--https=443", "http://127.0.0.1:4319"]);
+});
+
+test("keepRoute moves to the origin's port while the old 443 route stays", async () => {
+  const { exec, calls } = cli({ serve: route(4319), status: { BackendState: "Running" } });
+  expect(await keepRoute(exec, { ...ports, https: 10000 })).toEqual({ do: "restored" });
+  expect(calls.at(-1)).toEqual(["serve", "--bg", "--https=10000", "http://127.0.0.1:4319"]);
 });
 
 test("keepRoute never starts a stopped Tailscale", async () => {

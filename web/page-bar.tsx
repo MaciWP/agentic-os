@@ -1,11 +1,11 @@
 import { createContext, type ReactNode, useContext } from "react";
 import { createPortal } from "react-dom";
 
-// The element in the app's top bar, right of the main menu, that holds the page's own bar.
+// The room in the app's top bar, after the main menu, that holds the page's own bar.
 export const PageBarSlot = createContext<HTMLElement | null>(null);
 
-// A page's title and controls, shown in the app's top bar so the page keeps the height of a
-// row. Outside the Shell (unit tests) there is no slot and the bar shows in place.
+// A page's title and controls, shown in the top bar after the main menu, so every page puts them
+// in the same place. Outside the Shell (unit tests) there is no slot and the bar shows in place.
 export function PageBar({ children }: { children: ReactNode }) {
   const slot = useContext(PageBarSlot);
   if (!slot)
@@ -17,7 +17,8 @@ export function PageBar({ children }: { children: ReactNode }) {
   return createPortal(children, slot);
 }
 
-// A page's name at the start of its bar: the same size on every page.
+// A page's name at the start of its bar: the same size on every page. From md the main menu's
+// open page already names it, so it is there for screen readers only.
 export function PageTitle({ children }: { children: ReactNode }) {
-  return <h1 className="shrink-0 text-[15px] font-semibold">{children}</h1>;
+  return <h1 className="shrink-0 text-[0.9375rem] font-semibold md:sr-only">{children}</h1>;
 }

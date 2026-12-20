@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  Bold,
   BookOpen,
   CalendarDays,
   Check,
@@ -16,19 +17,24 @@ import {
   Compass,
   Copy,
   Cpu,
+  Ellipsis,
   ExternalLink,
   Flag,
   Folder,
   Gauge,
   GitBranch,
   GitPullRequest,
+  GripVertical,
   HeartPulse,
   House,
   Images,
   Info,
+  Italic,
   LayoutDashboard,
   LayoutGrid,
   LayoutPanelLeft,
+  Link2,
+  List,
   LoaderCircle,
   type LucideIcon,
   Mail,
@@ -106,6 +112,7 @@ const ICONS = {
   warning: TriangleAlert,
   check: Check,
   copy: Copy,
+  more: Ellipsis,
   // A terminal's phase (web/features/terminals/panel.tsx).
   spinner: LoaderCircle,
   question: MessageCircleQuestionMark,
@@ -130,6 +137,12 @@ const ICONS = {
   // Home's task rows.
   flag: Flag,
   mail: Mail,
+  // A note's format bar and its handle (canvas-note.tsx).
+  bold: Bold,
+  italic: Italic,
+  list: List,
+  hyperlink: Link2,
+  grip: GripVertical,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

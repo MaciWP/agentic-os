@@ -8,6 +8,8 @@ export type Source = {
   harness: "claude" | "codex" | "grok";
   sessionId: string;
   agent?: string;
+  // A Claude subagent's meta file, which names its type: read into `agent` by withAgent.
+  meta?: string;
   // Grok: the session folder's cwd, from its encoded name.
   cwd?: string;
   // A record of hook runs rather than a transcript: Poneglyph's run log, or Grok's updates.
@@ -19,6 +21,18 @@ async function list(dir: string): Promise<string[]> {
 }
 
 const SubagentMeta = z.looseObject({ agentType: z.string().min(1) });
+
+// A subagent's type, read from its meta file only when its transcript has something new to read.
+// Opening every meta file on each run cost about 6 s with a cold disk cache (3,300 files
+// measured), on a run every five minutes.
+export async function withAgent(source: Source): Promise<Source> {
+  if (!source.meta) return source;
+  const meta = await Bun.file(source.meta)
+    .json()
+    .catch(() => null);
+  const parsed = SubagentMeta.safeParse(meta);
+  return { ...source, agent: clip(parsed.success ? parsed.data.agentType : "subagent") };
+}
 
 export async function claudeSources(home: string): Promise<Source[]> {
   const root = join(home, ".claude", "projects");
@@ -37,15 +51,11 @@ export async function claudeSources(home: string): Promise<Source[]> {
       for (const folder of [subagents, ...runs])
         for (const file of await list(folder)) {
           if (!/^agent-[\w-]+\.jsonl$/.test(file)) continue;
-          const meta = await Bun.file(join(folder, file.replace(/\.jsonl$/, ".meta.json")))
-            .json()
-            .catch(() => null);
-          const parsed = SubagentMeta.safeParse(meta);
           out.push({
             path: join(folder, file),
             harness: "claude",
             sessionId: name,
-            agent: clip(parsed.success ? parsed.data.agentType : "subagent"),
+            meta: join(folder, file.replace(/\.jsonl$/, ".meta.json")),
           });
         }
     }

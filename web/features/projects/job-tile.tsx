@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { t } from "../../i18n.ts";
+import { type HeaderDrag, PanelTile, TileHeader } from "../../ui/panel-tile.tsx";
 import { ErrorState, SkeletonRows } from "../../ui.tsx";
-import { type HeaderDrag, TileHeader } from "../terminals/tile-header.tsx";
 import { latestJob, useEnvJobs } from "./env-jobs.ts";
 import { JobOutput } from "./job-output.tsx";
 import { useProjects } from "./queries.ts";
@@ -30,22 +31,23 @@ export function JobView({
     !projects.data.envs.error &&
     !projects.data.envs.items.some((e) => e.name === env);
   return (
-    <div className="flex h-full min-h-0 flex-col bg-panel text-ink">
+    <PanelTile>
       <TileHeader
         lead={lead}
         harness="env"
-        chip="Environment"
+        chip={t("Environment")}
         label={env ?? "?"}
         title={env ?? ""}
         drag={drag}
       >
-        {gone && <span className="shrink-0 text-white/45">gone</span>}
+        {gone && <span className="shrink-0 text-white/45">{t("gone")}</span>}
         {actions}
       </TileHeader>
       {!env ? (
-        <p className="px-4 py-3 text-[12px] text-ink-2">
-          This tile does not say which environment it is for: remove it and open it again from the
-          tree.
+        <p className="px-4 py-3 text-xs text-ink-2">
+          {t(
+            "This tile does not say which environment it is for: remove it and open it again from the tree.",
+          )}
         </p>
       ) : list.isPending ? (
         <SkeletonRows count={3} />
@@ -54,11 +56,13 @@ export function JobView({
       ) : last ? (
         <JobOutput key={last.id} summary={last} fill />
       ) : (
-        <p className="px-4 py-3 text-[12px] text-ink-2">
-          There has been no action on {env} since the server started. Start, Stop, Update or Delete
-          show here what the provider writes.
+        <p className="px-4 py-3 text-xs text-ink-2">
+          {t(
+            "There has been no action on {env} since the server started. Start, Stop, Update or Delete show here what the provider writes.",
+            { env },
+          )}
         </p>
       )}
-    </div>
+    </PanelTile>
   );
 }

@@ -11,6 +11,7 @@ import {
   MessageRecord,
   Reservation,
   ReservationAudit,
+  type RoomRef,
 } from "../../../shared/coordination.ts";
 import { log } from "../../log.ts";
 import { hasGitSegment, isInside } from "../../paths.ts";
@@ -139,9 +140,11 @@ export class CoordinationStore {
         );
       // Settled messages leave the ledger after the retention window; a message still
       // pending or being delivered stays until it settles.
+      // A room's copies leave with their crew (pruneRoom), so its delivery marks stay readable.
       this.db.run(
         `DELETE FROM coordination_records WHERE kind='message'
            AND json_extract(body,'$.status') NOT IN ('pending','delivering')
+           AND json_extract(body,'$.room') IS NULL
            AND json_extract(body,'$.createdAt') < ?`,
         [keptSince()],
       );
@@ -194,6 +197,41 @@ export class CoordinationStore {
     return this.transaction(() => {
       const m = this.getMessage(id);
       this.save("message", { ...m, status: m.status === "answered" ? "answered" : status, error });
+    });
+  }
+  // One recipient's copy of a post in a crew's room (server/features/crews). The crew store
+  // owns the post; this ledger owns the copy, so it goes through the same queue and marks as a
+  // message. A retry with the same request id returns the copy already made.
+  roomMessage(from: string, input: z.infer<typeof MessageInput>, room: RoomRef): CoordMessage {
+    return this.transaction(() => {
+      const key = `room:${from}:${input.requestId}`;
+      const request = { ...input, room };
+      const duplicate = this.duplicate(key, request, MessageRecord);
+      if (duplicate) return duplicate;
+      const id = uuid();
+      const record: CoordMessage = {
+        ...request,
+        id,
+        from,
+        threadId: id,
+        createdAt: now(),
+        status: "pending",
+        error: null,
+      };
+      this.insert("message", key, request, record);
+      return record;
+    });
+  }
+  // Drops the copies of the crews the crew store pruned.
+  pruneRoom(crews: string[]) {
+    if (!crews.length) return;
+    this.transaction(() => {
+      const drop = this.db.prepare(
+        "DELETE FROM coordination_records WHERE kind='message' AND json_extract(body,'$.room.crew')=?",
+      );
+      let dropped = 0;
+      for (const crew of crews) dropped += drop.run(crew).changes;
+      if (dropped) this.touch();
     });
   }
   recoverMessages() {
@@ -350,6 +388,42 @@ export class CoordinationStore {
       .all()
       .map((r) => ReservationAudit.parse(JSON.parse(r.body)));
   }
+  // An owner came back as a new generation (woke from hibernation, or resumed once its earlier
+  // generation was shown gone): its reservations follow it, active again.
+  adopt(owner: string, from: string, to: string) {
+    return this.transaction(() => {
+      let moved = 0;
+      for (const r of this.reservations()) {
+        if (r.owner !== owner || r.generation !== from) continue;
+        this.db.run("UPDATE coordination_reservations SET body=? WHERE id=?", [
+          JSON.stringify({ ...r, generation: to, status: "active" }),
+          r.id,
+        ]);
+        moved++;
+      }
+      if (moved > 0) this.touch();
+      return moved;
+    });
+  }
+  // Owners running as a newer generation that still hold an earlier one's reservations, as a
+  // resume after the host restarted leaves them: what `adopt` moves once survivors.ts shows
+  // that no process of those generations is left.
+  handoffs(list: { id: string; state: string; startedAt: string; pid?: number | null }[]) {
+    const out = new Map<string, { owner: string; to: string; leader: number; from: Set<string> }>();
+    for (const r of this.reservations()) {
+      const t = list.find((t) => t.id === r.owner);
+      if (t?.state !== "running" || t.pid == null || r.generation >= t.startedAt) continue;
+      const h = out.get(r.owner) ?? {
+        owner: r.owner,
+        to: t.startedAt,
+        leader: t.pid,
+        from: new Set(),
+      };
+      h.from.add(r.generation);
+      out.set(r.owner, h);
+    }
+    return [...out.values()];
+  }
   reconcile(list: { id: string; state: string; startedAt: string }[]) {
     return this.transaction(() => {
       for (const r of this.reservations()) {
@@ -358,7 +432,8 @@ export class CoordinationStore {
         if (t?.startedAt === r.generation && (t.state === "exited" || t.state === "failed"))
           this.release(r.owner, r.id);
         else if (
-          (t?.state !== "running" || t.startedAt !== r.generation) &&
+          // A hibernated owner is asleep, not gone: `adopt` moves its reservations when it wakes.
+          ((t?.state !== "running" && t?.state !== "hibernated") || t.startedAt !== r.generation) &&
           r.status !== "orphaned"
         ) {
           this.db.run("UPDATE coordination_reservations SET body=? WHERE id=?", [

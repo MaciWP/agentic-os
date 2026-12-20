@@ -1,7 +1,7 @@
-import type { ASK_KEY_NAMES } from "../../../shared/terminals.ts";
 import { mutate } from "../../api.ts";
-import { bringBlocked, bringErrorText } from "./bring.ts";
-import type { TerminalInfo } from "./queries.ts";
+import { t as tr } from "../../i18n.ts";
+import { bringBlocked, bringErrorText, bringTo } from "./bring.ts";
+import { type TerminalInfo, terminalAction } from "./queries.ts";
 
 // What a send to several terminals did: who took it, and why each of the others did not.
 export type Skipped = { id: string; reason: string };
@@ -47,7 +47,7 @@ export function sendPrompt(ts: readonly TerminalInfo[], text: string): Promise<G
   return each(
     ready.map((t) => ({
       id: t.id,
-      run: () => mutate(`/api/terminals/${encodeURIComponent(t.id)}/bring`, "POST", { text }),
+      run: () => bringTo(t.id, { text }),
     })),
     skipped,
   );
@@ -68,10 +68,6 @@ async function onServer(
 }
 // Each terminal's own interrupt, to the ones still at work.
 export const interruptGroup = (ids: string[]) => onServer("interrupt", { ids });
-// The ask card's keys to every Claude whose open ask is still `askKey`; never free text.
-export const answerGroup = (ids: string[], askKey: string, keys: AskKey[]) =>
-  onServer("answer", { ids, askKey, keys });
-type AskKey = (typeof ASK_KEY_NAMES)[number];
 
 // What a stop ends: the program in each running terminal. An ended one is skipped.
 export function stopGroup(ts: readonly TerminalInfo[]): Promise<GroupResult> {
@@ -79,9 +75,11 @@ export function stopGroup(ts: readonly TerminalInfo[]): Promise<GroupResult> {
   return each(
     running.map((t) => ({
       id: t.id,
-      run: () => mutate(`/api/terminals/${encodeURIComponent(t.id)}/stop`, "POST"),
+      run: () => terminalAction(t.id, "stop"),
     })),
-    ts.filter((t) => t.state !== "running").map((t) => ({ id: t.id, reason: "it is not running" })),
+    ts
+      .filter((t) => t.state !== "running")
+      .map((t) => ({ id: t.id, reason: tr("it is not running") })),
   );
 }
 
@@ -89,10 +87,12 @@ export function stopGroup(ts: readonly TerminalInfo[]): Promise<GroupResult> {
 export function groupReport(
   r: GroupResult,
   nameOf: (id: string) => string,
-  done = "Sent to",
+  done = tr("Sent to"),
 ): string {
-  const went = r.sent.length ? `${done} ${r.sent.length}.` : "Nothing was sent.";
+  const went = r.sent.length
+    ? tr("{done} {n}.", { done, n: r.sent.length })
+    : tr("Nothing was sent.");
   if (!r.skipped.length) return went;
   const why = r.skipped.map((s) => `${nameOf(s.id)} (${s.reason})`).join(", ");
-  return `${went} Skipped ${r.skipped.length}: ${why}.`;
+  return tr("{went} Skipped {n}: {why}.", { went, n: r.skipped.length, why });
 }

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { minSec } from "../../format.ts";
+import { t } from "../../i18n.ts";
 import { InlineError } from "../../ui.tsx";
 import { ENV_ACTION_LABEL } from "../terminals/queries.ts";
 import { type JobSummary, useEnvJob } from "./env-jobs.ts";
@@ -14,7 +15,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 export function Failure({ error }: { error: string | null }) {
-  return error ? <InlineError className="text-[12px]">{error}</InlineError> : null;
+  return error ? <InlineError className="text-xs">{error}</InlineError> : null;
 }
 
 const elapsed = (from: string, to: string | null) => {
@@ -37,32 +38,40 @@ export function JobOutput({ summary, fill = false }: { summary: JobSummary; fill
   const what = `${ENV_ACTION_LABEL[shown.action]}${shown.env ? ` ${shown.env}` : ""}`;
   return (
     <section
-      aria-label={`Result: ${what}`}
-      className={`text-[12px] ${fill ? "flex min-h-0 flex-1 flex-col gap-1 p-3" : "space-y-1"}`}
+      aria-label={t("Result: {what}", { what })}
+      className={`text-xs ${fill ? "flex min-h-0 flex-1 flex-col gap-1 p-3" : "space-y-1"}`}
     >
       <p className="flex flex-wrap items-center gap-x-2">
         <span className="font-medium">{what}</span>
         {running ? (
-          <span className="text-primary">running · {elapsed(shown.startedAt, null)}</span>
+          <span className="text-primary">
+            {t("running · {time}", { time: elapsed(shown.startedAt, null) })}
+          </span>
         ) : shown.state === "ok" ? (
-          <span className="text-ok">finished · {elapsed(shown.startedAt, shown.endedAt)}</span>
+          <span className="text-ok">
+            {t("finished · {time}", { time: elapsed(shown.startedAt, shown.endedAt) })}
+          </span>
         ) : (
-          <span className="text-bad">failed: {shown.error ?? "no reason"}</span>
+          <span className="text-bad">
+            {t("failed: {reason}", { reason: shown.error ?? t("no reason") })}
+          </span>
         )}
       </p>
-      {job.error && <Failure error={`Could not read the output: ${job.error.message}`} />}
+      {job.error && (
+        <Failure error={t("Could not read the output: {error}", { error: job.error.message })} />
+      )}
       {shown.truncated && (
-        <p className="text-ink-2">The output is long: showing its last 256 KB.</p>
+        <p className="text-ink-2">{t("The output is long: showing its last 256 KB.")}</p>
       )}
       {shown.output ? (
         <pre
           ref={pre}
-          className={`${fill ? "min-h-0 flex-1" : "max-h-72"} overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-[11px] leading-[1.45]`}
+          className={`${fill ? "min-h-0 flex-1" : "max-h-72"} overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-2xs leading-[1.45]`}
         >
           {shown.output}
         </pre>
       ) : (
-        running && <p className="text-ink-2">Waiting for the provider’s first line…</p>
+        running && <p className="text-ink-2">{t("Waiting for the provider’s first line…")}</p>
       )}
     </section>
   );

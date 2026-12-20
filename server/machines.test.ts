@@ -349,3 +349,45 @@ test("the same machine with another latency is not pushed", async () => {
   await Bun.sleep(40);
   expect(pushed).toBe(0);
 });
+
+test("a worker's CPU and RAM are served fresh without a push, and a bad figure is only left out", async () => {
+  let pushed = 0;
+  let at = 0;
+  let load: unknown = { cpu: 10, ramUsed: 4, ramTotal: 16, ageMs: 0 };
+  const routes = machineRoutes([machine], new Set([local]), {
+    get: async () => Response.json({ version: "1", load }),
+    onChange: () => pushed++,
+    now: () => at,
+  });
+  type Row = { online: boolean; load: { cpu: number | null } | null };
+  const list = async () =>
+    ((await (await routes.request("/")).json()) as { machines: Row[] }).machines[0];
+  expect((await list())?.load?.cpu).toBe(10);
+  load = { cpu: 80, ramUsed: 4, ramTotal: 16, ageMs: 0 };
+  at = LIST_TTL_MS;
+  await list();
+  await Bun.sleep(0);
+  expect((await list())?.load?.cpu).toBe(80);
+  load = { cpu: 300, ramUsed: 4, ramTotal: 16, ageMs: 0 };
+  at = 2 * LIST_TTL_MS;
+  await list();
+  await Bun.sleep(0);
+  expect(await list()).toMatchObject({ online: true, load: null });
+  expect(pushed).toBe(0);
+});
+
+test("a worker behind a Serve that answers 502 is waiting for a sign-in, not just silent", async () => {
+  let status = 502;
+  const routes = machineRoutes([machine], new Set([local]), {
+    get: async () => new Response("", { status }),
+  });
+  type Row = { online: boolean; waitingSignIn: boolean };
+  const first = ((await (await routes.request("/")).json()) as { machines: Row[] }).machines[0];
+  expect(first).toMatchObject({ online: false, waitingSignIn: true });
+  status = 503;
+  const other = machineRoutes([machine], new Set([local]), {
+    get: async () => new Response("", { status }),
+  });
+  const second = ((await (await other.request("/")).json()) as { machines: Row[] }).machines[0];
+  expect(second).toMatchObject({ online: false, waitingSignIn: false });
+});

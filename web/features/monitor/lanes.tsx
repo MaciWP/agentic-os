@@ -1,5 +1,6 @@
-import { cn } from "cn";
 import { clockTime } from "../../format.ts";
+import { t as tx } from "../../i18n.ts";
+import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
 import { GroupHead } from "../../ui.tsx";
 import { sessionLabel } from "../sessions/panel.tsx";
@@ -67,19 +68,19 @@ export function Lanes({ v }: { v: AgentsView }) {
       <div className={COLS}>
         <div aria-hidden className="grid lg:col-span-3 lg:grid-cols-subgrid">
           <span />
-          <div className="relative mb-1 h-6 text-[11px] text-ink-2 tabular-nums">
+          <div className="relative mb-1 h-6 text-2xs text-ink-2 tabular-nums">
             {ticks.map((t, i) => (
               <span
                 key={t}
                 className={cn("absolute top-0", i === 0 ? "-translate-x-full" : "-translate-x-1/2")}
                 style={{ left: x(t) }}
               >
-                {i === 0 ? "now" : clockTime(t)}
+                {i === 0 ? tx("now") : clockTime(t)}
               </span>
             ))}
           </div>
         </div>
-        <ul aria-label="Agents in the app" className="contents">
+        <ul aria-label={tx("Agents in the app")} className="contents">
           {v.rows.map((r) => {
             const { start, end, last } = spanOf(r, now);
             const solid = Math.max(last ?? start, start) - start;
@@ -87,11 +88,19 @@ export function Lanes({ v }: { v: AgentsView }) {
             return (
               <li key={r.t.id} className={ROW}>
                 <div className="flex min-w-0 flex-col justify-center gap-0.5 py-2 pr-3">
-                  <span className="flex min-w-0 items-center gap-2 text-[13px]">
+                  <span className="flex min-w-0 items-center gap-2 text-ui">
                     <HarnessChip t={r.t} />
-                    {r.t.ticket && <span className="pill shrink-0 font-mono">{r.t.ticket}</span>}
+                    {r.t.ticket && (
+                      <span data-i18n="server" className="pill shrink-0 font-mono">
+                        {r.t.ticket}
+                      </span>
+                    )}
                   </span>
-                  <span className="truncate font-mono text-[11px] text-ink-2" title={r.t.cwd}>
+                  <span
+                    data-i18n="server"
+                    className="truncate font-mono text-2xs text-ink-2"
+                    title={r.t.cwd}
+                  >
                     {placeText(r)}
                   </span>
                 </div>
@@ -123,7 +132,7 @@ export function Lanes({ v }: { v: AgentsView }) {
                       <span className="absolute -right-1 top-1/2 size-3 -translate-y-1/2 rounded-full border-2 border-[var(--bg)] bg-bad" />
                     )}
                   </span>
-                  <span className="absolute inset-x-0 bottom-1.5 truncate text-[11px] text-ink-2">
+                  <span className="absolute inset-x-0 bottom-1.5 truncate text-2xs text-ink-2">
                     {r.state.label}
                     {facts.map((f) => ` · ${f}`)}
                     {r.a?.lastLine && <span className="font-mono"> · {r.a.lastLine}</span>}
@@ -138,17 +147,17 @@ export function Lanes({ v }: { v: AgentsView }) {
           })}
         </ul>
       </div>
-      <section aria-label="Outside the app" className="flex flex-col gap-2">
+      <section aria-label={tx("Outside the app")} className="flex flex-col gap-2">
         <GroupHead
           as="h2"
-          title="Outside the app"
+          title={tx("Outside the app")}
           count={v.snapshot.data ? v.outside.length : undefined}
         />
         <OutsideState v={v}>
           {(list) => (
-            <ul aria-label="Sessions outside the app" className={COLS}>
-              {[...list]
-                .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
+            <ul aria-label={tx("Sessions outside the app")} className={COLS}>
+              {list
+                .toSorted((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
                 .slice(0, OUTSIDE_FIRST)
                 .map((s) => {
                   const st = sessionLabel(s);
@@ -156,10 +165,11 @@ export function Lanes({ v }: { v: AgentsView }) {
                   const start = s.startedAt ? Date.parse(s.startedAt) : end;
                   return (
                     <li key={`${s.harness}:${s.id}`} className={ROW}>
-                      <div className="flex min-w-0 items-center gap-2 py-1.5 pr-3 text-[12px]">
+                      <div className="flex min-w-0 items-center gap-2 py-1.5 pr-3 text-xs">
                         <span className="font-medium">{HARNESS_LABEL[s.harness]}</span>
                         <span
-                          className="truncate font-mono text-[11px] text-ink-2"
+                          data-i18n="server"
+                          className="truncate font-mono text-2xs text-ink-2"
                           title={s.name ? `${s.name} · ${s.cwd}` : s.cwd}
                         >
                           {s.name ? `${s.name} · ` : ""}
@@ -178,7 +188,7 @@ export function Lanes({ v }: { v: AgentsView }) {
                           />
                         )}
                       </div>
-                      <div className="flex items-center justify-end py-1.5 text-[11px] text-ink-2">
+                      <div className="flex items-center justify-end py-1.5 text-2xs text-ink-2">
                         {usageText(s.cpu, s.rssKb) ?? st.label}
                       </div>
                     </li>
@@ -188,11 +198,14 @@ export function Lanes({ v }: { v: AgentsView }) {
           )}
         </OutsideState>
         {v.outside.length > OUTSIDE_FIRST && (
-          <p className="text-[12px] text-ink-2">
-            The {OUTSIDE_FIRST} most recent of {v.outside.length.toLocaleString(LOCALE)}.
+          <p className="text-xs text-ink-2">
+            {tx("The {first} most recent of {total}.", {
+              first: OUTSIDE_FIRST,
+              total: v.outside.length.toLocaleString(LOCALE),
+            })}
           </p>
         )}
-        <p className="text-[11px] text-ink-2">{outsideNote(v.snapshot.data?.missing ?? [])}</p>
+        <p className="text-2xs text-ink-2">{outsideNote(v.snapshot.data?.missing ?? [])}</p>
       </section>
     </div>
   );

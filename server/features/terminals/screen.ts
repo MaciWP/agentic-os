@@ -24,7 +24,8 @@ type Item =
   | { kind: "reset" }
   | { kind: "resize"; cols: number; rows: number }
   | { kind: "attach"; run: (snapshot: Snapshot) => void }
-  | { kind: "text"; lines: number; run: (text: string) => void };
+  | { kind: "text"; lines: number; run: (text: string) => void }
+  | { kind: "peek"; run: (snapshot: Snapshot) => void };
 
 // The real screen state of one terminal. One serial queue orders output, resizes and
 // attaches, so a snapshot holds exactly the output before it and `live` gets exactly
@@ -87,6 +88,13 @@ export class Screen {
   // The last `lines` rows as plain text, after exactly the output written before this call.
   text(lines: number, run: (text: string) => void): void {
     this.queue.push({ kind: "text", lines, run });
+    this.pump();
+  }
+
+  // The visible rows in colour, no scrollback, after exactly the output written before this
+  // call: what a look at the terminal shows.
+  peek(run: (snapshot: Snapshot) => void): void {
+    this.queue.push({ kind: "peek", run });
     this.pump();
   }
 
@@ -154,6 +162,9 @@ export class Screen {
         item.run(this.snapshot());
       } else if (item.kind === "text") {
         item.run(this.render(item.lines));
+      } else if (item.kind === "peek") {
+        const data = this.serializer.serialize({ scrollback: 0 });
+        item.run({ data, cols: this.term.cols, rows: this.term.rows });
       } else if (item.kind === "reset") {
         this.term.reset();
       } else {

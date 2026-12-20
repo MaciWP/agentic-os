@@ -6,6 +6,7 @@ import type { CreateEnvRequest } from "../../../shared/host-contract.ts";
 import type { EnvsConfig, HostConfig } from "../../config-host.ts";
 import { errorMessage } from "../../error-message.ts";
 import { LaunchError, type Location } from "../../launching.ts";
+import { log } from "../../log.ts";
 import { ProviderError } from "../../provider-error.ts";
 import { type RunResult, run } from "../../run.ts";
 
@@ -80,8 +81,8 @@ export async function runJson(
   }
 }
 
-async function runList(cfg: EnvsConfig, env: Record<string, string>) {
-  const listed = Listed.safeParse(await runJson(cfg, env, ["list", "--json"]));
+async function runList(cfg: EnvsConfig, env: Record<string, string>, timeout = LIST_TIMEOUT_MS) {
+  const listed = Listed.safeParse(await runJson(cfg, env, ["list", "--json"], timeout));
   if (!listed.success) throw new ProviderError("envs", 502, "list printed an unexpected shape");
   return listed.data;
 }
@@ -197,8 +198,12 @@ async function hasGit(dir: string) {
 
 // The CLI says which envs exist; the disk says which checkouts each one has. Never the disk
 // alone: the root also holds the CLI's own service dirs and leftovers.
-export async function listEnvs(cfg: EnvsConfig, env: Record<string, string>): Promise<Env[]> {
-  const listed = await runList(cfg, env);
+export async function listEnvs(
+  cfg: EnvsConfig,
+  env: Record<string, string>,
+  timeout = LIST_TIMEOUT_MS,
+): Promise<Env[]> {
+  const listed = await runList(cfg, env, timeout);
   const root = await realpath(cfg.root).catch(() => {
     throw new ProviderError("envs", 502, `root ${cfg.root} does not exist`);
   });
@@ -235,6 +240,81 @@ export async function listEnvs(cfg: EnvsConfig, env: Record<string, string>): Pr
   );
 }
 
+// Launches share one read of the list (a crew starts several members at once). The read has a
+// deadline of its own, longer than a launch waits, so a slow one still finishes and is kept as
+// the last good list for the launches after it.
+const reading = new Map<string, Promise<Env[]>>();
+const lastGood = new Map<string, { at: number; envs: Env[] }>();
+export const LAST_GOOD_MS = 10 * 60_000;
+const LAUNCH_READ_MS = 90_000;
+const COLD_WAIT_MS = 40_000;
+
+// The list a launch checks. A read that comes in within `wait` is used, so an env the CLI no
+// longer lists is refused (a launch that joins a read in flight takes its answer, up to
+// `wait` older). Past `wait`, or on a timeout, the last good list read within LAST_GOOD_MS is
+// used: on a busy Mac (an antivirus scanning every file the CLI opens made `list` take a
+// minute) an env listed minutes ago must still launch. With no such list the launch waits up
+// to `coldWait`, under the host's 45 s for a create (host-client.ts CREATE_MS), and is then
+// refused while the read goes on; any other failure refuses. The disk checks run either way.
+export async function launchEnvs(
+  cfg: EnvsConfig,
+  env: Record<string, string>,
+  {
+    wait = LIST_TIMEOUT_MS,
+    coldWait = COLD_WAIT_MS,
+    timeout = LAUNCH_READ_MS,
+    now = Date.now,
+  }: { wait?: number; coldWait?: number; timeout?: number; now?: () => number } = {},
+): Promise<Env[]> {
+  const key = `${cfg.bin}\0${cfg.root}`;
+  let read = reading.get(key);
+  if (!read) {
+    read = listEnvs(cfg, env, timeout)
+      .then((envs) => {
+        lastGood.set(key, { at: now(), envs });
+        return envs;
+      })
+      .finally(() => reading.delete(key));
+    // Nobody may be waiting when it fails: the failure is the launch's to report.
+    read.catch(() => {});
+    reading.set(key, read);
+  }
+  const goodList = () => {
+    const good = lastGood.get(key);
+    return good && now() - good.at < LAST_GOOD_MS ? good : undefined;
+  };
+  const fallback = (err: ProviderError) => {
+    const good = goodList();
+    if (!good) throw err;
+    log("envs").warn("env list too slow; launching on the last good list", {
+      error: err.message,
+      ageMs: now() - good.at,
+    });
+    return good.envs;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = goodList() ? wait : coldWait;
+  const late = new Promise<"late">((ok) => {
+    timer = setTimeout(() => ok("late"), limit);
+  });
+  try {
+    const first = await Promise.race([read, late]);
+    if (first !== "late") return first;
+    return fallback(
+      new ProviderError(
+        "envs",
+        504,
+        `list is taking over ${limit / 1000} s; try again in a minute`,
+      ),
+    );
+  } catch (err) {
+    if (err instanceof ProviderError && err.status === 504) return fallback(err);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const ENV_LOCATION =
   /^env:([a-z0-9][a-z0-9._-]{0,62})(?:\/([A-Za-z0-9][A-Za-z0-9._-]{0,100}))?$/;
 export const isEnvLocation = (id: string) => id.startsWith("env:");
@@ -247,8 +327,8 @@ export const envLocations = (e: Env): { id: string; label: string }[] =>
         ...e.dirs.map((d) => ({ id: `env:${e.name}/${d}`, label: `${e.name}/${d}` })),
       ];
 
-// Checked on every launch: the env must be listed by the CLI right now, and the directory
-// must resolve, through any symlink, to a checkout inside it. `env:<name>` is the env's own
+// Checked on every launch: the env must be listed by the CLI now, or in the last good list
+// from the last 10 minutes when the CLI is slow (launchEnvs), and the directory must resolve, through any symlink, to a checkout inside it. `env:<name>` is the env's own
 // directory, which holds checkouts but is not one. These checks are not atomic with the
 // spawn: a local process swapping directories in between is outside the threat model.
 // A read (git status, a diff) passes the cached list as `envs`: the disk checks still run.
@@ -262,7 +342,7 @@ export async function resolveEnvLocation(
   const match = ENV_LOCATION.exec(id);
   if (!match) throw new LaunchError(`unknown location ${id}`);
   const [, name = "", dir] = match;
-  const found = (envs ?? (await listEnvs(cfg, env))).find((e) => e.name === name);
+  const found = (envs ?? (await launchEnvs(cfg, env))).find((e) => e.name === name);
   if (!found) throw new LaunchError(`env ${name} is not listed by the env provider`);
   if (found.problem) throw new LaunchError(`env ${name}: ${found.problem}`);
   if (dir !== undefined && !found.dirs.includes(dir)) {

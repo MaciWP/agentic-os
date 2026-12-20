@@ -46,6 +46,58 @@ test("lost owners remain reserved; confirmed exit releases, resumed generation i
   s.reconcile([{ id: "a", state: "exited", startedAt: "first" }]);
   expect(s.reservations()).toHaveLength(0);
 });
+test("a hibernated owner keeps its reservations, and takes them along when it wakes", () => {
+  const s = setup();
+  s.reserve("a", "first", "/repo", ["/repo/a"], "API");
+  s.reserve("b", "first", "/repo", ["/repo/b"], "UI");
+  const list = [
+    { id: "a", state: "hibernated", startedAt: "first" },
+    { id: "b", state: "running", startedAt: "first" },
+  ];
+  s.reconcile(list);
+  expect(s.reservations().map((r) => r.status)).toEqual(["active", "active"]);
+  // Woken: a new generation. Only its own reservations move.
+  expect(s.adopt("a", "first", "second")).toBe(1);
+  s.reconcile([{ id: "a", state: "running", startedAt: "second" }, list[1] as (typeof list)[0]]);
+  expect(s.reservations().map((r) => [r.owner, r.generation, r.status])).toEqual([
+    ["a", "second", "active"],
+    ["b", "first", "active"],
+  ]);
+  // One that reconcile saw as a new generation before the adoption comes back active too.
+  s.reconcile([{ id: "a", state: "running", startedAt: "third" }]);
+  expect(s.reservations().find((r) => r.owner === "a")?.status).toBe("orphaned");
+  expect(s.adopt("a", "second", "third")).toBe(1);
+  expect(s.reservations().find((r) => r.owner === "a")).toMatchObject({
+    generation: "third",
+    status: "active",
+  });
+});
+test("handoffs name a running owner's earlier generations, never its own or a later one", () => {
+  const s = setup();
+  s.reserve("a", "2026-12-05T15:30:00.000Z", "/repo", ["/repo/a"], "API");
+  s.reserve("a", "2026-12-05T15:50:00.000Z", "/repo", ["/repo/b"], "API");
+  s.reserve("a", "2026-12-05T16:06:26.664Z", "/repo", ["/repo/c"], "API");
+  s.reserve("b", "2026-12-05T15:30:00.000Z", "/repo", ["/repo/d"], "UI");
+  s.reserve("c", "2026-12-05T15:30:00.000Z", "/repo", ["/repo/e"], "UI");
+  s.reserve("d", "2026-12-05T16:30:00.000Z", "/repo", ["/repo/f"], "UI");
+  const list = [
+    { id: "a", state: "running", startedAt: "2026-12-05T16:06:26.664Z", pid: 10 },
+    // Exited: its reservations wait for the user, never a handoff.
+    { id: "b", state: "exited", startedAt: "2026-12-05T16:06:00.000Z", pid: 11 },
+    // No pid: nothing to prove its processes by.
+    { id: "c", state: "running", startedAt: "2026-12-05T16:06:00.000Z", pid: null },
+    // A stale list: the reservation is newer than the generation it shows.
+    { id: "d", state: "running", startedAt: "2026-12-05T16:06:00.000Z", pid: 12 },
+  ];
+  expect(s.handoffs(list)).toEqual([
+    {
+      owner: "a",
+      to: "2026-12-05T16:06:26.664Z",
+      leader: 10,
+      from: new Set(["2026-12-05T15:30:00.000Z", "2026-12-05T15:50:00.000Z"]),
+    },
+  ]);
+});
 test("paths resolve aliases and new files but reject escapes and directories", async () => {
   const root = mkdtempSync(join(tmpdir(), "aos-reservation-"));
   mkdirSync(join(root, "src"));

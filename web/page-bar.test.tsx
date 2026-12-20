@@ -17,7 +17,7 @@ describe("PageBar", () => {
 describe("PageTitle", () => {
   test("is the page's h1 at the same 15px semibold on every page", () => {
     expect(renderToString(<PageTitle>Usage</PageTitle>)).toBe(
-      '<h1 class="shrink-0 text-[15px] font-semibold">Usage</h1>',
+      '<h1 class="shrink-0 text-[0.9375rem] font-semibold md:sr-only">Usage</h1>',
     );
   });
 });

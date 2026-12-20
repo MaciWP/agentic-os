@@ -1,4 +1,5 @@
 import { ticketBranch } from "../../../shared/envs.ts";
+import { t as tx } from "../../i18n.ts";
 import { InlineError } from "../../ui.tsx";
 import { createEnv, runEnv, useLaunch, useTerminals } from "../terminals/queries.ts";
 import { EnvBadge } from "./env-badge.tsx";
@@ -16,8 +17,8 @@ export function TicketEnv({ ticket }: { ticket: string }) {
   const found = ticketEnv(p, ticket);
   if (found === "unknown")
     return (
-      <InlineError className="pt-0.5 text-[11px]">
-        Could not read the environments: {p.envs.error}
+      <InlineError className="pt-0.5 text-2xs">
+        {tx("Could not read the environments: {error}", { error: p.envs.error ?? "" })}
       </InlineError>
     );
   const env = found;
@@ -29,7 +30,7 @@ export function TicketEnv({ ticket }: { ticket: string }) {
   );
   const state = env ? envState(env.repos, here.get(`env:${env.name}`)) : creating ? "busy" : null;
   return (
-    <div className="flex flex-wrap items-center gap-x-1 pt-0.5 text-[11px]">
+    <div className="flex flex-wrap items-center gap-x-1 pt-0.5 text-2xs">
       {env && <span className="font-mono text-ink-2">{env.name}</span>}
       {state && <EnvBadge state={state} detail={env?.repos.map((r) => r.repo).join(", ") ?? ""} />}
       {env && state !== "up" && state !== "busy" && (
@@ -37,10 +38,10 @@ export function TicketEnv({ ticket }: { ticket: string }) {
           type="button"
           className="btn-ghost"
           disabled={run.pending || Boolean(env.problem)}
-          aria-label={`Start the environment of ${ticket}`}
+          aria-label={tx("Start the environment of {ticket}", { ticket })}
           onClick={() => run.launch(() => runEnv("start", env.name))}
         >
-          Start
+          {tx("Start")}
         </button>
       )}
       {!env && !creating && (
@@ -48,11 +49,15 @@ export function TicketEnv({ ticket }: { ticket: string }) {
           type="button"
           className="btn-ghost"
           disabled={run.pending || p.envs.repos.length === 0}
-          aria-label={`Create the environment of ${ticket}`}
-          title={`Creates ${name} with ${p.envs.repos.join(", ")} on branch ${ticketBranch(ticket)}`}
+          aria-label={tx("Create the environment of {ticket}", { ticket })}
+          title={tx("Creates {name} with {repos} on branch {branch}", {
+            name,
+            repos: p.envs.repos.join(", "),
+            branch: ticketBranch(ticket),
+          })}
           onClick={() => run.launch(() => createEnv(name, p.envs.repos, ticket))}
         >
-          Create environment
+          {tx("Create environment")}
         </button>
       )}
       {run.error && (

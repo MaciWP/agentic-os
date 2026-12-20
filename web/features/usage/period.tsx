@@ -8,12 +8,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tip } from "@/components/ui/tooltip";
 import type { Coverage } from "../../../server/features/usage/types.ts";
 import { ISSUE_KEY } from "../../../shared/envs.ts";
+import { t as tx } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { LOCALE } from "../../locale.ts";
-import { ErrorState, SkeletonRows, StaleNotice } from "../../ui.tsx";
+import { Loading } from "../../ui/report-kit.tsx";
+import { ErrorState, Segmented, StaleNotice } from "../../ui.tsx";
 import { BarList, DeltaText, harnessName, PCT0, pct, share, widthOf } from "./charts.tsx";
 import { coverageOf } from "./goals.ts";
 import { Box, Label, Section, Stat, StatStrip, Table } from "./kit.tsx";
@@ -27,6 +30,7 @@ import {
   filtered,
   filteredHistory,
   heatOf,
+  isDataSeries,
   OTHER,
   type Pace,
   paceOf,
@@ -56,25 +60,33 @@ import { TARGETS } from "./targets.ts";
 // same clock and how much of Claude Code's own count the transcripts hold.
 
 const SCOPES: [Scope, string][] = [
-  ["all", "Total"],
-  ["ticket", "With ticket"],
-  ["none", "No ticket"],
+  ["all", tx("Total")],
+  ["ticket", tx("With ticket")],
+  ["none", tx("No ticket")],
 ];
 const COLOR_BY: [ColorBy, string][] = [
-  ["origin", "Origin"],
-  ["project", "Project"],
-  ["model", "Model"],
-  ["harness", "Harness"],
+  ["origin", tx("Origin")],
+  ["project", tx("Project")],
+  ["model", tx("Model")],
+  ["harness", tx("Harness")],
 ];
 const UNITS: [Unit, string][] = [
-  ["money", "US$"],
-  ["tokens", "Tokens"],
+  ["money", tx("US$")],
+  ["tokens", tx("Tokens")],
 ];
 const SHOWN = 12;
-const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAYS = [
+  tx("M", { ctx: "Monday" }),
+  tx("T", { ctx: "Tuesday" }),
+  tx("W", { ctx: "Wednesday" }),
+  tx("T", { ctx: "Thursday" }),
+  tx("F", { ctx: "Friday" }),
+  tx("S", { ctx: "Saturday" }),
+  tx("S", { ctx: "Sunday" }),
+];
 
 const fmtOf = (unit: Unit) => (n: number) =>
-  unit === "money" ? money(n) : `${tokenText(Math.round(n))} tokens`;
+  unit === "money" ? money(n) : tx("{tokens} tokens", { tokens: tokenText(Math.round(n)) });
 
 function periodTitle(p: UsagePeriod): string {
   const start = new Date(p.start);
@@ -91,13 +103,13 @@ function periodTitle(p: UsagePeriod): string {
 }
 
 const ANCHOR: Record<UsagePeriod["anchor"], string> = {
-  plan: "the week of Claude’s quota",
-  sample: "the quota week, from the last saved sample",
-  monday: "Monday to Monday: there is no quota reading",
-  month: "the calendar month",
+  plan: tx("the week of Claude’s quota"),
+  sample: tx("the quota week, from the last saved sample"),
+  monday: tx("Monday to Monday: there is no quota reading"),
+  month: tx("the calendar month"),
 };
 
-// A group of pressed-or-not buttons, the Agents "View" way.
+// A group of pressed-or-not buttons in the unified Segmented capsule grammar.
 export function Choice<T extends string>({
   label,
   options,
@@ -110,20 +122,12 @@ export function Choice<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <fieldset className="flex items-center gap-0.5">
-      <legend className="sr-only">{label}</legend>
-      {options.map(([v, text]) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={value === v}
-          className="nav-item text-[12px]"
-          onClick={() => onChange(v)}
-        >
-          {text}
-        </button>
-      ))}
-    </fieldset>
+    <Segmented
+      label={label}
+      value={value}
+      options={options.map(([v, text]) => ({ value: v, label: text }))}
+      onChange={onChange}
+    />
   );
 }
 
@@ -142,15 +146,16 @@ export function UsageFilters({
   const { kind, offset } = periodOf(search);
   const f = filtersOf(search);
   const p = usePeriod(kind, offset).data;
-  const noun = kind === "week" ? "week" : "month";
+  const week = kind === "week";
+  const active = (f.scope === "all" ? 0 : 1) + (f.hidden.size > 0 ? 1 : 0);
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
       <span className="flex items-center gap-1">
         <Choice
-          label="Period"
+          label={tx("Period")}
           options={[
-            ["week", "Week"],
-            ["month", "Month"],
+            ["week", tx("Week")],
+            ["month", tx("Month")],
           ]}
           value={kind}
           onChange={(k) => go({ kind: k === "week" ? undefined : k, offset: undefined })}
@@ -158,8 +163,8 @@ export function UsageFilters({
         <button
           type="button"
           className="btn px-2"
-          aria-label={`Previous ${noun}`}
-          title={`Previous ${noun}`}
+          aria-label={week ? tx("Previous week") : tx("Previous month")}
+          title={week ? tx("Previous week") : tx("Previous month")}
           onClick={() => go({ offset: offset + 1 })}
         >
           ‹
@@ -167,19 +172,22 @@ export function UsageFilters({
         <button
           type="button"
           className="btn px-2"
-          aria-label={`Next ${noun}`}
-          title={`Next ${noun}`}
+          aria-label={week ? tx("Next week") : tx("Next month")}
+          title={week ? tx("Next week") : tx("Next month")}
           disabled={offset === 0}
           onClick={() => go({ offset: offset - 1 })}
         >
           ›
         </button>
         {offset > 0 && (
-          <Tip label={`Back to the current ${noun}`} side="bottom">
+          <Tip
+            label={week ? tx("Back to the current week") : tx("Back to the current month")}
+            side="bottom"
+          >
             <button
               type="button"
               className="btn-ghost px-1.5"
-              aria-label="Back to current"
+              aria-label={tx("Back to current")}
               onClick={() => go({ offset: undefined })}
             >
               <Icon name="undo" size={14} />
@@ -187,19 +195,32 @@ export function UsageFilters({
           </Tip>
         )}
       </span>
-      <Choice
-        label="Scope"
-        options={SCOPES}
-        value={f.scope}
-        onChange={(scope) => go({ scope: scope === "all" ? undefined : scope })}
-      />
-      {p && (
-        <HarnessChips
-          present={harnessesOf(p)}
-          hidden={f.hidden}
-          onChange={(hidden) => go({ hide: [...hidden].join(",") || undefined })}
-        />
-      )}
+      {/* Scope and harness wait in one popover, so the bar keeps to the top bar's one row; the
+          button counts the filters that are on. */}
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type="button" className="btn gap-1.5 text-xs" title={tx("Scope and harness")}>
+            {tx("Filters")}
+            {active > 0 && <span className="tabular-nums text-ink-2">{active}</span>}
+            <span aria-hidden="true">▾</span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="flex w-auto flex-col items-start gap-2 p-2">
+          <Choice
+            label={tx("Scope")}
+            options={SCOPES}
+            value={f.scope}
+            onChange={(scope) => go({ scope: scope === "all" ? undefined : scope })}
+          />
+          {p && (
+            <HarnessChips
+              present={harnessesOf(p)}
+              hidden={f.hidden}
+              onChange={(hidden) => go({ hide: [...hidden].join(",") || undefined })}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
       <ViewMenu
         unit={f.unit}
         colorBy={f.colorBy}
@@ -227,14 +248,14 @@ function ViewMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="btn gap-1.5 text-[12px]" title="Unit and color by">
-          <span className="sr-only">View: </span>
+        <button type="button" className="btn gap-1.5 text-xs" title={tx("Unit and color by")}>
+          <span className="sr-only">{tx("View: ")}</span>
           {unitText} · {colorText}
           <span aria-hidden="true">▾</span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Unit</DropdownMenuLabel>
+        <DropdownMenuLabel>{tx("Unit")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={unit} onValueChange={(v) => onUnit(v as Unit)}>
           {UNITS.map(([v, text]) => (
             <DropdownMenuRadioItem key={v} value={v}>
@@ -243,7 +264,7 @@ function ViewMenu({
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>Color by</DropdownMenuLabel>
+        <DropdownMenuLabel>{tx("Color by")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={colorBy} onValueChange={(v) => onColor(v as ColorBy)}>
           {COLOR_BY.map(([v, text]) => (
             <DropdownMenuRadioItem key={v} value={v}>
@@ -268,13 +289,13 @@ function HarnessChips({
   if (present.length < 2) return null;
   return (
     <fieldset className="flex items-center gap-0.5">
-      <legend className="sr-only">Harness</legend>
+      <legend className="sr-only">{tx("Harness")}</legend>
       {present.map((h) => (
         <button
           key={h}
           type="button"
           aria-pressed={!hidden.has(h)}
-          className="nav-item text-[12px]"
+          className="nav-item text-xs"
           onClick={() => {
             const next = new Set(hidden);
             if (next.has(h)) next.delete(h);
@@ -309,11 +330,20 @@ export function GeneralPeriod({
   return (
     <Section
       id="usage-period"
-      title={kind === "week" ? "Quota week" : "Month"}
-      hint={p ? `${periodTitle(p)} · ${offset === 0 ? "in progress" : "closed"}` : undefined}
+      title={kind === "week" ? tx("Quota week") : tx("Month")}
+      hint={
+        p ? `${periodTitle(p)} · ${offset === 0 ? tx("in progress") : tx("closed")}` : undefined
+      }
     >
       {q.isPending ? (
-        <SkeletonRows count={6} />
+        <Loading
+          count={6}
+          source={
+            kind === "week"
+              ? tx("the agent transcripts for this quota week")
+              : tx("the agent transcripts for this month")
+          }
+        />
       ) : q.isError && !p ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : p ? (
@@ -376,32 +406,34 @@ function PeriodBody({
   const whole = sources.reduce((n, [, v]) => n + v, 0);
   return (
     <div className="flex flex-col gap-6">
-      <StatStrip label={p.kind === "week" ? "The week in figures" : "The month in figures"}>
+      <StatStrip label={p.kind === "week" ? tx("The week in figures") : tx("The month in figures")}>
         <Stat
-          label={p.offset === 0 ? "Spent so far" : "Spent"}
+          label={p.offset === 0 ? tx("Spent so far") : tx("Spent")}
           value={fmt(pace.spent)}
           sub={
             <>
               <span>
                 {pace.before === null
-                  ? "no data from the previous period"
-                  : `${fmt(pace.before)} in the same stretch before`}{" "}
+                  ? tx("no data from the previous period")
+                  : tx("{amount} in the same stretch before", { amount: fmt(pace.before) })}{" "}
                 <DeltaText
                   d={deltaOf(pace.spent, pace.before)}
-                  against="Against the same stretch of the previous period"
+                  against={tx("Against the same stretch of the previous period")}
                 />
               </span>
-              {unpriced > 0 && <span>no price: {tokenText(unpriced)} tokens</span>}
+              {unpriced > 0 && (
+                <span>{tx("no price: {tokens} tokens", { tokens: tokenText(unpriced) })}</span>
+              )}
             </>
           }
         />
         <Stat
-          label="Pace"
+          label={tx("Pace")}
           value={pace.perHour === null ? "—" : `${fmt(pace.perHour)}/h`}
           sub={<RhythmText p={p} pace={pace} fmt={fmt} />}
         />
         <Stat
-          label={p.offset === 0 ? "Projection at close" : "Previous period"}
+          label={p.offset === 0 ? tx("Projection at close") : tx("Previous period")}
           value={
             p.offset === 0
               ? pace.projected === null
@@ -412,21 +444,30 @@ function PeriodBody({
           sub={
             p.offset === 0
               ? f.focus
-                ? "no projection for a single series"
+                ? tx("no projection for a single series")
                 : pace.projected === null
-                  ? "too few hours to project"
-                  : `${
-                      pace.basis === "profile"
-                        ? `following the shape of your previous ${pace.weeks} weeks, between ${fmt(pace.path.low.at(-1) ?? 0)} and ${fmt(pace.path.high.at(-1) ?? 0)}`
-                        : "at the pace of the last 24 h: there are not yet 2 previous weeks with spend"
-                    }; the previous one ended at ${fmt(previous.at(-1) ?? 0)}`
-              : "whole, to compare"
+                  ? tx("too few hours to project")
+                  : pace.basis === "profile"
+                    ? tx(
+                        "following the shape of your previous {weeks} weeks, between {low} and {high}; the previous one ended at {end}",
+                        {
+                          weeks: pace.weeks,
+                          low: fmt(pace.path.low.at(-1) ?? 0),
+                          high: fmt(pace.path.high.at(-1) ?? 0),
+                          end: fmt(previous.at(-1) ?? 0),
+                        },
+                      )
+                    : tx(
+                        "at the pace of the last 24 h: there are not yet 2 previous weeks with spend; the previous one ended at {end}",
+                        { end: fmt(previous.at(-1) ?? 0) },
+                      )
+              : tx("whole, to compare")
           }
         />
         <CoverageStat c={p.coverage} />
       </StatStrip>
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-2">
+      <Box className="flex flex-col gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-ink-2">
           {series.map((s) => (
             <span key={s.key} className="flex max-w-56 items-center gap-1.5">
               <span
@@ -434,19 +475,23 @@ function PeriodBody({
                 className="size-2 shrink-0 rounded-[2px]"
                 style={{ background: s.color }}
               />
-              <span className="truncate" title={textOf(s.key)}>
+              <span
+                data-i18n={isDataSeries(s.key) ? "server" : undefined}
+                className="truncate"
+                title={textOf(s.key)}
+              >
                 {s.label}
               </span>
             </span>
           ))}
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="inline-block w-3 border-t border-dashed border-ink-2" />
-            previous period
+            {tx("previous period")}
           </span>
           {pace.projected !== null && !f.focus && (
             <span className="flex items-center gap-1.5">
               <span aria-hidden className="inline-block w-3 border-t border-dashed border-ink" />
-              projection{pace.basis === "profile" ? " and its margin" : ""}
+              {pace.basis === "profile" ? tx("projection and its margin") : tx("projection")}
             </span>
           )}
           <button
@@ -455,30 +500,34 @@ function PeriodBody({
             aria-pressed={table}
             onClick={() => setTable((t) => !t)}
           >
-            {table ? "View as chart" : "View as table"}
+            {table ? tx("View as chart") : tx("View as table")}
           </button>
         </div>
         {series.length === 0 ? (
-          <p className="rounded-md border border-dashed border-line px-4 py-6 text-[12px] text-ink-2">
-            Nothing spent in this period with these filters.
+          <p className="rounded-md border border-dashed border-line px-4 py-6 text-xs text-ink-2">
+            {tx("Nothing spent in this period with these filters.")}
           </p>
         ) : table ? (
-          <Box>
-            <Table
-              label="Spend by series"
-              rows={series}
-              rowKey={(s) => s.key}
-              empty=""
-              cols={[
-                { head: "Series", cell: (s) => s.label, title: (s) => textOf(s.key) },
-                { head: "Amount", num: true, cell: (s) => fmt(s.total) },
-                { head: "Share", num: true, cell: (s) => pct(share(s.total, pace.spent)) },
-              ]}
-            />
-          </Box>
+          <Table
+            label={tx("Spend by series")}
+            rows={series}
+            rowKey={(s) => s.key}
+            empty=""
+            cols={[
+              {
+                head: tx("Series"),
+                cell: (s) => (
+                  <span data-i18n={isDataSeries(s.key) ? "server" : undefined}>{s.label}</span>
+                ),
+                title: (s) => textOf(s.key),
+              },
+              { head: tx("Amount"), num: true, cell: (s) => fmt(s.total) },
+              { head: tx("Share"), num: true, cell: (s) => pct(share(s.total, pace.spent)) },
+            ]}
+          />
         ) : (
           <PeriodChart
-            label="Cumulative spend by hour"
+            label={tx("Cumulative spend by hour")}
             series={series}
             hours={p.hours}
             elapsed={p.elapsed}
@@ -489,32 +538,33 @@ function PeriodBody({
           />
         )}
         <Quota p={p} spentClaude={claudeMoney(p)} />
-        <p className="text-[11px] text-ink-2">
-          {ANCHOR[p.anchor]} · this Mac only
+        <p className="text-2xs text-ink-2">
+          {tx("{anchor} · this Mac only", { anchor: ANCHOR[p.anchor] })}
           {f.focus && (
             <>
               {" "}
-              · only {labelOf(f.focus)}{" "}
+              {tx("· only {series}", { series: labelOf(f.focus) })}{" "}
               <button type="button" className="btn-ghost px-1" onClick={() => setFocus(null)}>
-                Remove
+                {tx("Remove")}
               </button>
             </>
           )}
         </p>
-      </div>
+      </Box>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2">
-          <Label>Where it comes from · pick one to see it alone</Label>
-          <Box>
+          <Label>{tx("Where it comes from · pick one to see it alone")}</Label>
+          <Box className="p-2">
             <BarList
-              label="Where it comes from"
-              empty="Nothing spent with these filters."
+              label={tx("Where it comes from")}
+              empty={tx("Nothing spent with these filters.")}
               picked={f.focus}
               onPick={(key) => setFocus(f.focus === key ? null : key)}
               bars={sources.slice(0, SHOWN).map(([key, v]) => ({
                 key,
                 label: labelOf(key),
                 text: textOf(key),
+                data: isDataSeries(key),
                 value: v,
                 valueText: `${fmt(v)} · ${PCT0.format(share(v, whole))}`,
                 color: colorOf(
@@ -525,9 +575,11 @@ function PeriodBody({
               }))}
             />
             {sources.length > SHOWN && (
-              <p className="border-t border-line px-3 py-1.5 text-[12px] text-ink-2">
-                And {sources.length - SHOWN} more:{" "}
-                {fmt(sources.slice(SHOWN).reduce((n, [, v]) => n + v, 0))}.
+              <p className="border-t border-line px-3 py-1.5 text-xs text-ink-2">
+                {tx("And {count} more: {amount}.", {
+                  count: sources.length - SHOWN,
+                  amount: fmt(sources.slice(SHOWN).reduce((n, [, v]) => n + v, 0)),
+                })}
               </p>
             )}
           </Box>
@@ -537,7 +589,7 @@ function PeriodBody({
               className="btn self-start"
               onClick={() => onTicket(f.focus?.slice(2) ?? "")}
             >
-              See the story of {f.focus.slice(2)}
+              {tx("See the story of {key}", { key: f.focus.slice(2) })}
             </button>
           )}
         </div>
@@ -553,13 +605,17 @@ function PeriodBody({
 // The last 24 hours against the same hours of the week in the weeks before.
 function RhythmText({ p, pace, fmt }: { p: UsagePeriod; pace: Pace; fmt: (n: number) => string }) {
   const hours = Math.min(24, p.elapsed);
-  if (pace.perHour === null || p.offset > 0) return <span>in its last {hours} h</span>;
-  if (!pace.normalDay) return <span>in the last {hours} h</span>;
+  if (pace.perHour === null || p.offset > 0)
+    return <span>{tx("in its last {hours} h", { hours })}</span>;
+  if (!pace.normalDay) return <span>{tx("in the last {hours} h", { hours })}</span>;
   const d = deltaOf(pace.perHour * hours, pace.normalDay);
   return (
     <span>
-      in the last {hours} h; normal at these hours, {fmt(pace.normalDay / hours)}/h{" "}
-      <DeltaText d={d} against="Against the same hours of the week in the previous weeks" />
+      {tx("in the last {hours} h; normal at these hours, {rate}/h", {
+        hours,
+        rate: fmt(pace.normalDay / hours),
+      })}{" "}
+      <DeltaText d={d} against={tx("Against the same hours of the week in the previous weeks")} />
     </span>
   );
 }
@@ -572,19 +628,26 @@ function Quota({ p, spentClaude }: { p: UsagePeriod; spentClaude: number }) {
   const weekly = p.quota.filter((s) => s.harness === "claude" && s.minutes === 10_080).at(-1);
   if (p.quota.length === 0)
     return (
-      <p className="text-[12px] text-ink-2">
-        No quota samples in this period: the server stores them every 5 minutes since it restarted
-        on this version.
+      <p className="text-xs text-ink-2">
+        {tx(
+          "No quota samples in this period: the server stores them every 5 minutes since it restarted on this version.",
+        )}
       </p>
     );
   return (
     <div className="flex flex-col gap-1">
       <Label>
-        Plan quota
+        {tx("Plan quota")}
         {p.kind === "week" && weekly?.percent ? (
-          <span title="Spend is this Mac's; the quota is the whole account's (claude.ai, the phone, the PC)">
+          <span
+            title={tx(
+              "Spend is this Mac's; the quota is the whole account's (claude.ai, the phone, the PC)",
+            )}
+          >
             {" "}
-            · ≈ {money(spentClaude / weekly.percent)} on this Mac per 1 %
+            {tx("· ≈ {amount} on this Mac per 1 %", {
+              amount: money(spentClaude / weekly.percent),
+            })}
           </span>
         ) : null}
       </Label>
@@ -602,31 +665,41 @@ function CoverageStat({ c }: { c: Coverage | null }) {
   if (!c || c.harnessUsd <= 0)
     return (
       <Stat
-        label="Coverage"
-        value="no data"
-        sub="no session in this period carries its own counter yet"
+        label={tx("Coverage")}
+        value={tx("no data")}
+        sub={tx("no session in this period carries its own counter yet")}
       />
     );
   const inside = c.harnessUsd - c.outsideUsd;
   return (
     <Stat
-      label="Coverage"
+      label={tx("Coverage")}
       value={pct(c.oursUsd / c.harnessUsd)}
       goal={{ value: coverageOf(c), target: TARGETS.coverage }}
-      why="if it drops, ingestion loses calls and all spend falls short"
-      title="Our cost for each session against the counter Claude Code writes in its transcript"
+      why={tx("if it drops, ingestion loses calls and all spend falls short")}
+      title={tx(
+        "Our cost for each session against the counter Claude Code writes in its transcript",
+      )}
       sub={
         <>
           <span>
-            {c.sessions} sessions on this Mac · outside the transcript {money(c.outsideUsd)}
+            {tx("{count} sessions on this Mac · outside the transcript {amount}", {
+              count: c.sessions,
+              amount: money(c.outsideUsd),
+            })}
           </span>
-          {c.late > 0 && <span>{c.late} with a late counter, separate</span>}
+          {c.late > 0 && (
+            <span>{tx("{count} with a late counter, separate", { count: c.late })}</span>
+          )}
         </>
       }
       chart={
         <span
           className="flex h-1.5 overflow-hidden rounded-full bg-[var(--hover)]"
-          title={`In the transcript ${money(inside)} · outside ${money(c.outsideUsd)}`}
+          title={tx("In the transcript {inside} · outside {outside}", {
+            inside: money(inside),
+            outside: money(c.outsideUsd),
+          })}
         >
           <span
             style={{ width: widthOf(share(inside, c.harnessUsd)), background: "var(--cat-1)" }}
@@ -648,34 +721,36 @@ function Heatmap({ grid, fmt }: { grid: number[][]; fmt: (n: number) => string }
   const max = Math.max(...grid.flat(), 0);
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label>When you spend · local day and hour</Label>
-      <div className="grid grid-cols-[1rem_repeat(24,minmax(0,1fr))] gap-[2px] text-[11px] text-ink-2">
-        {grid.map((day, d) => (
-          <Row key={WEEKDAYS[d]} name={WEEKDAYS[d] ?? ""}>
-            {day.map((v, h) => (
-              <span
-                // biome-ignore lint/suspicious/noArrayIndexKey: the hour is the cell
-                key={h}
-                className="aspect-square rounded-[2px]"
-                title={`${WEEKDAYS[d]} ${h}:00–${h + 1}:00: ${fmt(v)}`}
-                style={{
-                  background:
-                    v > 0
-                      ? `color-mix(in oklab, var(--cat-1) ${Math.round(15 + 85 * share(v, max))}%, var(--panel))`
-                      : "var(--panel)",
-                }}
-              />
-            ))}
-          </Row>
-        ))}
-        <span />
-        {Array.from({ length: 24 }, (_, h) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the hour is the label
-          <span key={h} className="text-center">
-            {h % 6 === 0 ? h : ""}
-          </span>
-        ))}
-      </div>
+      <Label>{tx("When you spend · local day and hour")}</Label>
+      <Box className="p-3">
+        <div className="grid grid-cols-[1rem_repeat(24,minmax(0,1fr))] gap-[2px] text-2xs text-ink-2">
+          {grid.map((day, d) => (
+            <Row key={WEEKDAYS[d]} name={WEEKDAYS[d] ?? ""}>
+              {day.map((v, h) => (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the hour is the cell
+                  key={h}
+                  className="aspect-square rounded-[2px]"
+                  title={`${WEEKDAYS[d]} ${h}:00–${h + 1}:00: ${fmt(v)}`}
+                  style={{
+                    background:
+                      v > 0
+                        ? `color-mix(in oklab, var(--cat-1) ${Math.round(15 + 85 * share(v, max))}%, var(--panel))`
+                        : "var(--panel)",
+                  }}
+                />
+              ))}
+            </Row>
+          ))}
+          <span />
+          {Array.from({ length: 24 }, (_, h) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the hour is the label
+            <span key={h} className="text-center">
+              {h % 6 === 0 ? h : ""}
+            </span>
+          ))}
+        </div>
+      </Box>
     </div>
   );
 }
@@ -705,28 +780,34 @@ function Models({
   if (total <= 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label>Models</Label>
-      <span className="flex h-3 gap-[2px] overflow-hidden rounded-[4px]">
-        {models.map(([key, v]) => (
-          <span
-            key={key}
-            title={`${key.slice(2)}: ${fmt(v)} · ${pct(share(v, total))}`}
-            style={{ width: widthOf(share(v, total)), background: colorOf(key, slots, "model") }}
-          />
-        ))}
-      </span>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-2">
-        {models.slice(0, 6).map(([key, v]) => (
-          <li key={key} className="flex items-center gap-1.5">
+      <Label>{tx("Models")}</Label>
+      <Box className="flex flex-col gap-2 p-3">
+        <span className="flex h-3 gap-[2px] overflow-hidden rounded-[4px]">
+          {models.map(([key, v]) => (
             <span
-              aria-hidden
-              className="size-2 rounded-[2px]"
-              style={{ background: colorOf(key, slots, "model") }}
+              data-i18n="server"
+              key={key}
+              title={`${key.slice(2)}: ${fmt(v)} · ${pct(share(v, total))}`}
+              style={{ width: widthOf(share(v, total)), background: colorOf(key, slots, "model") }}
             />
-            <span className="font-mono">{key.slice(2)}</span> {PCT0.format(share(v, total))}
-          </li>
-        ))}
-      </ul>
+          ))}
+        </span>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-ink-2">
+          {models.slice(0, 6).map(([key, v]) => (
+            <li key={key} className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="size-2 rounded-[2px]"
+                style={{ background: colorOf(key, slots, "model") }}
+              />
+              <span data-i18n="server" className="font-mono">
+                {key.slice(2)}
+              </span>{" "}
+              {PCT0.format(share(v, total))}
+            </li>
+          ))}
+        </ul>
+      </Box>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { TerminalInside } from "../../../shared/contracts.ts";
 import { ApiError } from "../../api.ts";
-import { plural } from "../../format.ts";
+import { plural, t as tx } from "../../i18n.ts";
+import { LOCALE } from "../../locale.ts";
 import {
   HARNESS_LABEL,
   shortPath,
@@ -12,7 +13,13 @@ import { gitErrorText, type PullResult, submoduleText, usePullAnyway } from "./q
 
 export const pullText = (r: PullResult) =>
   [
-    r.result === "updated" ? `advanced ${plural(r.commits, "commit", "commits")}` : "up to date",
+    r.result === "updated"
+      ? plural(
+          r.commits,
+          { one: "advanced {count} commit", other: "advanced {count} commits" },
+          { count: r.commits.toLocaleString(LOCALE) },
+        )
+      : tx("up to date"),
     submoduleText(r.submodules),
   ]
     .filter(Boolean)
@@ -34,30 +41,45 @@ export function TerminalsInside({
   if (pull.data) {
     return (
       <span role="status" className={pull.data.submodules?.error ? "text-bad" : undefined}>
-        updated anyway: {pullText(pull.data)}
+        {tx("updated anyway: {text}", { text: pullText(pull.data) })}
       </span>
     );
   }
   const again = pull.error instanceof ApiError && pull.error.terminals.length > 0;
   if (pull.error && !again) {
-    return <span className="text-bad">not updated: {gitErrorText(pull.error)}</span>;
+    return (
+      <span className="text-bad">
+        {tx("not updated: {error}", { error: gitErrorText(pull.error) })}
+      </span>
+    );
   }
   // The ones seen before plus any opened since: confirming again covers them all.
   const opened = again ? (pull.error as ApiError).terminals : [];
   const shown = [...terminals, ...opened.filter((n) => !terminals.some((t) => t.id === n.id))];
   return (
     <>
-      {refused}: {plural(shown.length, "terminal", "terminals")} open in this checkout
-      {again && <span className="text-bad"> · another one opened since; confirm again</span>}
+      {plural(
+        shown.length,
+        {
+          one: "{refused}: {count} terminal open in this checkout",
+          other: "{refused}: {count} terminals open in this checkout",
+        },
+        { refused, count: shown.length.toLocaleString(LOCALE) },
+      )}
+      {again && (
+        <span className="text-bad">{tx(" · another one opened since; confirm again")}</span>
+      )}
       <TerminalList terminals={shown} className="pl-3" />
       <button
         type="button"
         className="btn-ghost ml-2"
         disabled={pull.isPending}
-        title="Fast-forwards this checkout with these terminals open; git still refuses to overwrite uncommitted changes"
+        title={tx(
+          "Fast-forwards this checkout with these terminals open; git still refuses to overwrite uncommitted changes",
+        )}
         onClick={() => pull.mutate(shown.map((t) => t.id))}
       >
-        {pull.isPending ? "Updating…" : "Update anyway"}
+        {pull.isPending ? tx("Updating…") : tx("Update anyway")}
       </button>
     </>
   );
@@ -74,7 +96,7 @@ export function TerminalList({
 }) {
   const live = useTerminals().data?.terminals;
   return (
-    <ul aria-label="Terminals in this checkout" className={className}>
+    <ul aria-label={tx("Terminals in this checkout")} className={className}>
       {terminals.map((t) => {
         const now = live?.find((l) => l.id === t.id);
         // `working` is false only for an agent that waits on the user.
@@ -86,8 +108,8 @@ export function TerminalList({
               {now ? terminalLabel(now) : (t.name ?? HARNESS_LABEL[t.harness])}
             </span>{" "}
             <span className="font-mono">{shortPath(t.cwd)}</span>
-            {working && <span className="text-bad"> · working now</span>}
-            {waiting && <span> · waiting for you</span>}
+            {working && <span className="text-bad">{tx(" · working now")}</span>}
+            {waiting && <span>{tx(" · waiting for you")}</span>}
           </li>
         );
       })}

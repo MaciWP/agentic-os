@@ -1,6 +1,7 @@
 import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { ImageItem } from "../../../server/features/images/store.ts";
 import { byteSize, relativeTime } from "../../format.ts";
+import { t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { machineUrl } from "../../machine.ts";
 
@@ -8,12 +9,13 @@ import { machineUrl } from "../../machine.ts";
 
 const imageUrl = (id: string) => machineUrl(`/api/images/${encodeURIComponent(id)}`);
 const SOURCE: Record<ImageItem["source"], string> = {
-  pasted: "Pasted",
-  captured: "Captured",
-  folder: "Folder",
+  pasted: t("Pasted", { ctx: "image" }),
+  captured: t("Captured", { ctx: "image" }),
+  note: t("Note", { ctx: "image" }),
+  folder: t("Folder", { ctx: "image" }),
 };
 const MINI =
-  "grid size-6 place-items-center rounded bg-black/70 text-white/85 ring-1 ring-white/15 hover:text-white";
+  "grid size-6 place-items-center rounded-sm bg-black/70 text-white/85 ring-1 ring-white/15 hover:text-white";
 export const plain = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey;
 export const isDelete = (e: KeyboardEvent) => e.key === "Delete" || e.key === "Backspace";
 
@@ -48,8 +50,8 @@ export function ImageThumb({
         onClick={onToggle}
         onDoubleClick={onPreview}
         onDragStart={onDrag}
-        className={`relative block aspect-[4/3] w-full cursor-grab overflow-hidden rounded border bg-black/30 focus-visible:outline-2 focus-visible:outline-term-accent ${
-          n > 0 ? "border-term-accent ring-2 ring-term-accent" : "border-white/10"
+        className={`relative block aspect-[4/3] w-full cursor-grab overflow-hidden rounded-sm border bg-[var(--bg)] focus-visible:outline-2 focus-visible:outline-term-accent ${
+          n > 0 ? "border-term-accent ring-2 ring-term-accent" : "border-term-line"
         }`}
       >
         <img
@@ -60,16 +62,16 @@ export function ImageThumb({
           className="size-full object-cover"
         />
         {n > 0 && (
-          <span className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-term-accent font-semibold text-[11px] text-white">
+          <span className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-term-accent font-semibold text-2xs text-[var(--on-accent)]">
             {n}
           </span>
         )}
-        <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-left text-[10px] text-white/80">
+        <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-left text-2xs text-white/80">
           {SOURCE[item.source]} · {when}
         </span>
         {armed && (
-          <span className="absolute inset-0 grid place-items-center bg-bad/75 px-1 text-center font-medium text-[11px] text-white">
-            Press again to delete
+          <span className="absolute inset-0 grid place-items-center bg-bad/75 px-1 text-center font-medium text-2xs text-white">
+            {t("Press again to delete")}
           </span>
         )}
       </button>
@@ -82,7 +84,8 @@ export function ImageThumb({
           type="button"
           tabIndex={-1}
           className={MINI}
-          title="Enlarge (P)"
+          aria-label={t("Enlarge (P)")}
+          title={t("Enlarge (P)")}
           onClick={onPreview}
         >
           <Icon name="search" size={11} />
@@ -92,7 +95,8 @@ export function ImageThumb({
             type="button"
             tabIndex={-1}
             className={`${MINI} hover:bg-bad`}
-            title="Delete from the history (Delete)"
+            aria-label={t("Delete from the history (Delete)")}
+            title={t("Delete from the history (Delete)")}
             onClick={onErase}
           >
             <Icon name="trash" size={11} />
@@ -156,12 +160,12 @@ export function ImagePreview({
   return (
     <fieldset
       ref={self}
-      aria-label={`Preview: ${item.name}`}
+      aria-label={t("Preview: {name}", { name: item.name })}
       tabIndex={-1}
       onKeyDown={onKeyDown}
       className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 outline-none"
     >
-      <div className="relative grid h-[17rem] place-items-center overflow-hidden rounded bg-black/40">
+      <div className="relative grid h-[17rem] place-items-center overflow-hidden rounded-sm bg-[var(--bg)]">
         <img
           src={imageUrl(item.id)}
           alt={item.name}
@@ -173,19 +177,19 @@ export function ImagePreview({
           className="max-h-full max-w-full cursor-grab object-contain"
         />
         {n > 0 && (
-          <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-term-accent font-semibold text-[12px] text-white">
+          <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-term-accent font-semibold text-xs text-[var(--on-accent)]">
             {n}
           </span>
         )}
         {armed && (
-          <span className="absolute inset-x-0 bottom-0 bg-bad/85 py-1 text-center font-medium text-[11px] text-white">
-            Press Delete again to remove it from the history
+          <span className="absolute inset-x-0 bottom-0 bg-bad/85 py-1 text-center font-medium text-2xs text-white">
+            {t("Press Delete again to remove it from the history")}
           </span>
         )}
         <button
           type="button"
           className={`${MINI} absolute top-1/2 left-2 size-7 -translate-y-1/2 disabled:opacity-30`}
-          aria-label="Previous"
+          aria-label={t("Previous")}
           disabled={at <= 1}
           onClick={() => onStep(-1)}
         >
@@ -196,7 +200,7 @@ export function ImagePreview({
         <button
           type="button"
           className={`${MINI} absolute top-1/2 right-2 size-7 -translate-y-1/2 disabled:opacity-30`}
-          aria-label="Next"
+          aria-label={t("Next")}
           disabled={at >= count}
           onClick={() => onStep(1)}
         >
@@ -205,39 +209,47 @@ export function ImagePreview({
       </div>
       <div className="flex min-w-0 items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-[11px] text-white/85" title={item.name}>
+          <p className="truncate font-mono text-2xs text-term-ink" title={item.name}>
             {item.name}
           </p>
-          <p className="text-[11px] text-white/55">
-            {[SOURCE[item.source], when, size, byteSize(item.bytes), `${at} of ${count}`]
+          <p className="text-2xs text-ink-2">
+            {[
+              SOURCE[item.source],
+              when,
+              size,
+              byteSize(item.bytes),
+              t("{n} of {total}", { n: at, total: count }),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>
         </div>
         <button
           type="button"
-          className="rounded px-2 py-1 text-[11px] text-white/80 ring-1 ring-white/15 hover:bg-white/10"
+          className="rounded-sm px-2 py-1 text-2xs text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
           onClick={onBack}
         >
-          Back
+          {t("Back")}
         </button>
         <button
           type="button"
           aria-pressed={n > 0}
-          className="rounded px-2 py-1 text-[11px] text-white/80 ring-1 ring-white/15 hover:bg-white/10"
+          className="rounded-sm px-2 py-1 text-2xs text-white/80 ring-1 ring-white/15 hover:bg-[var(--hover)]"
           onClick={onToggle}
         >
-          {n > 0 ? "Unmark" : "Mark"}
+          {n > 0 ? t("Unmark") : t("Mark")}
         </button>
         {item.source === "pasted" && (
           <button
             type="button"
-            className={`rounded px-2 py-1 text-[11px] ring-1 ${
-              armed ? "bg-bad text-white ring-bad" : "text-white/80 ring-white/15 hover:bg-white/10"
+            className={`rounded-sm px-2 py-1 text-2xs ring-1 ${
+              armed
+                ? "bg-bad text-white ring-bad"
+                : "text-white/80 ring-white/15 hover:bg-[var(--hover)]"
             }`}
             onClick={onErase}
           >
-            Delete
+            {t("Delete")}
           </button>
         )}
       </div>
