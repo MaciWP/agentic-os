@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { relativeTime } from "../../format.ts";
-import { t } from "../../i18n.ts";
+import { plural, t } from "../../i18n.ts";
 import { Icon } from "../../icons.tsx";
 import { cn } from "../../lib/utils.ts";
 import { LOCALE } from "../../locale.ts";
@@ -8,7 +8,15 @@ import { ConfirmDialog, ErrorState, GroupHead, InfoTip } from "../../ui.tsx";
 import { shortPath } from "../terminals/panel.tsx";
 import { useTerminals } from "../terminals/queries.ts";
 import { Party, partyName } from "./parts.tsx";
-import { type PathNode, pathTree, relPath, type Summary, useCoordAction } from "./queries.ts";
+import {
+  PartialRelease,
+  type PathNode,
+  pathTree,
+  relPath,
+  type Summary,
+  useCoordAction,
+  useReleaseMany,
+} from "./queries.ts";
 
 const FIELD = "glass-input w-full min-w-0 px-3 py-2 text-ui";
 
@@ -35,9 +43,13 @@ const indent = (depth: number) => ({ paddingLeft: `${0.5 + depth}rem` });
 
 export function Reservations({ data, agent }: { data: Summary; agent?: string }) {
   const action = useCoordAction(),
+    releaseMany = useReleaseMany(),
     terminals = useTerminals();
   const [releasing, setReleasing] = useState<Held | null>(null);
+  const [bulk, setBulk] = useState<{ title: string; held: Held[] } | null>(null);
+  const busy = action.isPending || releaseMany.isPending;
   const list = data.reservations.filter((r) => !agent || r.owner === agent);
+  const orphaned = list.filter((r) => r.status === "orphaned");
   const audit = data.audit.filter((e) => !agent || e.owner === agent || e.actor === agent);
   const label = (root: string) =>
     terminals.data?.locations.find((l) => l.cwd === root)?.label ?? shortPath(root);
@@ -45,15 +57,59 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
     label(a[0]).localeCompare(label(b[0])),
   );
   const now = Date.now();
+  // What releasing a batch costs: one reservation reads as the single release does, and the
+  // reservations of live sessions, which lose their locks, are counted.
+  const bulkBody = (held: Held[]) => {
+    const [only] = held;
+    if (held.length === 1 && only)
+      return t("Release the reservation on {path}?", { path: relPath(only) });
+    const live = held.filter((r) => r.status !== "orphaned").length;
+    if (live === 0)
+      return plural(held.length, {
+        one: "Release the orphaned reservation? The session that held it is gone.",
+        other: "Release the {n} orphaned reservations? The sessions that held them are gone.",
+      });
+    return plural(
+      live,
+      {
+        one: "Release the {total} reservations? One belongs to a live session, which loses its lock.",
+        other:
+          "Release the {total} reservations? {n} belong to live sessions, which lose their locks.",
+      },
+      { total: held.length },
+    );
+  };
   return (
     <div className="flex max-w-5xl flex-col gap-4">
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <GroupHead as="h2" title={t("File reservations")} count={list.length} />
         <InfoTip>
           {t(
             "Reservations are cooperative: they warn and stop another harness from reserving the same file. They do not stop an editor from changing it. An orphaned reservation is kept until you release it.",
           )}
         </InfoTip>
+        {list.length > 0 && (
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {orphaned.length > 0 && (
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={busy}
+                onClick={() => setBulk({ title: t("Release all orphaned"), held: orphaned })}
+              >
+                {t("Release all orphaned")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={busy}
+              onClick={() => setBulk({ title: t("Release all"), held: list })}
+            >
+              {t("Release all")}
+            </button>
+          </span>
+        )}
       </div>
       {list.length === 0 && <p className="text-xs text-ink-2">{t("No reserved files.")}</p>}
       {roots.map(([root, held]) => (
@@ -62,6 +118,25 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
             title={<span title={root}>{label(root)}</span>}
             count={held.length}
             mark={<Icon name="folder" size={13} />}
+            action={
+              // With one project the header's "Release all" already is this.
+              roots.length > 1 && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  aria-label={t("Release all in {project}", { project: label(root) })}
+                  disabled={busy}
+                  onClick={() =>
+                    setBulk({
+                      title: t("Release all in {project}", { project: label(root) }),
+                      held,
+                    })
+                  }
+                >
+                  {t("Release all")}
+                </button>
+              )
+            }
           />
           <ul className="flex flex-col">
             {rowsOf(pathTree(held)).map((row) =>
@@ -114,7 +189,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
                       path: relPath(row.r),
                       project: label(root),
                     })}
-                    disabled={action.isPending}
+                    disabled={busy}
                     onClick={() => setReleasing(row.r)}
                   >
                     {t("Release")}
@@ -126,6 +201,19 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
         </section>
       ))}
       {action.isError && <ErrorState error={action.error} />}
+      {releaseMany.error instanceof PartialRelease && (
+        <ErrorState
+          error={releaseMany.error}
+          title={plural(
+            releaseMany.error.total,
+            {
+              one: "Could not release the reservation",
+              other: "Could not release {failed} of the {n} reservations",
+            },
+            { failed: releaseMany.error.failed },
+          )}
+        />
+      )}
       {audit.length > 0 && (
         <details className="group">
           <summary className="flex h-7 cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-ink-2">
@@ -207,7 +295,7 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
             {t("Reason")}
             <input name="reason" required maxLength={500} className={`${FIELD} mt-1`} />
           </label>
-          <button type="submit" className="btn" disabled={action.isPending}>
+          <button type="submit" className="btn" disabled={busy}>
             {t("Reserve files")}
           </button>
         </form>
@@ -222,6 +310,16 @@ export function Reservations({ data, agent }: { data: Summary; agent?: string })
             action.mutate({ path: `/reservations/${releasing.id}`, method: "DELETE" })
           }
           onClose={() => setReleasing(null)}
+        />
+      )}
+      {bulk && (
+        <ConfirmDialog
+          title={bulk.title}
+          body={bulkBody(bulk.held)}
+          confirmLabel={t("Release")}
+          danger
+          onConfirm={() => releaseMany.mutate(bulk.held.map((r) => r.id))}
+          onClose={() => setBulk(null)}
         />
       )}
     </div>

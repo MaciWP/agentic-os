@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { noClippedControls, origin } from "./helpers.ts";
 
 const headers = { origin, "content-type": "application/json" };
@@ -141,4 +141,119 @@ test("real isolated API reservation appears in Agents and releases with confirma
   } finally {
     await request.delete(`/api/coordination/reservations/${reservation.id}`, { headers, data: {} });
   }
+});
+
+// A coordination API in the page alone: DELETEs drop rows (or fail, for the ids in `failing`)
+// and are recorded, so the bulk releases are checked without touching real reservations.
+async function bulkFixture(
+  page: Page,
+  rows: [id: string, status: string, root?: string][],
+  failing: string[] = [],
+) {
+  const at = new Date().toISOString();
+  let reservations = rows.map(([id, status, root = "/fixture"]) => ({
+    id,
+    owner: `agent-${id}`,
+    generation: at,
+    root,
+    path: `${root}/src/${id}.ts`,
+    reason: "Fixture",
+    status,
+    createdAt: at,
+  }));
+  const deleted: string[] = [];
+  await page.route("**/api/coordination**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === "DELETE") {
+      const id = path.split("/").at(-1) ?? "";
+      if (failing.includes(id))
+        return route.fulfill({
+          status: 500,
+          json: { error: "internal", detail: "Fixture failure" },
+        });
+      deleted.push(id);
+      reservations = reservations.filter((r) => r.id !== id);
+      return route.fulfill({ json: { released: true } });
+    }
+    return route.fulfill({
+      json: {
+        revision: deleted.length,
+        messages: [],
+        reservations,
+        agents: [],
+        audit: [],
+        consultations: [],
+      },
+    });
+  });
+  await page.goto(`${origin}/agents?s=reservations`);
+  return () => deleted.toSorted();
+}
+
+test("release all orphaned frees every orphaned reservation and keeps the active ones", async ({
+  page,
+}) => {
+  const deleted = await bulkFixture(page, [
+    ["gone-1", "orphaned"],
+    ["gone-2", "orphaned"],
+    ["live", "active"],
+  ]);
+  await page.getByRole("button", { name: "Release all orphaned" }).click();
+  const dialog = page.getByRole("dialog", { name: "Release all orphaned" });
+  await expect(dialog).toContainText("Release the 2 orphaned reservations?");
+  await dialog.getByRole("button", { name: "Release", exact: true }).click();
+  await expect.poll(deleted).toEqual(["gone-1", "gone-2"]);
+  await expect(page.getByRole("button", { name: "Release all orphaned" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Release src\/live\.ts in / })).toBeVisible();
+});
+
+for (const width of [1280, 390])
+  test(`release all in a project frees only that project's reservations at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const deleted = await bulkFixture(page, [
+      ["a-1", "active", "/alpha"],
+      ["a-2", "orphaned", "/alpha"],
+      ["b-1", "active", "/beta"],
+    ]);
+    const project = page.getByRole("button", { name: "Release all in alpha" });
+    // Measured once the list is drawn, so the check sees the bulk buttons.
+    await expect(project).toBeVisible();
+    await noClippedControls(page);
+    await project.click();
+    const dialog = page.getByRole("dialog", { name: "Release all in alpha" });
+    await expect(dialog).toContainText(
+      "Release the 2 reservations? One belongs to a live session, which loses its lock.",
+    );
+    await dialog.getByRole("button", { name: "Release", exact: true }).click();
+    await expect.poll(deleted).toEqual(["a-1", "a-2"]);
+    await expect(page.getByRole("button", { name: /^Release src\/b-1\.ts in / })).toBeVisible();
+    // One project left: the header's "Release all" stands for it.
+    await expect(page.getByRole("button", { name: "Release all in beta" })).toHaveCount(0);
+  });
+
+test("release all frees active reservations too, and a failed one is reported", async ({
+  page,
+}) => {
+  const deleted = await bulkFixture(
+    page,
+    [
+      ["live-1", "active"],
+      ["live-2", "active"],
+      ["stuck", "orphaned"],
+    ],
+    ["stuck"],
+  );
+  await page.getByRole("button", { name: "Release all", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Release all" });
+  await expect(dialog).toContainText(
+    "Release the 3 reservations? 2 belong to live sessions, which lose their locks.",
+  );
+  await dialog.getByRole("button", { name: "Release", exact: true }).click();
+  await expect.poll(deleted).toEqual(["live-1", "live-2"]);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Could not release 1 of the 3 reservations" }),
+  ).toContainText("Fixture failure");
+  await expect(page.getByRole("button", { name: /^Release src\/stuck\.ts in / })).toBeVisible();
 });

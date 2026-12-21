@@ -50,11 +50,38 @@ test("reservations explain the cooperative limit and preserve orphaned owners", 
   expect(html).toContain("Orphaned");
   expect(html).toContain("do not stop an editor from changing it");
   expect(html).toContain('aria-label="Release src/api/code.ts in repo"');
+  expect(html).toContain("Release all orphaned");
+  expect(html).toContain(">Release all<");
   // The tree: the folder chain as one row, the file under it; its age from createdAt.
   expect(html).toContain("src/api/");
   expect(html).toContain(">code.ts<");
   expect(html).toContain("3 min. ago");
   expect(html).not.toContain("History");
+});
+test("bulk release: all always, orphaned only with orphans, per project with several", async () => {
+  const held = (id: string, root: string) => ({
+    id,
+    owner: "a1",
+    generation: "g",
+    root,
+    path: `${root}/src/${id}.ts`,
+    reason: "live work",
+    status: "active",
+    createdAt: new Date().toISOString(),
+  });
+  const one = await renderWith(<CoordinationPage section="reservations" />, [
+    [["coordination"], { ...empty, reservations: [held("x", "/repo")] }],
+  ]);
+  expect(one).toContain('aria-label="Release src/x.ts in repo"');
+  expect(one).toContain(">Release all<");
+  expect(one).not.toContain("Release all orphaned");
+  // One project: the header's "Release all" already covers it.
+  expect(one).not.toContain("Release all in");
+  const two = await renderWith(<CoordinationPage section="reservations" />, [
+    [["coordination"], { ...empty, reservations: [held("x", "/repo"), held("y", "/other")] }],
+  ]);
+  expect(two).toContain('aria-label="Release all in repo"');
+  expect(two).toContain('aria-label="Release all in other"');
 });
 test("released reservations fold under the list as history", async () => {
   const html = await renderWith(<CoordinationPage section="reservations" />, [

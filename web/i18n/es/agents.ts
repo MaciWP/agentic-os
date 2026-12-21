@@ -35,6 +35,20 @@ export const AGENTS: Dictionary = {
   "Release {path} in {project}": "Liberar {path} en {project}",
   "Release the reservation on {path}?": "¿Liberar la reserva de {path}?",
   Release: "Liberar",
+  "Release all orphaned": "Liberar todas las huérfanas",
+  "Release the orphaned reservation? The session that held it is gone.":
+    "¿Liberar la reserva huérfana? La sesión que la tenía ya no existe.",
+  "Release the {n} orphaned reservations? The sessions that held them are gone.":
+    "¿Liberar las {n} reservas huérfanas? Las sesiones que las tenían ya no existen.",
+  "Release all": "Liberar todas",
+  "Release all in {project}": "Liberar todas en {project}",
+  "Release the {total} reservations? One belongs to a live session, which loses its lock.":
+    "¿Liberar las {total} reservas? Una es de una sesión viva, que pierde su bloqueo.",
+  "Release the {total} reservations? {n} belong to live sessions, which lose their locks.":
+    "¿Liberar las {total} reservas? {n} son de sesiones vivas, que pierden su bloqueo.",
+  "Could not release the reservation": "No se pudo liberar la reserva",
+  "Could not release {failed} of the {n} reservations":
+    "No se pudieron liberar {failed} de las {n} reservas",
   History: "Historial",
   "Release history": "Historial de liberaciones",
   released: "liberó",

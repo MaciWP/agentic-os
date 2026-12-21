@@ -56,6 +56,31 @@ export function useCoordAction() {
     onSettled: () => client.invalidateQueries({ queryKey: ["coordination"] }),
   });
 }
+// Some releases of a batch failed while the rest went through: how many, and the first reason.
+export class PartialRelease extends Error {
+  constructor(
+    readonly failed: number,
+    readonly total: number,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+// Several releases at once, each through the one-reservation DELETE: every one is tried, and
+// the list refreshes once.
+export function useReleaseMany() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      const results = await Promise.allSettled(
+        ids.map((id) => mutate<unknown>(`/api/coordination/reservations/${id}`, "DELETE", {})),
+      );
+      const failed = results.filter((r) => r.status === "rejected");
+      if (failed[0]) throw new PartialRelease(failed.length, ids.length, failed[0].reason);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ["coordination"] }),
+  });
+}
 export const STATE: Record<string, string> = {
   preparing: t("Preparing snapshot"),
   pending: t("Pending approval"),
